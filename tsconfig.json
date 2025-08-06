@@ -1,0 +1,51 @@
+{
+  "compilerOptions": {
+    // 编译目标和模块配置
+    "target": "ES2020", // 现代浏览器支持，更好的性能
+    "module": "ESNext",
+    "lib": ["ES2020", "DOM", "DOM.Iterable", "WebWorker"], // 支持现代特性和WebWorker
+    "experimentalDecorators": true,
+    "useDefineForClassFields": true,
+
+    // 模块解析配置
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "skipLibCheck": true,
+
+    // 路径映射 - 便于导入
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["src/*"],
+      "@/components/*": ["src/components/*"],
+      "@/styles/*": ["src/styles/*"]
+    },
+
+    // 构建模式配置
+    "noEmit": true,
+    "allowSyntheticDefaultImports": true,
+    "esModuleInterop": true,
+    "forceConsistentCasingInFileNames": true,
+
+    // JSX配置 - 针对Omi
+    "jsx": "preserve",
+    "jsxFactory": "h",
+    "jsxFragmentFactory": "h.f",
+
+    // 类型检查配置 - 严格但实用
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "noImplicitReturns": true,
+    "noImplicitOverride": true,
+
+    // 高级配置
+    "preserveWatchOutput": true,
+    "pretty": true
+  },
+  "include": ["src/**/*", "src/**/*.vue", "tests/**/*", "vite.config.ts"],
+  "exclude": ["node_modules", "dist", "build"],
+  "references": [{ "path": "./tsconfig.node.json" }]
+}
