@@ -1,6 +1,6 @@
 import { Component } from 'omi'
 
-import Layout from './layout/Layout'
+import Layout from '@/components/layout/Layout'
 
 class App extends Component {
   render() {
