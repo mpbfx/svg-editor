@@ -1,6 +1,7 @@
 import { render, define } from 'omi'
+
 import '@/styles/index.css'
-import App from '@/components/App'
+import App from '@/App'
 
 // 定义组件
 define('svg-editor-app', App)

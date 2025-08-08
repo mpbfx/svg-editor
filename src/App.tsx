@@ -1,8 +1,6 @@
 import { Component } from 'omi'
 
-interface AppState {}
-
-class App extends Component<{}, AppState> {
+class App extends Component {
   render() {
     return (
       <div className="min-h-screen bg-gray-50">
