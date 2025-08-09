@@ -7,4 +7,8 @@ import App from '@/App'
 define('svg-editor-app', App)
 
 // 渲染主应用
-render(<svg-editor-app></svg-editor-app>, document.getElementById('app'))
+const mountNode = document.getElementById('app')
+if (!mountNode) {
+  throw new Error('Root element #app not found')
+}
+render(<svg-editor-app></svg-editor-app>, mountNode)

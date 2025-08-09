@@ -1,0 +1,1 @@
+{"root":["./src/app.tsx","./src/main.tsx","./src/vite-env.d.ts","./src/components/examples/statusbar.tsx","./src/components/examples/zoomeffect.tsx","./src/store/index.ts","./src/store/uistate.ts"],"version":"5.6.3"}
