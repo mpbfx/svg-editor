@@ -1,7 +1,7 @@
 import { tag, Component } from 'omi'
 
 import cssString from '@/components/toolbar/MoveTool/MoveTool.css?raw'
-import { toolbarState, ToolType } from '@/components/toolbar/ToolbarState'
+import { toolbarState, LocalToolType } from '@/components/toolbar/ToolbarState'
 
 interface MoveToolState {
   isActive: boolean
@@ -28,7 +28,7 @@ export default class MoveTool extends Component<Record<string, never>, MoveToolS
     this.setState({ isActive: currentTool === 'move' })
 
     // 订阅状态变化
-    this.unsubscribe = toolbarState.subscribe((activeTool: ToolType) => {
+    this.unsubscribe = toolbarState.subscribe((activeTool: LocalToolType) => {
       this.setState({ isActive: activeTool === 'move' })
     })
 
@@ -60,7 +60,7 @@ export default class MoveTool extends Component<Record<string, never>, MoveToolS
   }
 
   handleToolSelect = (tool: string) => {
-    toolbarState.setActiveTool(tool as ToolType)
+    toolbarState.setActiveTool(tool as LocalToolType)
 
     // 触发工具变化事件
     const event = new CustomEvent('tool-changed', {
