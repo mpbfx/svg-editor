@@ -8,13 +8,25 @@ import Shapes from '@/components/toolbar/Shapes/Shapes'
 import Text from '@/components/toolbar/Text/Text'
 import Toolbar from '@/components/toolbar/Toolbar'
 
-// 定义组件
-define('svg-editor-app', App)
-define('move-tool', MoveTool)
-define('pen-tool', PenTool)
-define('shapes-tool', Shapes)
-define('text-tool', Text)
-define('toolbar-component', Toolbar)
+// 定义组件 - 添加重复定义检查
+if (!customElements.get('svg-editor-app')) {
+  define('svg-editor-app', App)
+}
+if (!customElements.get('move-tool')) {
+  define('move-tool', MoveTool)
+}
+if (!customElements.get('pen-tool')) {
+  define('pen-tool', PenTool)
+}
+if (!customElements.get('shapes-tool')) {
+  define('shapes-tool', Shapes)
+}
+if (!customElements.get('text-tool')) {
+  define('text-tool', Text)
+}
+if (!customElements.get('toolbar-component')) {
+  define('toolbar-component', Toolbar)
+}
 
 // 渲染主应用
 render(<svg-editor-app></svg-editor-app>, document.getElementById('app'))
