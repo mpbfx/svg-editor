@@ -1,9 +1,9 @@
 import { Component } from 'omi'
 
-import Layout from '@/components/layout/Layout'
+import Layout from './layout/Layout'
 
 class App extends Component {
-  render() {
+  override render() {
     return <Layout />
   }
 }
