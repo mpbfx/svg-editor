@@ -1,7 +1,7 @@
 import { tag, Component } from 'omi'
 
 import cssString from '@/components/toolbar/Shapes/Shapes.css?raw'
-import { toolbarState, ToolType } from '@/components/toolbar/ToolbarState'
+import { toolbarState, LocalToolType } from '@/components/toolbar/ToolbarState'
 
 interface ShapesState {
   isActive: boolean
@@ -28,7 +28,7 @@ export default class Shapes extends Component<Record<string, never>, ShapesState
     this.setState({ isActive: currentTool === 'shapes' })
 
     // 订阅状态变化
-    this.unsubscribe = toolbarState.subscribe((activeTool: ToolType) => {
+    this.unsubscribe = toolbarState.subscribe((activeTool: LocalToolType) => {
       this.setState({ isActive: activeTool === 'shapes' })
     })
 
