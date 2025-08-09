@@ -86,7 +86,7 @@ export default defineConfig([
         },
       ],
       // 将console语句视为警告，提醒开发者避免在生产代码中使用
-      'no-console': 'warn',
+      'no-console': ['warn', { allow: ['warn', 'error'] }],
     },
   },
 ])
