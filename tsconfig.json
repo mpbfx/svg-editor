@@ -53,7 +53,7 @@
     "preserveWatchOutput": true,
     "pretty": true
   },
-  "include": ["src/**/*", "src/**/*.vue", "tests/**/*", "vite.config.ts"],
+  "include": ["src/**/*", "src/**/*.vue", "tests/**/*"],
   "exclude": ["node_modules", "dist", "build"],
   "references": [{ "path": "./tsconfig.node.json" }]
 }
