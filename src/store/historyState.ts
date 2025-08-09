@@ -1,0 +1,151 @@
+/**
+ * 历史记录状态管理
+ * 实现undo/redo功能
+ */
+
+import { signal, computed } from 'omi'
+
+import { elements, selectedElementIds, layers } from './shapesState'
+import { HistoryItem } from './types'
+
+// 历史记录列表
+export const historyItems = signal<HistoryItem[]>([])
+
+// 当前历史记录索引（-1表示没有历史记录）
+export const currentHistoryIndex = signal<number>(-1)
+
+// 最大历史记录数量
+export const maxHistorySize = signal<number>(100)
+
+// 是否正在执行undo/redo操作（防止循环记录）
+export const isUndoRedoing = signal<boolean>(false)
+
+// 历史记录信息
+export const historyInfo = computed(() => {
+  return {
+    current: currentHistoryIndex.value + 1,
+    total: historyItems.value.length,
+  }
+})
+
+// 历史记录列表（用于UI显示）
+export const historyList = computed(() => {
+  return historyItems.value.map((item, index) => ({
+    id: item.id,
+    description: item.description,
+    timestamp: item.timestamp,
+    isCurrent: index === currentHistoryIndex.value,
+    canJumpTo: true,
+  }))
+})
+
+// 创建状态快照
+const createSnapshot = () => {
+  return {
+    elements: elements.value.map(el => ({ ...el })),
+    selectedElementIds: [...selectedElementIds.value],
+    layers: layers.value.map(layer => ({ ...layer })),
+  }
+}
+
+// 应用状态快照
+const applySnapshot = (snapshot: HistoryItem['snapshot']) => {
+  isUndoRedoing.value = true
+
+  elements.value = snapshot.elements.map(el => ({ ...el }))
+  selectedElementIds.value = [...snapshot.selectedElementIds]
+  layers.value = snapshot.layers.map(layer => ({ ...layer }))
+
+  // 延迟重置标志，确保状态更新完成
+  setTimeout(() => {
+    isUndoRedoing.value = false
+  }, 0)
+}
+
+// 添加历史记录
+export const addHistoryItem = (description: string) => {
+  // 如果正在执行undo/redo或批量操作，不记录历史
+  if (isUndoRedoing.value) {
+    return
+  }
+
+  const snapshot = createSnapshot()
+
+  // 清除当前位置之后的历史记录
+  if (currentHistoryIndex.value < historyItems.value.length - 1) {
+    historyItems.value = historyItems.value.slice(0, currentHistoryIndex.value + 1)
+  }
+
+  // 创建新的历史记录项
+  const historyItem: HistoryItem = {
+    id: `history_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+    description,
+    timestamp: Date.now(),
+    snapshot,
+  }
+
+  // 添加到历史记录
+  historyItems.value = [...historyItems.value, historyItem]
+  currentHistoryIndex.value++
+
+  // 限制历史记录大小
+  if (historyItems.value.length > maxHistorySize.value) {
+    historyItems.value = historyItems.value.slice(1)
+    currentHistoryIndex.value--
+  }
+}
+
+// 撤销操作
+export const undo = (): boolean => {
+  currentHistoryIndex.value--
+
+  // 如果索引为-1，恢复到初始状态
+  if (currentHistoryIndex.value === -1) {
+    applySnapshot({
+      elements: [],
+      selectedElementIds: [],
+      layers: [
+        {
+          id: 'default-layer',
+          name: '图层 1',
+          visible: true,
+          locked: false,
+          opacity: 1,
+          order: 0,
+          children: [],
+        },
+      ],
+    })
+  } else {
+    const historyItem = historyItems.value[currentHistoryIndex.value]
+    applySnapshot(historyItem.snapshot)
+  }
+  return true
+}
+
+// 重做操作
+export const redo = (): boolean => {
+  currentHistoryIndex.value++
+  const historyItem = historyItems.value[currentHistoryIndex.value]
+  applySnapshot(historyItem.snapshot)
+  return true
+}
+
+// 执行可撤销的操作
+export const executeWithHistory = <T>(description: string, operation: () => T): T => {
+  const result = operation()
+  addHistoryItem(description)
+  return result
+}
+
+// 设置最大历史记录大小
+export const setMaxHistorySize = (size: number) => {
+  maxHistorySize.value = Math.max(10, size)
+
+  // 如果当前历史记录超过限制，进行裁剪
+  if (historyItems.value.length > maxHistorySize.value) {
+    const excess = historyItems.value.length - maxHistorySize.value
+    historyItems.value = historyItems.value.slice(excess)
+    currentHistoryIndex.value = Math.max(-1, currentHistoryIndex.value - excess)
+  }
+}
