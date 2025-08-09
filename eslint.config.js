@@ -15,6 +15,10 @@ const compat = new FlatCompat({
 })
 
 export default defineConfig([
+  // Ignore build artifacts and deps
+  {
+    ignores: ['dist/**', 'build/**', 'coverage/**', 'node_modules/**'],
+  },
   {
     languageOptions: {
       globals: {
