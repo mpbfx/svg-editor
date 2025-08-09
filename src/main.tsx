@@ -7,4 +7,4 @@ import App from '@/components/App'
 define('svg-editor-app', App)
 
 // 渲染主应用
-render(<svg-editor-app></svg-editor-app>, document.getElementById('app'))
+render(<svg-editor-app></svg-editor-app>, document.getElementById('app')!)

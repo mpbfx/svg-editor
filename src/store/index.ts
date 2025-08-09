@@ -29,14 +29,14 @@ export const initializeStore = () => {
     localStorage.setItem('user-preferred-zoom', String(zoomLevel.value))
   })
 
-  console.log('Store initialized successfully')
+  console.warn('Store initialized successfully')
 }
 
 // 4. 重置函数示例
 export const resetStore = () => {
   // 示例：重置所有状态到初始值
   zoomLevel.value = 1
-  console.log('Store reset completed')
+  console.warn('Store reset completed')
 }
 
 // ========================================
