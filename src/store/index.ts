@@ -1,25 +1,66 @@
 /**
- * Store模块入口
+ * Store模块统一入口
  */
 
-export { EditorStore } from './store'
-export { createDefaultState } from './defaultState'
 export * from './types'
-export * from './commands'
+export * from './uiState'
+export * from './shapesState'
+export * from './historyState'
+export {
+  // 基础状态
+  activeTool,
+  zoomLevel,
+  panPosition,
+  canvasSize,
+  gridSettings,
 
-// 创建Store实例的工厂函数
-import { allCommands } from './commands'
-import { EditorStore } from './store'
-import { EditorState, StoreConfig } from './types'
+  // 计算属性
+  zoomPercentage,
+  viewportTransform,
 
-export function createEditorStore(
-  initialState?: Partial<EditorState>,
-  config?: StoreConfig
-): EditorStore {
-  const store = new EditorStore(initialState, config)
+  // 操作函数
+  setActiveTool,
+  setZoom,
+  zoomIn,
+  zoomOut,
+  setPan,
+  resetView,
+  toggleGrid,
+  snapToGrid,
+} from './uiState'
+export {
+  // 基础状态
+  elements,
+  selectedElementIds,
+  layers,
 
-  // 注册所有内置命令
-  store.registerCommands(allCommands)
+  // 计算属性
+  selectedElements,
+  selectionInfo,
+  elementsStats,
 
-  return store
-}
+  // 操作函数
+  addElement,
+  deleteElement,
+  updateElement,
+  moveElement,
+  moveElements,
+  duplicateElement,
+  selectElement,
+  clearSelection,
+  getElementBounds,
+  getSelectionBounds,
+} from './shapesState'
+
+// 历史记录快捷导入
+export {
+  // 状态
+  historyInfo,
+  historyList,
+
+  // 操作函数
+  undo,
+  redo,
+  addHistoryItem,
+  executeWithHistory,
+} from './historyState'

@@ -2,42 +2,6 @@
  * 核心类型定义
  */
 
-// SVG属性类型
-export type SVGAttributes = {
-  x?: number
-  y?: number
-  width?: number
-  height?: number
-  cx?: number
-  cy?: number
-  r?: number
-  d?: string
-  points?: string
-  text?: string
-  [key: string]: string | number | undefined
-}
-
-// 样式类型
-export type CSSStyle = {
-  fill?: string
-  stroke?: string
-  strokeWidth?: number
-  opacity?: number
-  fillOpacity?: number
-  strokeOpacity?: number
-  [key: string]: string | number | undefined
-}
-
-// 命令负载基础类型
-export type CommandPayload = {
-  elementId?: string
-  layerId?: string
-  position?: Point
-  size?: Size
-  transform?: Transform
-  [key: string]: unknown
-}
-
 // 基础几何类型
 export interface Point {
   x: number
@@ -64,15 +28,15 @@ export interface ElementData {
   id: string
   type: ElementType
   name?: string
-  attrs: SVGAttributes
-  style: CSSStyle
-  transform?: Transform
+  attrs: Record<string, string | number | boolean>
+  style: Record<string, string | number | boolean>
+  transform: Transform
   children?: ElementData[]
   parentId?: string
   layerId: string
   locked?: boolean
   visible?: boolean
-  metadata?: Record<string, unknown>
+  metadata?: Record<string, string | number | boolean>
 }
 
 // 图层数据
@@ -86,98 +50,43 @@ export interface LayerData {
   children: string[]
 }
 
-// 编辑器状态
-export interface EditorState {
-  // 核心数据
-  elements: ElementData[]
-  selectedElementIds: string[]
-  selectedTool: string
+// 网格设置
+export interface GridSettings {
+  enabled: boolean
+  size: number
+  color: string
+  opacity: number
+  snapToGrid: boolean
+}
 
-  // 画布设置
-  canvasSize: Size
-  zoom: number
-  pan: Point
+// 参考线数据
+export interface GuideData {
+  id: string
+  type: 'horizontal' | 'vertical'
+  position: number
+  color: string
+  visible: boolean
+}
 
-  // 图层管理
-  layers: LayerData[]
+// 文档信息
+export interface DocumentInfo {
+  title: string
+  createdAt: number
+  updatedAt: number
+}
 
-  // 剪贴板
-  clipboard: ElementData[]
-
-  // 网格和参考线
-  grid: {
-    enabled: boolean
-    size: number
-    color: string
-    opacity: number
-    snapToGrid: boolean
-  }
-
-  guides: Array<{
-    id: string
-    type: 'horizontal' | 'vertical'
-    position: number
-    color: string
-    visible: boolean
-  }>
-
-  // 文档信息
-  document: {
-    title: string
-    createdAt: number
-    updatedAt: number
+// 历史记录项
+export interface HistoryItem {
+  id: string
+  description: string
+  timestamp: number
+  // 存储状态快照的关键数据
+  snapshot: {
+    elements: ElementData[]
+    selectedElementIds: string[]
+    layers: LayerData[]
   }
 }
 
-// 命令接口
-export interface Command<T extends CommandPayload = CommandPayload> {
-  id: string
-  name: string
-  description: string
-  category?: string
-
-  // 执行命令
-  execute(state: EditorState, payload: T): EditorState
-
-  // 撤销命令（可选）
-  undo?(state: EditorState, payload: T, prevState: EditorState): EditorState
-
-  // 验证命令参数
-  validate?(payload: T): boolean
-
-  // 检查是否可以执行
-  canExecute?(state: EditorState, payload: T): boolean
-
-  // 合并命令（用于优化历史记录）
-  merge?(prevExecution: CommandExecution<T>): CommandExecution<T> | null
-}
-
-// 命令执行记录
-export interface CommandExecution<T extends CommandPayload = CommandPayload> {
-  id: string
-  commandId: string
-  payload: T
-  timestamp: number
-  prevState: EditorState
-  newState: EditorState
-  description: string
-  merged?: boolean
-}
-
-// 状态变化事件
-export interface StateChangeEvent {
-  type: 'state-changed'
-  prevState: EditorState
-  newState: EditorState
-  command?: CommandExecution
-  timestamp: number
-}
-
-// Store配置
-export interface StoreConfig {
-  maxHistorySize?: number
-  enableAutoMerge?: boolean
-  mergeTimeWindow?: number
-  enablePersistence?: boolean
-  persistenceKey?: string
-}
+// 工具类型
+export type ToolType = 'select' | 'rectangle' | 'circle' | 'line' | 'text' | 'pen' | 'hand'
