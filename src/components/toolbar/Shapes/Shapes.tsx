@@ -1,7 +1,7 @@
 import { tag, Component } from 'omi'
 
 import cssString from '@/components/toolbar/Shapes/Shapes.css?raw'
-import { toolbarState, ToolType } from '@/components/toolbar/ToolbarState'
+import { toolbarState, LocalToolType } from '@/components/toolbar/ToolbarState'
 
 interface ShapesState {
   isActive: boolean
@@ -34,7 +34,7 @@ export default class Shapes extends Component<Record<string, never>, ShapesState
     })
 
     // 订阅状态变化
-    this.unsubscribe = toolbarState.subscribe((activeTool: ToolType) => {
+    this.unsubscribe = toolbarState.subscribe((activeTool: LocalToolType) => {
       const isShapeToolActive = ['shapes', 'rectangle', 'circle', 'triangle', 'line'].includes(
         activeTool || ''
       )
@@ -74,7 +74,7 @@ export default class Shapes extends Component<Record<string, never>, ShapesState
 
   handleShapeSelect = (shapeType: string) => {
     // 设置选中的形状类型
-    toolbarState.setActiveTool(shapeType as ToolType)
+    toolbarState.setActiveTool(shapeType as LocalToolType)
 
     // 触发工具变化事件，包含形状类型信息
     const event = new CustomEvent('tool-changed', {

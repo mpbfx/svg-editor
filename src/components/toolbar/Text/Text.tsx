@@ -1,7 +1,7 @@
 import { tag, Component } from 'omi'
 
 import cssString from '@/components/toolbar/Text/Text.css?raw'
-import { toolbarState, ToolType } from '@/components/toolbar/ToolbarState'
+import { toolbarState, LocalToolType } from '@/components/toolbar/ToolbarState'
 
 interface TextState {
   isActive: boolean
@@ -19,7 +19,7 @@ export default class Text extends Component<Record<string, never>, TextState> {
   }
 
   override install() {
-    this.unsubscribe = toolbarState.subscribe((activeTool: ToolType) => {
+    this.unsubscribe = toolbarState.subscribe((activeTool: LocalToolType) => {
       this.setState({ isActive: activeTool === 'text' })
     })
   }
