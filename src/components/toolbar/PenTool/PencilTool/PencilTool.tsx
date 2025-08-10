@@ -1,7 +1,7 @@
 import { tag, Component } from 'omi'
 
 import cssString from '@/components/toolbar/PenTool/PenTool.css?raw'
-import { toolbarState, ToolType } from '@/components/toolbar/ToolbarState'
+import { toolbarState, LocalToolType } from '@/components/toolbar/ToolbarState'
 
 interface PenToolState {
   isActive: boolean
@@ -19,7 +19,7 @@ export default class PenTool extends Component<Record<string, never>, PenToolSta
   }
 
   override install() {
-    this.unsubscribe = toolbarState.subscribe((activeTool: ToolType) => {
+    this.unsubscribe = toolbarState.subscribe((activeTool: LocalToolType) => {
       this.setState({ isActive: activeTool === 'pen' })
     })
   }
