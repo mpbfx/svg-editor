@@ -26,8 +26,8 @@ export default class Layout extends Component {
             <svg-canvas></svg-canvas>
           </section>
           {/* 右侧属性面板 */}
-          <aside style="width: 16rem; background-color: #fde047; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; font-size: 1.2rem; padding: 1rem 0;">
-            Properties
+          <aside style="width: 16rem; background-color: #ffffff; border-left: 1px solid #e5e7eb; display: flex; flex-direction: column;">
+            <property-panel></property-panel>
           </aside>
         </main>
       </div>
