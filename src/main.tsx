@@ -2,6 +2,7 @@ import { render, define } from 'omi'
 
 import '@/styles/index.css'
 import App from '@/components/App'
+import PropertyPanel from '@/components/panels/PropertyPanel'
 import MoveTool from '@/components/toolbar/MoveTool/MoveTool'
 import PenTool from '@/components/toolbar/PenTool/PenTool'
 import Shapes from '@/components/toolbar/Shapes/Shapes'
@@ -15,6 +16,7 @@ define('pen-tool', PenTool)
 define('shapes-tool', Shapes)
 define('text-tool', Text)
 define('toolbar-component', Toolbar)
+define('property-panel', PropertyPanel)
 
 // 渲染主应用
 render(<svg-editor-app></svg-editor-app>, document.getElementById('app'))
