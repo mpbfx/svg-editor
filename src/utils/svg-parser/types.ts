@@ -1,6 +1,19 @@
 // types.ts —— SVG 导入解析相关类型（不重复定义 Shape）
 
-import type { Shape } from '@/stores/shapeStore'
+interface Shape {
+  id: string
+  type: 'rect' | 'circle' | 'line' | 'path'
+  attrs: {
+    x: number
+    y: number
+    width?: number
+    height?: number
+    radius?: number
+    points?: number[] // 折线
+    d?: string // path
+    [key: string]: string | number | number[] | undefined
+  }
+}
 
 // 统一样式字典（CSS 声明值以字符串形式进入解析层，后续再落库/渲染时做转换）
 export type StyleMap = Record<string, string | undefined>
