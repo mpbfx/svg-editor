@@ -22,11 +22,8 @@ export default class Layout extends Component<Record<string, never>, LayoutState
         {/* 主体区域：左中右三栏布局 */}
         <main style="display: flex; flex-direction: row; flex: 1; min-height: 0;">
           {/* 左侧工具栏 */}
-          <aside style="width: 4rem; background-color:rgba(21, 185, 81, 0.77); border-right: 1px solid #e9ecef; display: flex; flex-direction: column; align-items: center; justify-content: space-start; padding: 0.8rem; gap: 0.75rem; box-shadow: 2px 0 4px rgba(0, 0, 0, 0.05);">
-            <move-tool></move-tool>
-            <shapes-tool></shapes-tool>
-            <pen-tool></pen-tool>
-            <text-tool></text-tool>
+          <aside style="width: 6rem; background-color:#ffffff; display: flex; flex-direction: column; align-items: center; justify-content: space-start; box-shadow: 2px 0 4px rgba(0, 0, 0, 0.05);">
+            <toolbar-component></toolbar-component>
           </aside>
           {/* 中间画布 */}
           <section style="flex: 1; background-color: #ffffff; position: relative;">

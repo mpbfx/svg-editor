@@ -160,17 +160,15 @@ export default class Shapes extends Component<Record<string, never>, ShapesState
       <div className="shapes-tool-container">
         <div className={`shapes-tool ${isActive ? 'active' : ''}`} onClick={this.handleClick}>
           <svg
-            width="32"
-            height="32"
+            className="icon"
             viewBox="0 0 117 117"
             fill="none"
             xmlns="http://www.w3.org/2000/svg"
           >
             {this.getShapeIcon(selectedShape)}
           </svg>
+          <span>图形</span>
           <svg
-            width="16"
-            height="16"
             viewBox="0 0 60 60"
             fill="none"
             xmlns="http://www.w3.org/2000/svg"
@@ -186,15 +184,9 @@ export default class Shapes extends Component<Record<string, never>, ShapesState
         </div>
 
         {showDropdown && (
-          <div className="shapes-dropdown">
+          <div className="dropdown-menu">
             <div className="dropdown-item" onClick={() => this.handleShapeSelect('rectangle')}>
-              <svg
-                width="20"
-                height="20"
-                viewBox="0 0 24 24"
-                fill="none"
-                xmlns="http://www.w3.org/2000/svg"
-              >
+              <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
                 <rect
                   x="3"
                   y="6"
@@ -208,37 +200,19 @@ export default class Shapes extends Component<Record<string, never>, ShapesState
               <span>矩形</span>
             </div>
             <div className="dropdown-item" onClick={() => this.handleShapeSelect('circle')}>
-              <svg
-                width="20"
-                height="20"
-                viewBox="0 0 24 24"
-                fill="none"
-                xmlns="http://www.w3.org/2000/svg"
-              >
+              <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
                 <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="2" fill="none" />
               </svg>
               <span>圆形</span>
             </div>
             <div className="dropdown-item" onClick={() => this.handleShapeSelect('triangle')}>
-              <svg
-                width="20"
-                height="20"
-                viewBox="0 0 24 24"
-                fill="none"
-                xmlns="http://www.w3.org/2000/svg"
-              >
+              <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
                 <path d="M12 2 L22 20 L2 20 Z" stroke="currentColor" strokeWidth="2" fill="none" />
               </svg>
               <span>三角形</span>
             </div>
             <div className="dropdown-item" onClick={() => this.handleShapeSelect('line')}>
-              <svg
-                width="20"
-                height="20"
-                viewBox="0 0 24 24"
-                fill="none"
-                xmlns="http://www.w3.org/2000/svg"
-              >
+              <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
                 <line x1="3" y1="21" x2="21" y2="3" stroke="currentColor" strokeWidth="2" />
               </svg>
               <span>直线</span>
