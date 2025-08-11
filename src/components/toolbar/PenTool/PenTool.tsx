@@ -84,6 +84,20 @@ export default class PenTool extends Component<PenToolProps> {
   pathClosed = signal<boolean>(false)
   previewPoint = signal<{ x: number; y: number } | null>(null)
 
+  // 悬浮高亮状态
+  hoveredPathIndex = signal<{ pathIndex: number; segmentIndex: number } | null>(null)
+
+  // 使用 Konva 段命中替代手写悬浮检测，无需节流
+
+  // 悬浮预览点状态
+  hoverPreviewPoint = signal<{
+    x: number
+    y: number
+    pathIndex: number
+    segmentIndex: number
+    t?: number
+  } | null>(null)
+
   // 线条样式状态
   strokeWidthState = signal<number>(this.props.strokeWidth || 1)
   dashPreset = signal<'solid' | 'dashed' | 'dotted'>(
@@ -98,8 +112,17 @@ export default class PenTool extends Component<PenToolProps> {
   private stage: Konva.Stage | null = null
   private layer: Konva.Layer | null = null
 
-  // 主路径形状（自定义 Shape，统一批量绘制）
-  private pathShape: Konva.Shape | null = null
+  // 主路径形状（Konva.Path）
+  private pathShape: Konva.Path | null = null
+
+  // 高亮路径形状（Konva.Path，用于高亮选中点相关的路径段）
+  private highlightShape: Konva.Path | null = null
+
+  // 悬浮高亮路径形状（Konva.Path，用于高亮鼠标悬浮的路径段）
+  private hoverHighlightShape: Konva.Path | null = null
+
+  // 悬浮预览点形状（显示在路径段中间可点击添加新点）
+  private hoverPreviewPointShape: Konva.Circle | null = null
 
   // 预览线（Konva.Line，支持 bezier）
   private previewLine: Konva.Line | null = null
@@ -107,11 +130,37 @@ export default class PenTool extends Component<PenToolProps> {
   // 控制柄分组（点与控制柄）
   private pointGripsGroup: Konva.Group | null = null
   private controlGripsGroup: Konva.Group | null = null
+  // 段命中分组（不可见，用于段级 hover/事件）
+  private segmentHitGroup: Konva.Group | null = null
 
   // 常量
   private readonly GRIP_RADIUS = 4
   private readonly CONTROL_RADIUS = 3
   private readonly CLICK_TOLERANCE = 6
+  // 段命中额外扩展宽度（在视觉线宽基础上增加，便于命中）
+  private readonly SEGMENT_HIT_EXTRA = 20
+
+  // 渲染缓存与节流
+  private lastMainPathData = ''
+  private lastHighlightData = ''
+  private lastHoverHighlightData = ''
+  private segmentRebuildScheduled = false
+
+  // 将零散的绘制统一调度到下一帧，避免频繁 batchDraw
+  private drawScheduled = false
+  private requestDraw() {
+    if (!this.layer || this.drawScheduled) return
+    this.drawScheduled = true
+    requestAnimationFrame(() => {
+      this.drawScheduled = false
+      if (this.layer) this.layer.batchDraw()
+    })
+  }
+
+  // 统一 ID 生成，减少重复字符串模板
+  private generatePointId() {
+    return `point_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`
+  }
 
   static override css = `
     :host {
@@ -289,20 +338,68 @@ export default class PenTool extends Component<PenToolProps> {
     this.layer = new Konva.Layer()
     this.stage.add(this.layer)
 
-    // 使用Konva.Shape创建自定义路径形状，性能更好
-    this.pathShape = new Konva.Shape({
-      sceneFunc: (context, shape) => {
-        this.drawCustomPath(context)
-        context.fillStrokeShape(shape)
-      },
+    // 使用 Konva.Path 基于 SVG path data 绘制主路径
+    this.pathShape = new Konva.Path({
+      data: '',
       stroke: this.props.strokeColor || '#2563eb',
       strokeWidth: this.strokeWidthState.value,
       dash: this.getDashArray(),
       fill: 'transparent',
       lineCap: 'round',
       lineJoin: 'round',
+      perfectDrawEnabled: false,
+      listening: false,
     })
     this.layer.add(this.pathShape)
+
+    // 创建高亮路径（Konva.Path）
+    this.highlightShape = new Konva.Path({
+      data: '',
+      stroke: '#ef4444',
+      strokeWidth: (this.strokeWidthState.value || 1) + 1,
+      fill: 'transparent',
+      lineCap: 'round',
+      lineJoin: 'round',
+      visible: false,
+      perfectDrawEnabled: false,
+      listening: false,
+    })
+    this.layer.add(this.highlightShape)
+
+    // 创建悬浮高亮路径（Konva.Path）
+    this.hoverHighlightShape = new Konva.Path({
+      data: '',
+      stroke: '#10b981',
+      strokeWidth: (this.strokeWidthState.value || 1) + 1,
+      fill: 'transparent',
+      lineCap: 'round',
+      lineJoin: 'round',
+      visible: false,
+      perfectDrawEnabled: false,
+      listening: false,
+    })
+    this.layer.add(this.hoverHighlightShape)
+
+    // 段命中分组（用于段级 hover/命中，保持不可见）
+    this.segmentHitGroup = new Konva.Group({ listening: true })
+    this.layer.add(this.segmentHitGroup)
+
+    // 创建悬浮预览点形状，用于在路径段中间显示可添加的预览点
+    this.hoverPreviewPointShape = new Konva.Circle({
+      radius: 4,
+      fill: '#4A90E2',
+      stroke: '#ffffff',
+      strokeWidth: 2,
+      visible: false,
+      listening: false,
+      opacity: 0.8,
+      perfectDrawEnabled: false,
+      // 添加鼠标悬浮效果
+      shadowColor: '#4A90E2',
+      shadowBlur: 8,
+      shadowOpacity: 0.3,
+    })
+    this.layer.add(this.hoverPreviewPointShape)
 
     // 创建预览线（支持贝塞尔）
     this.previewLine = new Konva.Line({
@@ -310,6 +407,7 @@ export default class PenTool extends Component<PenToolProps> {
       strokeWidth: 1,
       dash: [5, 5],
       visible: false,
+      perfectDrawEnabled: false,
       bezier: false, // 动态设置
     })
     this.layer.add(this.previewLine)
@@ -319,6 +417,10 @@ export default class PenTool extends Component<PenToolProps> {
     this.controlGripsGroup = new Konva.Group()
     this.layer.add(this.pointGripsGroup)
     this.layer.add(this.controlGripsGroup)
+
+    // 初始渲染一次
+    this.updateMainPathData()
+    this.rebuildSegmentHitShapes()
 
     // 绑定事件
     this.bindEvents()
@@ -341,94 +443,114 @@ export default class PenTool extends Component<PenToolProps> {
     if (!this.pathShape) return
     this.pathShape.strokeWidth(this.strokeWidthState.value)
     this.pathShape.dash(this.getDashArray())
-    this.layer?.batchDraw()
+
+    // 同时更新高亮路径的线宽（比主路径稍粗）
+    if (this.highlightShape) {
+      this.highlightShape.strokeWidth((this.strokeWidthState.value || 1) + 2)
+    }
+
+    this.scheduleRebuildSegmentHitShapes()
+    this.requestDraw()
   }
 
-  /** 使用 Konva 原生 Canvas API 绘制所有路径 */
-  private drawCustomPath(context: Konva.Context) {
-    // 合并绘制：一次 beginPath，避免后绘制清空之前路径
-    context.beginPath()
-
+  /** 汇总并更新主路径（Konva.Path.data） */
+  private updateMainPathData() {
+    if (!this.pathShape) return
+    const parts: string[] = []
     // 已完成路径
-    this.completedPaths.value.forEach(completed => {
-      if (completed.points.length === 0) return
-      this.drawSinglePath(context, completed.points, completed.closed)
+    this.completedPaths.value.forEach(item => {
+      const d = this.generateSVGPathFromPoints(item.points, item.closed)
+      if (d) parts.push(d)
     })
-
     // 当前编辑路径
-    const currentPoints = this.pathPoints.value
-    if (currentPoints.length > 0) {
-      this.drawSinglePath(context, currentPoints, false) // false表示编辑中的路径
+    if (this.pathPoints.value.length > 0) {
+      const d = this.generateSVGPathFromPoints(this.pathPoints.value, this.pathClosed.value)
+      if (d) parts.push(d)
+    }
+    const nextData = parts.join(' ')
+    if (nextData !== this.lastMainPathData) {
+      this.pathShape.data(nextData)
+      this.lastMainPathData = nextData
     }
   }
 
-  /** 绘制单条路径 */
-  private drawSinglePath(context: Konva.Context, points: PathPoint[], isCompleted: boolean) {
-    if (points.length === 0) return
-
-    points.forEach((point, index) => {
-      switch (point.type) {
-        case 'M':
-          context.moveTo(point.x, point.y)
-          break
-        case 'L':
-          context.lineTo(point.x, point.y)
-          break
-        case 'C':
-          if (point.cp1) {
-            const prevPoint = index > 0 ? points[index - 1] : null
-
-            // 段首控制点使用上一个点的 cp2；缺省退化为 prev 坐标（尖角）
-            const firstControl = prevPoint
-              ? this.computeFirstControl(prevPoint, point)
-              : { x: point.x, y: point.y }
-
-            // 使用 bezierCurveTo
-            context.bezierCurveTo(
-              firstControl.x,
-              firstControl.y,
-              point.cp1.x,
-              point.cp1.y,
-              point.x,
-              point.y
-            )
-          } else {
-            // 无控制点：直线
-            context.lineTo(point.x, point.y)
-          }
-          break
-      }
+  /** 段命中形状重建调度（合帧） */
+  private scheduleRebuildSegmentHitShapes() {
+    if (this.segmentRebuildScheduled) return
+    this.segmentRebuildScheduled = true
+    requestAnimationFrame(() => {
+      this.segmentRebuildScheduled = false
+      this.rebuildSegmentHitShapes()
     })
-
-    // 完成路径总是闭合；编辑中的依据 pathClosed
-    const shouldClosePath =
-      isCompleted || (points === this.pathPoints.value && this.pathClosed.value)
-
-    if (shouldClosePath) {
-      const firstPoint = points[0]
-      const lastPoint = points[points.length - 1]
-      if (points.length > 1) {
-        const firstControl = this.computeFirstControl(lastPoint, firstPoint)
-        const endControl = firstPoint.cp1
-          ? { x: firstPoint.cp1.x, y: firstPoint.cp1.y }
-          : { x: firstPoint.x, y: firstPoint.y }
-        const shouldUseBezier = !!(lastPoint.cp2 || firstPoint.cp1)
-        if (shouldUseBezier) {
-          context.bezierCurveTo(
-            firstControl.x,
-            firstControl.y,
-            endControl.x,
-            endControl.y,
-            firstPoint.x,
-            firstPoint.y
-          )
-        } else {
-          context.lineTo(firstPoint.x, firstPoint.y)
-        }
-      }
-      context.closePath()
-    }
   }
+
+  /** 获取选中点对应的路径段（以该点为终点的路径段） */
+  private getSelectedPointSegments(): Array<{ points: PathPoint[]; startIndex: number }> {
+    const selectedIndex = this.selectedPointIndex.value
+    const points = this.pathPoints.value
+
+    if (selectedIndex === null || points.length === 0) return []
+
+    const segments: Array<{ points: PathPoint[]; startIndex: number }> = []
+
+    // 核心概念：以该点为终点的路径段是这个点所对应的路径段
+    if (selectedIndex === 0) {
+      // 点0（起点）：不高亮任何路径段
+      return segments
+    } else {
+      // 其他点：对应从前一个点到该点的路径段
+      const prevPoint = points[selectedIndex - 1]
+      const currentPoint = points[selectedIndex]
+      segments.push({
+        points: [prevPoint, currentPoint],
+        startIndex: selectedIndex - 1,
+      })
+    }
+
+    return segments
+  }
+
+  /** 生成某段路径的数据（用于高亮/悬浮） */
+  private buildSegmentPathData(points: PathPoint[], segmentIndex: number, closed: boolean): string {
+    if (points.length < 2) return ''
+    const isClosingSegment = segmentIndex === points.length - 1 && closed && points.length > 2
+    const startPoint = points[segmentIndex]
+    const endPoint = isClosingSegment ? points[0] : points[segmentIndex + 1]
+
+    const m = `M ${startPoint.x.toFixed(2)} ${startPoint.y.toFixed(2)}`
+
+    if (isClosingSegment) {
+      const firstControl = this.computeFirstControl(startPoint, endPoint)
+      const endControl = endPoint.cp1
+        ? { x: endPoint.cp1.x, y: endPoint.cp1.y }
+        : { x: endPoint.x, y: endPoint.y }
+      const shouldUseBezier = !!(startPoint.cp2 || endPoint.cp1)
+      if (shouldUseBezier) {
+        return (
+          m +
+          ` C ${firstControl.x.toFixed(2)} ${firstControl.y.toFixed(2)} ${endControl.x.toFixed(
+            2
+          )} ${endControl.y.toFixed(2)} ${endPoint.x.toFixed(2)} ${endPoint.y.toFixed(2)}`
+        )
+      }
+      return m + ` L ${endPoint.x.toFixed(2)} ${endPoint.y.toFixed(2)}`
+    }
+
+    // 普通段
+    if (endPoint.type === 'C' && endPoint.cp1) {
+      const firstControl = this.computeFirstControl(startPoint, endPoint)
+      return (
+        m +
+        ` C ${firstControl.x.toFixed(2)} ${firstControl.y.toFixed(2)} ${endPoint.cp1.x.toFixed(
+          2
+        )} ${endPoint.cp1.y.toFixed(2)} ${endPoint.x.toFixed(2)} ${endPoint.y.toFixed(2)}`
+      )
+    }
+
+    return m + ` L ${endPoint.x.toFixed(2)} ${endPoint.y.toFixed(2)}`
+  }
+
+  // 移除了自定义 Canvas 绘制，改由 Konva.Path 的 data() 统一渲染
 
   /** 绑定舞台事件（委托） */
   private bindEvents() {
@@ -458,6 +580,15 @@ export default class PenTool extends Component<PenToolProps> {
       } else {
         this.handleEditModeMouseMove(pos)
       }
+
+      // 非编辑或正在拖拽/绘制时，清除预览点与悬浮段
+      const isEdit = this.mode.value === 'edit'
+      const notDragging = this.dragState.value.mode === 'none'
+      const notDrawing = !this.isDrawing.value
+      const shouldKeepHover = isEdit && notDragging && notDrawing
+      if (!shouldKeepHover) {
+        this.clearPathHover()
+      }
     })
 
     this.stage.on('mouseup touchend', e => {
@@ -477,6 +608,11 @@ export default class PenTool extends Component<PenToolProps> {
         e.evt.preventDefault()
         this.finishPath()
       }
+    })
+
+    // 鼠标离开画布时清除悬浮状态
+    this.stage.on('mouseleave', () => {
+      this.clearPathHover()
     })
   }
 
@@ -510,6 +646,384 @@ export default class PenTool extends Component<PenToolProps> {
       : { x: prevPoint.x, y: prevPoint.y }
   }
 
+  // 路径悬浮检测
+
+  /** 在指定位置添加新的点 */
+  private addPointAtPosition(previewPoint: {
+    x: number
+    y: number
+    pathIndex: number
+    segmentIndex: number
+    t?: number
+  }) {
+    const { pathIndex, segmentIndex, x, y, t } = previewPoint
+
+    if (pathIndex === -1) {
+      // 在当前编辑路径中添加点
+      const currentPoints = [...this.pathPoints.value]
+      const { newPoints } = this.splitCurveSegment(currentPoints, segmentIndex, x, y, t)
+
+      this.pathPoints.value = newPoints
+
+      // 选中新添加的点
+      this.selectedPointIndex.value = segmentIndex + 1
+    } else {
+      // 在已完成路径中添加点
+      const completedPaths = [...this.completedPaths.value]
+      const targetPath = completedPaths[pathIndex]
+      const { newPoints } = this.splitCurveSegment(targetPath.points, segmentIndex, x, y, t)
+
+      completedPaths[pathIndex] = {
+        ...targetPath,
+        points: newPoints,
+      }
+
+      this.completedPaths.value = completedPaths
+
+      // 进入编辑模式并选中新添加的点
+      this.mode.value = 'edit'
+      this.selectedPointIndex.value = segmentIndex + 1
+
+      // 将编辑路径设置为当前编辑状态
+      this.pathPoints.value = newPoints
+
+      // 从已完成路径中移除（因为现在在编辑）
+      completedPaths.splice(pathIndex, 1)
+      this.completedPaths.value = completedPaths
+    }
+
+    // 清除悬浮状态
+    this.hoverPreviewPoint.value = null
+    this.hoveredPathIndex.value = null
+
+    // 更新显示
+    this.updateVisualization()
+    this.updateHighlightPath()
+    this.updateHoverHighlightPath()
+    this.updateHoverPreviewPoint()
+  }
+
+  // 旧的手写悬浮命中与距离函数已移除，改为基于 Konva 段命中形状
+
+  /** 获取贝塞尔曲线上指定参数t处的点 */
+  private getBezierPoint(
+    t: number,
+    p0: { x: number; y: number },
+    p1: { x: number; y: number },
+    p2: { x: number; y: number },
+    p3: { x: number; y: number }
+  ): { x: number; y: number } {
+    const u = 1 - t
+    const tt = t * t
+    const uu = u * u
+    const uuu = uu * u
+    const ttt = tt * t
+
+    return {
+      x: uuu * p0.x + 3 * uu * t * p1.x + 3 * u * tt * p2.x + ttt * p3.x,
+      y: uuu * p0.y + 3 * uu * t * p1.y + 3 * u * tt * p2.y + ttt * p3.y,
+    }
+  }
+
+  /** 计算路径段的中点 */
+  private calculateSegmentMidPoint(
+    startPoint: PathPoint,
+    endPoint: PathPoint
+  ): { x: number; y: number; t?: number } {
+    if (endPoint.type === 'L') {
+      // 直线段：简单的中点
+      return {
+        x: (startPoint.x + endPoint.x) / 2,
+        y: (startPoint.y + endPoint.y) / 2,
+        t: 0.5,
+      }
+    } else if (endPoint.type === 'C' && endPoint.cp1) {
+      // 贝塞尔曲线段：找到真正的几何中点（弧长中点）
+      const firstControl = this.computeFirstControl(startPoint, endPoint)
+      const { point, t } = this.findBezierGeometricMidpointWithParameter(
+        startPoint,
+        firstControl,
+        endPoint.cp1,
+        endPoint
+      )
+      return { x: point.x, y: point.y, t }
+    } else {
+      // 退化为直线
+      return {
+        x: (startPoint.x + endPoint.x) / 2,
+        y: (startPoint.y + endPoint.y) / 2,
+        t: 0.5,
+      }
+    }
+  }
+
+  /** 分割曲线段，保持曲线连续性 */
+  private splitCurveSegment(
+    points: PathPoint[],
+    segmentIndex: number,
+    newX: number,
+    newY: number,
+    t?: number
+  ): { newPoints: PathPoint[] } {
+    const newPoints = [...points]
+    const startPoint = points[segmentIndex]
+    const endPoint = points[segmentIndex + 1]
+
+    if (!endPoint) {
+      // 如果没有下一个点，简单添加直线点
+      newPoints.splice(segmentIndex + 1, 0, {
+        x: newX,
+        y: newY,
+        type: 'L',
+        cp1: undefined,
+        cp2: undefined,
+        id: this.generatePointId(),
+      })
+      return { newPoints }
+    }
+
+    if (endPoint.type === 'L') {
+      // 原来是直线段，添加直线点
+      newPoints.splice(segmentIndex + 1, 0, {
+        x: newX,
+        y: newY,
+        type: 'L',
+        cp1: undefined,
+        cp2: undefined,
+        id: this.generatePointId(),
+      })
+    } else if (endPoint.type === 'C' && endPoint.cp1) {
+      // 原来是曲线段，需要分割成两个曲线段
+      const firstControl = this.computeFirstControl(startPoint, endPoint)
+
+      // 使用传入的t参数，或者根据点位置计算t
+      const splitT =
+        t !== undefined
+          ? t
+          : this.findBezierParameterForPoint(
+              newX,
+              newY,
+              startPoint,
+              firstControl,
+              endPoint.cp1,
+              endPoint
+            )
+
+      const splitResult = this.splitBezierCurve(
+        splitT,
+        startPoint,
+        firstControl,
+        endPoint.cp1,
+        endPoint
+      )
+
+      // 创建新的中间点（曲线类型）：沿用左侧控制柄并镜像生成另一侧
+      const anchor = splitResult.splitPoint
+      const cp1 = splitResult.leftCp2
+      const cp2 = this.mirrorAround(anchor, cp1)
+
+      const newPoint: PathPoint = {
+        x: anchor.x,
+        y: anchor.y,
+        type: 'C',
+        cp1,
+        cp2,
+        id: this.generatePointId(),
+      }
+
+      // 更新结束点的第一个控制点
+      const updatedEndPoint: PathPoint = {
+        ...endPoint,
+        cp1: splitResult.rightCp2, // 右侧曲线的出射控制点
+      }
+
+      // 插入新点并更新结束点
+      newPoints.splice(segmentIndex + 1, 0, newPoint)
+      newPoints[segmentIndex + 2] = updatedEndPoint
+
+      // 如果起始点有cp2，需要更新它
+      if (startPoint.cp2) {
+        newPoints[segmentIndex] = {
+          ...startPoint,
+          cp2: splitResult.leftCp1,
+        }
+      }
+    }
+
+    return { newPoints }
+  }
+
+  /** 使用de Casteljau算法分割贝塞尔曲线 */
+  private splitBezierCurve(
+    t: number,
+    p0: { x: number; y: number },
+    p1: { x: number; y: number },
+    p2: { x: number; y: number },
+    p3: { x: number; y: number }
+  ): {
+    leftCp1: { x: number; y: number }
+    leftCp2: { x: number; y: number }
+    splitPoint: { x: number; y: number }
+    rightCp1: { x: number; y: number }
+    rightCp2: { x: number; y: number }
+  } {
+    // de Casteljau算法
+    const q0 = this.lerpPoint(p0, p1, t)
+    const q1 = this.lerpPoint(p1, p2, t)
+    const q2 = this.lerpPoint(p2, p3, t)
+
+    const r0 = this.lerpPoint(q0, q1, t)
+    const r1 = this.lerpPoint(q1, q2, t)
+
+    const splitPoint = this.lerpPoint(r0, r1, t)
+
+    return {
+      leftCp1: q0,
+      leftCp2: r0,
+      splitPoint,
+      rightCp1: r1,
+      rightCp2: q2,
+    }
+  }
+
+  /**
+   * 计算 `handle` 关于 `anchor` 的镜像点
+   * 等价于: mirror = 2 * anchor - handle
+   */
+  private mirrorAround(
+    anchor: { x: number; y: number },
+    handle: { x: number; y: number }
+  ): { x: number; y: number } {
+    return {
+      x: anchor.x - (handle.x - anchor.x),
+      y: anchor.y - (handle.y - anchor.y),
+    }
+  }
+
+  /** 线性插值两个点 */
+  private lerpPoint(
+    p1: { x: number; y: number },
+    p2: { x: number; y: number },
+    t: number
+  ): { x: number; y: number } {
+    return {
+      x: p1.x + (p2.x - p1.x) * t,
+      y: p1.y + (p2.y - p1.y) * t,
+    }
+  }
+
+  /** 找到贝塞尔曲线的几何中点（近似弧长中点）并返回参数t */
+  private findBezierGeometricMidpointWithParameter(
+    p0: { x: number; y: number },
+    p1: { x: number; y: number },
+    p2: { x: number; y: number },
+    p3: { x: number; y: number }
+  ): { point: { x: number; y: number }; t: number } {
+    // 使用自适应采样来估算弧长，找到真正的几何中点
+    const samples = 20 // 采样点数量
+    const segmentLengths: number[] = []
+    let totalLength = 0
+
+    // 计算每段的长度
+    for (let i = 0; i < samples; i++) {
+      const t1 = i / samples
+      const t2 = (i + 1) / samples
+      const point1 = this.getBezierPoint(t1, p0, p1, p2, p3)
+      const point2 = this.getBezierPoint(t2, p0, p1, p2, p3)
+      const length = Math.hypot(point2.x - point1.x, point2.y - point1.y)
+      segmentLengths.push(length)
+      totalLength += length
+    }
+
+    // 找到累积长度达到总长度一半的位置
+    const halfLength = totalLength / 2
+    let accumulatedLength = 0
+    let targetT = 0.5 // 默认参数中点
+
+    for (let i = 0; i < segmentLengths.length; i++) {
+      const nextLength = accumulatedLength + segmentLengths[i]
+      if (nextLength >= halfLength) {
+        // 在这个段内进行线性插值
+        const ratio = (halfLength - accumulatedLength) / segmentLengths[i]
+        targetT = (i + ratio) / samples
+        break
+      }
+      accumulatedLength = nextLength
+    }
+
+    const point = this.getBezierPoint(targetT, p0, p1, p2, p3)
+    return { point, t: targetT }
+  }
+
+  /** 找到给定点在贝塞尔曲线上的最接近参数t */
+  private findBezierParameterForPoint(
+    targetX: number,
+    targetY: number,
+    p0: { x: number; y: number },
+    p1: { x: number; y: number },
+    p2: { x: number; y: number },
+    p3: { x: number; y: number }
+  ): number {
+    let bestT = 0.5
+    let minDistance = Infinity
+
+    // 粗略搜索：使用较少的采样点找到大致区域
+    const coarseSteps = 10
+    for (let i = 0; i <= coarseSteps; i++) {
+      const t = i / coarseSteps
+      const point = this.getBezierPoint(t, p0, p1, p2, p3)
+      const distance = Math.hypot(point.x - targetX, point.y - targetY)
+      if (distance < minDistance) {
+        minDistance = distance
+        bestT = t
+      }
+    }
+
+    // 精细搜索：在最佳区域周围进行更密集的搜索
+    const searchRange = 1 / coarseSteps // 搜索范围
+    const fineSteps = 20
+    const startT = Math.max(0, bestT - searchRange / 2)
+    const endT = Math.min(1, bestT + searchRange / 2)
+
+    for (let i = 0; i <= fineSteps; i++) {
+      const t = startT + (endT - startT) * (i / fineSteps)
+      const point = this.getBezierPoint(t, p0, p1, p2, p3)
+      const distance = Math.hypot(point.x - targetX, point.y - targetY)
+      if (distance < minDistance) {
+        minDistance = distance
+        bestT = t
+      }
+    }
+
+    return bestT
+  }
+
+  /** 设置路径悬浮状态 */
+  private setPathHover(hoverInfo: { pathIndex: number; segmentIndex: number } | null) {
+    const currentHover = this.hoveredPathIndex.value
+    const bothNull = currentHover === null && hoverInfo === null
+    const sameNonNull =
+      currentHover !== null &&
+      hoverInfo !== null &&
+      currentHover.pathIndex === hoverInfo.pathIndex &&
+      currentHover.segmentIndex === hoverInfo.segmentIndex
+    if (bothNull || sameNonNull) return
+    this.hoveredPathIndex.value = hoverInfo
+
+    // 更新悬浮高亮显示
+    this.updateHoverHighlightPath()
+
+    // 更新悬浮预览点显示
+    this.updateHoverPreviewPoint()
+  }
+
+  /** 清除路径悬浮状态 */
+  private clearPathHover() {
+    this.setPathHover(null)
+    this.hoverPreviewPoint.value = null
+    this.updateHoverPreviewPoint()
+  }
+
   /** 生成预览线点序列（Konva.Line） */
   private createBezierPreviewPoints(
     startPoint: PathPoint,
@@ -536,7 +1050,7 @@ export default class PenTool extends Component<PenToolProps> {
     if (points.length === 0 || !this.isDrawing.value) {
       if (this.previewLine) {
         this.previewLine.visible(false)
-        this.layer?.batchDraw()
+        this.requestDraw()
       }
       return
     }
@@ -605,8 +1119,9 @@ export default class PenTool extends Component<PenToolProps> {
         this.previewLine.dash([5, 5])
       }
 
-      this.previewLine.visible(true)
-      this.layer?.batchDraw()
+      // 仅当数据变化时才触发可见与重绘
+      if (!this.previewLine.visible()) this.previewLine.visible(true)
+      this.requestDraw()
     }
   }
 
@@ -660,7 +1175,7 @@ export default class PenTool extends Component<PenToolProps> {
 
     // 隐藏预览线：拖拽创建把手时不显示到下一点的预览
     this.previewLine?.visible(false)
-    this.layer?.batchDraw()
+    this.requestDraw()
 
     // 创建新锚点
     const updatedPoints = this.pathPoints.value
@@ -676,14 +1191,14 @@ export default class PenTool extends Component<PenToolProps> {
         x: pos.x,
         y: pos.y,
         type: 'M',
-        id: `point_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+        id: this.generatePointId(),
       }
     } else if (updatedPoints.length === 0) {
       newPoint = {
         x: pos.x,
         y: pos.y,
         type: 'M',
-        id: `point_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+        id: this.generatePointId(),
       }
     } else if (shouldCreateCurve) {
       // 曲线点：与预览线控制逻辑一致
@@ -708,14 +1223,14 @@ export default class PenTool extends Component<PenToolProps> {
         y: pos.y,
         type: 'C',
         cp1: cp1,
-        id: `point_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+        id: this.generatePointId(),
       }
     } else {
       newPoint = {
         x: pos.x,
         y: pos.y,
         type: 'L',
-        id: `point_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+        id: this.generatePointId(),
       }
     }
 
@@ -756,6 +1271,8 @@ export default class PenTool extends Component<PenToolProps> {
     }
 
     this.dragState.value = { mode: 'none' }
+    // 拖拽流程结束后再重建段命中，避免拖拽过程反复销毁/创建
+    this.scheduleRebuildSegmentHitShapes()
   }
 
   // 编辑模式事件
@@ -780,6 +1297,12 @@ export default class PenTool extends Component<PenToolProps> {
       return
     }
 
+    // 若当前存在段中点预览，则优先插入新点
+    if (this.hoverPreviewPoint.value) {
+      this.addPointAtPosition(this.hoverPreviewPoint.value)
+      return
+    }
+
     // 点击在空白处 - 清除选择
     this.clearSelection()
   }
@@ -800,6 +1323,7 @@ export default class PenTool extends Component<PenToolProps> {
 
   private handleEditModeMouseUp(_pos: { x: number; y: number }, _evt: MouseEvent) {
     this.dragState.value = { mode: 'none' }
+    this.scheduleRebuildSegmentHitShapes()
   }
 
   // 辅助方法
@@ -808,10 +1332,8 @@ export default class PenTool extends Component<PenToolProps> {
     const points = this.pathPoints.value
     for (let i = 0; i < points.length; i++) {
       const point = points[i]
-      const distance = Math.sqrt(Math.pow(pos.x - point.x, 2) + Math.pow(pos.y - point.y, 2))
-      if (distance <= this.CLICK_TOLERANCE) {
-        return i
-      }
+      const distance = Math.hypot(pos.x - point.x, pos.y - point.y)
+      if (distance <= this.CLICK_TOLERANCE) return i
     }
     return -1
   }
@@ -824,17 +1346,13 @@ export default class PenTool extends Component<PenToolProps> {
     for (let i = 0; i < points.length; i++) {
       const point = points[i]
       if (point.cp1) {
-        const distance = Math.sqrt(
-          Math.pow(pos.x - point.cp1.x, 2) + Math.pow(pos.y - point.cp1.y, 2)
-        )
+        const distance = Math.hypot(pos.x - point.cp1.x, pos.y - point.cp1.y)
         if (distance <= this.CLICK_TOLERANCE) {
           return { pointIndex: i, controlType: 'cp1' }
         }
       }
       if (point.cp2) {
-        const distance = Math.sqrt(
-          Math.pow(pos.x - point.cp2.x, 2) + Math.pow(pos.y - point.cp2.y, 2)
-        )
+        const distance = Math.hypot(pos.x - point.cp2.x, pos.y - point.cp2.y)
         if (distance <= this.CLICK_TOLERANCE) {
           return { pointIndex: i, controlType: 'cp2' }
         }
@@ -855,7 +1373,7 @@ export default class PenTool extends Component<PenToolProps> {
     const dx = pos.x - dragStart.x
     const dy = pos.y - dragStart.y
 
-    const dragDistance = Math.sqrt(dx * dx + dy * dy)
+    const dragDistance = Math.hypot(dx, dy)
     if (dragDistance < 5) {
       return
     }
@@ -910,12 +1428,111 @@ export default class PenTool extends Component<PenToolProps> {
     } else {
       this.selectedPointIndex.value = index
     }
+    this.updateHighlightPath()
     this.updateVisualization()
   }
 
   private clearSelection() {
     this.selectedPointIndex.value = null
+    this.updateHighlightPath()
     this.updateVisualization()
+  }
+
+  /** 更新高亮路径的显示状态 */
+  private updateHighlightPath() {
+    if (!this.highlightShape) return
+
+    const selectedIndex = this.selectedPointIndex.value
+    const hasSelection = selectedIndex !== null && this.mode.value === 'edit'
+    const segments = this.getSelectedPointSegments()
+
+    if (hasSelection && segments.length > 0) {
+      // 更新高亮路径的数据与线宽
+      const dParts: string[] = []
+      for (const seg of segments) {
+        const segPath = this.buildSegmentPathData(
+          this.pathPoints.value,
+          seg.startIndex,
+          this.pathClosed.value
+        )
+        dParts.push(segPath)
+      }
+      const d = dParts.join(' ')
+      if (d !== this.lastHighlightData) {
+        this.highlightShape.data(d)
+        this.lastHighlightData = d
+      }
+      this.highlightShape.strokeWidth((this.strokeWidthState.value || 1) + 2)
+      this.highlightShape.visible(true)
+      this.requestDraw()
+    } else {
+      this.highlightShape.visible(false)
+      this.requestDraw()
+    }
+  }
+
+  /** 更新悬浮高亮路径的显示状态 */
+  private updateHoverHighlightPath() {
+    if (!this.hoverHighlightShape) return
+
+    const hoverInfo = this.hoveredPathIndex.value
+
+    if (hoverInfo) {
+      // 计算该段路径数据
+      const { pathIndex, segmentIndex } = hoverInfo
+      let points: PathPoint[] = []
+      let closed = false
+
+      if (pathIndex === -1) {
+        points = this.pathPoints.value
+        closed = this.pathClosed.value
+      } else {
+        const cp = this.completedPaths.value[pathIndex]
+        if (cp) {
+          points = cp.points
+          closed = cp.closed
+        }
+      }
+
+      if (points.length > 0 && segmentIndex >= 0) {
+        const d = this.buildSegmentPathData(points, segmentIndex, closed)
+        if (d !== this.lastHoverHighlightData) {
+          this.hoverHighlightShape.data(d)
+          this.lastHoverHighlightData = d
+        }
+        this.hoverHighlightShape.strokeWidth((this.strokeWidthState.value || 1) + 1)
+        this.hoverHighlightShape.visible(true)
+        this.requestDraw()
+      } else {
+        this.hoverHighlightShape.visible(false)
+        this.requestDraw()
+      }
+    } else {
+      this.hoverHighlightShape.visible(false)
+      this.requestDraw()
+    }
+  }
+
+  /** 更新悬浮预览点显示 */
+  private updateHoverPreviewPoint() {
+    if (!this.hoverPreviewPointShape) return
+
+    const previewPoint = this.hoverPreviewPoint.value
+    const mode = this.mode.value
+
+    // 只在编辑模式下显示预览点
+    if (previewPoint && mode === 'edit') {
+      this.hoverPreviewPointShape.x(previewPoint.x)
+      this.hoverPreviewPointShape.y(previewPoint.y)
+      this.hoverPreviewPointShape.visible(true)
+      // 视觉反馈：根据是否可点击调整透明度和半径
+      this.hoverPreviewPointShape.opacity(0.9)
+      this.hoverPreviewPointShape.radius(4)
+      this.requestDraw()
+    } else {
+      this.hoverPreviewPointShape.visible(false)
+      this.requestDraw()
+    }
   }
 
   private startPointDrag(pointIndex: number, pos: { x: number; y: number }) {
@@ -924,6 +1541,7 @@ export default class PenTool extends Component<PenToolProps> {
       pointIndex,
       startPos: pos,
     }
+    // 拖拽开始：暂停命中段重建
   }
 
   private startControlDrag(
@@ -936,6 +1554,7 @@ export default class PenTool extends Component<PenToolProps> {
       controlType: controlInfo.controlType,
       startPos: pos,
     }
+    // 拖拽开始：暂停命中段重建
   }
 
   private updatePointPosition(pointIndex: number, pos: { x: number; y: number }) {
@@ -984,11 +1603,8 @@ export default class PenTool extends Component<PenToolProps> {
     const draggedControl = { x: pos.x, y: pos.y }
 
     // 与锚点向量
-    const vx = draggedControl.x - anchor.x
-    const vy = draggedControl.y - anchor.y
-
     // 对侧控制柄为关于锚点的镜像
-    const mirrored = { x: anchor.x - vx, y: anchor.y - vy }
+    const mirrored = this.mirrorAround(anchor, draggedControl)
 
     // 同步两侧把手
     const nextPointState = {
@@ -1054,7 +1670,7 @@ export default class PenTool extends Component<PenToolProps> {
       this.pathClosed.value = false
     }
 
-    this.layer?.batchDraw()
+    this.requestDraw()
     this.emitPathUpdated()
   }
 
@@ -1068,6 +1684,7 @@ export default class PenTool extends Component<PenToolProps> {
     this.mode.value = 'edit'
     this.isDrawing.value = false
     this.previewLine?.visible(false)
+    this.updateHighlightPath()
     this.updateVisualization()
   }
 
@@ -1103,7 +1720,7 @@ export default class PenTool extends Component<PenToolProps> {
     if (prevPoint && nextPoint) {
       const dx = nextPoint.x - prevPoint.x
       const dy = nextPoint.y - prevPoint.y
-      const length = Math.sqrt(dx * dx + dy * dy) * 0.25
+      const length = Math.hypot(dx, dy) * 0.25
       const angle = Math.atan2(dy, dx)
 
       cp1 = {
@@ -1117,7 +1734,7 @@ export default class PenTool extends Component<PenToolProps> {
     } else if (prevPoint) {
       const dx = point.x - prevPoint.x
       const dy = point.y - prevPoint.y
-      const length = Math.sqrt(dx * dx + dy * dy) * 0.33
+      const length = Math.hypot(dx, dy) * 0.33
       const angle = Math.atan2(dy, dx)
 
       cp1 = {
@@ -1131,7 +1748,7 @@ export default class PenTool extends Component<PenToolProps> {
     } else if (nextPoint) {
       const dx = nextPoint.x - point.x
       const dy = nextPoint.y - point.y
-      const length = Math.sqrt(dx * dx + dy * dy) * 0.33
+      const length = Math.hypot(dx, dy) * 0.33
       const angle = Math.atan2(dy, dx)
 
       cp1 = {
@@ -1167,11 +1784,112 @@ export default class PenTool extends Component<PenToolProps> {
   /** 刷新路径与控制柄的可视化 */
   private updateVisualization() {
     // 使用Konva的batchDraw优化性能
-    this.pathShape?.getLayer()?.batchDraw()
+    this.updateMainPathData()
+    this.scheduleRebuildSegmentHitShapes()
+    this.updateHighlightPath()
+    this.updateHoverHighlightPath()
     this.updatePointGrips()
     this.updateControlGrips()
-    this.layer?.batchDraw()
+    this.requestDraw()
     this.emitPathUpdated()
+  }
+
+  /** 重建段命中形状，使用 Konva 的 hitStrokeWidth 做段级命中与 hover */
+  private rebuildSegmentHitShapes() {
+    if (!this.layer || !this.segmentHitGroup) return
+
+    // 仅在编辑模式、非拖拽且非绘制时开启命中监听
+    const activeForHover =
+      this.mode.value === 'edit' && this.dragState.value.mode === 'none' && !this.isDrawing.value
+    this.segmentHitGroup.listening(activeForHover)
+    this.segmentHitGroup.visible(true)
+    // 只绑定一次 group 级别的 mouseleave，用于在离开整个命中区域时清理
+    this.segmentHitGroup.off('mouseleave')
+    this.segmentHitGroup.on('mouseleave', () => {
+      if (this.stage) this.stage.container()!.style.cursor = 'crosshair'
+      this.clearPathHover()
+    })
+
+    // 若当前不需要 hover 命中，跳过重建，降低频繁更新的开销
+    if (!activeForHover) return
+
+    // 清空旧的段命中形状
+    this.segmentHitGroup.destroyChildren()
+
+    const addShapeForSegment = (
+      points: PathPoint[],
+      closed: boolean,
+      pathIndex: number,
+      segmentIndex: number
+    ) => {
+      if (points.length < 2) return
+      const d = this.buildSegmentPathData(points, segmentIndex, closed)
+      if (!d) return
+
+      const hitWidth = (this.strokeWidthState.value || 1) + this.SEGMENT_HIT_EXTRA
+
+      const segShape = new Konva.Path({
+        data: d,
+        stroke: '#000000',
+        strokeWidth: Math.max(this.strokeWidthState.value || 1, 1),
+        lineCap: 'round',
+        lineJoin: 'round',
+        opacity: 0.001, // 几乎不可见，但仍参与可视与命中绘制
+        hitStrokeWidth: hitWidth,
+        perfectDrawEnabled: false,
+        shadowForStrokeEnabled: false,
+        listening: activeForHover,
+      })
+
+      // 悬浮时更新预览点与高亮段
+      const onHover = () => {
+        const isClosing = segmentIndex === points.length - 1 && closed && points.length > 2
+        const start = points[segmentIndex]
+        const end = isClosing ? points[0] : points[segmentIndex + 1]
+        const mid = this.calculateSegmentMidPoint(start, end)
+        this.hoverPreviewPoint.value = {
+          x: mid.x,
+          y: mid.y,
+          pathIndex,
+          segmentIndex,
+          t: mid.t,
+        }
+        this.setPathHover({ pathIndex, segmentIndex })
+        if (this.stage) this.stage.container()!.style.cursor = 'pointer'
+      }
+
+      segShape.on('mouseenter', onHover)
+      segShape.on('mousemove', onHover)
+
+      // 点击段中点插入点
+      segShape.on('click', () => {
+        const previewPoint = this.hoverPreviewPoint.value
+        if (previewPoint) {
+          this.addPointAtPosition(previewPoint)
+        }
+      })
+
+      this.segmentHitGroup!.add(segShape)
+    }
+
+    // 为已完成路径创建段命中
+    for (let p = 0; p < this.completedPaths.value.length; p++) {
+      const cp = this.completedPaths.value[p]
+      const pts = cp.points
+      for (let s = 0; s < pts.length - 1; s++) addShapeForSegment(pts, cp.closed, p, s)
+      if (cp.closed && pts.length > 2) addShapeForSegment(pts, true, p, pts.length - 1)
+    }
+
+    // 为当前编辑路径创建段命中
+    const curr = this.pathPoints.value
+    if (curr.length > 1) {
+      for (let s = 0; s < curr.length - 1; s++)
+        addShapeForSegment(curr, this.pathClosed.value, -1, s)
+      if (this.pathClosed.value && curr.length > 2)
+        addShapeForSegment(curr, true, -1, curr.length - 1)
+    }
+
+    this.requestDraw()
   }
 
   /** 刷新锚点可视化（抓手） */
@@ -1192,6 +1910,7 @@ export default class PenTool extends Component<PenToolProps> {
         stroke: '#ffffff',
         strokeWidth: 2,
         visible: this.mode.value === 'edit' || this.isDrawing.value,
+        perfectDrawEnabled: false,
         draggable: this.mode.value === 'edit',
       })
 
@@ -1256,6 +1975,7 @@ export default class PenTool extends Component<PenToolProps> {
       stroke: '#94a3b8',
       strokeWidth: 1,
       dash: [3, 3],
+      perfectDrawEnabled: false,
       listening: false,
     })
     this.controlGripsGroup?.add(line1)
@@ -1266,6 +1986,7 @@ export default class PenTool extends Component<PenToolProps> {
       stroke: '#94a3b8',
       strokeWidth: 1,
       dash: [3, 3],
+      perfectDrawEnabled: false,
       listening: false,
     })
     this.controlGripsGroup?.add(line2)
@@ -1278,6 +1999,7 @@ export default class PenTool extends Component<PenToolProps> {
       fill: '#ef4444',
       stroke: '#ffffff',
       strokeWidth: 1,
+      perfectDrawEnabled: false,
       draggable: interactive,
       listening: interactive,
     })
@@ -1298,6 +2020,7 @@ export default class PenTool extends Component<PenToolProps> {
       fill: '#3b82f6',
       stroke: '#ffffff',
       strokeWidth: 1,
+      perfectDrawEnabled: false,
       draggable: interactive,
       listening: interactive,
     })
@@ -1344,6 +2067,7 @@ export default class PenTool extends Component<PenToolProps> {
     }
     this.mode.value = next
     this.selectedPointIndex.value = null
+    this.updateHighlightPath()
     this.updateVisualization()
   }
 
@@ -1351,6 +2075,8 @@ export default class PenTool extends Component<PenToolProps> {
   private clearPath() {
     this.pathPoints.value = []
     this.completedPaths.value = [] // 清空所有路径包括已完成的
+    this.selectedPointIndex.value = null
+    this.updateHighlightPath()
     this.updateVisualization()
     this.emitPathCleared()
   }
@@ -1368,6 +2094,7 @@ export default class PenTool extends Component<PenToolProps> {
     this.pathClosed.value = picked.closed
     this.selectedPointIndex.value = null
     this.isDrawing.value = false
+    this.updateHighlightPath()
     this.updateVisualization()
   }
 
@@ -1392,6 +2119,7 @@ export default class PenTool extends Component<PenToolProps> {
 
     this.pathPoints.value = updatedPoints
     this.selectedPointIndex.value = null
+    this.updateHighlightPath()
     this.updateVisualization()
   }
 
