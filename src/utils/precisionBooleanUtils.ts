@@ -1,0 +1,807 @@
+import polygonClipping from 'polygon-clipping'
+import { BooleanOpType, BooleanResult, ShapeObject } from '../types'
+
+export interface Point {
+  x: number
+  y: number
+}
+
+// 使用polygon-clipping库的类型
+type PCPolygon = polygonClipping.Polygon
+type PCMultiPolygon = polygonClipping.MultiPolygon
+
+// 精确布尔运算工具类
+export class PrecisionBooleanUtils {
+  
+  // 执行精确的布尔运算
+  static performPrecisionBooleanOperation(
+    shape1: ShapeObject,
+    shape2: ShapeObject,
+    opType: BooleanOpType
+  ): BooleanResult {
+    try {
+      console.log(`🔧 执行精确布尔运算: ${opType}`, { shape1, shape2 })
+
+      // 将图形转换为多边形
+      const polygon1 = this.shapeToPolygon(shape1)
+      const polygon2 = this.shapeToPolygon(shape2)
+
+      if (!polygon1 || !polygon2) {
+        return {
+          success: false,
+          pathData: '',
+          error: '无法将图形转换为多边形',
+          operationType: opType,
+          inputShapes: [shape1, shape2],
+          timestamp: Date.now(),
+        }
+      }
+
+      // 执行布尔运算
+      let result: PCMultiPolygon
+      
+      switch (opType) {
+        case 'union':
+          result = polygonClipping.union(polygon1, polygon2)
+          break
+        case 'intersect':
+          result = polygonClipping.intersection(polygon1, polygon2)
+          break
+        case 'subtract':
+          result = polygonClipping.difference(polygon1, polygon2)
+          break
+        case 'xor':
+          result = polygonClipping.xor(polygon1, polygon2)
+          break
+        default:
+          throw new Error(`不支持的布尔运算类型: ${opType}`)
+      }
+
+      console.log(`✅ 布尔运算完成，结果多边形数量: ${result.length}`)
+
+      // 将结果转换为SVG路径
+      const pathData = this.multiPolygonToPath(result)
+      
+      if (!pathData) {
+        console.warn('⚠️ 布尔运算结果为空')
+        return {
+          success: false,
+          pathData: '',
+          error: `${this.getOperationChineseName(opType)}运算结果为空`,
+          operationType: opType,
+          inputShapes: [shape1, shape2],
+          timestamp: Date.now(),
+        }
+      }
+
+      // 计算结果的边界框
+      const bounds = this.calculatePathBounds(result)
+
+      return {
+        success: true,
+        pathData,
+        resultShape: {
+          id: `result-${Date.now()}`,
+          type: 'path',
+          x: bounds.x,
+          y: bounds.y,
+          width: bounds.width,
+          height: bounds.height,
+          pathData,
+          selected: false,
+        },
+        operationType: opType,
+        inputShapes: [shape1, shape2],
+        timestamp: Date.now(),
+      }
+
+    } catch (error) {
+      console.error('❌ 精确布尔运算失败:', error)
+      return {
+        success: false,
+        pathData: '',
+        error: error instanceof Error ? error.message : '未知错误',
+        operationType: opType,
+        inputShapes: [shape1, shape2],
+        timestamp: Date.now(),
+      }
+    }
+  }
+
+  // 将图形转换为多边形格式
+  private static shapeToPolygon(shape: ShapeObject): PCPolygon | null {
+    try {
+      console.log(`🔄 转换图形到多边形: ${shape.type}`, shape)
+      
+      if (shape.type === 'rect') {
+        return this.rectangleToPolygon(shape)
+      } else if (shape.type === 'circle') {
+        return this.circleToPolygon(shape)
+      } else if (shape.type === 'ellipse') {
+        return this.ellipseToPolygon(shape)
+      } else if (shape.type === 'polygon') {
+        return this.polygonToPolygon(shape)
+      } else if (shape.type === 'line') {
+        return this.lineToPolygon(shape)
+      } else if (shape.type === 'path' && shape.pathData) {
+        return this.pathToPolygon(shape.pathData, shape.x, shape.y)
+      } else {
+        console.warn('❌ 不支持的图形类型:', shape.type)
+        return null
+      }
+    } catch (error) {
+      console.error('❌ 图形转换失败:', error)
+      return null
+    }
+  }
+
+  // 矩形转多边形
+  private static rectangleToPolygon(shape: ShapeObject): PCPolygon {
+    const x = shape.x
+    const y = shape.y
+    const width = shape.width || 0
+    const height = shape.height || 0
+
+    // 矩形的四个顶点，按逆时针顺序
+    // polygon-clipping使用 [x, y] 数组格式
+    const ring: [number, number][] = [
+      [x, y],
+      [x + width, y],
+      [x + width, y + height],
+      [x, y + height],
+      [x, y] // 闭合路径
+    ]
+
+    // 返回多边形格式：外环
+    return [ring]
+  }
+
+  // 圆形转多边形（近似）
+  private static circleToPolygon(shape: ShapeObject, segments: number = 32): PCPolygon {
+    const centerX = shape.x
+    const centerY = shape.y
+    const radius = shape.radius || 0
+
+    const ring: [number, number][] = []
+    
+    // 生成圆周上的点
+    for (let i = 0; i < segments; i++) {
+      const angle = (2 * Math.PI * i) / segments
+      const x = centerX + radius * Math.cos(angle)
+      const y = centerY + radius * Math.sin(angle)
+      ring.push([x, y])
+    }
+    
+    // 闭合路径
+    ring.push(ring[0])
+
+    // 返回多边形格式：外环
+    return [ring]
+  }
+
+  // 椭圆转多边形（近似）
+  private static ellipseToPolygon(shape: ShapeObject, segments: number = 32): PCPolygon {
+    const centerX = shape.x
+    const centerY = shape.y
+    const radiusX = shape.radiusX || shape.width! / 2 || 0
+    const radiusY = shape.radiusY || shape.height! / 2 || 0
+
+    const ring: [number, number][] = []
+    
+    // 生成椭圆周上的点
+    for (let i = 0; i < segments; i++) {
+      const angle = (2 * Math.PI * i) / segments
+      const x = centerX + radiusX * Math.cos(angle)
+      const y = centerY + radiusY * Math.sin(angle)
+      ring.push([x, y])
+    }
+    
+    // 闭合路径
+    ring.push(ring[0])
+
+    // 返回多边形格式：外环
+    return [ring]
+  }
+
+  // 多边形转多边形（已经是多边形格式）
+  private static polygonToPolygon(shape: ShapeObject): PCPolygon {
+    if (!shape.points || shape.points.length < 6) {
+      console.warn('❌ 多边形点数据不足')
+      return []
+    }
+
+    const ring: [number, number][] = []
+    
+    // 解析点数组 [x1, y1, x2, y2, ...]
+    for (let i = 0; i < shape.points.length; i += 2) {
+      if (i + 1 < shape.points.length) {
+        ring.push([shape.points[i], shape.points[i + 1]])
+      }
+    }
+    
+    // 确保路径闭合
+    if (ring.length > 0 && 
+        (ring[ring.length - 1][0] !== ring[0][0] || ring[ring.length - 1][1] !== ring[0][1])) {
+      ring.push(ring[0])
+    }
+
+    // 返回多边形格式：外环
+    return [ring]
+  }
+
+  // 线段转多边形（为线段添加宽度）
+  private static lineToPolygon(shape: ShapeObject, strokeWidth: number = 2): PCPolygon {
+    if (!shape.points || shape.points.length < 4) {
+      console.warn('❌ 线段点数据不足')
+      return []
+    }
+
+    const x1 = shape.points[0]
+    const y1 = shape.points[1]
+    const x2 = shape.points[2]
+    const y2 = shape.points[3]
+
+    // 计算线段方向和垂直方向
+    const dx = x2 - x1
+    const dy = y2 - y1
+    const length = Math.sqrt(dx * dx + dy * dy)
+    
+    if (length === 0) {
+      // 点线段，创建一个小圆
+      return this.circleToPolygon({ ...shape, x: x1, y: y1, radius: strokeWidth / 2 }, 8)
+    }
+
+    // 单位向量
+    const ux = dx / length
+    const uy = dy / length
+
+    // 垂直单位向量
+    const vx = -uy
+    const vy = ux
+
+    // 计算线段的四个角点
+    const halfWidth = strokeWidth / 2
+    const ring: [number, number][] = [
+      [x1 + vx * halfWidth, y1 + vy * halfWidth],
+      [x2 + vx * halfWidth, y2 + vy * halfWidth],
+      [x2 - vx * halfWidth, y2 - vy * halfWidth],
+      [x1 - vx * halfWidth, y1 - vy * halfWidth],
+      [x1 + vx * halfWidth, y1 + vy * halfWidth] // 闭合
+    ]
+
+    return [ring]
+  }
+
+  // SVG路径转多边形（增强版本）
+  private static pathToPolygon(pathData: string, offsetX: number = 0, offsetY: number = 0): PCPolygon | null {
+    try {
+      console.log('🔍 解析SVG路径:', pathData)
+      
+      // 规范化路径数据
+      const normalizedPath = this.normalizePath(pathData)
+      const commands = this.parsePathCommands(normalizedPath)
+      
+      const ring: [number, number][] = []
+      let currentX = 0
+      let currentY = 0
+      let startX = 0
+      let startY = 0
+
+      for (const command of commands) {
+        const { type, coords } = command
+
+        switch (type.toUpperCase()) {
+          case 'M': // Move to
+            if (coords.length >= 2) {
+              currentX = type === 'M' ? coords[0] : currentX + coords[0]
+              currentY = type === 'M' ? coords[1] : currentY + coords[1]
+              startX = currentX
+              startY = currentY
+              ring.push([currentX, currentY])
+            }
+            break
+
+          case 'L': // Line to
+            if (coords.length >= 2) {
+              currentX = type === 'L' ? coords[0] : currentX + coords[0]
+              currentY = type === 'L' ? coords[1] : currentY + coords[1]
+              ring.push([currentX, currentY])
+            }
+            break
+
+          case 'H': // Horizontal line
+            if (coords.length >= 1) {
+              currentX = type === 'H' ? coords[0] : currentX + coords[0]
+              ring.push([currentX, currentY])
+            }
+            break
+
+          case 'V': // Vertical line
+            if (coords.length >= 1) {
+              currentY = type === 'V' ? coords[0] : currentY + coords[0]
+              ring.push([currentX, currentY])
+            }
+            break
+
+          case 'C': // Cubic Bezier curve
+            if (coords.length >= 6) {
+              const cp1x = type === 'C' ? coords[0] : currentX + coords[0]
+              const cp1y = type === 'C' ? coords[1] : currentY + coords[1]
+              const cp2x = type === 'C' ? coords[2] : currentX + coords[2]
+              const cp2y = type === 'C' ? coords[3] : currentY + coords[3]
+              const endX = type === 'C' ? coords[4] : currentX + coords[4]
+              const endY = type === 'C' ? coords[5] : currentY + coords[5]
+              
+              // 将贝塞尔曲线分段为直线
+              const bezierPoints = this.bezierToPoints(
+                currentX, currentY, cp1x, cp1y, cp2x, cp2y, endX, endY
+              )
+              ring.push(...bezierPoints.slice(1)) // 跳过起点
+              
+              currentX = endX
+              currentY = endY
+            }
+            break
+
+          case 'Q': // Quadratic Bezier curve
+            if (coords.length >= 4) {
+              const cpx = type === 'Q' ? coords[0] : currentX + coords[0]
+              const cpy = type === 'Q' ? coords[1] : currentY + coords[1]
+              const endX = type === 'Q' ? coords[2] : currentX + coords[2]
+              const endY = type === 'Q' ? coords[3] : currentY + coords[3]
+              
+              // 将二次贝塞尔曲线分段为直线
+              const bezierPoints = this.quadraticBezierToPoints(
+                currentX, currentY, cpx, cpy, endX, endY
+              )
+              ring.push(...bezierPoints.slice(1)) // 跳过起点
+              
+              currentX = endX
+              currentY = endY
+            }
+            break
+
+          case 'A': // Arc
+            if (coords.length >= 7) {
+              const rx = coords[0]
+              const ry = coords[1]
+              const rotation = coords[2]
+              const largeArc = coords[3]
+              const sweep = coords[4]
+              const endX = type === 'A' ? coords[5] : currentX + coords[5]
+              const endY = type === 'A' ? coords[6] : currentY + coords[6]
+              
+              // 将弧线分段为直线
+              const arcPoints = this.arcToPoints(
+                currentX, currentY, rx, ry, rotation, largeArc, sweep, endX, endY
+              )
+              ring.push(...arcPoints.slice(1)) // 跳过起点
+              
+              currentX = endX
+              currentY = endY
+            }
+            break
+
+          case 'Z': // Close path
+            if (ring.length > 0 && 
+                (ring[ring.length - 1][0] !== startX || ring[ring.length - 1][1] !== startY)) {
+              ring.push([startX, startY])
+            }
+            break
+        }
+      }
+
+      if (ring.length < 3) {
+        console.warn('❌ 路径点数不足，无法形成多边形')
+        return null
+      }
+
+      // 确保路径闭合
+      if (ring.length > 0 && 
+          (ring[ring.length - 1][0] !== ring[0][0] || ring[ring.length - 1][1] !== ring[0][1])) {
+        ring.push(ring[0])
+      }
+
+      // 应用位移偏移量
+      if (offsetX !== 0 || offsetY !== 0) {
+        console.log(`🔄 应用路径偏移: (${offsetX}, ${offsetY})`)
+        for (let i = 0; i < ring.length; i++) {
+          ring[i][0] += offsetX
+          ring[i][1] += offsetY
+        }
+      }
+
+      console.log('✅ 路径解析完成，生成', ring.length, '个点')
+      return [ring]
+    } catch (error) {
+      console.error('❌ 路径解析失败:', error)
+      return null
+    }
+  }
+
+  // 规范化路径数据
+  private static normalizePath(pathData: string): string {
+    return pathData
+      .trim()
+      .replace(/,/g, ' ')
+      .replace(/\s+/g, ' ')
+      .replace(/([MLHVCSQTAZ])\s*/gi, '$1 ')
+  }
+
+  // 解析路径命令
+  private static parsePathCommands(pathData: string): Array<{ type: string; coords: number[] }> {
+    const commands: Array<{ type: string; coords: number[] }> = []
+    const regex = /([MLHVCSQTAZ])\s*([^MLHVCSQTAZ]*)/gi
+    let match
+
+    while ((match = regex.exec(pathData)) !== null) {
+      const type = match[1]
+      const coordString = match[2].trim()
+      const coords = coordString
+        ? coordString.split(/\s+/).map(Number).filter(n => !isNaN(n))
+        : []
+
+      commands.push({ type, coords })
+    }
+
+    return commands
+  }
+
+  // 三次贝塞尔曲线转点集
+  private static bezierToPoints(
+    x0: number, y0: number, x1: number, y1: number,
+    x2: number, y2: number, x3: number, y3: number,
+    segments: number = 20
+  ): [number, number][] {
+    const points: [number, number][] = []
+    
+    for (let i = 0; i <= segments; i++) {
+      const t = i / segments
+      const t2 = t * t
+      const t3 = t2 * t
+      const mt = 1 - t
+      const mt2 = mt * mt
+      const mt3 = mt2 * mt
+
+      const x = mt3 * x0 + 3 * mt2 * t * x1 + 3 * mt * t2 * x2 + t3 * x3
+      const y = mt3 * y0 + 3 * mt2 * t * y1 + 3 * mt * t2 * y2 + t3 * y3
+
+      points.push([x, y])
+    }
+
+    return points
+  }
+
+  // 二次贝塞尔曲线转点集
+  private static quadraticBezierToPoints(
+    x0: number, y0: number, x1: number, y1: number, x2: number, y2: number,
+    segments: number = 15
+  ): [number, number][] {
+    const points: [number, number][] = []
+    
+    for (let i = 0; i <= segments; i++) {
+      const t = i / segments
+      const t2 = t * t
+      const mt = 1 - t
+      const mt2 = mt * mt
+
+      const x = mt2 * x0 + 2 * mt * t * x1 + t2 * x2
+      const y = mt2 * y0 + 2 * mt * t * y1 + t2 * y2
+
+      points.push([x, y])
+    }
+
+    return points
+  }
+
+  // 弧线转点集
+  private static arcToPoints(
+    x1: number, y1: number, rx: number, ry: number, rotation: number, // eslint-disable-line @typescript-eslint/no-unused-vars
+    largeArc: number, sweep: number, x2: number, y2: number, // eslint-disable-line @typescript-eslint/no-unused-vars
+    segments: number = 20
+  ): [number, number][] {
+    const points: [number, number][] = []
+    
+    // 简化处理：将弧线近似为椭圆段
+    const centerX = (x1 + x2) / 2
+    const centerY = (y1 + y2) / 2
+    const dx = x2 - x1
+    const dy = y2 - y1
+    const distance = Math.sqrt(dx * dx + dy * dy)
+
+    // 如果半径太小，直接连线
+    if (rx < distance / 2 || ry < distance / 2) {
+      points.push([x1, y1])
+      points.push([x2, y2])
+      return points
+    }
+
+    // 计算起始角度和结束角度
+    const startAngle = Math.atan2(y1 - centerY, x1 - centerX)
+    const endAngle = Math.atan2(y2 - centerY, x2 - centerX)
+    
+    let deltaAngle = endAngle - startAngle
+    if (sweep === 0 && deltaAngle > 0) deltaAngle -= 2 * Math.PI
+    if (sweep === 1 && deltaAngle < 0) deltaAngle += 2 * Math.PI
+
+    for (let i = 0; i <= segments; i++) {
+      const t = i / segments
+      const angle = startAngle + deltaAngle * t
+      const x = centerX + rx * Math.cos(angle)
+      const y = centerY + ry * Math.sin(angle)
+      points.push([x, y])
+    }
+
+    return points
+  }
+
+  // 多边形转SVG路径
+  private static multiPolygonToPath(multiPolygon: PCMultiPolygon): string {
+    if (!multiPolygon || multiPolygon.length === 0) {
+      return ''
+    }
+
+    const pathSegments: string[] = []
+
+    multiPolygon.forEach(polygon => {
+      polygon.forEach(ring => {
+        if (ring.length < 3) return
+
+        let pathSegment = ''
+        
+        // 移动到第一个点
+        pathSegment += `M ${ring[0][0]} ${ring[0][1]}`
+        
+        // 连接到其他点
+        for (let i = 1; i < ring.length - 1; i++) { // 排除最后一个重复点
+          pathSegment += ` L ${ring[i][0]} ${ring[i][1]}`
+        }
+        
+        // 闭合路径
+        pathSegment += ' Z'
+        
+        pathSegments.push(pathSegment)
+      })
+    })
+
+    return pathSegments.join(' ')
+  }
+
+  // 计算多边形边界框
+  private static calculatePathBounds(multiPolygon: PCMultiPolygon): { x: number, y: number, width: number, height: number } {
+    if (!multiPolygon || multiPolygon.length === 0) {
+      return { x: 0, y: 0, width: 0, height: 0 }
+    }
+
+    let minX = Infinity
+    let minY = Infinity
+    let maxX = -Infinity
+    let maxY = -Infinity
+
+    multiPolygon.forEach(polygon => {
+      polygon.forEach(ring => {
+        ring.forEach(point => {
+          const x = point[0]
+          const y = point[1]
+          minX = Math.min(minX, x)
+          minY = Math.min(minY, y)
+          maxX = Math.max(maxX, x)
+          maxY = Math.max(maxY, y)
+        })
+      })
+    })
+
+    if (minX === Infinity) {
+      return { x: 0, y: 0, width: 0, height: 0 }
+    }
+
+    return {
+      x: minX,
+      y: minY,
+      width: maxX - minX,
+      height: maxY - minY
+    }
+  }
+
+  // 验证两个图形是否可以执行布尔运算
+  static canPerformPrecisionBooleanOperation(shape1: ShapeObject, shape2: ShapeObject): boolean {
+    const supportedTypes = ['rect', 'circle', 'ellipse', 'polygon', 'line', 'path']
+    const shape1Supported = supportedTypes.includes(shape1.type)
+    const shape2Supported = supportedTypes.includes(shape2.type)
+    
+    console.log('🔍 验证布尔运算支持:', {
+      shape1: { type: shape1.type, supported: shape1Supported },
+      shape2: { type: shape2.type, supported: shape2Supported }
+    })
+    
+    return shape1Supported && shape2Supported
+  }
+
+  // 获取操作描述
+  static getOperationDescription(opType: BooleanOpType): string {
+    const descriptions = {
+      'union': '并集 - 合并两个图形',
+      'intersect': '交集 - 保留重叠部分',
+      'subtract': '差集 - 从第一个图形减去第二个图形',
+      'xor': '异或 - 保留非重叠部分'
+    }
+    return descriptions[opType] || opType
+  }
+
+  // 创建测试形状
+  static createTestShapes(): { shape1: ShapeObject, shape2: ShapeObject } {
+    const shape1: ShapeObject = {
+      id: 'test-rect',
+      type: 'rect',
+      x: 100,
+      y: 100,
+      width: 150,
+      height: 100,
+      selected: false
+    }
+
+    const shape2: ShapeObject = {
+      id: 'test-circle',
+      type: 'circle',
+      x: 200,
+      y: 150,
+      radius: 80,
+      selected: false
+    }
+
+    return { shape1, shape2 }
+  }
+
+  // 创建复杂测试形状
+  static createComplexTestShapes(): { shape1: ShapeObject, shape2: ShapeObject } {
+    const shape1: ShapeObject = {
+      id: 'complex-polygon',
+      type: 'polygon',
+      x: 0,
+      y: 0,
+      points: [
+        150, 120,  // 起点
+        250, 120,  // 右上
+        270, 180,  // 右中
+        230, 220,  // 右下
+        150, 200,  // 左下
+        120, 160   // 左中
+      ],
+      selected: false
+    }
+
+    const shape2: ShapeObject = {
+      id: 'complex-ellipse',
+      type: 'ellipse',
+      x: 200,
+      y: 170,
+      radiusX: 80,
+      radiusY: 50,
+      selected: false
+    }
+
+    return { shape1, shape2 }
+  }
+
+  // 创建星形测试图形
+  static createStarTestShapes(): { shape1: ShapeObject, shape2: ShapeObject } {
+    const shape1: ShapeObject = {
+      id: 'star-path',
+      type: 'path',
+      x: 0,
+      y: 0,
+      pathData: this.createStarPath(200, 180, 60, 5),
+      selected: false
+    }
+
+    const shape2: ShapeObject = {
+      id: 'circle-overlay',
+      type: 'circle',
+      x: 200,
+      y: 180,
+      radius: 45,
+      selected: false
+    }
+
+    return { shape1, shape2 }
+  }
+
+  // 创建星形路径
+  private static createStarPath(centerX: number, centerY: number, radius: number, points: number): string {
+    const outerRadius = radius
+    const innerRadius = radius * 0.4
+    let path = ''
+
+    for (let i = 0; i < points * 2; i++) {
+      const angle = (i * Math.PI) / points
+      const r = i % 2 === 0 ? outerRadius : innerRadius
+      const x = centerX + r * Math.cos(angle - Math.PI / 2)
+      const y = centerY + r * Math.sin(angle - Math.PI / 2)
+      
+      if (i === 0) {
+        path += `M ${x} ${y}`
+      } else {
+        path += ` L ${x} ${y}`
+      }
+    }
+    
+    path += ' Z'
+    return path
+  }
+
+  // 创建心形测试图形
+  static createHeartTestShapes(): { shape1: ShapeObject, shape2: ShapeObject } {
+    const shape1: ShapeObject = {
+      id: 'heart-path',
+      type: 'path',
+      x: 0,
+      y: 0,
+      pathData: this.createHeartPath(200, 180, 50),
+      selected: false
+    }
+
+    const shape2: ShapeObject = {
+      id: 'rect-overlay',
+      type: 'rect',
+      x: 170,
+      y: 160,
+      width: 60,
+      height: 40,
+      selected: false
+    }
+
+    return { shape1, shape2 }
+  }
+
+  // 创建心形路径
+  private static createHeartPath(centerX: number, centerY: number, size: number): string {
+    const x = centerX
+    const y = centerY
+    const s = size
+
+    return `M ${x} ${y + s * 0.3} 
+            C ${x - s * 0.5} ${y - s * 0.3}, ${x - s} ${y - s * 0.1}, ${x - s * 0.5} ${y + s * 0.1}
+            C ${x - s * 0.3} ${y + s * 0.3}, ${x} ${y + s * 0.6}, ${x} ${y + s}
+            C ${x} ${y + s * 0.6}, ${x + s * 0.3} ${y + s * 0.3}, ${x + s * 0.5} ${y + s * 0.1}
+            C ${x + s} ${y - s * 0.1}, ${x + s * 0.5} ${y - s * 0.3}, ${x} ${y + s * 0.3} Z`
+  }
+
+  // 获取操作类型的中文名称
+  private static getOperationChineseName(opType: BooleanOpType): string {
+    const names = {
+      'union': '并集',
+      'intersect': '交集',
+      'subtract': '差集',
+      'xor': '异或'
+    }
+    return names[opType] || opType
+  }
+
+  // 验证多边形数据是否有效
+  private static validatePolygon(polygon: PCPolygon): boolean {
+    if (!polygon || polygon.length === 0) {
+      return false
+    }
+    
+    // 检查每个环
+    for (const ring of polygon) {
+      if (!ring || ring.length < 3) {
+        return false
+      }
+      
+      // 检查是否有有效的坐标
+      for (const point of ring) {
+        if (!Array.isArray(point) || point.length < 2 || 
+            typeof point[0] !== 'number' || typeof point[1] !== 'number' ||
+            !isFinite(point[0]) || !isFinite(point[1])) {
+          return false
+        }
+      }
+    }
+    
+    return true
+  }
+}
+
+// 导出默认实例
+export default PrecisionBooleanUtils
