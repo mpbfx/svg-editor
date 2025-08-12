@@ -1,6 +1,6 @@
 // App.tsx
 import Konva from 'konva'
-import { Component } from 'omi'
+import { Component, tag } from 'omi'
 
 import Path from './path'
 
@@ -17,12 +17,13 @@ const TRIANGLE_SHAPE = {
     shadowBlur: 4,
   },
 }
+
 // 矩形定义（宽60，高52）
 const RECTANGLE_SHAPE = {
   id: 'rectangle-1',
   type: 'path',
   attrs: {
-    d: 'M0 0 H60 V52 H0 Z', // 从 (0,0) 开始，向右60，向下52，向左60，闭合
+    d: 'M0 0 H60 V52 H0 Z',
     fill: 'blue',
     stroke: 'darkblue',
     strokeWidth: 3,
@@ -30,12 +31,52 @@ const RECTANGLE_SHAPE = {
     shadowBlur: 4,
   },
 }
+
 type AppState = Record<never, never>
 
-class App extends Component<AppState> {
+@tag('svg-layout')
+export default class App extends Component<AppState> {
   stage: Konva.Stage | null = null
   layer: Konva.Layer | null = null
   transformer: Konva.Transformer | null = null
+
+  /**
+   * 初始化 Konva 画布
+   */
+  private initKonva(container: HTMLElement) {
+    // 防止重复初始化
+    if (this.stage) return
+
+    this.stage = new Konva.Stage({
+      container,
+      width: 1000,
+      height: 500,
+    })
+
+    this.layer = new Konva.Layer()
+    this.stage.add(this.layer)
+
+    this.transformer = new Konva.Transformer()
+    this.layer.add(this.transformer)
+
+    // 初始化 Path 模块
+    Path.setup(this.layer, this.transformer, this.stage)
+
+    this.layer.draw()
+    console.log('✅ Konva 初始化完成')
+  }
+
+  /**
+   * 销毁 Konva 实例，释放资源
+   */
+  private destroyKonva() {
+    if (this.stage) {
+      this.stage.destroy()
+      this.stage = null
+      this.layer = null
+      this.transformer = null
+    }
+  }
 
   override render() {
     return (
@@ -58,7 +99,6 @@ class App extends Component<AppState> {
                 onClick={() => {
                   const data = Path.getSelectedData()
                   if (data) {
-                    // 你可以弹窗、显示在页面上、发送给后端等
                     alert(JSON.stringify(data, null, 2))
                   } else {
                     alert('当前没有选中任何图形')
@@ -84,26 +124,8 @@ class App extends Component<AppState> {
             <div
               id="container"
               ref={el => {
-                // console.log('🔴 ref 回调被触发，el:', el)
                 if (el && !this.stage) {
-                  // 初始化 Konva
-                  this.stage = new Konva.Stage({
-                    container: el,
-                    width: 1000,
-                    height: 500,
-                  })
-
-                  this.layer = new Konva.Layer()
-                  this.stage.add(this.layer)
-
-                  this.transformer = new Konva.Transformer()
-                  this.layer.add(this.transformer)
-
-                  // ✅ 初始化 Path 模块，传入 stage
-                  Path.setup(this.layer, this.transformer, this.stage)
-
-                  this.layer.draw()
-                  // console.log('✅ Konva 初始化完成')
+                  this.initKonva(el)
                 }
               }}
               className="w-[1000px] h-[500px] bg-gray-50 border border-gray-300 mx-auto mt-4 cursor-default"
@@ -115,15 +137,10 @@ class App extends Component<AppState> {
     )
   }
 
-  // 组件卸载时清理
+  /**
+   * 组件卸载时清理资源
+   */
   override uninstall() {
-    if (this.stage) {
-      this.stage.destroy()
-      this.stage = null
-      this.layer = null
-      this.transformer = null
-    }
+    this.destroyKonva()
   }
 }
-
-export default App
