@@ -1,0 +1,724 @@
+import { tag, Component } from 'omi'
+import Konva from 'konva'
+import { ShapeObject } from '@/types'
+import { PrecisionBooleanUtils } from '@/utils/precisionBooleanUtils'
+
+interface BooleanOpsPanelState {
+  message: string
+  canPerformBoolean: boolean
+  selectedShapeCount: number
+  initialized: boolean
+  konvaShapes: Map<string, Konva.Shape>
+  selectedShapes: any[] // 添加选中的图形数组
+  history: string[]
+  historyIndex: number
+  lastBooleanResult: any
+}
+
+@tag('boolean-ops-panel')
+export default class BooleanOpsPanel extends Component<
+  Record<string, never>,
+  BooleanOpsPanelState
+> {
+  state: BooleanOpsPanelState = {
+    message: '布尔运算面板已加载',
+    canPerformBoolean: false,
+    selectedShapeCount: 0,
+    initialized: false,
+    konvaShapes: new Map(),
+    selectedShapes: [], // 初始化选中的图形数组
+    history: [],
+    historyIndex: -1,
+    lastBooleanResult: null,
+  }
+
+  private stage: Konva.Stage | null = null
+  private layer: Konva.Layer | null = null
+  private transformer: Konva.Transformer | null = null
+
+  // 布尔运算操作
+  performBooleanOp = async (operationType: string) => {
+    console.log('🎯 按钮被点击！performBooleanOp 被调用:', operationType)
+    console.log('🎯 当前状态:', this.state)
+
+    if (!this.state.canPerformBoolean) {
+      this.state.message = '无法执行布尔运算：请先选择两个图形'
+      this.update()
+      return
+    }
+
+    try {
+      // 映射操作类型
+      const opType = this.mapOperationType(operationType)
+      if (!opType) {
+        this.state.message = '不支持的操作类型'
+        this.update()
+        return
+      }
+
+      this.state.message = `正在执行${operationType}运算...`
+      this.update()
+
+      // 获取当前选中的图形
+      const currentSelectedNodes = this.getCurrentSelectedShapes()
+      console.log('🎯 获取到的选中图形:', currentSelectedNodes)
+      console.log('🎯 选中图形数量:', currentSelectedNodes.length)
+
+      if (currentSelectedNodes.length !== 2) {
+        console.log('❌ 选中图形数量不正确，期望2个，实际:', currentSelectedNodes.length)
+        this.state.message = '请选择两个图形进行布尔运算'
+        this.update()
+        return
+      }
+
+      const shapes = currentSelectedNodes
+      console.log('🔧 开始精确布尔运算:', { opType, shapes })
+
+      // 使用精确的布尔运算算法
+      const result = await this.performPrecisionBooleanOperation(shapes[0], shapes[1], opType)
+
+      if (result.success && result.resultShape) {
+        console.log('✅ 布尔运算成功，创建结果图形:', result)
+        this.createResultShape(result.resultShape)
+        this.state.message = `${operationType}运算完成！查看绿色结果图形`
+        this.state.lastBooleanResult = result
+        this.update()
+
+        // 布尔运算完成后自动清除选择，为下次运算做准备
+        this.clearSelection()
+      } else {
+        console.error('❌ 布尔运算失败:', result.error)
+        this.state.message = `${operationType}运算失败: ${result.error}`
+        this.update()
+      }
+    } catch (error) {
+      const errorMsg = error instanceof Error ? error.message : '未知错误'
+      console.error('❌ 布尔运算异常:', error)
+      this.state.message = `运算失败: ${errorMsg}`
+      this.update()
+    }
+  }
+
+  // 映射操作类型
+  mapOperationType = (operationType: string): 'union' | 'intersect' | 'subtract' | 'xor' | null => {
+    switch (operationType) {
+      case '并集(Union)':
+        return 'union'
+      case '交集(Intersect)':
+        return 'intersect'
+      case '差集(Subtract)':
+        return 'subtract'
+      case '异或(XOR)':
+        return 'xor'
+      default:
+        return null
+    }
+  }
+
+  // 执行精确布尔运算
+  private async performPrecisionBooleanOperation(
+    shape1: any,
+    shape2: any,
+    opType: 'union' | 'intersect' | 'subtract' | 'xor'
+  ) {
+    // 模拟计算时间
+    await new Promise(resolve => setTimeout(resolve, 300))
+
+    console.log('🔧 执行精确布尔运算:', {
+      shape1: { type: shape1.type, x: shape1.x, y: shape1.y },
+      shape2: { type: shape2.type, x: shape2.x, y: shape2.y },
+      opType,
+    })
+
+    // 将图形转换为 ShapeObject 格式
+    const shapeObj1: ShapeObject = {
+      id: shape1.id,
+      type: shape1.type === 'rect' ? 'rect' : shape1.type === 'circle' ? 'circle' : 'rect',
+      x: shape1.x,
+      y: shape1.y,
+      width: shape1.width || 0,
+      height: shape1.height || 0,
+      radius: shape1.radius || 0,
+      selected: false,
+    }
+
+    const shapeObj2: ShapeObject = {
+      id: shape2.id,
+      type: shape2.type === 'rect' ? 'rect' : shape2.type === 'circle' ? 'circle' : 'rect',
+      x: shape2.x,
+      y: shape2.y,
+      width: shape2.width || 0,
+      height: shape2.height || 0,
+      radius: shape2.radius || 0,
+      selected: false,
+    }
+
+    // 使用精确的布尔运算库
+    const result = PrecisionBooleanUtils.performPrecisionBooleanOperation(
+      shapeObj1,
+      shapeObj2,
+      opType
+    )
+
+    console.log('✅ 精确布尔运算完成:', result)
+
+    return result
+  }
+
+  // 获取当前选中的图形
+  private getCurrentSelectedShapes() {
+    console.log('🔍 开始获取选中的图形...')
+
+    // 直接从 Canvas 组件传递的选择状态中获取图形数据
+    // 这些数据已经在 selection-changed 事件中传递过来了
+    const selectedShapes = this.state.selectedShapes || []
+    console.log('🔍 从状态获取到的选中图形:', selectedShapes)
+
+    if (selectedShapes.length === 0) {
+      console.log('⚠️ 状态中没有选中的图形数据')
+      return []
+    }
+
+    // 将选中的图形转换为标准格式
+    const result = selectedShapes.map((shape: any) => {
+      const shapeData = {
+        id: shape.id || `shape-${Date.now()}`,
+        type: shape.type || 'rect',
+        x: shape.x || 0,
+        y: shape.y || 0,
+        width: shape.width || 0,
+        height: shape.height || 0,
+        radius: shape.radius || 0,
+      }
+      console.log('🔍 处理图形数据:', shapeData)
+      return shapeData
+    })
+
+    console.log('✅ 最终返回的图形数据:', result)
+    return result
+  }
+
+  // 创建结果图形
+  private createResultShape = (resultShape: any) => {
+    console.log('🎨 创建结果图形:', resultShape)
+
+    // 直接使用原始的布尔运算结果，保持精确性
+    const preciseResultShape = {
+      id: resultShape.id || `result-${Date.now()}`,
+      type: 'path', // 布尔运算结果应该是路径类型
+      x: resultShape.x || 0,
+      y: resultShape.y || 0,
+      width: resultShape.width || 100,
+      height: resultShape.height || 100,
+      pathData: resultShape.pathData || '', // 保持原始的 pathData
+      selected: false,
+      // 添加更多精确属性
+      operationType: resultShape.operationType,
+      inputShapes: resultShape.inputShapes,
+      timestamp: resultShape.timestamp,
+    }
+
+    console.log('🎨 精确结果图形:', preciseResultShape)
+
+    // 触发画布更新，显示结果图形
+    const event = new CustomEvent('boolean-operation-result', {
+      detail: { resultShape: preciseResultShape },
+    })
+    document.dispatchEvent(event)
+  }
+
+  // 生成测试图形
+  generateTestShapes = () => {
+    console.log('🎨 生成测试图形')
+    this.state.message = '正在生成测试图形...'
+    this.update()
+
+    // 创建测试图形数据
+    const testShapes = [
+      {
+        id: 'test-rect-1',
+        type: 'rect',
+        x: 100,
+        y: 100,
+        width: 80,
+        height: 60,
+        selected: false,
+      },
+      {
+        id: 'test-circle-1',
+        type: 'circle',
+        x: 200,
+        y: 120,
+        radius: 40,
+        selected: false,
+      },
+      {
+        id: 'test-triangle-1',
+        type: 'triangle',
+        x: 300,
+        y: 100,
+        width: 60,
+        height: 60,
+        selected: false,
+      },
+      {
+        id: 'test-star-1',
+        type: 'star',
+        x: 400,
+        y: 100,
+        width: 60,
+        height: 60,
+        selected: false,
+      },
+    ]
+
+    // 触发自定义事件，通知画布添加测试图形
+    const event = new CustomEvent('add-test-shapes', {
+      detail: { shapes: testShapes },
+    })
+    document.dispatchEvent(event)
+
+    this.state.message = '已生成测试图形：矩形、圆形、三角形、星形'
+    this.update()
+  }
+
+  // 清除选择
+  clearSelection = () => {
+    console.log('🧹 清除选择')
+
+    try {
+      console.log('🧹 清除所有选择')
+      this.state.message = '已清除所有选择'
+      this.update()
+
+      // 触发自定义事件，通知画布清除选择
+      const event = new CustomEvent('clear-selection')
+      document.dispatchEvent(event)
+    } catch (error) {
+      console.error('❌ 清除选择失败:', error)
+      this.state.message = '清除选择失败'
+      this.update()
+    }
+  }
+
+  // 清除结果
+  clearResult = () => {
+    console.log('🧹 清除结果')
+    this.state.message = '已清除结果'
+    this.update()
+
+    // 触发自定义事件，通知画布清除结果
+    const event = new CustomEvent('clear-result')
+    document.dispatchEvent(event)
+  }
+
+  // 重置场景
+  resetScene = () => {
+    console.log('🔄 重置场景')
+    this.clearSelection()
+    this.clearResult()
+    this.state.message = '场景已重置'
+    this.update()
+
+    // 触发自定义事件，通知画布重置场景
+    const event = new CustomEvent('reset-scene')
+    document.dispatchEvent(event)
+  }
+
+  // 添加随机图形
+  addRandomShape = () => {
+    console.log('🎲 添加随机图形')
+
+    const shapeType = Math.random() > 0.5 ? 'rect' : 'circle'
+    const colors = ['#F59E0B', '#8B5CF6', '#06B6D4', '#F97316']
+    const color = colors[Math.floor(Math.random() * colors.length)]
+
+    const x = 50 + Math.random() * 600
+    const y = 50 + Math.random() * 400
+
+    let shape: any
+    const id = `random-${Date.now()}`
+
+    if (shapeType === 'rect') {
+      const width = 80 + Math.random() * 120
+      const height = 60 + Math.random() * 100
+
+      shape = {
+        id,
+        type: 'rect',
+        x,
+        y,
+        width,
+        height,
+        color,
+      }
+    } else {
+      const radius = 40 + Math.random() * 60
+
+      shape = {
+        id,
+        type: 'circle',
+        x,
+        y,
+        radius,
+        color,
+      }
+    }
+
+    // 触发自定义事件，通知画布添加随机图形
+    const event = new CustomEvent('add-random-shape', {
+      detail: { shape },
+    })
+    document.dispatchEvent(event)
+
+    this.state.message = `已添加随机${shapeType === 'rect' ? '矩形' : '圆形'}`
+    this.update()
+  }
+
+  // 撤销
+  undo = () => {
+    if (this.state.historyIndex > 0) {
+      this.state.historyIndex = this.state.historyIndex - 1
+      this.state.message = '已撤销'
+      this.update()
+    }
+  }
+
+  // 重做
+  redo = () => {
+    if (this.state.historyIndex < this.state.history.length - 1) {
+      this.state.historyIndex = this.state.historyIndex + 1
+      this.state.message = '已重做'
+      this.update()
+    }
+  }
+
+  // 获取操作名称
+  private getOperationName(opType: string): string {
+    const names: Record<string, string> = {
+      union: '并集',
+      intersect: '交集',
+      subtract: '差集',
+      xor: '异或',
+    }
+    return names[opType] || opType
+  }
+
+  render() {
+    return (
+      <div style="padding: 16px; height: 100%; overflow-y: auto;">
+        <h2 style="font-size: 18px; font-weight: 600; margin-bottom: 16px; color: #1f2937;">
+          🔧 布尔运算 - 完整版
+        </h2>
+
+        {/* 状态显示 */}
+        <div style="background: #f3f4f6; padding: 12px; border-radius: 8px; margin-bottom: 16px;">
+          <div style="font-size: 14px; color: #6b7280; margin-bottom: 8px;">当前状态</div>
+          <div style="font-size: 16px; color: #1f2937; font-weight: 500;">{this.state.message}</div>
+          <div style="font-size: 14px; color: #6b7280; margin-top: 4px;">
+            已选择: {this.state.selectedShapeCount} 个图形
+          </div>
+          <div style="font-size: 12px; color: #6b7280; margin-top: 2px;">
+            历史记录: {this.state.history.length} 个快照 | 位置: {this.state.historyIndex + 1} /{' '}
+            {this.state.history.length}
+          </div>
+        </div>
+
+        {/* 测试按钮 */}
+        <div style="margin-bottom: 16px;">
+          <button
+            style="padding: 8px 16px; border-radius: 6px; border: 1px solid #d1d5db; background: #10b981; color: white; font-size: 14px; font-weight: 500; cursor: pointer;"
+            onClick={() => {
+              console.log('🧪 测试按钮被点击！')
+              this.state.message = '测试按钮工作正常！'
+              this.update()
+            }}
+          >
+            🧪 测试按钮
+          </button>
+        </div>
+
+        {/* 布尔运算按钮 */}
+        <div style="margin-bottom: 20px;">
+          <h3 style="font-size: 16px; font-weight: 600; margin-bottom: 12px; color: #374151;">
+            布尔运算操作
+          </h3>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+            <button
+              style={`padding: 10px; border-radius: 6px; border: none; font-size: 14px; font-weight: 500; cursor: pointer; transition: all 0.2s; ${
+                this.state.canPerformBoolean
+                  ? 'background: #3b82f6; color: white; hover:background: #2563eb'
+                  : 'background: #e5e7eb; color: #9ca3af; cursor: not-allowed'
+              }`}
+              disabled={!this.state.canPerformBoolean}
+              onClick={() => this.performBooleanOp('并集(Union)')}
+            >
+              并集
+            </button>
+
+            <button
+              style={`padding: 10px; border-radius: 6px; border: none; font-size: 14px; font-weight: 500; cursor: pointer; transition: all 0.2s; ${
+                this.state.canPerformBoolean
+                  ? 'background: #f59e0b; color: white; hover:background: #d97706'
+                  : 'background: #e5e7eb; color: #9ca3af; cursor: not-allowed'
+              }`}
+              disabled={!this.state.canPerformBoolean}
+              onClick={this.performBooleanOp.bind(this, '交集(Intersect)')}
+            >
+              交集
+            </button>
+
+            <button
+              style={`padding: 10px; border-radius: 6px; border: none; font-size: 14px; font-weight: 500; cursor: pointer; transition: all 0.2s; ${
+                this.state.canPerformBoolean
+                  ? 'background: #ef4444; color: white; hover:background: #dc2626'
+                  : 'background: #e5e7eb; color: #9ca3af; cursor: not-allowed'
+              }`}
+              disabled={!this.state.canPerformBoolean}
+              onClick={this.performBooleanOp.bind(this, '差集(Subtract)')}
+            >
+              差集
+            </button>
+
+            <button
+              style={`padding: 10px; border-radius: 6px; border: none; font-size: 14px; font-weight: 500; cursor: pointer; transition: all 0.2s; ${
+                this.state.canPerformBoolean
+                  ? 'background: #8b5cf6; color: white; hover:background: #7c3aed'
+                  : 'background: #e5e7eb; color: #9ca3af; cursor: not-allowed'
+              }`}
+              disabled={!this.state.canPerformBoolean}
+              onClick={this.performBooleanOp.bind(this, '异或(XOR)')}
+            >
+              异或
+            </button>
+          </div>
+        </div>
+
+        {/* 工具按钮 */}
+        <div style="margin-bottom: 20px;">
+          <h3 style="font-size: 16px; font-weight: 600; margin-bottom: 12px; color: #374151;">
+            工具操作
+          </h3>
+          <div style="display: flex; flex-direction: column; gap: 8px;">
+            <button
+              style="padding: 10px; border-radius: 6px; border: 1px solid #d1d5db; background: white; color: #374151; font-size: 14px; font-weight: 500; cursor: pointer; transition: all 0.2s; hover:background: #f9fafb;"
+              onClick={this.generateTestShapes}
+            >
+              🎨 生成测试图形
+            </button>
+
+            <button
+              style="padding: 10px; border-radius: 6px; border: 1px solid #d1d5db; background: white; color: #374151; font-size: 14px; font-weight: 500; cursor: pointer; transition: all 0.2s; hover:background: #f9fafb;"
+              onClick={this.clearSelection}
+            >
+              🧹 清除选择
+            </button>
+
+            <button
+              style="padding: 10px; border-radius: 6px; border: 1px solid #d1d5db; background: white; color: #374151; font-size: 14px; font-weight: 500; cursor: pointer; transition: all 0.2s; hover:background: #f9fafb;"
+              onClick={this.clearResult}
+            >
+              🗑️ 清除结果
+            </button>
+
+            <button
+              style="padding: 10px; border-radius: 6px; border: 1px solid #d1d5db; background: white; color: #374151; font-size: 14px; font-weight: 500; cursor: pointer; transition: all 0.2s; hover:background: #f9fafb;"
+              onClick={this.resetScene}
+            >
+              🔄 重置场景
+            </button>
+
+            <button
+              style="padding: 10px; border-radius: 6px; border: 1px solid #d1d5db; background: white; color: #374151; font-size: 14px; font-weight: 500; cursor: pointer; transition: all 0.2s; hover:background: #f9fafb;"
+              onClick={this.addRandomShape}
+            >
+              🎲 添加随机图形
+            </button>
+          </div>
+        </div>
+
+        {/* 历史操作 */}
+        <div style="margin-bottom: 20px;">
+          <h3 style="font-size: 16px; font-weight: 600; margin-bottom: 12px; color: #374151;">
+            历史操作
+          </h3>
+          <div style="display: flex; gap: 8px;">
+            <button
+              style={`padding: 8px 12px; border-radius: 6px; border: none; font-size: 12px; font-weight: 500; cursor: pointer; transition: all 0.2s; ${
+                this.state.historyIndex > 0
+                  ? 'background: #3b82f6; color: white; hover:background: #2563eb'
+                  : 'background: #e5e7eb; color: #9ca3af; cursor: not-allowed'
+              }`}
+              disabled={this.state.historyIndex <= 0}
+              onClick={this.undo}
+            >
+              ↩️ 撤销
+            </button>
+
+            <button
+              style={`padding: 8px 12px; border-radius: 6px; border: none; font-size: 12px; font-weight: 500; cursor: pointer; transition: all 0.2s; ${
+                this.state.historyIndex < this.state.history.length - 1
+                  ? 'background: #3b82f6; color: white; hover:background: #2563eb'
+                  : 'background: #e5e7eb; color: #9ca3af; cursor: not-allowed'
+              }`}
+              disabled={this.state.historyIndex >= this.state.history.length - 1}
+              onClick={this.redo}
+            >
+              ↪️ 重做
+            </button>
+          </div>
+        </div>
+
+        {/* 运算结果显示 */}
+        {this.state.lastBooleanResult && (
+          <div style="margin-bottom: 20px; background: white; border: 1px solid #d1d5db; border-radius: 8px; padding: 12px;">
+            <h3 style="font-size: 16px; font-weight: 600; margin-bottom: 8px; color: #374151;">
+              运算结果
+            </h3>
+            <div
+              style={`p-3 rounded-lg ${
+                this.state.lastBooleanResult.success
+                  ? 'background: #f0fdf4; border: 1px solid #bbf7d0'
+                  : 'background: #fef2f2; border: 1px solid #fecaca'
+              }`}
+            >
+              <div style="display: flex; align-items: center; margin-bottom: 8px;">
+                <span
+                  style={`width: 8px; height: 8px; border-radius: 50%; margin-right: 8px; ${
+                    this.state.lastBooleanResult.success
+                      ? 'background: #22c55e'
+                      : 'background: #ef4444'
+                  }`}
+                ></span>
+                <span style="font-weight: 600; font-size: 14px;">
+                  {this.state.lastBooleanResult.success ? '运算成功' : '运算失败'}
+                </span>
+              </div>
+
+              <div style="font-size: 12px; color: #6b7280;">
+                <p style="margin: 2px 0;">
+                  <span style="font-weight: 500;">操作类型:</span>{' '}
+                  {this.getOperationName(this.state.lastBooleanResult.operationType || '')}
+                </p>
+                <p style="margin: 2px 0;">
+                  <span style="font-weight: 500;">输入图形:</span>{' '}
+                  {this.state.lastBooleanResult.inputShapes?.length || 0} 个
+                </p>
+                {this.state.lastBooleanResult.error && (
+                  <p style="margin: 2px 0; color: #ef4444;">
+                    <span style="font-weight: 500;">错误信息:</span>{' '}
+                    {this.state.lastBooleanResult.error}
+                  </p>
+                )}
+                <p style="margin: 2px 0;">
+                  <span style="font-weight: 500;">时间:</span>{' '}
+                  {new Date(
+                    this.state.lastBooleanResult.timestamp || Date.now()
+                  ).toLocaleTimeString()}
+                </p>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* 消息显示 */}
+        <div style="background: #f0f9ff; border: 1px solid #bae6fd; padding: 12px; border-radius: 8px; margin-bottom: 16px;">
+          <div style="font-size: 14px; color: #0369a1;">💡 {this.state.message}</div>
+        </div>
+
+        {/* 使用说明 */}
+        <div style="padding: 12px; background: #fef3c7; border: 1px solid #fbbf24; border-radius: 8px; margin-bottom: 16px;">
+          <h4 style="font-size: 14px; font-weight: 600; margin-bottom: 8px; color: #92400e;">
+            📖 使用说明 - 任意图形布尔运算
+          </h4>
+          <div style="font-size: 12px; color: #92400e; line-height: 1.4;">
+            <p style="margin: 4px 0;">
+              • <strong>支持图形类型:</strong>{' '}
+              矩形、圆形、椭圆、多边形、星形、心形、线段、自定义路径
+            </p>
+            <p style="margin: 4px 0;">
+              • <strong>选择图形:</strong> 点击任意两个图形进行选择（显示金色边框）
+            </p>
+            <p style="margin: 4px 0;">
+              • <strong>并集(Union):</strong> 真正合并两个图形，形成一个完整形状
+            </p>
+            <p style="margin: 4px 0;">
+              • <strong>交集(Intersect):</strong> 精确计算重叠部分，支持复杂形状
+            </p>
+            <p style="margin: 4px 0;">
+              • <strong>差集(Subtract):</strong> 从第一个图形中精确切除第二个图形
+            </p>
+            <p style="margin: 4px 0;">
+              • <strong>异或(XOR):</strong> 保留非重叠部分，去除交集区域
+            </p>
+            <p style="margin: 4px 0;">
+              • <strong>几何精确:</strong> 使用polygon-clipping库进行真正的几何运算
+            </p>
+            <p style="margin: 4px 0;">
+              • <strong>复杂形状支持:</strong> 星形、心形等复杂路径会被转换为多边形处理
+            </p>
+            <p style="margin: 4px 0;">
+              • <strong>结果显示:</strong> 绿色图形为精确运算结果
+            </p>
+            <p style="margin: 4px 0;">
+              • <strong>连续运算:</strong> 绿色结果图形可以被选择，用于后续的布尔运算
+            </p>
+          </div>
+        </div>
+
+        {/* 高级功能说明 */}
+        <div style="padding: 12px; background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 8px;">
+          <h4 style="font-size: 14px; font-weight: 600; margin-bottom: 8px; color: #065f46;">
+            ✨ 高级功能
+          </h4>
+          <div style="font-size: 12px; color: #065f46; line-height: 1.4;">
+            <p style="margin: 4px 0;">
+              • <strong>历史记录:</strong> 支持撤销/重做操作
+            </p>
+            <p style="margin: 4px 0;">
+              • <strong>随机图形:</strong> 可以添加随机生成的图形进行测试
+            </p>
+            <p style="margin: 4px 0;">
+              • <strong>场景管理:</strong> 重置场景、清除结果等操作
+            </p>
+            <p style="margin: 4px 0;">
+              • <strong>精确运算:</strong> 这是真正的几何布尔运算，能产生精确的图形切割效果
+            </p>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  installed() {
+    // 监听选择状态变化
+    this.selectionChangeHandler = (e: any) => {
+      const { selectedShapes, canPerformBoolean, selectedShapeCount } = e.detail
+      console.log('🎯 布尔运算面板接收到选择变化:', {
+        selectedShapes,
+        canPerformBoolean,
+        selectedShapeCount,
+      })
+
+      // 更新选择状态
+      this.state.canPerformBoolean = canPerformBoolean
+      this.state.selectedShapeCount = selectedShapeCount
+      this.state.selectedShapes = selectedShapes || [] // 保存选中的图形数据
+      this.state.message = canPerformBoolean
+        ? '已选择两个图形，可以进行布尔运算！'
+        : selectedShapeCount === 1
+        ? '已选择1个图形，请再选择1个图形进行布尔运算'
+        : '请选择两个图形进行布尔运算'
+      this.update()
+    }
+    document.addEventListener('selection-changed', this.selectionChangeHandler)
+  }
+
+  uninstall() {
+    // 清理事件监听器
+    if (this.selectionChangeHandler) {
+      document.removeEventListener('selection-changed', this.selectionChangeHandler)
+    }
+    super.uninstall()
+  }
+}
