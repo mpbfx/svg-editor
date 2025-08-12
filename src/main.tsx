@@ -4,6 +4,7 @@ import '@/styles/index.css'
 import App from '@/components/App'
 import ImportExportPanel from '@/components/panels/ImportExportPanel'
 import PropertyPanel from '@/components/panels/PropertyPanel'
+import BooleanOpsPanel from '@/components/panels/BooleanOpsPanel'
 import MoveTool from '@/components/toolbar/MoveTool/MoveTool'
 import PenTool from '@/components/toolbar/PenTool/PenTool'
 import Shapes from '@/components/toolbar/Shapes/Shapes'
@@ -33,6 +34,9 @@ if (!customElements.get('property-panel')) {
 }
 if (!customElements.get('import-export-panel')) {
   define('import-export-panel', ImportExportPanel)
+}
+if (!customElements.get('boolean-ops-panel')) {
+  define('boolean-ops-panel', BooleanOpsPanel)
 }
 // 渲染主应用
 render(<svg-editor-app></svg-editor-app>, document.getElementById('app'))

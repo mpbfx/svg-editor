@@ -2,7 +2,7 @@ import { tag, Component } from 'omi'
 import '../canvas/Canvas'
 
 interface LayoutState {
-  activePanel: 'properties' | 'import-export'
+  activePanel: 'properties' | 'import-export' | 'boolean-ops'
 }
 
 @tag('svg-layout')
@@ -57,6 +57,18 @@ export default class Layout extends Component<Record<string, never>, LayoutState
               >
                 📁 导入导出
               </button>
+              <button
+                style={`flex: 1; padding: 12px 16px; border: none; background: ${
+                  this.state.activePanel === 'boolean-ops' ? '#ffffff' : 'transparent'
+                }; color: ${
+                  this.state.activePanel === 'boolean-ops' ? '#1f2937' : '#6b7280'
+                }; font-size: 13px; font-weight: 500; cursor: pointer; border-bottom: 2px solid ${
+                  this.state.activePanel === 'boolean-ops' ? '#3b82f6' : 'transparent'
+                }; transition: all 0.15s ease;`}
+                onClick={() => this.setState({ activePanel: 'boolean-ops' })}
+              >
+                🔧 布尔运算
+              </button>
             </div>
             {/* 面板内容 */}
             <div style="flex: 1; overflow: hidden;">
@@ -64,6 +76,7 @@ export default class Layout extends Component<Record<string, never>, LayoutState
               {this.state.activePanel === 'import-export' && (
                 <import-export-panel></import-export-panel>
               )}
+              {this.state.activePanel === 'boolean-ops' && <boolean-ops-panel></boolean-ops-panel>}
             </div>
           </aside>
         </main>

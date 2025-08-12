@@ -68,6 +68,31 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
   layer: Konva.Layer | null = null
   transformer: Konva.Transformer | null = null
   /**
+   * 更新选择状态并通知布尔运算面板
+   */
+  private updateSelectionStatus(selectedNodes: Konva.Node[]) {
+    // 创建自定义事件，通知布尔运算面板选择状态变化
+    const event = new CustomEvent('selection-changed', {
+      detail: {
+        selectedShapes: selectedNodes.map(node => ({
+          id: node.id(),
+          type: node.getClassName().toLowerCase(),
+          x: node.x(),
+          y: node.y(),
+          width: node.width ? node.width() : 0,
+          height: node.height ? node.height() : 0,
+          radius: node.radius ? node.radius() : 0,
+        })),
+        canPerformBoolean: selectedNodes.length === 2,
+        selectedShapeCount: selectedNodes.length,
+      },
+    })
+    document.dispatchEvent(event)
+
+    console.log('🎯 选择状态更新:', selectedNodes.length, '个图形被选中')
+  }
+
+  /**
    * 初始化 Konva 画布
    */
   private initKonva(container: HTMLElement) {
@@ -86,6 +111,48 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     this.transformer = new Konva.Transformer()
     this.layer.add(this.transformer)
 
+    // 添加点击事件监听器
+    this.stage.on('click tap', e => {
+      // 如果点击的是舞台本身，取消选择
+      if (e.target === this.stage) {
+        this.transformer!.nodes([])
+        this.layer!.draw()
+        // 通知布尔运算面板更新选择状态
+        this.updateSelectionStatus([])
+        return
+      }
+
+      // 如果点击的是图形，处理选择
+      if (e.target.hasName('shape')) {
+        const currentNodes = this.transformer!.nodes()
+        const clickedNode = e.target
+
+        // 检查是否已经选中了这个图形
+        const isAlreadySelected = currentNodes.includes(clickedNode)
+
+        if (e.evt.ctrlKey || e.evt.metaKey) {
+          // Ctrl/Cmd + 点击：切换选择状态
+          if (isAlreadySelected) {
+            // 取消选择
+            const newNodes = currentNodes.filter(node => node !== clickedNode)
+            this.transformer!.nodes(newNodes)
+            this.updateSelectionStatus(newNodes)
+          } else {
+            // 添加到选择
+            const newNodes = [...currentNodes, clickedNode]
+            this.transformer!.nodes(newNodes)
+            this.updateSelectionStatus(newNodes)
+          }
+        } else {
+          // 普通点击：只选择当前图形
+          this.transformer!.nodes([clickedNode])
+          this.updateSelectionStatus([clickedNode])
+        }
+
+        this.layer!.draw()
+      }
+    })
+
     // 初始化 Path 模块
     Path.setup(this.layer, this.transformer, this.stage)
 
@@ -97,6 +164,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     // 延迟初始化，确保DOM完全渲染
     setTimeout(() => {
       this.initCanvas()
+      this.initKonva() // 添加这行：初始化 Konva 画布
       this.setupEventListeners()
     }, 100)
   }
@@ -148,6 +216,239 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     }
     document.addEventListener('tool-changed', this.toolChangeHandler)
 
+    // 监听添加测试图形事件
+    this.addTestShapesHandler = (e: any) => {
+      const testShapes = e.detail.shapes
+      console.log('🎯 Canvas接收到添加图形事件:', testShapes)
+
+      if (!this.layer) {
+        console.error('❌ Konva layer 未初始化')
+        return
+      }
+
+      // 在 Konva 上创建图形
+      testShapes.forEach((shape: any) => {
+        if (shape.type === 'rect') {
+          const rect = new Konva.Rect({
+            id: shape.id,
+            x: shape.x,
+            y: shape.y,
+            width: shape.width,
+            height: shape.height,
+            stroke: '#3b82f6',
+            strokeWidth: 2,
+            fill: 'rgba(59, 130, 246, 0.1)',
+            draggable: true,
+            name: 'shape',
+          })
+          this.layer!.add(rect)
+        } else if (shape.type === 'circle') {
+          const circle = new Konva.Circle({
+            id: shape.id,
+            x: shape.x + shape.radius,
+            y: shape.y + shape.radius,
+            radius: shape.radius,
+            stroke: '#3b82f6',
+            strokeWidth: 2,
+            fill: 'rgba(59, 130, 246, 0.1)',
+            draggable: true,
+            name: 'shape',
+          })
+          this.layer!.add(circle)
+        } else if (shape.type === 'triangle') {
+          const triangle = new Konva.RegularPolygon({
+            id: shape.id,
+            x: shape.x + shape.width / 2,
+            y: shape.y + shape.height / 2,
+            sides: 3,
+            radius: Math.min(shape.width, shape.height) / 2,
+            stroke: '#ef4444',
+            strokeWidth: 2,
+            fill: 'rgba(239, 68, 68, 0.1)',
+            draggable: true,
+            name: 'shape',
+          })
+          this.layer!.add(triangle)
+        } else if (shape.type === 'star') {
+          const star = new Konva.Star({
+            id: shape.id,
+            x: shape.x + shape.width / 2,
+            y: shape.y + shape.height / 2,
+            numPoints: 5,
+            innerRadius: shape.width / 4,
+            outerRadius: shape.width / 2,
+            stroke: '#8b5cf6',
+            strokeWidth: 2,
+            fill: 'rgba(139, 92, 246, 0.1)',
+            draggable: true,
+            name: 'shape',
+          })
+          this.layer!.add(star)
+        }
+      })
+
+      // 重绘 Konva 层
+      this.layer!.draw()
+      console.log('✅ 测试图形已在 Konva 上创建')
+    }
+    document.addEventListener('add-test-shapes', this.addTestShapesHandler)
+
+    // 监听布尔运算结果事件
+    this.booleanResultHandler = (e: any) => {
+      const resultShape = e.detail.resultShape
+      console.log('🎯 Canvas接收到布尔运算结果:', resultShape)
+
+      if (!this.layer) {
+        console.error('❌ Konva layer 未初始化')
+        return
+      }
+
+      let resultNode: Konva.Shape
+
+      if (resultShape.type === 'path' && resultShape.pathData) {
+        // 对于路径类型，使用 Konva.Path 来保持精确性
+        console.log('🎨 创建精确的路径结果图形')
+        console.log('🎨 pathData:', resultShape.pathData)
+        console.log('🎨 原始坐标:', resultShape.x, resultShape.y)
+
+        // 对于 path 类型，x, y 应该设为 0，因为 pathData 已经包含了绝对坐标
+        resultNode = new Konva.Path({
+          id: `boolean-result-${Date.now()}`,
+          x: 0, // 设为 0，因为 pathData 包含绝对坐标
+          y: 0, // 设为 0，因为 pathData 包含绝对坐标
+          data: resultShape.pathData, // 使用原始的 pathData
+          stroke: '#10b981',
+          strokeWidth: 3,
+          fill: 'rgba(16, 185, 129, 0.2)',
+          draggable: true,
+          name: 'boolean-result',
+        })
+      } else {
+        // 对于其他类型，使用矩形作为后备
+        console.log('🎨 创建矩形结果图形')
+        resultNode = new Konva.Rect({
+          id: `boolean-result-${Date.now()}`,
+          x: resultShape.x,
+          y: resultShape.y,
+          width: resultShape.width,
+          height: resultShape.height,
+          stroke: '#10b981',
+          strokeWidth: 3,
+          fill: 'rgba(16, 185, 129, 0.2)',
+          draggable: true,
+          name: 'boolean-result',
+        })
+      }
+
+      this.layer!.add(resultNode)
+      this.layer!.draw()
+      console.log('✅ 布尔运算结果已显示在画布上')
+    }
+    document.addEventListener('boolean-operation-result', this.booleanResultHandler)
+
+    // 监听清除选择事件
+    this.clearSelectionHandler = (e: any) => {
+      console.log('🧹 Canvas接收到清除选择事件')
+
+      if (this.transformer) {
+        this.transformer.nodes([])
+        this.layer!.draw()
+        this.updateSelectionStatus([])
+        console.log('✅ 已清除所有选择')
+      }
+    }
+    document.addEventListener('clear-selection', this.clearSelectionHandler)
+
+    // 监听清除结果事件
+    this.clearResultHandler = (e: any) => {
+      console.log('🗑️ Canvas接收到清除结果事件')
+
+      if (this.layer) {
+        this.layer.find('.boolean-result').forEach(shape => shape.destroy())
+        this.layer.draw()
+        console.log('✅ 已清除所有布尔运算结果')
+      }
+    }
+    document.addEventListener('clear-result', this.clearResultHandler)
+
+    // 监听重置场景事件
+    this.resetSceneHandler = (e: any) => {
+      console.log('🔄 Canvas接收到重置场景事件')
+
+      if (this.layer) {
+        // 清除所有结果图形
+        this.layer.find('.boolean-result').forEach(shape => shape.destroy())
+
+        // 重置所有图形位置到初始状态
+        const initialPositions = [
+          { id: 'test-rect-1', x: 100, y: 100 },
+          { id: 'test-circle-1', x: 200, y: 120 },
+          { id: 'test-triangle-1', x: 300, y: 100 },
+          { id: 'test-star-1', x: 400, y: 100 },
+        ]
+
+        initialPositions.forEach(({ id, x, y }) => {
+          const shape = this.layer!.find(`#${id}`)[0]
+          if (shape) {
+            shape.x(x)
+            shape.y(y)
+            shape.rotation(0)
+            shape.scaleX(1)
+            shape.scaleY(1)
+          }
+        })
+
+        this.layer.draw()
+        console.log('✅ 场景已重置')
+      }
+    }
+    document.addEventListener('reset-scene', this.resetSceneHandler)
+
+    // 监听添加随机图形事件
+    this.addRandomShapeHandler = (e: any) => {
+      const { shape } = e.detail
+      console.log('🎲 Canvas接收到添加随机图形事件:', shape)
+
+      if (!this.layer) {
+        console.error('❌ Konva layer 未初始化')
+        return
+      }
+
+      let konvaShape: Konva.Shape
+
+      if (shape.type === 'rect') {
+        konvaShape = new Konva.Rect({
+          id: shape.id,
+          x: shape.x,
+          y: shape.y,
+          width: shape.width,
+          height: shape.height,
+          stroke: shape.color,
+          strokeWidth: 2,
+          fill: shape.color + '20',
+          draggable: true,
+          name: 'shape',
+        })
+      } else {
+        konvaShape = new Konva.Circle({
+          id: shape.id,
+          x: shape.x,
+          y: shape.y,
+          radius: shape.radius,
+          stroke: shape.color,
+          strokeWidth: 2,
+          fill: shape.color + '20',
+          draggable: true,
+          name: 'shape',
+        })
+      }
+
+      this.layer.add(konvaShape)
+      this.layer.draw()
+      console.log('✅ 随机图形已添加到画布')
+    }
+    document.addEventListener('add-random-shape', this.addRandomShapeHandler)
+
     // 监听窗口resize事件，使用防抖
     let resizeTimeout: number
     this.resizeHandler = () => {
@@ -163,6 +464,24 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     // 清理事件监听器
     if (this.toolChangeHandler) {
       document.removeEventListener('tool-changed', this.toolChangeHandler)
+    }
+    if (this.addTestShapesHandler) {
+      document.removeEventListener('add-test-shapes', this.addTestShapesHandler)
+    }
+    if (this.booleanResultHandler) {
+      document.removeEventListener('boolean-operation-result', this.booleanResultHandler)
+    }
+    if (this.clearSelectionHandler) {
+      document.removeEventListener('clear-selection', this.clearSelectionHandler)
+    }
+    if (this.clearResultHandler) {
+      document.removeEventListener('clear-result', this.clearResultHandler)
+    }
+    if (this.resetSceneHandler) {
+      document.removeEventListener('reset-scene', this.resetSceneHandler)
+    }
+    if (this.addRandomShapeHandler) {
+      document.removeEventListener('add-random-shape', this.addRandomShapeHandler)
     }
     if (this.resizeHandler) {
       window.removeEventListener('resize', this.resizeHandler)

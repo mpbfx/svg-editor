@@ -24,6 +24,7 @@
   "dependencies": {
     "konva": "^9.3.6",
     "omi": "7.7.3",
+    "polygon-clipping": "^0.15.7",
     "tdesign-omi": "^0.0.0",
     "tdesign-web-components": "latest",
     "uuid": "^9.0.1"
