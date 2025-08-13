@@ -43,7 +43,7 @@ interface CanvasState {
 }
 
 @tag('svg-canvas')
-export default class Canvas extends Component<Record<string, never>, CanvasState> {
+export default class Canvas extends Component<{}, CanvasState> {
   // 局部作用域的 css
   static css = cssString
 
@@ -59,6 +59,10 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
   private clearResultHandler: ((e: any) => void) | null = null
   private resetSceneHandler: ((e: any) => void) | null = null
   private addRandomShapeHandler: ((e: any) => void) | null = null
+  
+  // 节流控制相关
+  private throttleTimeouts: Map<string, number> = new Map()
+  private readonly THROTTLE_DELAY = 16 // 约60fps的更新频率
 
   state: CanvasState = {
     currentTool: 'move',
@@ -76,9 +80,10 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
   transformer: Konva.Transformer | null = null
 
   /**
-   * 创建心形路径
+   * 创建心形路径 - 相对于(0,0)绘制
    */
   private createHeartPath(cx: number, cy: number, size: number): string {
+    // 使心形路径相对于(0,0)，便于Konva.Path正确定位
     const x = cx - size
     const y = cy - size / 2
     return `M ${x + size / 2} ${y + size / 4}
@@ -238,7 +243,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     if (this.stage) return
 
     this.stage = new Konva.Stage({
-      container,
+      container: container as HTMLDivElement,
       width: 1000,
       height: 500,
     })
@@ -248,6 +253,9 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
     this.transformer = new Konva.Transformer()
     this.layer.add(this.transformer)
+
+    // 绑定Transformer事件监听
+    this.bindTransformerEvents()
 
     // 添加点击事件监听器
     this.stage.on('click tap', e => {
@@ -298,17 +306,391 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     console.log('✅ Konva 初始化完成')
   }
 
+  /**
+   * 绑定Transformer事件监听器
+   */
+  private bindTransformerEvents() {
+    if (!this.transformer) return
+
+    console.log('🔧 绑定Transformer事件监听器')
+
+    // 变换开始事件
+    this.transformer.on('transformstart', () => {
+      const nodes = this.transformer!.nodes()
+      if (nodes.length > 0) {
+        const shape = nodes[0] as Konva.Shape
+        console.log('🔄 Transformer: 开始变换', {
+          id: shape.id(),
+          type: shape.getClassName(),
+          initialTransform: {
+            x: shape.x(),
+            y: shape.y(),
+            scaleX: shape.scaleX(),
+            scaleY: shape.scaleY(),
+            rotation: shape.rotation(),
+          }
+        })
+
+        // 触发自定义事件
+        this.dispatchTransformEvent('transformstart', shape, {
+          x: shape.x(),
+          y: shape.y(),
+          scaleX: shape.scaleX(),
+          scaleY: shape.scaleY(),
+          rotation: shape.rotation(),
+        })
+      }
+    })
+
+    // 变换进行中事件 - 实时监听变换数据变化
+    this.transformer.on('transform', () => {
+      const nodes = this.transformer!.nodes()
+      if (nodes.length > 0) {
+        const shape = nodes[0] as Konva.Shape
+        const transformData = {
+          x: shape.x(),
+          y: shape.y(),
+          scaleX: shape.scaleX(),
+          scaleY: shape.scaleY(),
+          rotation: shape.rotation(),
+          width: shape.width ? shape.width() * Math.abs(shape.scaleX()) : undefined,
+          height: shape.height ? shape.height() * Math.abs(shape.scaleY()) : undefined,
+        }
+
+        console.log('🔄 Transformer: 变换中', {
+          id: shape.id(),
+          transform: transformData
+        })
+
+        // 触发实时变换事件
+        this.dispatchTransformEvent('transform', shape, transformData)
+      }
+    })
+
+    // 变换结束事件 - 最终变换结果
+    this.transformer.on('transformend', () => {
+      const nodes = this.transformer!.nodes()
+      if (nodes.length > 0) {
+        const shape = nodes[0] as Konva.Shape
+        const finalTransform = {
+          x: shape.x(),
+          y: shape.y(),
+          scaleX: shape.scaleX(),
+          scaleY: shape.scaleY(),
+          rotation: shape.rotation(),
+          width: shape.width ? shape.width() * Math.abs(shape.scaleX()) : undefined,
+          height: shape.height ? shape.height() * Math.abs(shape.scaleY()) : undefined,
+        }
+
+        console.log('✅ Transformer: 变换结束', {
+          id: shape.id(),
+          finalTransform
+        })
+
+        // 触发变换结束事件
+        this.dispatchTransformEvent('transformend', shape, finalTransform)
+
+        // 重绘画布以确保显示最新状态
+        this.layer?.draw()
+      }
+    })
+  }
+
+  /**
+   * 节流函数 - 控制事件触发频率
+   */
+  private throttle(key: string, func: () => void, delay: number = this.THROTTLE_DELAY) {
+    // 清除之前的定时器
+    const existingTimeout = this.throttleTimeouts.get(key)
+    if (existingTimeout) {
+      clearTimeout(existingTimeout)
+    }
+
+    // 设置新的定时器
+    const timeout = setTimeout(func, delay)
+    this.throttleTimeouts.set(key, timeout as unknown as number)
+  }
+
+  /**
+   * 获取Path类型图形的当前路径数据
+   */
+  private getCurrentPathData(shape: Konva.Shape): string | null {
+    if (shape.getClassName() === 'Path') {
+      const pathShape = shape as Konva.Path
+      const originalData = pathShape.data()
+      
+      if (!originalData) return null
+      
+      // 获取变换信息
+      const transform = shape.getAbsoluteTransform()
+      const hasTransform = shape.x() !== 0 || shape.y() !== 0 || 
+                          shape.scaleX() !== 1 || shape.scaleY() !== 1 || 
+                          shape.rotation() !== 0
+      
+      if (!hasTransform) {
+        return originalData
+      }
+      
+      // 应用变换矩阵到路径数据
+      try {
+        // 基础的路径变换 - 这里可以进一步增强
+        const transformedData = this.transformPathData(originalData, {
+          x: shape.x(),
+          y: shape.y(),
+          scaleX: shape.scaleX(),
+          scaleY: shape.scaleY(),
+          rotation: shape.rotation()
+        })
+        
+        return transformedData
+      } catch (error) {
+        console.warn('路径数据变换失败，返回原始数据:', error)
+        return originalData
+      }
+    }
+    return null
+  }
+
+  /**
+   * 应用变换矩阵到路径数据
+   * 简化实现 - 主要处理位移变换
+   */
+  private transformPathData(pathData: string, transform: {
+    x: number, y: number, scaleX: number, scaleY: number, rotation: number
+  }): string {
+    // 这是一个简化的实现，主要处理位移
+    // 实际应用中需要更完整的SVG路径变换算法
+    
+    if (transform.x === 0 && transform.y === 0 && 
+        transform.scaleX === 1 && transform.scaleY === 1 && 
+        transform.rotation === 0) {
+      return pathData
+    }
+    
+    // 基础的坐标偏移处理
+    // 更复杂的缩放和旋转变换需要完整的矩阵计算
+    let transformedData = pathData
+    
+    // 简单的位移处理 - 这里可以扩展为完整的矩阵变换
+    if (transform.x !== 0 || transform.y !== 0) {
+      // 注意：这是一个简化的实现
+      // 实际应用应该使用proper SVG path transformation
+      transformedData = pathData.replace(/([ML])\s*([\d.-]+)\s*([\d.-]+)/g, 
+        (match, command, x, y) => {
+          const newX = parseFloat(x) + transform.x
+          const newY = parseFloat(y) + transform.y
+          return `${command} ${newX} ${newY}`
+        })
+    }
+    
+    return transformedData
+  }
+
+  /**
+   * 发送Transformer变换事件（增强版）
+   */
+  private dispatchTransformEvent(eventType: string, shape: Konva.Shape, transformData: any) {
+    const shapeId = shape.id()
+    const shapeType = shape.getClassName()
+    
+    // 获取扩展的变换信息
+    const extendedTransformData = {
+      ...transformData,
+      // 基本变换信息
+      position: { x: shape.x(), y: shape.y() },
+      scale: { x: shape.scaleX(), y: shape.scaleY() },
+      rotation: shape.rotation(),
+      // 边界框信息
+      bounds: shape.getClientRect(),
+      // Path数据（如果是Path类型）
+      pathData: this.getCurrentPathData(shape),
+      // 变换矩阵
+      transform: shape.getTransform(),
+      // 绝对变换数据
+      absoluteTransform: shape.getAbsoluteTransform(),
+    }
+
+    const event = new CustomEvent(`transformer-${eventType}`, {
+      detail: {
+        shapeId,
+        shapeType,
+        transform: extendedTransformData,
+        shape: shape,
+        timestamp: Date.now(),
+      },
+    })
+
+    // 根据事件类型决定是否使用节流
+    if (eventType === 'transform') {
+      // 对变换中的事件使用节流
+      this.throttle(`transform-${shapeId}`, () => {
+        document.dispatchEvent(event)
+        this.onTransformChange?.(eventType, shape, extendedTransformData)
+      })
+    } else {
+      // 开始和结束事件立即发送
+      document.dispatchEvent(event)
+      this.onTransformChange?.(eventType, shape, extendedTransformData)
+    }
+
+    // 控制台日志（节流）
+    this.throttle(`log-${eventType}-${shapeId}`, () => {
+      console.log(`🔄 Transform ${eventType}:`, {
+        id: shapeId,
+        type: shapeType,
+        position: extendedTransformData.position,
+        scale: extendedTransformData.scale,
+        rotation: extendedTransformData.rotation,
+        bounds: extendedTransformData.bounds
+      })
+    })
+  }
+
+  /**
+   *  Transformer变换回调函数（可选）
+   */
+  private onTransformChange?(eventType: string, shape: Konva.Shape, transformData: any): void
+
+  /**
+   * 设置Transformer变换监听回调
+   */
+  public setTransformCallback(callback: (eventType: string, shape: Konva.Shape, transformData: any) => void) {
+    this.onTransformChange = callback
+  }
+
+  /**
+   * 获取当前选中的图形变换信息
+   */
+  public getCurrentTransformInfo() {
+    const nodes = this.transformer?.nodes()
+    if (!nodes || nodes.length === 0) {
+      return null
+    }
+
+    const shape = nodes[0] as Konva.Shape
+    return {
+      shapeId: shape.id(),
+      shapeType: shape.getClassName(),
+      transform: {
+        x: shape.x(),
+        y: shape.y(),
+        scaleX: shape.scaleX(),
+        scaleY: shape.scaleY(),
+        rotation: shape.rotation(),
+        width: shape.width ? shape.width() * Math.abs(shape.scaleX()) : undefined,
+        height: shape.height ? shape.height() * Math.abs(shape.scaleY()) : undefined,
+      },
+      shape: shape,
+    }
+  }
+
+  /**
+   * 获取图形的边界框信息
+   */
+  public getShapeBounds(shape?: Konva.Shape) {
+    const targetShape = shape || (this.transformer?.nodes()[0] as Konva.Shape)
+    if (!targetShape) return null
+
+    const clientRect = targetShape.getClientRect()
+    return {
+      x: clientRect.x,
+      y: clientRect.y,
+      width: clientRect.width,
+      height: clientRect.height,
+      rotation: targetShape.rotation(),
+    }
+  }
+
+  /**
+   * 检查是否有图形正在变换
+   */
+  public isTransforming(): boolean {
+    return this.transformer?.nodes().length > 0
+  }
+
+    /**
+   * 清除Transformer选择
+   */
+  public clearTransformerSelection() {
+    if (this.transformer) {
+      this.transformer.nodes([])
+      this.layer?.draw()
+    }
+  }
+
+  /**
+   * 为图形绑定拖拽事件，支持位置变化的实时同步
+   */
+  private bindDragEvents(shape: Konva.Shape) {
+    // 拖拽开始事件
+    shape.on('dragstart', (e) => {
+      const target = e.target as Konva.Shape
+      console.log('🎯 开始拖拽:', target.id())
+      
+      // 发送拖拽开始事件
+      this.dispatchTransformEvent('dragstart', target, {
+        x: target.x(),
+        y: target.y(),
+        startPosition: { x: target.x(), y: target.y() }
+      })
+    })
+
+    // 拖拽中事件 - 实时同步位置变化
+    shape.on('dragmove', (e) => {
+      const target = e.target as Konva.Shape
+      
+      // 使用节流来控制更新频率
+      this.throttle(`dragmove-${target.id()}`, () => {
+        const currentTransform = {
+          x: target.x(),
+          y: target.y(),
+          scaleX: target.scaleX(),
+          scaleY: target.scaleY(),
+          rotation: target.rotation(),
+        }
+        
+        // 发送拖拽中事件，包含完整的变换信息
+        this.dispatchTransformEvent('dragmove', target, currentTransform)
+      })
+    })
+
+    // 拖拽结束事件
+    shape.on('dragend', (e) => {
+      const target = e.target as Konva.Shape
+      console.log('✅ 拖拽结束:', target.id(), '最终位置:', { x: target.x(), y: target.y() })
+      
+      const finalTransform = {
+        x: target.x(),
+        y: target.y(),
+        scaleX: target.scaleX(),
+        scaleY: target.scaleY(),
+        rotation: target.rotation(),
+      }
+      
+      // 发送拖拽结束事件
+      this.dispatchTransformEvent('dragend', target, finalTransform)
+    })
+
+    console.log(`✅ 已为图形 ${shape.id()} 绑定拖拽事件`)
+  }
+
+  
+
   installed() {
     // 延迟初始化，确保DOM完全渲染
     setTimeout(() => {
       this.initCanvas()
-      this.initKonva() // 添加这行：初始化 Konva 画布
+      // 获取容器元素
+      const container = (this as any).shadowRoot?.querySelector('#container')
+      if (container) {
+        this.initKonva(container)
+      }
       this.setupEventListeners()
     }, 100)
   }
 
   initCanvas = () => {
-    const canvas = this.shadowRoot?.querySelector(
+    const canvas = (this as any).shadowRoot?.querySelector(
       '#container .konvajs-content canvas'
     ) as HTMLCanvasElement
     if (canvas) {
@@ -342,7 +724,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         this.redrawCanvas()
 
         // 触发重新渲染以更新刻度尺
-        this.update()
+        this.update({})
       }
     }
   }
@@ -350,9 +732,10 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
   setupEventListeners = () => {
     // 监听工具栏变化
     this.toolChangeHandler = (e: ToolChangeEvent) => {
-      this.setState({ currentTool: e.detail.tool })
+      this.state.currentTool = e.detail.tool
+      this.update()
     }
-    document.addEventListener('tool-changed', this.toolChangeHandler)
+    document.addEventListener('tool-changed', this.toolChangeHandler as EventListener)
 
     // 监听添加测试图形事件
     this.addTestShapesHandler = (e: any) => {
@@ -379,6 +762,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
             draggable: true,
             name: 'shape',
           })
+          this.bindDragEvents(rect) // 绑定拖拽事件
           this.layer!.add(rect)
         } else if (shape.type === 'circle') {
           const circle = new Konva.Circle({
@@ -392,6 +776,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
             draggable: true,
             name: 'shape',
           })
+          this.bindDragEvents(circle) // 绑定拖拽事件
           this.layer!.add(circle)
         } else if (shape.type === 'ellipse') {
           const ellipse = new Konva.Ellipse({
@@ -406,6 +791,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
             draggable: true,
             name: 'shape',
           })
+          this.bindDragEvents(ellipse) // 绑定拖拽事件
           this.layer!.add(ellipse)
         } else if (shape.type === 'triangle') {
           const triangle = new Konva.RegularPolygon({
@@ -420,6 +806,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
             draggable: true,
             name: 'shape',
           })
+          this.bindDragEvents(triangle) // 绑定拖拽事件
           this.layer!.add(triangle)
         } else if (shape.type === 'pentagon') {
           const pentagon = new Konva.RegularPolygon({
@@ -434,6 +821,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
             draggable: true,
             name: 'shape',
           })
+          this.bindDragEvents(pentagon) // 绑定拖拽事件
           this.layer!.add(pentagon)
         } else if (shape.type === 'hexagon') {
           const hexagon = new Konva.RegularPolygon({
@@ -448,6 +836,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
             draggable: true,
             name: 'shape',
           })
+          this.bindDragEvents(hexagon) // 绑定拖拽事件
           this.layer!.add(hexagon)
         } else if (shape.type === 'star') {
           const star = new Konva.Star({
@@ -463,12 +852,15 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
             draggable: true,
             name: 'shape',
           })
+          this.bindDragEvents(star) // 绑定拖拽事件
           this.layer!.add(star)
         } else if (shape.type === 'heart') {
-          // 创建心形路径
-          const heartPath = this.createHeartPath(shape.x + shape.width / 2, shape.y + shape.height / 2, shape.width / 2)
+          // 创建心形路径 - 修正位置计算
+          const heartPath = this.createHeartPath(shape.width / 2, shape.height / 2, shape.width / 2)
           const heart = new Konva.Path({
             id: shape.id,
+            x: shape.x, // 设置正确的x位置
+            y: shape.y, // 设置正确的y位置
             data: heartPath,
             stroke: '#ec4899',
             strokeWidth: 2,
@@ -476,16 +868,19 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
             draggable: true,
             name: 'shape',
           })
+          this.bindDragEvents(heart) // 绑定拖拽事件
           this.layer!.add(heart)
         } else if (shape.type === 'diamond') {
-          // 创建菱形路径
-          const cx = shape.x + shape.width / 2
-          const cy = shape.y + shape.height / 2
+          // 创建菱形路径 - 修正位置计算
+          const cx = shape.width / 2
+          const cy = shape.height / 2
           const w = shape.width / 2
           const h = shape.height / 2
           const diamondPath = `M ${cx} ${cy - h} L ${cx + w} ${cy} L ${cx} ${cy + h} L ${cx - w} ${cy} Z`
           const diamond = new Konva.Path({
             id: shape.id,
+            x: shape.x, // 设置正确的x位置
+            y: shape.y, // 设置正确的y位置
             data: diamondPath,
             stroke: '#f97316',
             strokeWidth: 2,
@@ -493,12 +888,15 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
             draggable: true,
             name: 'shape',
           })
+          this.bindDragEvents(diamond) // 绑定拖拽事件
           this.layer!.add(diamond)
         } else if (shape.type === 'arrow') {
-          // 创建箭头路径
-          const arrowPath = this.createArrowPath(shape.x, shape.y, shape.width, shape.height)
+          // 创建箭头路径 - 修正位置计算
+          const arrowPath = this.createArrowPath(0, 0, shape.width, shape.height)
           const arrow = new Konva.Path({
             id: shape.id,
+            x: shape.x, // 设置正确的x位置
+            y: shape.y, // 设置正确的y位置
             data: arrowPath,
             stroke: '#6366f1',
             strokeWidth: 2,
@@ -506,6 +904,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
             draggable: true,
             name: 'shape',
           })
+          this.bindDragEvents(arrow) // 绑定拖拽事件
           this.layer!.add(arrow)
         }
       })
@@ -555,6 +954,9 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         
         // 将变换器存储在节点上，以便后续清理
         ;(resultNode as any).booleanTransformer = booleanTransformer
+        
+        // 绑定拖拽事件
+        this.bindDragEvents(resultNode)
       } else {
         // 对于其他类型，使用矩形作为后备
         console.log('🎨 创建矩形结果图形')
@@ -580,6 +982,9 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         resultNode.on('transformend', () => {
           console.log('✅ 矩形结果变换完成')
         })
+        
+        // 绑定拖拽事件
+        this.bindDragEvents(resultNode)
       }
 
       this.layer!.add(resultNode)
@@ -685,6 +1090,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         })
       }
 
+      this.bindDragEvents(konvaShape) // 绑定拖拽事件
       this.layer.add(konvaShape)
       this.layer.draw()
       console.log('✅ 随机图形已添加到画布')
@@ -742,7 +1148,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     if (this.state.currentTool === 'move') {
       const clickedShape = this.getShapeAtPoint(this.startX, this.startY)
       if (clickedShape) {
-        this.setState({
+        Object.assign(this.state, {
           selectedShapeId: clickedShape.id,
           isDragging: true,
           dragOffset: {
@@ -750,8 +1156,10 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
             y: this.startY - clickedShape.startY,
           },
         })
+        this.update()
       } else {
-        this.setState({ selectedShapeId: null })
+        this.state.selectedShapeId = null
+        this.update()
       }
       return
     }
@@ -762,7 +1170,8 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       return
     }
 
-    this.setState({ isDrawing: true })
+    this.state.isDrawing = true
+    this.update()
 
     if (this.state.currentTool === 'shapes' || this.state.currentTool === 'rectangle') {
       this.ctx.beginPath()
@@ -815,7 +1224,8 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         return shape
       })
 
-      this.setState({ shapes: updatedShapes })
+      this.state.shapes = updatedShapes
+      this.update()
       this.redrawCanvas()
       return
     }
@@ -875,7 +1285,8 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
   handleMouseUp = (e: MouseEvent) => {
     // 如果正在拖拽，结束拖拽
     if (this.state.isDragging) {
-      this.setState({ isDragging: false })
+      this.state.isDragging = false
+      this.update()
       return
     }
 
@@ -914,12 +1325,14 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
           e.shiftKey,
       }
 
-      this.setState({
+      Object.assign(this.state, {
         isDrawing: false,
         shapes: [...this.state.shapes, newShape],
       })
+      this.update()
     } else {
-      this.setState({ isDrawing: false })
+      this.state.isDrawing = false
+      this.update()
     }
   }
 
@@ -929,7 +1342,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       this.finishTextInput()
     }
 
-    this.setState({
+    Object.assign(this.state, {
       isEditingText: true,
       textInput: {
         x: x,
@@ -939,11 +1352,13 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         fontFamily: 'Arial',
       },
     })
+    this.update()
   }
 
   finishTextInput = () => {
     if (!this.state.textInput || !this.state.textInput.text.trim()) {
-      this.setState({ isEditingText: false, textInput: null })
+      Object.assign(this.state, { isEditingText: false, textInput: null })
+      this.update()
       return
     }
 
@@ -960,11 +1375,12 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       id: Date.now(),
     }
 
-    this.setState({
+    Object.assign(this.state, {
       shapes: [...this.state.shapes, newTextShape],
       isEditingText: false,
       textInput: null,
     })
+    this.update()
 
     this.redrawCanvas()
   }
@@ -972,12 +1388,8 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
   handleTextInputChange = (e: Event) => {
     const target = e.target as HTMLInputElement
     if (this.state.textInput) {
-      this.setState({
-        textInput: {
-          ...this.state.textInput,
-          text: target.value,
-        },
-      })
+      this.state.textInput!.text = target.value
+      this.update()
     }
   }
 
@@ -985,7 +1397,8 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     if (e.key === 'Enter') {
       this.finishTextInput()
     } else if (e.key === 'Escape') {
-      this.setState({ isEditingText: false, textInput: null })
+      Object.assign(this.state, { isEditingText: false, textInput: null })
+      this.update()
     }
   }
 
@@ -1052,10 +1465,10 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         // 文本点击检测（简单的边界框检测）
         if (!this.ctx) continue
 
-        this.ctx.font = `${shape.fontSize}px ${shape.fontFamily}`
-        const textMetrics = this.ctx.measureText(shape.text)
+        this.ctx.font = `${shape.fontSize || 16}px ${shape.fontFamily || 'Arial'}`
+        const textMetrics = this.ctx.measureText(shape.text || '')
         const textWidth = textMetrics.width
-        const textHeight = shape.fontSize
+        const textHeight = shape.fontSize || 16
 
         if (
           x >= shape.startX &&
@@ -1112,15 +1525,15 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         this.ctx!.stroke()
       } else if (shape.type === 'text') {
         // 绘制文本
-        this.ctx!.font = `${shape.fontSize}px ${shape.fontFamily}`
+        this.ctx!.font = `${shape.fontSize || 16}px ${shape.fontFamily || 'Arial'}`
         this.ctx!.fillStyle = isSelected ? '#dc3545' : '#000000'
-        this.ctx!.fillText(shape.text, shape.startX, shape.startY)
+        this.ctx!.fillText(shape.text || '', shape.startX, shape.startY)
 
         // 如果选中，绘制文本边界框
         if (isSelected) {
-          const textMetrics = this.ctx!.measureText(shape.text)
+          const textMetrics = this.ctx!.measureText(shape.text || '')
           const textWidth = textMetrics.width
-          const textHeight = shape.fontSize
+          const textHeight = shape.fontSize || 16
           this.ctx!.strokeStyle = '#dc3545'
           this.ctx!.lineWidth = 1
           this.ctx!.strokeRect(shape.startX, shape.startY - textHeight, textWidth, textHeight)
