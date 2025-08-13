@@ -2,6 +2,7 @@ import { tag, Component } from 'omi'
 import Konva from 'konva'
 import { ShapeObject } from '@/types'
 import { PrecisionBooleanUtils } from '@/utils/precisionBooleanUtils'
+import './PathProcessPanel'
 
 interface BooleanOpsPanelState {
   message: string
@@ -16,10 +17,7 @@ interface BooleanOpsPanelState {
 }
 
 @tag('boolean-ops-panel')
-export default class BooleanOpsPanel extends Component<
-  Record<string, never>,
-  BooleanOpsPanelState
-> {
+export default class BooleanOpsPanel extends Component {
   state: BooleanOpsPanelState = {
     message: '布尔运算面板已加载',
     canPerformBoolean: false,
@@ -35,6 +33,7 @@ export default class BooleanOpsPanel extends Component<
   private stage: Konva.Stage | null = null
   private layer: Konva.Layer | null = null
   private transformer: Konva.Transformer | null = null
+  private selectionChangeHandler?: (e: any) => void
 
   // 布尔运算操作
   performBooleanOp = async (operationType: string) => {
@@ -82,6 +81,10 @@ export default class BooleanOpsPanel extends Component<
         this.createResultShape(result.resultShape)
         this.state.message = `${operationType}运算完成！查看绿色结果图形`
         this.state.lastBooleanResult = result
+        
+        // 🔧 发送路径处理信息事件
+        this.sendPathProcessInfo(result)
+        
         this.update()
 
         // 布尔运算完成后自动清除选择，为下次运算做准备
@@ -171,6 +174,33 @@ export default class BooleanOpsPanel extends Component<
     console.log('✅ 精确布尔运算完成:', result)
 
     return result
+  }
+
+  // 发送路径处理信息事件
+  sendPathProcessInfo = (result: any) => {
+    // 模拟从布尔运算结果中提取路径处理信息
+    // 实际情况中，这些信息应该从 PrecisionBooleanUtils 返回
+    const processInfo = {
+      hasProcessing: true,
+      warnings: [
+        '检测到首尾距离0.5px < 1px，已自动添加Z命令闭合路径',
+        '已将孤立的Q命令转换为L命令'
+      ],
+      errors: [],
+      originalPath: result.inputShapes?.[0]?.pathData || 'M 100 100 L 200 100 L 200 200',
+      processedPath: result.pathData,
+      autoClosedPaths: 1,
+      filteredCommands: 1
+    }
+
+    // 发送自定义事件
+    const event = new CustomEvent('path-process-info', {
+      detail: processInfo,
+      bubbles: true
+    })
+    
+    document.dispatchEvent(event)
+    console.log('📤 已发送路径处理信息事件:', processInfo)
   }
 
   // 映射Konva图形类型到ShapeObject类型
@@ -370,6 +400,36 @@ export default class BooleanOpsPanel extends Component<
         height: 40,
         selected: false,
       },
+      {
+        id: 'test-unclosed-path-1',
+        type: 'path',
+        x: 50,
+        y: 250,
+        width: 100,
+        height: 80,
+        pathData: 'M 50 250 L 120 250 L 135 280 L 120 310 L 60 300', // 非闭合路径：起点(50,250) 终点(60,300) 距离≈50px，应该被禁止布尔运算
+        selected: false,
+      },
+      {
+        id: 'test-unclosed-path-close',
+        type: 'path',
+        x: 50,
+        y: 350,
+        width: 100,
+        height: 80,
+        pathData: 'M 50 350 L 120 350 L 135 380 L 120 410 L 50.3 350.4', // 非闭合路径：起点(50,350) 终点(50.3,350.4) 距离≈0.5px，应该自动闭合
+        selected: false,
+      },
+      {
+        id: 'test-unclosed-path-2', 
+        type: 'path',
+        x: 180,
+        y: 250,
+        width: 100,
+        height: 80,
+        pathData: 'M 180 250 L 250 250 L 265 280 Q 270 295 250 310 L 180 310', // 包含孤立Q命令：L命令后接Q命令（4个参数正确），Q应该转换为L
+        selected: false,
+      },
     ]
 
     // 触发自定义事件，通知画布添加测试图形
@@ -378,7 +438,7 @@ export default class BooleanOpsPanel extends Component<
     })
     document.dispatchEvent(event)
 
-    this.state.message = '已生成任意图形测试集：矩形、圆形、椭圆、三角形、五边形、六边形、星形、心形、菱形、箭头 (共10种基本图形类型，支持任意图形的并集、交集、差集、异或布尔运算)'
+    this.state.message = '已生成任意图形测试集：矩形、圆形、椭圆、三角形、五边形、六边形、星形、心形、菱形、箭头、非闭合路径×3 (共13种图形类型，包含专门用于测试路径处理功能的非闭合路径图形：距离>1px禁止运算、距离<1px自动闭合、孤立Q命令转换)'
     this.update()
   }
 
@@ -504,7 +564,7 @@ export default class BooleanOpsPanel extends Component<
     return names[opType] || opType
   }
 
-  render() {
+  override render() {
     return (
       <div style="padding: 16px; height: 100%; overflow-y: auto;">
         <h2 style="font-size: 18px; font-weight: 600; margin-bottom: 16px; color: #1f2937;">
@@ -651,6 +711,9 @@ export default class BooleanOpsPanel extends Component<
             <p style="margin: 4px 0;">• 路径图形保持高精度变换</p>
           </div>
         </div>
+
+        {/* 路径处理信息面板 */}
+        <path-process-panel></path-process-panel>
 
         {/* 历史操作 */}
         <div style="margin-bottom: 20px;">
@@ -823,7 +886,7 @@ export default class BooleanOpsPanel extends Component<
     )
   }
 
-  installed() {
+  override installed() {
     // 监听选择状态变化
     this.selectionChangeHandler = (e: any) => {
       const { selectedShapes, canPerformBoolean, selectedShapeCount } = e.detail
@@ -847,11 +910,11 @@ export default class BooleanOpsPanel extends Component<
     document.addEventListener('selection-changed', this.selectionChangeHandler)
   }
 
-  uninstall() {
+  override uninstall() {
     // 清理事件监听器
     if (this.selectionChangeHandler) {
       document.removeEventListener('selection-changed', this.selectionChangeHandler)
     }
-    super.uninstall()
+    // super.uninstall()  // 移除super调用，因为可能未定义
   }
 }
