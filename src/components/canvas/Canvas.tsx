@@ -2,6 +2,7 @@ import Konva from 'konva'
 import { tag, Component } from 'omi'
 
 import Path from '../ShapeCanvas/Group03Path/path'
+import { createBooleanResultTransformer } from '../../utils/booleanResultTransformer'
 
 import cssString from '@/components/canvas/Canvas.css?raw'
 
@@ -543,8 +544,17 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
           strokeWidth: 3,
           fill: 'rgba(16, 185, 129, 0.2)',
           draggable: true,
-          name: 'boolean-result',
+          name: 'shape', // 添加 'shape' 名称使其能被选择和变换
+          shapeType: 'boolean-result', // 标识为布尔运算结果
+          // 存储原始路径数据以支持变换
+          originalPathData: resultShape.pathData,
         })
+
+        // 创建专门的布尔结果变换器
+        const booleanTransformer = createBooleanResultTransformer(resultNode as Konva.Path)
+        
+        // 将变换器存储在节点上，以便后续清理
+        ;(resultNode as any).booleanTransformer = booleanTransformer
       } else {
         // 对于其他类型，使用矩形作为后备
         console.log('🎨 创建矩形结果图形')
@@ -558,7 +568,17 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
           strokeWidth: 3,
           fill: 'rgba(16, 185, 129, 0.2)',
           draggable: true,
-          name: 'boolean-result',
+          name: 'shape', // 添加 'shape' 名称使其能被选择和变换
+          shapeType: 'boolean-result', // 标识为布尔运算结果
+        })
+
+        // 为矩形图形添加变换事件监听
+        resultNode.on('transform', () => {
+          console.log('🔄 矩形结果正在变换')
+        })
+
+        resultNode.on('transformend', () => {
+          console.log('✅ 矩形结果变换完成')
         })
       }
 

@@ -7,6 +7,8 @@ export class TransformerManager {
     isActive: false,
     selectedNodes: [],
     transformMode: 'move',
+    enabledAnchors: ['top-left', 'top-right', 'bottom-left', 'bottom-right'],
+    keepRatio: false,
   }
   private listeners: Array<() => void> = []
 
@@ -47,7 +49,12 @@ export class TransformerManager {
       rotateEnabled: true,
       resizeEnabled: true,
       keepRatio: false,
+      // 添加旋转锚点
+      rotationSnaps: [0, 45, 90, 135, 180, 225, 270, 315],
+      // 为路径图形添加特殊处理
+      shouldOverdrawWholeArea: true,
       onTransform: this.handleTransform.bind(this),
+      onTransformEnd: this.handleTransformEnd.bind(this),
     })
 
     layer.add(this.transformer)
@@ -125,27 +132,50 @@ export class TransformerManager {
     const scaleX = node.scaleX()
     const scaleY = node.scaleY()
 
-    // 重置缩放，更新尺寸
-    node.scaleX(1)
-    node.scaleY(1)
+    // 对于路径图形，保持原始比例
+    if (node.className === 'Path') {
+      // Path 图形使用 scaleX 和 scaleY 进行缩放，不需要重置
+      console.log('🔄 路径图形变换:', {
+        scaleX: scaleX.toFixed(3),
+        scaleY: scaleY.toFixed(3),
+        rotation: node.rotation().toFixed(1) + '°'
+      })
+    } else {
+      // 重置缩放，更新尺寸
+      node.scaleX(1)
+      node.scaleY(1)
 
-    // 更新图形数据
-    if (node.attrs.shapeData) {
-      const shapeData: ShapeObject = node.attrs.shapeData
-      const updatedShape = {
-        ...shapeData,
-        width: (shapeData.width || 0) * scaleX,
-        height: (shapeData.height || 0) * scaleY,
-        rotation: node.rotation(),
-        x: node.x(),
-        y: node.y(),
-      }
+      // 更新图形数据
+      if (node.attrs.shapeData) {
+        const shapeData: ShapeObject = node.attrs.shapeData
+        const updatedShape = {
+          ...shapeData,
+          width: (shapeData.width || 0) * scaleX,
+          height: (shapeData.height || 0) * scaleY,
+          rotation: node.rotation(),
+          x: node.x(),
+          y: node.y(),
+        }
 
-      // 触发更新回调
-      if (node.attrs.onUpdate) {
-        node.attrs.onUpdate(updatedShape)
+        // 触发更新回调
+        if (node.attrs.onUpdate) {
+          node.attrs.onUpdate(updatedShape)
+        }
       }
     }
+  }
+
+  // 处理变换结束事件
+  private handleTransformEnd(e: any) {
+    const node = e.target
+    console.log('✅ 变换完成:', {
+      id: node.id(),
+      x: node.x().toFixed(1),
+      y: node.y().toFixed(1),
+      scaleX: node.scaleX().toFixed(3),
+      scaleY: node.scaleY().toFixed(3),
+      rotation: node.rotation().toFixed(1) + '°'
+    })
   }
 
   // 获取Transformer配置

@@ -637,6 +637,21 @@ export default class BooleanOpsPanel extends Component<
           </div>
         </div>
 
+        {/* 变换功能说明 */}
+        <div style="margin-bottom: 20px; padding: 12px; background: #f0f9ff; border: 1px solid #0284c7; border-radius: 6px;">
+          <h4 style="font-size: 14px; font-weight: 600; margin-bottom: 8px; color: #0c4a6e;">
+            🔄 变换功能说明
+          </h4>
+          <div style="font-size: 12px; color: #0369a1; line-height: 1.4;">
+            <p style="margin: 4px 0;">• 布尔运算结果图形支持完整的变换操作</p>
+            <p style="margin: 4px 0;">• 点击图形显示变换控制器(缩放和旋转)</p>
+            <p style="margin: 4px 0;">• 拖拽图形进行移动</p>
+            <p style="margin: 4px 0;">• 拖拽角点进行缩放</p>
+            <p style="margin: 4px 0;">• 拖拽旋转控制点进行旋转</p>
+            <p style="margin: 4px 0;">• 路径图形保持高精度变换</p>
+          </div>
+        </div>
+
         {/* 历史操作 */}
         <div style="margin-bottom: 20px;">
           <h3 style="font-size: 16px; font-weight: 600; margin-bottom: 12px; color: #374151;">
