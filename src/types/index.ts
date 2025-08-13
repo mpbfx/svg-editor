@@ -4,7 +4,7 @@ export type BooleanOpType = 'union' | 'intersect' | 'subtract' | 'xor';
 // 图形对象接口
 export interface ShapeObject {
   id: string;
-  type: 'rect' | 'circle' | 'path' | 'polygon' | 'line' | 'ellipse';
+  type: 'rect' | 'circle' | 'path' | 'polygon' | 'line' | 'ellipse' | 'triangle' | 'pentagon' | 'hexagon' | 'star' | 'heart' | 'diamond' | 'arrow';
   pathData?: string;
   x: number;
   y: number;

@@ -130,28 +130,36 @@ export default class BooleanOpsPanel extends Component<
       opType,
     })
 
-    // 将图形转换为 ShapeObject 格式
+    // 将图形转换为 ShapeObject 格式，保持原始图形类型
     const shapeObj1: ShapeObject = {
       id: shape1.id,
-      type: shape1.type === 'rect' ? 'rect' : shape1.type === 'circle' ? 'circle' : 'rect',
+      type: shape1.type || 'rect', // 直接使用Canvas传递的类型
       x: shape1.x,
       y: shape1.y,
       width: shape1.width || 0,
       height: shape1.height || 0,
       radius: shape1.radius || 0,
+      radiusX: shape1.radiusX || 0,
+      radiusY: shape1.radiusY || 0,
+      pathData: shape1.pathData || '',
       selected: false,
     }
 
     const shapeObj2: ShapeObject = {
       id: shape2.id,
-      type: shape2.type === 'rect' ? 'rect' : shape2.type === 'circle' ? 'circle' : 'rect',
+      type: shape2.type || 'rect', // 直接使用Canvas传递的类型
       x: shape2.x,
       y: shape2.y,
       width: shape2.width || 0,
       height: shape2.height || 0,
       radius: shape2.radius || 0,
+      radiusX: shape2.radiusX || 0,
+      radiusY: shape2.radiusY || 0,
+      pathData: shape2.pathData || '',
       selected: false,
     }
+
+    console.log('🔧 转换后的图形对象:', { shapeObj1, shapeObj2 })
 
     // 使用精确的布尔运算库
     const result = PrecisionBooleanUtils.performPrecisionBooleanOperation(
@@ -163,6 +171,38 @@ export default class BooleanOpsPanel extends Component<
     console.log('✅ 精确布尔运算完成:', result)
 
     return result
+  }
+
+  // 映射Konva图形类型到ShapeObject类型
+  private mapKonvaTypeToShapeType(konvaType: string): ShapeObject['type'] {
+    console.log('🔄 映射Konva类型:', konvaType)
+    
+    const typeMap: Record<string, ShapeObject['type']> = {
+      'Rect': 'rect',
+      'rect': 'rect',
+      'Circle': 'circle', 
+      'circle': 'circle',
+      'Ellipse': 'ellipse',
+      'ellipse': 'ellipse',
+      'RegularPolygon': 'polygon', // 三角形、五边形、六边形等都是RegularPolygon
+      'Star': 'star',
+      'star': 'star',
+      'Path': 'path',
+      'path': 'path',
+      'Line': 'line',
+      'line': 'line',
+      // 根据具体的图形属性进一步判断
+      'triangle': 'triangle',
+      'pentagon': 'pentagon',
+      'hexagon': 'hexagon',
+      'heart': 'heart',
+      'diamond': 'diamond',
+      'arrow': 'arrow'
+    }
+
+    const mappedType = typeMap[konvaType] || 'rect'
+    console.log('✅ 映射结果:', konvaType, '->', mappedType)
+    return mappedType
   }
 
   // 获取当前选中的图形
@@ -179,16 +219,22 @@ export default class BooleanOpsPanel extends Component<
       return []
     }
 
-    // 将选中的图形转换为标准格式
+    // 将选中的图形转换为标准格式，保持原始类型信息
     const result = selectedShapes.map((shape: any) => {
       const shapeData = {
         id: shape.id || `shape-${Date.now()}`,
-        type: shape.type || 'rect',
+        type: shape.type || 'rect', // 直接使用Canvas传递的类型信息
         x: shape.x || 0,
         y: shape.y || 0,
         width: shape.width || 0,
         height: shape.height || 0,
         radius: shape.radius || 0,
+        radiusX: shape.radiusX || 0,
+        radiusY: shape.radiusY || 0,
+        pathData: shape.pathData || '', // 保持路径数据
+        // 添加一些辅助信息用于调试
+        originalType: shape.type,
+        className: shape.className
       }
       console.log('🔍 处理图形数据:', shapeData)
       return shapeData
@@ -233,13 +279,13 @@ export default class BooleanOpsPanel extends Component<
     this.state.message = '正在生成测试图形...'
     this.update()
 
-    // 创建测试图形数据
+    // 创建测试图形数据 - 包含更多任意图形类型
     const testShapes = [
       {
         id: 'test-rect-1',
         type: 'rect',
-        x: 100,
-        y: 100,
+        x: 50,
+        y: 50,
         width: 80,
         height: 60,
         selected: false,
@@ -247,16 +293,43 @@ export default class BooleanOpsPanel extends Component<
       {
         id: 'test-circle-1',
         type: 'circle',
-        x: 200,
-        y: 120,
+        x: 180,
+        y: 80,
         radius: 40,
+        selected: false,
+      },
+      {
+        id: 'test-ellipse-1',
+        type: 'ellipse',
+        x: 300,
+        y: 50,
+        width: 90,
+        height: 60,
         selected: false,
       },
       {
         id: 'test-triangle-1',
         type: 'triangle',
-        x: 300,
-        y: 100,
+        x: 450,
+        y: 50,
+        width: 60,
+        height: 60,
+        selected: false,
+      },
+      {
+        id: 'test-pentagon-1',
+        type: 'pentagon',
+        x: 50,
+        y: 150,
+        width: 60,
+        height: 60,
+        selected: false,
+      },
+      {
+        id: 'test-hexagon-1',
+        type: 'hexagon',
+        x: 150,
+        y: 150,
         width: 60,
         height: 60,
         selected: false,
@@ -264,10 +337,37 @@ export default class BooleanOpsPanel extends Component<
       {
         id: 'test-star-1',
         type: 'star',
-        x: 400,
-        y: 100,
+        x: 250,
+        y: 150,
         width: 60,
         height: 60,
+        selected: false,
+      },
+      {
+        id: 'test-heart-1',
+        type: 'heart',
+        x: 350,
+        y: 150,
+        width: 60,
+        height: 60,
+        selected: false,
+      },
+      {
+        id: 'test-diamond-1',
+        type: 'diamond',
+        x: 450,
+        y: 150,
+        width: 60,
+        height: 60,
+        selected: false,
+      },
+      {
+        id: 'test-arrow-1',
+        type: 'arrow',
+        x: 550,
+        y: 150,
+        width: 80,
+        height: 40,
         selected: false,
       },
     ]
@@ -278,7 +378,7 @@ export default class BooleanOpsPanel extends Component<
     })
     document.dispatchEvent(event)
 
-    this.state.message = '已生成测试图形：矩形、圆形、三角形、星形'
+    this.state.message = '已生成任意图形测试集：矩形、圆形、椭圆、三角形、五边形、六边形、星形、心形、菱形、箭头 (共10种基本图形类型，支持任意图形的并集、交集、差集、异或布尔运算)'
     this.update()
   }
 
@@ -634,34 +734,40 @@ export default class BooleanOpsPanel extends Component<
           <div style="font-size: 12px; color: #92400e; line-height: 1.4;">
             <p style="margin: 4px 0;">
               • <strong>支持图形类型:</strong>{' '}
-              矩形、圆形、椭圆、多边形、星形、心形、线段、自定义路径
+              矩形、圆形、椭圆、三角形、五边形、六边形、星形、心形、菱形、箭头、自定义路径
             </p>
             <p style="margin: 4px 0;">
               • <strong>选择图形:</strong> 点击任意两个图形进行选择（显示金色边框）
             </p>
             <p style="margin: 4px 0;">
-              • <strong>并集(Union):</strong> 真正合并两个图形，形成一个完整形状
+              • <strong>多选支持:</strong> 按住Ctrl/Cmd键可以选择多个图形
             </p>
             <p style="margin: 4px 0;">
-              • <strong>交集(Intersect):</strong> 精确计算重叠部分，支持复杂形状
+              • <strong>并集(Union):</strong> 合并两个图形，移除重叠边界，形成一个完整形状
             </p>
             <p style="margin: 4px 0;">
-              • <strong>差集(Subtract):</strong> 从第一个图形中精确切除第二个图形
+              • <strong>交集(Intersect):</strong> 精确计算重叠部分，支持复杂形状相交
             </p>
             <p style="margin: 4px 0;">
-              • <strong>异或(XOR):</strong> 保留非重叠部分，去除交集区域
+              • <strong>差集(Subtract):</strong> 从第一个图形中精确切除第二个图形的重叠部分
+            </p>
+            <p style="margin: 4px 0;">
+              • <strong>异或(XOR):</strong> 保留非重叠部分，去除交集区域，形成镂空效果
             </p>
             <p style="margin: 4px 0;">
               • <strong>几何精确:</strong> 使用polygon-clipping库进行真正的几何运算
             </p>
             <p style="margin: 4px 0;">
-              • <strong>复杂形状支持:</strong> 星形、心形等复杂路径会被转换为多边形处理
+              • <strong>复杂形状支持:</strong> 星形、心形、箭头等复杂路径会被转换为多边形处理
             </p>
             <p style="margin: 4px 0;">
-              • <strong>结果显示:</strong> 绿色图形为精确运算结果
+              • <strong>结果显示:</strong> 绿色图形为精确运算结果，保持精确的路径数据
             </p>
             <p style="margin: 4px 0;">
               • <strong>连续运算:</strong> 绿色结果图形可以被选择，用于后续的布尔运算
+            </p>
+            <p style="margin: 4px 0;">
+              • <strong>任意组合:</strong> 任意两种图形类型都可以进行布尔运算
             </p>
           </div>
         </div>
@@ -673,16 +779,28 @@ export default class BooleanOpsPanel extends Component<
           </h4>
           <div style="font-size: 12px; color: #065f46; line-height: 1.4;">
             <p style="margin: 4px 0;">
-              • <strong>历史记录:</strong> 支持撤销/重做操作
+              • <strong>智能转换:</strong> 自动将复杂图形转换为多边形进行布尔运算
             </p>
             <p style="margin: 4px 0;">
-              • <strong>随机图形:</strong> 可以添加随机生成的图形进行测试
+              • <strong>精度控制:</strong> 支持高精度几何计算，确保结果准确
             </p>
             <p style="margin: 4px 0;">
-              • <strong>场景管理:</strong> 重置场景、清除结果等操作
+              • <strong>路径保持:</strong> 运算结果保持为SVG路径格式，支持导出
             </p>
             <p style="margin: 4px 0;">
-              • <strong>精确运算:</strong> 这是真正的几何布尔运算，能产生精确的图形切割效果
+              • <strong>历史记录:</strong> 支持撤销/重做操作，方便实验不同组合
+            </p>
+            <p style="margin: 4px 0;">
+              • <strong>实时预览:</strong> 选择图形时实时显示是否可以进行布尔运算
+            </p>
+            <p style="margin: 4px 0;">
+              • <strong>批量测试:</strong> 可以生成多种图形类型进行快速测试
+            </p>
+            <p style="margin: 4px 0;">
+              • <strong>错误处理:</strong> 智能处理无效的几何形状和运算异常
+            </p>
+            <p style="margin: 4px 0;">
+              • <strong>性能优化:</strong> 针对大型复杂图形进行了运算优化
             </p>
           </div>
         </div>

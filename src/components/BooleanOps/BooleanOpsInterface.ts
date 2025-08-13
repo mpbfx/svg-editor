@@ -1,4 +1,7 @@
 import { ShapeObject, BooleanResult } from '@/types'
+import { UniversalBooleanUtils } from '@/utils/universalBooleanUtils'
+import { AdvancedBooleanUtils } from '@/utils/advancedBooleanUtils'
+import { StableBooleanUtils } from '@/utils/stableBooleanUtils'
 
 /**
  * 布尔运算组对外暴露的标准化接口
@@ -11,6 +14,38 @@ export interface BooleanOpsInterface {
     shape2: ShapeObject,
     opType: 'union' | 'intersect' | 'subtract' | 'xor'
   ): Promise<BooleanResult>
+
+  // 🌟 新增：通用布尔运算 - 支持任意图形
+  performUniversalBooleanOperation(
+    shape1: ShapeObject,
+    shape2: ShapeObject,
+    opType: 'union' | 'intersect' | 'subtract' | 'xor'
+  ): Promise<BooleanResult>
+
+  // 🌟 新增：稳定布尔运算 - 带容错机制
+  performStableBooleanOperation(
+    shape1: ShapeObject,
+    shape2: ShapeObject,
+    opType: 'union' | 'intersect' | 'subtract' | 'xor',
+    options?: {
+      maxRetries?: number,
+      toleranceLevel?: 'strict' | 'normal' | 'loose',
+      fallbackStrategy?: 'approximate' | 'simplified' | 'abort'
+    }
+  ): Promise<BooleanResult>
+
+  // 🌟 新增：批量布尔运算
+  performBatchBooleanOperation(
+    shapes: ShapeObject[],
+    opType: 'union' | 'intersect' | 'subtract' | 'xor',
+    strategy?: 'sequential' | 'hierarchical' | 'optimized'
+  ): Promise<BooleanResult[]>
+
+  // 🌟 新增：验证图形是否支持布尔运算
+  canPerformBooleanOnShapes(shape1: ShapeObject, shape2: ShapeObject): boolean
+
+  // 🌟 新增：获取支持的图形类型
+  getSupportedShapeTypes(): string[]
 
   // 状态管理接口
   getSelectedShapes(): ShapeObject[]
@@ -65,8 +100,50 @@ export class BooleanOpsManager implements BooleanOpsInterface {
   private operationCallbacks: Array<(result: BooleanResult) => void> = []
   private stateCallbacks: Array<(state: BooleanOpsState) => void> = []
 
-  // 核心布尔运算功能
-  async performBooleanOperation(
+  // 🌟 新增：通用布尔运算 - 支持任意图形
+  async performUniversalBooleanOperation(
+    shape1: ShapeObject,
+    shape2: ShapeObject,
+    opType: 'union' | 'intersect' | 'subtract' | 'xor'
+  ): Promise<BooleanResult> {
+    console.log('🌟 调用通用布尔运算')
+    return await UniversalBooleanUtils.performUniversalBooleanOperation(shape1, shape2, opType)
+  }
+
+  // 🌟 新增：稳定布尔运算 - 带容错机制
+  async performStableBooleanOperation(
+    shape1: ShapeObject,
+    shape2: ShapeObject,
+    opType: 'union' | 'intersect' | 'subtract' | 'xor',
+    options?: {
+      maxRetries?: number,
+      toleranceLevel?: 'strict' | 'normal' | 'loose',
+      fallbackStrategy?: 'approximate' | 'simplified' | 'abort'
+    }
+  ): Promise<BooleanResult> {
+    console.log('🔒 调用稳定布尔运算')
+    return await StableBooleanUtils.performStableBooleanOperation(shape1, shape2, opType, options)
+  }
+
+  // 🌟 新增：批量布尔运算
+  async performBatchBooleanOperation(
+    shapes: ShapeObject[],
+    opType: 'union' | 'intersect' | 'subtract' | 'xor',
+    strategy?: 'sequential' | 'hierarchical' | 'optimized'
+  ): Promise<BooleanResult[]> {
+    console.log('📦 调用批量布尔运算')
+    return await AdvancedBooleanUtils.performBatchBooleanOperation(shapes, opType, strategy)
+  }
+
+  // 🌟 新增：验证图形是否支持布尔运算
+  canPerformBooleanOnShapes(shape1: ShapeObject, shape2: ShapeObject): boolean {
+    return UniversalBooleanUtils.canPerformBooleanOperation(shape1, shape2)
+  }
+
+  // 🌟 新增：获取支持的图形类型
+  getSupportedShapeTypes(): string[] {
+    return UniversalBooleanUtils.getSupportedShapeTypes()
+  }
     shape1: ShapeObject,
     shape2: ShapeObject,
     opType: 'union' | 'intersect' | 'subtract' | 'xor'
