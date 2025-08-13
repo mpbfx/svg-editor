@@ -1,6 +1,6 @@
 import polygonClipping from 'polygon-clipping'
-import { BooleanOpType, BooleanResult, ShapeObject } from '../types'
-import { PathProcessor, PathProcessResult } from './pathProcessor'
+import { BooleanOpType, BooleanResult, ShapeObject } from '@/types'
+import { PathProcessor, PathProcessResult } from '../pathProcessor'
 
 export interface Point {
   x: number

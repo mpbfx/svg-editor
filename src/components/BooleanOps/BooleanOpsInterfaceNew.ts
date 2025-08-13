@@ -1,7 +1,7 @@
 import { ShapeObject, BooleanResult } from '@/types'
-import { UniversalBooleanUtils } from '@/utils/universalBooleanUtils'
-import { AdvancedBooleanUtils } from '@/utils/advancedBooleanUtils'
-import { StableBooleanUtils } from '@/utils/stableBooleanUtils'
+import { UniversalBooleanUtils } from '@/utils/boolean-ops/universalBooleanUtils'
+import { AdvancedBooleanUtils } from '@/utils/boolean-ops/advancedBooleanUtils'
+import { StableBooleanUtils } from '@/utils/boolean-ops/stableBooleanUtils'
 
 /**
  * 布尔运算组对外暴露的标准化接口
