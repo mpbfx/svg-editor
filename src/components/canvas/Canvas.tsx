@@ -507,6 +507,18 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
             name: 'shape',
           })
           this.layer!.add(arrow)
+        } else if (shape.type === 'path') {
+          // 创建自定义路径（用于测试路径处理功能）
+          const customPath = new Konva.Path({
+            id: shape.id,
+            data: shape.pathData,
+            stroke: '#dc2626',
+            strokeWidth: 2,
+            fill: 'rgba(220, 38, 38, 0.1)',
+            draggable: true,
+            name: 'shape',
+          })
+          this.layer!.add(customPath)
         }
       })
 

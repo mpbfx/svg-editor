@@ -1,5 +1,6 @@
 import polygonClipping from 'polygon-clipping'
 import { BooleanOpType, BooleanResult, ShapeObject } from '../types'
+import { PathProcessor, PathProcessResult } from './pathProcessor'
 
 export interface Point {
   x: number
@@ -21,6 +22,32 @@ export class PrecisionBooleanUtils {
   ): BooleanResult {
     try {
       console.log(`🔧 执行精确布尔运算: ${opType}`, { shape1, shape2 })
+
+      // 🔒 预先验证路径图形是否适合布尔运算
+      const shape1ValidationError = this.validateShapeForBooleanOperation(shape1)
+      const shape2ValidationError = this.validateShapeForBooleanOperation(shape2)
+      
+      if (shape1ValidationError) {
+        return {
+          success: false,
+          pathData: '',
+          error: `图形1验证失败: ${shape1ValidationError}`,
+          operationType: opType,
+          inputShapes: [shape1, shape2],
+          timestamp: Date.now(),
+        }
+      }
+      
+      if (shape2ValidationError) {
+        return {
+          success: false,
+          pathData: '',
+          error: `图形2验证失败: ${shape2ValidationError}`,
+          operationType: opType,
+          inputShapes: [shape1, shape2],
+          timestamp: Date.now(),
+        }
+      }
 
       // 将图形转换为多边形
       const polygon1 = this.shapeToPolygon(shape1)
@@ -82,9 +109,9 @@ export class PrecisionBooleanUtils {
       })
 
       // 将结果转换为SVG路径
-      const pathData = this.multiPolygonToPath(result)
+      const rawPathData = this.multiPolygonToPath(result)
       
-      if (!pathData) {
+      if (!rawPathData) {
         console.warn('⚠️ 布尔运算结果为空')
         return {
           success: false,
@@ -96,12 +123,49 @@ export class PrecisionBooleanUtils {
         }
       }
 
+      // 🔧 应用路径处理: 自动闭合、非法命令过滤、空结果检测
+      console.log('🔧 开始处理布尔运算结果路径...')
+      const pathProcessResult = PathProcessor.processPath(rawPathData)
+      
+      let finalPathData = pathProcessResult.pathData
+      let warnings: string[] = []
+      let hasErrors = false
+
+      // 检查处理结果
+      if (!pathProcessResult.success) {
+        console.error('❌ 路径处理失败:', pathProcessResult.errors)
+        hasErrors = true
+        finalPathData = rawPathData // 使用原始路径数据
+      } else {
+        warnings = pathProcessResult.warnings
+        if (warnings.length > 0) {
+          console.log('⚠️ 路径处理警告:', warnings)
+        }
+        if (pathProcessResult.processed) {
+          console.log('✅ 路径已优化处理')
+        }
+      }
+
+      // 检测空结果
+      if (PathProcessor.isEmptyResult(finalPathData)) {
+        console.warn('⚠️ 检测到空的布尔运算结果')
+        return {
+          success: false,
+          pathData: '',
+          error: `${this.getOperationChineseName(opType)}运算结果为空或无有效内容`,
+          operationType: opType,
+          inputShapes: [shape1, shape2],
+          timestamp: Date.now(),
+        }
+      }
+
       // 计算结果的边界框
       const bounds = this.calculatePathBounds(result)
 
-      return {
+      // 构建成功结果
+      const successResult: BooleanResult = {
         success: true,
-        pathData,
+        pathData: finalPathData,
         resultShape: {
           id: `result-${Date.now()}`,
           type: 'path',
@@ -109,13 +173,29 @@ export class PrecisionBooleanUtils {
           y: bounds.y,
           width: bounds.width,
           height: bounds.height,
-          pathData,
+          pathData: finalPathData,
           selected: false,
         },
         operationType: opType,
         inputShapes: [shape1, shape2],
         timestamp: Date.now(),
       }
+
+      // 如果有路径处理信息，添加到结果中
+      if (warnings.length > 0 || hasErrors) {
+        console.log('📋 布尔运算路径处理摘要:', {
+          原始路径: rawPathData.substring(0, 100) + '...',
+          处理后路径: finalPathData.substring(0, 100) + '...',
+          警告: warnings,
+          错误: pathProcessResult.errors,
+          已处理: pathProcessResult.processed
+        })
+      }
+
+      // 🔔 发送路径处理信息事件
+      this.dispatchPathProcessingEvent(pathProcessResult, rawPathData, finalPathData)
+
+      return successResult
 
     } catch (error) {
       console.error('❌ 精确布尔运算失败:', error)
@@ -680,8 +760,24 @@ export class PrecisionBooleanUtils {
     try {
       console.log('🔍 解析SVG路径:', pathData)
       
+      // 🔧 在解析前先处理输入路径（自动闭合、命令过滤等）
+      const inputProcessResult = PathProcessor.processPath(pathData)
+      let processedPathData = pathData
+      
+      if (inputProcessResult.success && inputProcessResult.processed) {
+        processedPathData = inputProcessResult.pathData
+        console.log('🔧 输入路径已预处理:', {
+          原始: pathData,
+          处理后: processedPathData,
+          警告: inputProcessResult.warnings
+        })
+        
+        // 发送输入路径处理信息事件
+        this.dispatchPathProcessingEvent(inputProcessResult, pathData, processedPathData)
+      }
+      
       // 规范化路径数据
-      const normalizedPath = this.normalizePath(pathData)
+      const normalizedPath = this.normalizePath(processedPathData)
       const commands = this.parsePathCommands(normalizedPath)
       
       const ring: [number, number][] = []
@@ -1006,6 +1102,37 @@ export class PrecisionBooleanUtils {
     }
   }
 
+  /**
+   * 验证图形是否适合布尔运算
+   * @param shape 图形对象
+   * @returns 错误信息，如果返回null表示验证通过
+   */
+  private static validateShapeForBooleanOperation(shape: ShapeObject): string | null {
+    // 对于path类型的图形，需要检查路径是否适合布尔运算
+    if (shape.type === 'path' && shape.pathData) {
+      const validation = PathProcessor.validateForBooleanOperation(shape.pathData)
+      
+      if (!validation.valid) {
+        const errorMsg = validation.errors.join('; ')
+        console.log(`❌ 图形${shape.id}路径验证失败:`, errorMsg)
+        return errorMsg
+      }
+      
+      if (validation.hasUnclosedPath) {
+        const distanceMsg = validation.unclosedDistance ? 
+          `首尾距离${validation.unclosedDistance.toFixed(3)}px` : 
+          '未知距离'
+        const errorMsg = `包含非闭合路径(${distanceMsg})，不适合布尔运算`
+        console.log(`🚫 图形${shape.id}包含非闭合路径:`, errorMsg)
+        return errorMsg
+      }
+      
+      console.log(`✅ 图形${shape.id}路径验证通过`)
+    }
+    
+    return null
+  }
+
   // 验证两个图形是否可以执行布尔运算
   static canPerformPrecisionBooleanOperation(shape1: ShapeObject, shape2: ShapeObject): boolean {
     const supportedTypes = [
@@ -1206,6 +1333,46 @@ export class PrecisionBooleanUtils {
     }
     
     return true
+  }
+
+  /**
+   * 发送路径处理信息事件
+   * @param pathProcessResult 路径处理结果
+   * @param originalPath 原始路径
+   * @param processedPath 处理后路径
+   */
+  private static dispatchPathProcessingEvent(
+    pathProcessResult: any,
+    originalPath: string,
+    processedPath: string
+  ): void {
+    try {
+      // 统计处理信息
+      const autoClosedPaths = pathProcessResult.warnings.filter((w: string) => 
+        w.includes('自动添加Z命令闭合路径')).length
+      const filteredCommands = pathProcessResult.warnings.filter((w: string) => 
+        w.includes('已将孤立的Q命令转换为L命令')).length
+
+      const processInfo = {
+        hasProcessing: pathProcessResult.processed || autoClosedPaths > 0 || filteredCommands > 0,
+        warnings: pathProcessResult.warnings || [],
+        errors: pathProcessResult.errors || [],
+        originalPath: originalPath,
+        processedPath: processedPath,
+        autoClosedPaths: autoClosedPaths,
+        filteredCommands: filteredCommands
+      }
+
+      // 发送自定义事件
+      const event = new CustomEvent('path-process-info', {
+        detail: processInfo
+      })
+      document.dispatchEvent(event)
+      
+      console.log('📤 已发送路径处理信息事件:', processInfo)
+    } catch (error) {
+      console.error('❌ 发送路径处理信息事件失败:', error)
+    }
   }
 }
 
