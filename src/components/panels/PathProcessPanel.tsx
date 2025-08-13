@@ -22,7 +22,6 @@ interface PathProcessPanelState {
  */
 @tag('path-process-panel')
 export default class PathProcessPanel extends Component {
-  
   static override css = `
     .path-process-panel {
       background: #f8fafc;
@@ -197,19 +196,19 @@ export default class PathProcessPanel extends Component {
 
   state: PathProcessPanelState = {
     processInfo: null,
-    isExpanded: false
+    isExpanded: false,
   }
 
-  private processInfoHandler: ((e: any) => void) | null = null
+  private processInfoHandler: ((e: CustomEvent) => void) | null = null
 
   override install() {
     // 监听路径处理信息更新事件
-    this.processInfoHandler = (e: any) => {
+    this.processInfoHandler = (e: CustomEvent) => {
       console.log('🔍 PathProcessPanel接收到处理信息:', e.detail)
       this.state.processInfo = e.detail
       this.update()
     }
-    
+
     document.addEventListener('path-process-info', this.processInfoHandler)
   }
 
@@ -227,19 +226,19 @@ export default class PathProcessPanel extends Component {
   getStatusInfo() {
     const info = this.state.processInfo
     if (!info) return { type: 'success', text: '无需处理' }
-    
+
     if (info.errors.length > 0) {
       return { type: 'error', text: `${info.errors.length}个错误` }
     }
-    
+
     if (info.warnings.length > 0) {
       return { type: 'warning', text: `${info.warnings.length}个警告` }
     }
-    
+
     if (info.hasProcessing) {
       return { type: 'success', text: '已优化' }
     }
-    
+
     return { type: 'success', text: '正常' }
   }
 
@@ -252,26 +251,20 @@ export default class PathProcessPanel extends Component {
         <div class="panel-header" onClick={this.toggleExpanded}>
           <div class="header-title">
             <span>🔧 路径处理信息</span>
-            <span class={`status-badge status-${statusInfo.type}`}>
-              {statusInfo.text}
-            </span>
+            <span class={`status-badge status-${statusInfo.type}`}>{statusInfo.text}</span>
           </div>
           <span class={`expand-icon ${isExpanded ? 'expanded' : ''}`}>▶</span>
         </div>
-        
+
         <div class={`panel-content ${isExpanded ? 'expanded' : ''}`}>
           {!processInfo ? (
-            <div class="no-processing">
-              暂无路径处理信息
-            </div>
+            <div class="no-processing">暂无路径处理信息</div>
           ) : (
             <div>
               {/* 统计信息 */}
               {processInfo.hasProcessing && (
                 <div class="info-section">
-                  <div class="section-title">
-                    📊 处理统计
-                  </div>
+                  <div class="section-title">📊 处理统计</div>
                   <div class="stats-grid">
                     <div class="stat-item">
                       <span class="stat-value">{processInfo.autoClosedPaths}</span>
@@ -288,12 +281,12 @@ export default class PathProcessPanel extends Component {
               {/* 警告信息 */}
               {processInfo.warnings.length > 0 && (
                 <div class="info-section">
-                  <div class="section-title">
-                    ⚠️ 处理警告 ({processInfo.warnings.length})
-                  </div>
+                  <div class="section-title">⚠️ 处理警告 ({processInfo.warnings.length})</div>
                   <ul class="warning-list">
                     {processInfo.warnings.map((warning, index) => (
-                      <li key={index} class="warning-item">{warning}</li>
+                      <li key={index} class="warning-item">
+                        {warning}
+                      </li>
                     ))}
                   </ul>
                 </div>
@@ -302,12 +295,12 @@ export default class PathProcessPanel extends Component {
               {/* 错误信息 */}
               {processInfo.errors.length > 0 && (
                 <div class="info-section">
-                  <div class="section-title">
-                    ❌ 处理错误 ({processInfo.errors.length})
-                  </div>
+                  <div class="section-title">❌ 处理错误 ({processInfo.errors.length})</div>
                   <ul class="error-list">
                     {processInfo.errors.map((error, index) => (
-                      <li key={index} class="error-item">{error}</li>
+                      <li key={index} class="error-item">
+                        {error}
+                      </li>
                     ))}
                   </ul>
                 </div>
@@ -316,14 +309,11 @@ export default class PathProcessPanel extends Component {
               {/* 路径预览 */}
               {processInfo.processedPath && (
                 <div class="info-section">
-                  <div class="section-title">
-                    👁️ 处理后路径预览
-                  </div>
+                  <div class="section-title">👁️ 处理后路径预览</div>
                   <div class="path-preview">
-                    {processInfo.processedPath.length > 200 
+                    {processInfo.processedPath.length > 200
                       ? processInfo.processedPath.substring(0, 200) + '...'
-                      : processInfo.processedPath
-                    }
+                      : processInfo.processedPath}
                   </div>
                 </div>
               )}

@@ -1,8 +1,37 @@
-import { tag, Component } from 'omi'
 import Konva from 'konva'
+import { tag, Component } from 'omi'
+
 import { ShapeObject } from '@/types'
 import { PrecisionBooleanUtils } from '@/utils/boolean-ops/precisionBooleanUtils'
-import './PathProcessPanel'
+
+interface TransformData {
+  position: { x: number; y: number }
+  scale: { x: number; y: number }
+  rotation: number
+  bounds: { x: number; y: number; width: number; height: number }
+  pathData?: string
+}
+
+interface ResultShapeData {
+  id?: string
+  type?: string
+  x?: number
+  y?: number
+  width?: number
+  height?: number
+  pathData?: string
+  operationType?: string
+  inputShapes?: unknown[]
+  timestamp?: number
+}
+
+type RandomShape = {
+  id: string
+  type: 'rect' | 'circle'
+  x: number
+  y: number
+  color: string
+} & ({ type: 'rect'; width: number; height: number } | { type: 'circle'; radius: number })
 
 interface BooleanOpsPanelState {
   message: string
@@ -10,14 +39,55 @@ interface BooleanOpsPanelState {
   selectedShapeCount: number
   initialized: boolean
   konvaShapes: Map<string, Konva.Shape>
-  selectedShapes: any[] // 添加选中的图形数组
+  selectedShapes: Konva.Shape[] // 添加选中的图形数组
   history: string[]
   historyIndex: number
-  lastBooleanResult: any
+  lastBooleanResult: Konva.Shape | null
+  // 变换数据
+  currentTransformData: TransformData | null
+  isTransforming: boolean
+  selectedShapeId: string | null
+  // 吸附和辅助线控制
+  snapEnabled: boolean
+  guidesEnabled: boolean
 }
 
 @tag('boolean-ops-panel')
-export default class BooleanOpsPanel extends Component {
+export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
+  static css = `
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.5; }
+    }
+    
+    @keyframes spin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+    
+    .transform-indicator {
+      animation: pulse 2s infinite;
+    }
+    
+    .transform-data-card {
+      transition: all 0.3s ease;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+    }
+    
+    .transform-data-card:hover {
+      box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+    }
+    
+    .transform-value {
+      font-family: 'SF Mono', Monaco, 'Cascadia Code', 'Roboto Mono', Consolas, 'Courier New', monospace;
+      transition: color 0.2s ease;
+    }
+    
+    .transform-active {
+      border-color: #0ea5e9 !important;
+      background-color: #f0f9ff !important;
+    }
+  `
   state: BooleanOpsPanelState = {
     message: '布尔运算面板已加载',
     canPerformBoolean: false,
@@ -28,12 +98,22 @@ export default class BooleanOpsPanel extends Component {
     history: [],
     historyIndex: -1,
     lastBooleanResult: null,
+    // 初始化变换数据
+    currentTransformData: null,
+    isTransforming: false,
+    selectedShapeId: null,
+    // 初始化吸附和辅助线状态
+    snapEnabled: true,
+    guidesEnabled: true,
   }
 
   private stage: Konva.Stage | null = null
   private layer: Konva.Layer | null = null
   private transformer: Konva.Transformer | null = null
-  private selectionChangeHandler?: (e: any) => void
+
+  // 事件监听器
+  private selectionChangeHandler: ((e: CustomEvent) => void) | null = null
+  private transformEventListener: ((e: CustomEvent) => void) | null = null
 
   // 布尔运算操作
   performBooleanOp = async (operationType: string) => {
@@ -81,10 +161,6 @@ export default class BooleanOpsPanel extends Component {
         this.createResultShape(result.resultShape)
         this.state.message = `${operationType}运算完成！查看绿色结果图形`
         this.state.lastBooleanResult = result
-        
-        // 🔧 发送路径处理信息事件
-        this.sendPathProcessInfo(result)
-        
         this.update()
 
         // 布尔运算完成后自动清除选择，为下次运算做准备
@@ -120,8 +196,8 @@ export default class BooleanOpsPanel extends Component {
 
   // 执行精确布尔运算
   private async performPrecisionBooleanOperation(
-    shape1: any,
-    shape2: any,
+    shape1: Konva.Shape,
+    shape2: Konva.Shape,
     opType: 'union' | 'intersect' | 'subtract' | 'xor'
   ) {
     // 模拟计算时间
@@ -176,58 +252,31 @@ export default class BooleanOpsPanel extends Component {
     return result
   }
 
-  // 发送路径处理信息事件
-  sendPathProcessInfo = (result: any) => {
-    // 模拟从布尔运算结果中提取路径处理信息
-    // 实际情况中，这些信息应该从 PrecisionBooleanUtils 返回
-    const processInfo = {
-      hasProcessing: true,
-      warnings: [
-        '检测到首尾距离0.5px < 1px，已自动添加Z命令闭合路径',
-        '已将孤立的Q命令转换为L命令'
-      ],
-      errors: [],
-      originalPath: result.inputShapes?.[0]?.pathData || 'M 100 100 L 200 100 L 200 200',
-      processedPath: result.pathData,
-      autoClosedPaths: 1,
-      filteredCommands: 1
-    }
-
-    // 发送自定义事件
-    const event = new CustomEvent('path-process-info', {
-      detail: processInfo,
-      bubbles: true
-    })
-    
-    document.dispatchEvent(event)
-    console.log('📤 已发送路径处理信息事件:', processInfo)
-  }
-
   // 映射Konva图形类型到ShapeObject类型
   private mapKonvaTypeToShapeType(konvaType: string): ShapeObject['type'] {
     console.log('🔄 映射Konva类型:', konvaType)
-    
+
     const typeMap: Record<string, ShapeObject['type']> = {
-      'Rect': 'rect',
-      'rect': 'rect',
-      'Circle': 'circle', 
-      'circle': 'circle',
-      'Ellipse': 'ellipse',
-      'ellipse': 'ellipse',
-      'RegularPolygon': 'polygon', // 三角形、五边形、六边形等都是RegularPolygon
-      'Star': 'star',
-      'star': 'star',
-      'Path': 'path',
-      'path': 'path',
-      'Line': 'line',
-      'line': 'line',
+      Rect: 'rect',
+      rect: 'rect',
+      Circle: 'circle',
+      circle: 'circle',
+      Ellipse: 'ellipse',
+      ellipse: 'ellipse',
+      RegularPolygon: 'polygon', // 三角形、五边形、六边形等都是RegularPolygon
+      Star: 'star',
+      star: 'star',
+      Path: 'path',
+      path: 'path',
+      Line: 'line',
+      line: 'line',
       // 根据具体的图形属性进一步判断
-      'triangle': 'triangle',
-      'pentagon': 'pentagon',
-      'hexagon': 'hexagon',
-      'heart': 'heart',
-      'diamond': 'diamond',
-      'arrow': 'arrow'
+      triangle: 'triangle',
+      pentagon: 'pentagon',
+      hexagon: 'hexagon',
+      heart: 'heart',
+      diamond: 'diamond',
+      arrow: 'arrow',
     }
 
     const mappedType = typeMap[konvaType] || 'rect'
@@ -250,7 +299,7 @@ export default class BooleanOpsPanel extends Component {
     }
 
     // 将选中的图形转换为标准格式，保持原始类型信息
-    const result = selectedShapes.map((shape: any) => {
+    const result = selectedShapes.map((shape: Konva.Shape) => {
       const shapeData = {
         id: shape.id || `shape-${Date.now()}`,
         type: shape.type || 'rect', // 直接使用Canvas传递的类型信息
@@ -264,7 +313,7 @@ export default class BooleanOpsPanel extends Component {
         pathData: shape.pathData || '', // 保持路径数据
         // 添加一些辅助信息用于调试
         originalType: shape.type,
-        className: shape.className
+        className: shape.className,
       }
       console.log('🔍 处理图形数据:', shapeData)
       return shapeData
@@ -275,7 +324,7 @@ export default class BooleanOpsPanel extends Component {
   }
 
   // 创建结果图形
-  private createResultShape = (resultShape: any) => {
+  private createResultShape = (resultShape: ResultShapeData) => {
     console.log('🎨 创建结果图形:', resultShape)
 
     // 直接使用原始的布尔运算结果，保持精确性
@@ -400,36 +449,6 @@ export default class BooleanOpsPanel extends Component {
         height: 40,
         selected: false,
       },
-      {
-        id: 'test-unclosed-path-1',
-        type: 'path',
-        x: 50,
-        y: 250,
-        width: 100,
-        height: 80,
-        pathData: 'M 50 250 L 120 250 L 135 280 L 120 310 L 60 300', // 非闭合路径：起点(50,250) 终点(60,300) 距离≈50px，应该被禁止布尔运算
-        selected: false,
-      },
-      {
-        id: 'test-unclosed-path-close',
-        type: 'path',
-        x: 50,
-        y: 350,
-        width: 100,
-        height: 80,
-        pathData: 'M 50 350 L 120 350 L 135 380 L 120 410 L 50.3 350.4', // 非闭合路径：起点(50,350) 终点(50.3,350.4) 距离≈0.5px，应该自动闭合
-        selected: false,
-      },
-      {
-        id: 'test-unclosed-path-2', 
-        type: 'path',
-        x: 180,
-        y: 250,
-        width: 100,
-        height: 80,
-        pathData: 'M 180 250 L 250 250 L 265 280 Q 270 295 250 310 L 180 310', // 包含孤立Q命令：L命令后接Q命令（4个参数正确），Q应该转换为L
-        selected: false,
-      },
     ]
 
     // 触发自定义事件，通知画布添加测试图形
@@ -438,7 +457,8 @@ export default class BooleanOpsPanel extends Component {
     })
     document.dispatchEvent(event)
 
-    this.state.message = '已生成任意图形测试集：矩形、圆形、椭圆、三角形、五边形、六边形、星形、心形、菱形、箭头、非闭合路径×3 (共13种图形类型，包含专门用于测试路径处理功能的非闭合路径图形：距离>1px禁止运算、距离<1px自动闭合、孤立Q命令转换)'
+    this.state.message =
+      '已生成任意图形测试集：矩形、圆形、椭圆、三角形、五边形、六边形、星形、心形、菱形、箭头 (共10种基本图形类型，支持任意图形的并集、交集、差集、异或布尔运算)'
     this.update()
   }
 
@@ -496,7 +516,7 @@ export default class BooleanOpsPanel extends Component {
     const x = 50 + Math.random() * 600
     const y = 50 + Math.random() * 400
 
-    let shape: any
+    let shape: RandomShape
     const id = `random-${Date.now()}`
 
     if (shapeType === 'rect') {
@@ -553,6 +573,38 @@ export default class BooleanOpsPanel extends Component {
     }
   }
 
+  // 切换吸附功能
+  toggleSnap = () => {
+    const newSnapState = !this.state.snapEnabled
+    this.state.snapEnabled = newSnapState
+    this.state.message = `移动吸附功能已${newSnapState ? '开启' : '关闭'}`
+    this.update()
+
+    // 通知Canvas组件切换吸附功能
+    const event = new CustomEvent('toggle-snap', {
+      detail: { enabled: newSnapState },
+    })
+    document.dispatchEvent(event)
+
+    console.log(`🎯 移动吸附功能${newSnapState ? '开启' : '关闭'}`)
+  }
+
+  // 切换辅助线功能
+  toggleGuides = () => {
+    const newGuidesState = !this.state.guidesEnabled
+    this.state.guidesEnabled = newGuidesState
+    this.state.message = `辅助线显示已${newGuidesState ? '开启' : '关闭'}`
+    this.update()
+
+    // 通知Canvas组件切换辅助线显示
+    const event = new CustomEvent('toggle-guides', {
+      detail: { enabled: newGuidesState },
+    })
+    document.dispatchEvent(event)
+
+    console.log(`📏 辅助线显示${newGuidesState ? '开启' : '关闭'}`)
+  }
+
   // 获取操作名称
   private getOperationName(opType: string): string {
     const names: Record<string, string> = {
@@ -564,7 +616,7 @@ export default class BooleanOpsPanel extends Component {
     return names[opType] || opType
   }
 
-  override render() {
+  render() {
     return (
       <div style="padding: 16px; height: 100%; overflow-y: auto;">
         <h2 style="font-size: 18px; font-weight: 600; margin-bottom: 16px; color: #1f2937;">
@@ -583,6 +635,89 @@ export default class BooleanOpsPanel extends Component {
             {this.state.history.length}
           </div>
         </div>
+
+        {/* 变换数据展示区域 */}
+        {this.state.currentTransformData && (
+          <div
+            class={`transform-data-card ${this.state.isTransforming ? 'transform-active' : ''}`}
+            style="background: #f0f9ff; border: 1px solid #0ea5e9; border-radius: 8px; margin-bottom: 16px; padding: 12px;"
+          >
+            <div style="display: flex; align-items: center; margin-bottom: 8px;">
+              <h3 style="font-size: 16px; font-weight: 600; color: #0c4a6e; margin: 0; flex-grow: 1;">
+                📊 变换数据
+              </h3>
+              {this.state.isTransforming && (
+                <span class="transform-indicator" style="font-size: 12px; color: #0ea5e9;">
+                  🔄 变换中
+                </span>
+              )}
+            </div>
+
+            {/* 位置信息 */}
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px;">
+              <div style="background: white; padding: 6px 8px; border-radius: 4px; border: 1px solid #bae6fd;">
+                <div style="font-size: 11px; color: #0284c7; font-weight: 600;">位置 X</div>
+                <div class="transform-value" style="font-size: 14px; color: #0c4a6e;">
+                  {this.state.currentTransformData.position.x.toFixed(1)}px
+                </div>
+              </div>
+              <div style="background: white; padding: 6px 8px; border-radius: 4px; border: 1px solid #bae6fd;">
+                <div style="font-size: 11px; color: #0284c7; font-weight: 600;">位置 Y</div>
+                <div class="transform-value" style="font-size: 14px; color: #0c4a6e;">
+                  {this.state.currentTransformData.position.y.toFixed(1)}px
+                </div>
+              </div>
+            </div>
+
+            {/* 缩放信息 */}
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px;">
+              <div style="background: white; padding: 6px 8px; border-radius: 4px; border: 1px solid #bae6fd;">
+                <div style="font-size: 11px; color: #0284c7; font-weight: 600;">缩放 X</div>
+                <div class="transform-value" style="font-size: 14px; color: #0c4a6e;">
+                  {this.state.currentTransformData.scale.x.toFixed(3)}
+                </div>
+              </div>
+              <div style="background: white; padding: 6px 8px; border-radius: 4px; border: 1px solid #bae6fd;">
+                <div style="font-size: 11px; color: #0284c7; font-weight: 600;">缩放 Y</div>
+                <div class="transform-value" style="font-size: 14px; color: #0c4a6e;">
+                  {this.state.currentTransformData.scale.y.toFixed(3)}
+                </div>
+              </div>
+            </div>
+
+            {/* 旋转角度 */}
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px;">
+              <div style="background: white; padding: 6px 8px; border-radius: 4px; border: 1px solid #bae6fd;">
+                <div style="font-size: 11px; color: #0284c7; font-weight: 600;">角度 (度)</div>
+                <div class="transform-value" style="font-size: 14px; color: #0c4a6e;">
+                  {this.state.currentTransformData.rotation.toFixed(3)}°
+                </div>
+              </div>
+              <div style="background: white; padding: 6px 8px; border-radius: 4px; border: 1px solid #bae6fd;">
+                <div style="font-size: 11px; color: #0284c7; font-weight: 600;">角度 (弧度)</div>
+                <div class="transform-value" style="font-size: 14px; color: #0c4a6e;">
+                  {((this.state.currentTransformData.rotation * 180) / Math.PI).toFixed(1)}
+                </div>
+              </div>
+            </div>
+
+            {/* 边界框信息 */}
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px;">
+              <div style="background: white; padding: 6px 8px; border-radius: 4px; border: 1px solid #bae6fd;">
+                <div style="font-size: 11px; color: #0284c7; font-weight: 600;">边界宽度</div>
+                <div class="transform-value" style="font-size: 14px; color: #0c4a6e;">
+                  {this.state.currentTransformData.bounds.width.toFixed(1)}px
+                </div>
+              </div>
+              <div style="background: white; padding: 6px 8px; border-radius: 4px; border: 1px solid #bae6fd;">
+                <div style="font-size: 11px; color: #0284c7; font-weight: 600;">边界高度</div>
+                <div class="transform-value" style="font-size: 14px; color: #0c4a6e;">
+                  {this.state.currentTransformData.bounds.height.toFixed(1)}px
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* 测试按钮 */}
         <div style="margin-bottom: 16px;">
@@ -654,6 +789,73 @@ export default class BooleanOpsPanel extends Component {
           </div>
         </div>
 
+        {/* 辅助功能控制 */}
+        <div style="margin-bottom: 20px;">
+          <h3 style="font-size: 16px; font-weight: 600; margin-bottom: 12px; color: #374151;">
+            🎯 辅助功能
+          </h3>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px;">
+            <button
+              style={`padding: 10px 12px; border-radius: 6px; border: 1px solid ${
+                this.state.snapEnabled ? '#10b981' : '#d1d5db'
+              }; font-size: 14px; font-weight: 500; cursor: pointer; transition: all 0.2s; ${
+                this.state.snapEnabled
+                  ? 'background: #10b981; color: white; box-shadow: 0 2px 4px rgba(16, 185, 129, 0.2);'
+                  : 'background: white; color: #6b7280;'
+              }`}
+              onClick={this.toggleSnap}
+            >
+              <div style="display: flex; align-items: center; justify-content: center; gap: 4px;">
+                <span>🧲</span>
+                <span style="font-size: 13px;">
+                  {this.state.snapEnabled ? '吸附: 开' : '吸附: 关'}
+                </span>
+              </div>
+            </button>
+
+            <button
+              style={`padding: 10px 12px; border-radius: 6px; border: 1px solid ${
+                this.state.guidesEnabled ? '#3b82f6' : '#d1d5db'
+              }; font-size: 14px; font-weight: 500; cursor: pointer; transition: all 0.2s; ${
+                this.state.guidesEnabled
+                  ? 'background: #3b82f6; color: white; box-shadow: 0 2px 4px rgba(59, 130, 246, 0.2);'
+                  : 'background: white; color: #6b7280;'
+              }`}
+              onClick={this.toggleGuides}
+            >
+              <div style="display: flex; align-items: center; justify-content: center; gap: 4px;">
+                <span>📏</span>
+                <span style="font-size: 13px;">
+                  {this.state.guidesEnabled ? '辅助线: 开' : '辅助线: 关'}
+                </span>
+              </div>
+            </button>
+          </div>
+
+          {/* 功能说明 */}
+          <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 8px; margin-bottom: 8px;">
+            <div style="font-size: 12px; color: #64748b; line-height: 1.4;">
+              <div style="display: flex; align-items: center; gap: 4px; margin-bottom: 4px;">
+                <span
+                  style={`width: 6px; height: 6px; border-radius: 50%; background: ${
+                    this.state.snapEnabled ? '#10b981' : '#9ca3af'
+                  };`}
+                ></span>
+                <span style="font-weight: 500;">移动吸附:</span>{' '}
+                拖拽时自动吸附到其他图形的边界、中心点
+              </div>
+              <div style="display: flex; align-items: center; gap: 4px;">
+                <span
+                  style={`width: 6px; height: 6px; border-radius: 50%; background: ${
+                    this.state.guidesEnabled ? '#3b82f6' : '#9ca3af'
+                  };`}
+                ></span>
+                <span style="font-weight: 500;">辅助线:</span> 显示对齐辅助线和吸附点指示器
+              </div>
+            </div>
+          </div>
+        </div>
+
         {/* 工具按钮 */}
         <div style="margin-bottom: 20px;">
           <h3 style="font-size: 16px; font-weight: 600; margin-bottom: 12px; color: #374151;">
@@ -711,9 +913,6 @@ export default class BooleanOpsPanel extends Component {
             <p style="margin: 4px 0;">• 路径图形保持高精度变换</p>
           </div>
         </div>
-
-        {/* 路径处理信息面板 */}
-        <path-process-panel></path-process-panel>
 
         {/* 历史操作 */}
         <div style="margin-bottom: 20px;">
@@ -886,9 +1085,10 @@ export default class BooleanOpsPanel extends Component {
     )
   }
 
-  override installed() {
+  installed() {
     // 监听选择状态变化
-    this.selectionChangeHandler = (e: any) => {
+    this.selectionChangeHandler = (e: CustomEvent) => {
+      console.log('🎯 布尔运算面板接收到选择变化:', e)
       const { selectedShapes, canPerformBoolean, selectedShapeCount } = e.detail
       console.log('🎯 布尔运算面板接收到选择变化:', {
         selectedShapes,
@@ -900,6 +1100,17 @@ export default class BooleanOpsPanel extends Component {
       this.state.canPerformBoolean = canPerformBoolean
       this.state.selectedShapeCount = selectedShapeCount
       this.state.selectedShapes = selectedShapes || [] // 保存选中的图形数据
+
+      // 如果选择了单个图形，保存其ID用于变换监听
+      if (selectedShapeCount === 1 && selectedShapes && selectedShapes.length > 0) {
+        this.state.selectedShapeId = selectedShapes[0].id
+        console.log('🎯 已选择图形ID:', this.state.selectedShapeId)
+      } else {
+        this.state.selectedShapeId = null
+        this.state.currentTransformData = null
+        this.state.isTransforming = false
+      }
+
       this.state.message = canPerformBoolean
         ? '已选择两个图形，可以进行布尔运算！'
         : selectedShapeCount === 1
@@ -907,14 +1118,79 @@ export default class BooleanOpsPanel extends Component {
         : '请选择两个图形进行布尔运算'
       this.update()
     }
+
+    // 监听变换事件
+    this.transformEventListener = (e: CustomEvent) => {
+      const { shapeId, transform } = e.detail
+
+      // 只处理当前选中图形的变换事件
+      if (this.state.selectedShapeId && this.state.selectedShapeId === shapeId) {
+        console.log('📊 布尔运算面板接收到变换数据:', { shapeId, transform })
+
+        this.state.currentTransformData = {
+          position: transform.position,
+          scale: transform.scale,
+          rotation: transform.rotation,
+          bounds: transform.bounds,
+          pathData: transform.pathData,
+        }
+
+        // 设置变换状态
+        this.state.isTransforming = e.type.includes('transform') && !e.type.includes('transformend')
+
+        this.update()
+      }
+    }
+
+    // 绑定事件监听器
     document.addEventListener('selection-changed', this.selectionChangeHandler)
+    document.addEventListener('transformer-transform', this.transformEventListener as EventListener)
+    document.addEventListener(
+      'transformer-transformstart',
+      this.transformEventListener as EventListener
+    )
+    document.addEventListener(
+      'transformer-transformend',
+      this.transformEventListener as EventListener
+    )
+    document.addEventListener('transformer-dragmove', this.transformEventListener as EventListener)
+    document.addEventListener('transformer-dragstart', this.transformEventListener as EventListener)
+    document.addEventListener('transformer-dragend', this.transformEventListener as EventListener)
   }
 
-  override uninstall() {
+  uninstall() {
     // 清理事件监听器
     if (this.selectionChangeHandler) {
       document.removeEventListener('selection-changed', this.selectionChangeHandler)
     }
-    // super.uninstall()  // 移除super调用，因为可能未定义
+
+    if (this.transformEventListener) {
+      document.removeEventListener(
+        'transformer-transform',
+        this.transformEventListener as EventListener
+      )
+      document.removeEventListener(
+        'transformer-transformstart',
+        this.transformEventListener as EventListener
+      )
+      document.removeEventListener(
+        'transformer-transformend',
+        this.transformEventListener as EventListener
+      )
+      document.removeEventListener(
+        'transformer-dragmove',
+        this.transformEventListener as EventListener
+      )
+      document.removeEventListener(
+        'transformer-dragstart',
+        this.transformEventListener as EventListener
+      )
+      document.removeEventListener(
+        'transformer-dragend',
+        this.transformEventListener as EventListener
+      )
+    }
+
+    super.uninstall()
   }
 }
