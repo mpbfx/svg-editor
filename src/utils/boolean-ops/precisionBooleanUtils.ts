@@ -1,5 +1,5 @@
 import polygonClipping from 'polygon-clipping'
-import { BooleanOpType, BooleanResult, ShapeObject } from '../types'
+import { BooleanOpType, BooleanResult, ShapeObject } from '@/types'
 
 export interface Point {
   x: number
