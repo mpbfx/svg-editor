@@ -4539,6 +4539,83 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       Object.assign(this.state, { isEditingText: false, textInput: null })
       // 状态已更新
     }
+
+    // 绑定事件
+    input.addEventListener('keydown', e => {
+      if (e.key === 'Enter') {
+        e.preventDefault()
+        finishEditing()
+      } else if (e.key === 'Escape') {
+        document.body.removeChild(input)
+      }
+    })
+
+    input.addEventListener('blur', finishEditing)
+  }
+
+  editKonvaText = (textNode: Konva.Text) => {
+    if (!this.stage) return
+
+    // 创建临时输入框
+    const textPosition = textNode.absolutePosition()
+    const stageBox = this.stage.container().getBoundingClientRect()
+
+    const textarea = document.createElement('textarea')
+    document.body.appendChild(textarea)
+
+    textarea.value = textNode.text()
+    textarea.style.position = 'absolute'
+    textarea.style.top = stageBox.top + textPosition.y + 'px'
+    textarea.style.left = stageBox.left + textPosition.x + 'px'
+    textarea.style.width = Math.max(textNode.width(), 100) + 'px'
+    textarea.style.height = Math.max(textNode.height(), 20) + 'px'
+    textarea.style.fontSize = textNode.fontSize() + 'px'
+    textarea.style.fontFamily = textNode.fontFamily()
+    textarea.style.border = '1px solid #ccc'
+    textarea.style.padding = '2px'
+    textarea.style.margin = '0px'
+    textarea.style.overflow = 'hidden'
+    textarea.style.background = 'white'
+    textarea.style.outline = 'none'
+    textarea.style.resize = 'none'
+    textarea.style.lineHeight = '1.2'
+    textarea.style.transformOrigin = 'left top'
+
+    textarea.focus()
+    textarea.select()
+
+    const removeTextarea = () => {
+      if (textarea.parentNode) {
+        textarea.parentNode.removeChild(textarea)
+      }
+    }
+
+    const setTextareaWidth = (newWidth: number) => {
+      textarea.style.width = newWidth + 'px'
+    }
+
+    textarea.addEventListener('keydown', e => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault()
+        textNode.text(textarea.value)
+        this.layer?.draw()
+        removeTextarea()
+      }
+      if (e.key === 'Escape') {
+        removeTextarea()
+      }
+    })
+
+    textarea.addEventListener('blur', () => {
+      textNode.text(textarea.value)
+      this.layer?.draw()
+      removeTextarea()
+    })
+
+    textarea.addEventListener('input', () => {
+      const newWidth = Math.max(textarea.scrollWidth, 100)
+      setTextareaWidth(newWidth)
+    })
   }
 
   getShapeAtPoint = (x: number, y: number) => {
