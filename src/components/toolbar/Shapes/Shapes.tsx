@@ -1,12 +1,26 @@
 import { tag, Component } from 'omi'
 
+import Path from '../../ShapeCanvas/Group03Path/path'
+
 import cssString from '@/components/toolbar/Shapes/Shapes.css?raw'
 import { toolbarState, LocalToolType } from '@/components/toolbar/ToolbarState'
-
 interface ShapesState {
   isActive: boolean
   showDropdown: boolean
   selectedShape: string
+}
+
+const TRIANGLE_SHAPE = {
+  id: 'triangle-1',
+  type: 'path',
+  attrs: {
+    d: 'M30 0 L60 52 L0 52 Z',
+    fill: 'blue',
+    stroke: 'darkblue',
+    strokeWidth: 3,
+    shadowColor: 'rgba(0,0,0,0.2)',
+    shadowBlur: 4,
+  },
 }
 
 @tag('shapes-tool')
@@ -82,7 +96,7 @@ export default class Shapes extends Component<Record<string, never>, ShapesState
       bubbles: true,
     })
     document.dispatchEvent(event)
-
+    Path.startDrawing(TRIANGLE_SHAPE)
     // 更新选中的形状并关闭下拉列表
     this.setState({
       showDropdown: false,

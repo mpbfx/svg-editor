@@ -1,8 +1,15 @@
 import { tag, Component } from 'omi'
 import '../canvas/Canvas'
 
+interface LayoutState {
+  activePanel: 'properties' | 'import-export'
+}
+
 @tag('svg-layout')
-export default class Layout extends Component {
+export default class Layout extends Component<Record<string, never>, LayoutState> {
+  state: LayoutState = {
+    activePanel: 'properties',
+  }
   override render() {
     return (
       <div style="display: flex; flex-direction: column; min-height: 100vh;">
@@ -25,9 +32,42 @@ export default class Layout extends Component {
           <section style="flex: 1; background-color: #ffffff; position: relative;">
             <svg-canvas></svg-canvas>
           </section>
-          {/* 右侧属性面板 */}
-          <aside style="width: 16rem; background-color: #fde047; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; font-size: 1.2rem; padding: 1rem 0;">
-            Properties
+          {/* 右侧面板 */}
+          <aside style="width: 16rem; background-color: #ffffff; border-left: 1px solid #e5e7eb; display: flex; flex-direction: column;">
+            {/* 面板标签页 */}
+            <div style="display: flex; border-bottom: 1px solid #e5e7eb; background: #f8fafc;">
+              <button
+                style={`flex: 1; padding: 12px 16px; border: none; background: ${
+                  this.state.activePanel === 'properties' ? '#ffffff' : 'transparent'
+                }; color: ${
+                  this.state.activePanel === 'properties' ? '#1f2937' : '#6b7280'
+                }; font-size: 13px; font-weight: 500; cursor: pointer; border-bottom: 2px solid ${
+                  this.state.activePanel === 'properties' ? '#3b82f6' : 'transparent'
+                }; transition: all 0.15s ease;`}
+                onClick={() => this.setState({ activePanel: 'properties' })}
+              >
+                ⚙️ 属性
+              </button>
+              <button
+                style={`flex: 1; padding: 12px 16px; border: none; background: ${
+                  this.state.activePanel === 'import-export' ? '#ffffff' : 'transparent'
+                }; color: ${
+                  this.state.activePanel === 'import-export' ? '#1f2937' : '#6b7280'
+                }; font-size: 13px; font-weight: 500; cursor: pointer; border-bottom: 2px solid ${
+                  this.state.activePanel === 'import-export' ? '#3b82f6' : 'transparent'
+                }; transition: all 0.15s ease;`}
+                onClick={() => this.setState({ activePanel: 'import-export' })}
+              >
+                📁 导入导出
+              </button>
+            </div>
+            {/* 面板内容 */}
+            <div style="flex: 1; overflow: hidden;">
+              {this.state.activePanel === 'properties' && <property-panel></property-panel>}
+              {this.state.activePanel === 'import-export' && (
+                <import-export-panel></import-export-panel>
+              )}
+            </div>
           </aside>
         </main>
       </div>

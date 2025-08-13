@@ -1,4 +1,7 @@
+import Konva from 'konva'
 import { tag, Component } from 'omi'
+
+import Path from '../ShapeCanvas/Group03Path/path'
 
 import cssString from '@/components/canvas/Canvas.css?raw'
 
@@ -61,7 +64,36 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     textInput: null,
   }
 
-  override installed() {
+  stage: Konva.Stage | null = null
+  layer: Konva.Layer | null = null
+  transformer: Konva.Transformer | null = null
+  /**
+   * 初始化 Konva 画布
+   */
+  private initKonva(container: HTMLElement) {
+    // 防止重复初始化
+    if (this.stage) return
+
+    this.stage = new Konva.Stage({
+      container,
+      width: 1000,
+      height: 500,
+    })
+
+    this.layer = new Konva.Layer()
+    this.stage.add(this.layer)
+
+    this.transformer = new Konva.Transformer()
+    this.layer.add(this.transformer)
+
+    // 初始化 Path 模块
+    Path.setup(this.layer, this.transformer, this.stage)
+
+    this.layer.draw()
+    console.log('✅ Konva 初始化完成')
+  }
+
+  installed() {
     // 延迟初始化，确保DOM完全渲染
     setTimeout(() => {
       this.initCanvas()
@@ -70,7 +102,9 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
   }
 
   initCanvas = () => {
-    const canvas = this.shadowRoot?.querySelector('canvas') as HTMLCanvasElement
+    const canvas = this.shadowRoot?.querySelector(
+      '#container .konvajs-content canvas'
+    ) as HTMLCanvasElement
     if (canvas) {
       this.canvasRef = canvas
       this.ctx = canvas.getContext('2d')
@@ -586,7 +620,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     return marks
   }
 
-  override render() {
+  render() {
     const canvasWidth = this.canvasRef?.width || 800
     const canvasHeight = this.canvasRef?.height || 600
 
@@ -609,11 +643,22 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         </div>
 
         {/* 画布 */}
-        <canvas
+        {/* <canvas
           onMouseDown={this.handleMouseDown}
           onMouseMove={this.handleMouseMove}
           onMouseUp={this.handleMouseUp}
-        ></canvas>
+        ></canvas> */}
+        {/* konvas画布 */}
+        <div
+          id="container"
+          ref={el => {
+            if (el && !this.stage) {
+              this.initKonva(el)
+            }
+          }}
+          className="w-[1000px] h-[500px] bg-gray-50 border border-gray-300 mx-auto mt-4 cursor-default"
+          style={{ outline: 'none' }}
+        ></div>
 
         {/* 右侧刻度尺 */}
         <div className="ruler ruler-right" style={{ position: 'relative' }}>
