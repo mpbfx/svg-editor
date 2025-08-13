@@ -3,6 +3,14 @@ import Konva from 'konva'
 import { ShapeObject } from '@/types'
 import { PrecisionBooleanUtils } from '@/utils/boolean-ops/precisionBooleanUtils'
 
+interface TransformData {
+  position: { x: number; y: number }
+  scale: { x: number; y: number }
+  rotation: number
+  bounds: { x: number; y: number; width: number; height: number }
+  pathData?: string
+}
+
 interface BooleanOpsPanelState {
   message: string
   canPerformBoolean: boolean
@@ -13,13 +21,48 @@ interface BooleanOpsPanelState {
   history: string[]
   historyIndex: number
   lastBooleanResult: any
+  // 变换数据
+  currentTransformData: TransformData | null
+  isTransforming: boolean
+  selectedShapeId: string | null
 }
 
 @tag('boolean-ops-panel')
-export default class BooleanOpsPanel extends Component<
-  Record<string, never>,
-  BooleanOpsPanelState
-> {
+export default class BooleanOpsPanel extends Component<Record<string, never>, BooleanOpsPanelState> {
+  static css = `
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.5; }
+    }
+    
+    @keyframes spin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+    
+    .transform-indicator {
+      animation: pulse 2s infinite;
+    }
+    
+    .transform-data-card {
+      transition: all 0.3s ease;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+    }
+    
+    .transform-data-card:hover {
+      box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+    }
+    
+    .transform-value {
+      font-family: 'SF Mono', Monaco, 'Cascadia Code', 'Roboto Mono', Consolas, 'Courier New', monospace;
+      transition: color 0.2s ease;
+    }
+    
+    .transform-active {
+      border-color: #0ea5e9 !important;
+      background-color: #f0f9ff !important;
+    }
+  `
   state: BooleanOpsPanelState = {
     message: '布尔运算面板已加载',
     canPerformBoolean: false,
@@ -30,11 +73,19 @@ export default class BooleanOpsPanel extends Component<
     history: [],
     historyIndex: -1,
     lastBooleanResult: null,
+    // 初始化变换数据
+    currentTransformData: null,
+    isTransforming: false,
+    selectedShapeId: null,
   }
 
   private stage: Konva.Stage | null = null
   private layer: Konva.Layer | null = null
   private transformer: Konva.Transformer | null = null
+  
+  // 事件监听器
+  private selectionChangeHandler: ((e: any) => void) | null = null
+  private transformEventListener: ((e: CustomEvent) => void) | null = null
 
   // 布尔运算操作
   performBooleanOp = async (operationType: string) => {
@@ -524,6 +575,85 @@ export default class BooleanOpsPanel extends Component<
           </div>
         </div>
 
+        {/* 变换数据展示区域 */}
+        {this.state.currentTransformData && (
+          <div class={`transform-data-card ${this.state.isTransforming ? 'transform-active' : ''}`} 
+               style="background: #f0f9ff; border: 1px solid #0ea5e9; border-radius: 8px; margin-bottom: 16px; padding: 12px;">
+            <div style="display: flex; align-items: center; margin-bottom: 8px;">
+              <h3 style="font-size: 16px; font-weight: 600; color: #0c4a6e; margin: 0; flex-grow: 1;">
+                📊 变换数据
+              </h3>
+              {this.state.isTransforming && (
+                <span class="transform-indicator" style="font-size: 12px; color: #0ea5e9;">🔄 变换中</span>
+              )}
+            </div>
+            
+            {/* 位置信息 */}
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px;">
+              <div style="background: white; padding: 6px 8px; border-radius: 4px; border: 1px solid #bae6fd;">
+                <div style="font-size: 11px; color: #0284c7; font-weight: 600;">位置 X</div>
+                <div class="transform-value" style="font-size: 14px; color: #0c4a6e;">
+                  {this.state.currentTransformData.position.x.toFixed(1)}px
+                </div>
+              </div>
+              <div style="background: white; padding: 6px 8px; border-radius: 4px; border: 1px solid #bae6fd;">
+                <div style="font-size: 11px; color: #0284c7; font-weight: 600;">位置 Y</div>
+                <div class="transform-value" style="font-size: 14px; color: #0c4a6e;">
+                  {this.state.currentTransformData.position.y.toFixed(1)}px
+                </div>
+              </div>
+            </div>
+
+            {/* 缩放信息 */}
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px;">
+              <div style="background: white; padding: 6px 8px; border-radius: 4px; border: 1px solid #bae6fd;">
+                <div style="font-size: 11px; color: #0284c7; font-weight: 600;">缩放 X</div>
+                <div class="transform-value" style="font-size: 14px; color: #0c4a6e;">
+                  {this.state.currentTransformData.scale.x.toFixed(3)}
+                </div>
+              </div>
+              <div style="background: white; padding: 6px 8px; border-radius: 4px; border: 1px solid #bae6fd;">
+                <div style="font-size: 11px; color: #0284c7; font-weight: 600;">缩放 Y</div>
+                <div class="transform-value" style="font-size: 14px; color: #0c4a6e;">
+                  {this.state.currentTransformData.scale.y.toFixed(3)}
+                </div>
+              </div>
+            </div>
+
+            {/* 旋转角度 */}
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px;">
+              <div style="background: white; padding: 6px 8px; border-radius: 4px; border: 1px solid #bae6fd;">
+                <div style="font-size: 11px; color: #0284c7; font-weight: 600;">角度 (度)</div>
+                <div class="transform-value" style="font-size: 14px; color: #0c4a6e;">
+                  {this.state.currentTransformData.rotation.toFixed(3)}°
+                </div>
+              </div>
+              <div style="background: white; padding: 6px 8px; border-radius: 4px; border: 1px solid #bae6fd;">
+                <div style="font-size: 11px; color: #0284c7; font-weight: 600;">角度 (弧度)</div>
+                <div class="transform-value" style="font-size: 14px; color: #0c4a6e;">
+                  {(this.state.currentTransformData.rotation * 180 / Math.PI).toFixed(1)}
+                </div>
+              </div>
+            </div>
+
+            {/* 边界框信息 */}
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px;">
+              <div style="background: white; padding: 6px 8px; border-radius: 4px; border: 1px solid #bae6fd;">
+                <div style="font-size: 11px; color: #0284c7; font-weight: 600;">边界宽度</div>
+                <div class="transform-value" style="font-size: 14px; color: #0c4a6e;">
+                  {this.state.currentTransformData.bounds.width.toFixed(1)}px
+                </div>
+              </div>
+              <div style="background: white; padding: 6px 8px; border-radius: 4px; border: 1px solid #bae6fd;">
+                <div style="font-size: 11px; color: #0284c7; font-weight: 600;">边界高度</div>
+                <div class="transform-value" style="font-size: 14px; color: #0c4a6e;">
+                  {this.state.currentTransformData.bounds.height.toFixed(1)}px
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* 测试按钮 */}
         <div style="margin-bottom: 16px;">
           <button
@@ -826,6 +956,7 @@ export default class BooleanOpsPanel extends Component<
   installed() {
     // 监听选择状态变化
     this.selectionChangeHandler = (e: any) => {
+      console.log('🎯 布尔运算面板接收到选择变化:', e)
       const { selectedShapes, canPerformBoolean, selectedShapeCount } = e.detail
       console.log('🎯 布尔运算面板接收到选择变化:', {
         selectedShapes,
@@ -837,6 +968,17 @@ export default class BooleanOpsPanel extends Component<
       this.state.canPerformBoolean = canPerformBoolean
       this.state.selectedShapeCount = selectedShapeCount
       this.state.selectedShapes = selectedShapes || [] // 保存选中的图形数据
+      
+      // 如果选择了单个图形，保存其ID用于变换监听
+      if (selectedShapeCount === 1 && selectedShapes && selectedShapes.length > 0) {
+        this.state.selectedShapeId = selectedShapes[0].id
+        console.log('🎯 已选择图形ID:', this.state.selectedShapeId)
+      } else {
+        this.state.selectedShapeId = null
+        this.state.currentTransformData = null
+        this.state.isTransforming = false
+      }
+      
       this.state.message = canPerformBoolean
         ? '已选择两个图形，可以进行布尔运算！'
         : selectedShapeCount === 1
@@ -844,7 +986,38 @@ export default class BooleanOpsPanel extends Component<
         : '请选择两个图形进行布尔运算'
       this.update()
     }
+    
+    // 监听变换事件
+    this.transformEventListener = (e: CustomEvent) => {
+      const { shapeId, transform } = e.detail
+      
+      // 只处理当前选中图形的变换事件
+      if (this.state.selectedShapeId && this.state.selectedShapeId === shapeId) {
+        console.log('📊 布尔运算面板接收到变换数据:', { shapeId, transform })
+        
+        this.state.currentTransformData = {
+          position: transform.position,
+          scale: transform.scale,
+          rotation: transform.rotation,
+          bounds: transform.bounds,
+          pathData: transform.pathData
+        }
+        
+        // 设置变换状态
+        this.state.isTransforming = e.type.includes('transform') && !e.type.includes('transformend')
+        
+        this.update()
+      }
+    }
+    
+    // 绑定事件监听器
     document.addEventListener('selection-changed', this.selectionChangeHandler)
+    document.addEventListener('transformer-transform', this.transformEventListener as EventListener)
+    document.addEventListener('transformer-transformstart', this.transformEventListener as EventListener)
+    document.addEventListener('transformer-transformend', this.transformEventListener as EventListener)
+    document.addEventListener('transformer-dragmove', this.transformEventListener as EventListener)
+    document.addEventListener('transformer-dragstart', this.transformEventListener as EventListener)
+    document.addEventListener('transformer-dragend', this.transformEventListener as EventListener)
   }
 
   uninstall() {
@@ -852,6 +1025,16 @@ export default class BooleanOpsPanel extends Component<
     if (this.selectionChangeHandler) {
       document.removeEventListener('selection-changed', this.selectionChangeHandler)
     }
+    
+    if (this.transformEventListener) {
+      document.removeEventListener('transformer-transform', this.transformEventListener as EventListener)
+      document.removeEventListener('transformer-transformstart', this.transformEventListener as EventListener)
+      document.removeEventListener('transformer-transformend', this.transformEventListener as EventListener)
+      document.removeEventListener('transformer-dragmove', this.transformEventListener as EventListener)
+      document.removeEventListener('transformer-dragstart', this.transformEventListener as EventListener)
+      document.removeEventListener('transformer-dragend', this.transformEventListener as EventListener)
+    }
+    
     super.uninstall()
   }
 }
