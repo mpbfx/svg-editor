@@ -59,6 +59,28 @@ export class PrecisionBooleanUtils {
 
       console.log(`✅ 布尔运算完成，结果多边形数量: ${result.length}`)
 
+      // 详细分析布尔运算结果
+      result.forEach((polygon, index) => {
+        const coords = polygon[0] // 外环坐标
+        const minX = Math.min(...coords.map(p => p[0]))
+        const maxX = Math.max(...coords.map(p => p[0]))
+        const minY = Math.min(...coords.map(p => p[1]))
+        const maxY = Math.max(...coords.map(p => p[1]))
+        
+        console.log(`🔍 结果多边形 ${index + 1}:`, {
+          '顶点数': coords.length,
+          '边界': { minX, maxX, minY, maxY },
+          '尺寸': {
+            '宽度': maxX - minX,
+            '高度': maxY - minY
+          },
+          '中心点': {
+            'x': (minX + maxX) / 2,
+            'y': (minY + maxY) / 2
+          }
+        })
+      })
+
       // 将结果转换为SVG路径
       const pathData = this.multiPolygonToPath(result)
       
@@ -119,6 +141,20 @@ export class PrecisionBooleanUtils {
         return this.circleToPolygon(shape)
       } else if (shape.type === 'ellipse') {
         return this.ellipseToPolygon(shape)
+      } else if (shape.type === 'triangle') {
+        return this.triangleToPolygon(shape)
+      } else if (shape.type === 'pentagon') {
+        return this.pentagonToPolygon(shape)
+      } else if (shape.type === 'hexagon') {
+        return this.hexagonToPolygon(shape)
+      } else if (shape.type === 'star') {
+        return this.starToPolygon(shape)
+      } else if (shape.type === 'heart') {
+        return this.heartToPolygon(shape)
+      } else if (shape.type === 'diamond') {
+        return this.diamondToPolygon(shape)
+      } else if (shape.type === 'arrow') {
+        return this.arrowToPolygon(shape)
       } else if (shape.type === 'polygon') {
         return this.polygonToPolygon(shape)
       } else if (shape.type === 'line') {
@@ -158,9 +194,13 @@ export class PrecisionBooleanUtils {
 
   // 圆形转多边形（近似）
   private static circleToPolygon(shape: ShapeObject, segments: number = 32): PCPolygon {
+    // Konva中圆形的x,y是圆心坐标，但在Canvas创建时会偏移
+    // 实际测试：直接使用传入的x,y作为圆心坐标
     const centerX = shape.x
     const centerY = shape.y
     const radius = shape.radius || 0
+
+    console.log('🔍 圆形转换:', { centerX, centerY, radius, width: shape.width, height: shape.height })
 
     const ring: [number, number][] = []
     
@@ -175,16 +215,24 @@ export class PrecisionBooleanUtils {
     // 闭合路径
     ring.push(ring[0])
 
+    console.log('🔍 圆形边界:', {
+      minX: Math.min(...ring.map(p => p[0])),
+      maxX: Math.max(...ring.map(p => p[0])),
+      minY: Math.min(...ring.map(p => p[1])),
+      maxY: Math.max(...ring.map(p => p[1]))
+    })
+
     // 返回多边形格式：外环
     return [ring]
   }
 
   // 椭圆转多边形（近似）
   private static ellipseToPolygon(shape: ShapeObject, segments: number = 32): PCPolygon {
+    // 对于Ellipse类型，shape.x和shape.y已经是中心点坐标
     const centerX = shape.x
     const centerY = shape.y
-    const radiusX = shape.radiusX || shape.width! / 2 || 0
-    const radiusY = shape.radiusY || shape.height! / 2 || 0
+    const radiusX = shape.radiusX || (shape.width || 0) / 2
+    const radiusY = shape.radiusY || (shape.height || 0) / 2
 
     const ring: [number, number][] = []
     
@@ -200,6 +248,361 @@ export class PrecisionBooleanUtils {
     ring.push(ring[0])
 
     // 返回多边形格式：外环
+    return [ring]
+  }
+
+  // 三角形转多边形
+  private static triangleToPolygon(shape: ShapeObject): PCPolygon {
+    // 对于RegularPolygon类型，shape.x和shape.y已经是中心点坐标
+    const centerX = shape.x
+    const centerY = shape.y
+    const triangleWidth = shape.width || 0
+    const triangleHeight = shape.height || 0
+    
+    // 三角形的半径计算：使用较小的尺寸
+    const radius = Math.min(triangleWidth, triangleHeight) / 2
+
+    console.log('🔺 三角形转换:', { centerX, centerY, radius, triangleWidth, triangleHeight })
+
+    // 等边三角形的三个顶点，从顶部开始，顺时针方向
+    const ring: [number, number][] = [
+      [centerX, centerY - radius], // 顶点（上）
+      [centerX + radius * Math.cos(Math.PI / 6), centerY + radius * Math.sin(Math.PI / 6)], // 右下角
+      [centerX - radius * Math.cos(Math.PI / 6), centerY + radius * Math.sin(Math.PI / 6)], // 左下角
+      [centerX, centerY - radius] // 闭合到顶点
+    ]
+
+    // 计算实际边界
+    const minX = Math.min(...ring.map(p => p[0]))
+    const maxX = Math.max(...ring.map(p => p[0]))
+    const minY = Math.min(...ring.map(p => p[1]))
+    const maxY = Math.max(...ring.map(p => p[1]))
+    const calcWidth = maxX - minX
+    const calcHeight = maxY - minY
+
+    console.log('🔺 三角形边界验证:', {
+      '边界框': { minX, maxX, minY, maxY },
+      '计算尺寸': { '宽度': calcWidth.toFixed(2), '高度': calcHeight.toFixed(2) },
+      '期望尺寸': { '宽度': triangleWidth, '高度': triangleHeight },
+      '中心点验证': {
+        '计算中心X': ((minX + maxX) / 2).toFixed(2),
+        '期望中心X': centerX,
+        '计算中心Y': ((minY + maxY) / 2).toFixed(2),
+        '期望中心Y': centerY
+      }
+    })
+
+    return [ring]
+  }
+
+  // 五边形转多边形
+  private static pentagonToPolygon(shape: ShapeObject): PCPolygon {
+    // 对于RegularPolygon类型，shape.x和shape.y已经是中心点坐标
+    const centerX = shape.x
+    const centerY = shape.y
+    const pentagonWidth = shape.width || 0
+    const pentagonHeight = shape.height || 0
+    
+    // 五边形的半径计算：使用较小的尺寸
+    const radius = Math.min(pentagonWidth, pentagonHeight) / 2
+    const sides = 5
+
+    console.log('🔶 五边形转换:', { centerX, centerY, radius, pentagonWidth, pentagonHeight })
+
+    const ring: [number, number][] = []
+    
+    // 正五边形，从顶点开始（-π/2），顺时针方向
+    for (let i = 0; i < sides; i++) {
+      const angle = (i * 2 * Math.PI) / sides - Math.PI / 2  // 从-90度开始
+      const x = centerX + radius * Math.cos(angle)
+      const y = centerY + radius * Math.sin(angle)
+      ring.push([x, y])
+    }
+    
+    // 闭合路径
+    ring.push(ring[0])
+
+    // 计算实际边界
+    const minX = Math.min(...ring.map(p => p[0]))
+    const maxX = Math.max(...ring.map(p => p[0]))
+    const minY = Math.min(...ring.map(p => p[1]))
+    const maxY = Math.max(...ring.map(p => p[1]))
+    const calcWidth = maxX - minX
+    const calcHeight = maxY - minY
+
+    console.log('🔶 五边形边界验证:', {
+      '边界框': { minX, maxX, minY, maxY },
+      '计算尺寸': { '宽度': calcWidth.toFixed(2), '高度': calcHeight.toFixed(2) },
+      '期望尺寸': { '宽度': pentagonWidth, '高度': pentagonHeight },
+      '中心点验证': {
+        '计算中心X': ((minX + maxX) / 2).toFixed(2),
+        '期望中心X': centerX,
+        '计算中心Y': ((minY + maxY) / 2).toFixed(2),
+        '期望中心Y': centerY
+      }
+    })
+
+    return [ring]
+  }
+
+  // 六边形转多边形
+  private static hexagonToPolygon(shape: ShapeObject): PCPolygon {
+    // 对于RegularPolygon类型，shape.x和shape.y已经是中心点坐标
+    const centerX = shape.x
+    const centerY = shape.y
+    
+    // 六边形的半径计算：对于正六边形，外接圆半径 = 边长
+    // 而边界框的宽度/高度与半径的关系：width = height = 2 * radius
+    const hexWidth = shape.width || 0
+    const hexHeight = shape.height || 0
+    
+    // 使用较小的尺寸来计算半径，确保六边形完全在边界框内
+    const radius = Math.min(hexWidth, hexHeight) / 2
+    const sides = 6
+
+    console.log('🔷 六边形转换:', { centerX, centerY, radius, hexWidth, hexHeight })
+    console.log('🔷 六边形详细调试:', {
+      '原始坐标': { x: shape.x, y: shape.y },
+      '计算的中心点': { centerX, centerY },
+      '尺寸计算': { radius, '原始宽度': hexWidth, '原始高度': hexHeight }
+    })
+
+    const ring: [number, number][] = []
+    
+    // 正六边形的起始角度：从顶点开始（-π/2），这样可以让六边形"站立"
+    for (let i = 0; i < sides; i++) {
+      const angle = (i * 2 * Math.PI) / sides - Math.PI / 2  // 从-90度开始
+      const x = centerX + radius * Math.cos(angle)
+      const y = centerY + radius * Math.sin(angle)
+      ring.push([x, y])
+    }
+    
+    // 闭合路径
+    ring.push(ring[0])
+
+    // 计算实际边界
+    const minX = Math.min(...ring.map(p => p[0]))
+    const maxX = Math.max(...ring.map(p => p[0]))
+    const minY = Math.min(...ring.map(p => p[1]))
+    const maxY = Math.max(...ring.map(p => p[1]))
+    const calcWidth = maxX - minX
+    const calcHeight = maxY - minY
+
+    console.log('🔷 六边形顶点总数:', ring.length, '前4个顶点:', ring.slice(0, 4))
+    console.log('🔷 六边形所有顶点:', ring)
+    console.log('🔷 六边形边界验证:', {
+      '边界框': { minX, maxX, minY, maxY },
+      '计算尺寸': { '宽度': calcWidth.toFixed(2), '高度': calcHeight.toFixed(2) },
+      '期望尺寸': { '宽度': hexWidth, '高度': hexHeight },
+      '尺寸匹配': { 
+        '宽度匹配': Math.abs(calcWidth - hexWidth) < 3,
+        '高度匹配': Math.abs(calcHeight - hexHeight) < 3,
+        '宽度偏差': Math.abs(calcWidth - hexWidth).toFixed(2),
+        '高度偏差': Math.abs(calcHeight - hexHeight).toFixed(2)
+      },
+      '中心点验证': {
+        '计算中心X': ((minX + maxX) / 2).toFixed(2),
+        '期望中心X': centerX,
+        '计算中心Y': ((minY + maxY) / 2).toFixed(2),
+        '期望中心Y': centerY,
+        '中心X偏差': Math.abs((minX + maxX) / 2 - centerX).toFixed(2),
+        '中心Y偏差': Math.abs((minY + maxY) / 2 - centerY).toFixed(2)
+      }
+    })
+
+    return [ring]
+  }
+
+  // 星形转多边形
+  private static starToPolygon(shape: ShapeObject): PCPolygon {
+    // 对于Star类型，shape.x和shape.y已经是中心点坐标
+    const centerX = shape.x
+    const centerY = shape.y
+    const starWidth = shape.width || 0
+    const starHeight = shape.height || 0
+    
+    // 星形的半径计算：使用较小的尺寸
+    const outerRadius = Math.min(starWidth, starHeight) / 2
+    const innerRadius = outerRadius * 0.4  // 内径是外径的40%
+    const points = 5
+
+    console.log('⭐ 星形转换:', { centerX, centerY, outerRadius, innerRadius, starWidth, starHeight })
+
+    const ring: [number, number][] = []
+    
+    // 五角星，从顶点开始（-π/2），交替外点和内点
+    for (let i = 0; i < points * 2; i++) {
+      const angle = (i * Math.PI) / points - Math.PI / 2  // 从-90度开始
+      const radius = i % 2 === 0 ? outerRadius : innerRadius
+      const x = centerX + radius * Math.cos(angle)
+      const y = centerY + radius * Math.sin(angle)
+      ring.push([x, y])
+    }
+    
+    // 闭合路径
+    ring.push(ring[0])
+
+    // 计算实际边界
+    const minX = Math.min(...ring.map(p => p[0]))
+    const maxX = Math.max(...ring.map(p => p[0]))
+    const minY = Math.min(...ring.map(p => p[1]))
+    const maxY = Math.max(...ring.map(p => p[1]))
+    const calcWidth = maxX - minX
+    const calcHeight = maxY - minY
+
+    console.log('⭐ 星形边界验证:', {
+      '边界框': { minX, maxX, minY, maxY },
+      '计算尺寸': { '宽度': calcWidth.toFixed(2), '高度': calcHeight.toFixed(2) },
+      '期望尺寸': { '宽度': starWidth, '高度': starHeight },
+      '中心点验证': {
+        '计算中心X': ((minX + maxX) / 2).toFixed(2),
+        '期望中心X': centerX,
+        '计算中心Y': ((minY + maxY) / 2).toFixed(2),
+        '期望中心Y': centerY
+      }
+    })
+
+    return [ring]
+  }
+
+  // 心形转多边形（近似）
+  private static heartToPolygon(shape: ShapeObject, segments: number = 100): PCPolygon {
+    // 对于Path类型的心形，shape.x和shape.y已经在extractShapeInfo中通过边界框计算为中心点坐标
+    const centerX = shape.x
+    const centerY = shape.y
+    
+    // 从createHeartPath分析实际尺寸关系
+    const heartWidth = shape.width || 0
+    const heartHeight = shape.height || 0
+    
+    console.log('💖 心形转换:', { 
+      centerX, centerY, heartWidth, heartHeight,
+      'shape对象': shape
+    })
+
+    const ring: [number, number][] = []
+    
+    // 使用标准心形参数方程创建精确的心形轮廓
+    // 心形方程: x = 16*sin³(t), y = 13*cos(t) - 5*cos(2t) - 2*cos(3t) - cos(4t)
+    for (let i = 0; i < segments; i++) {
+      const t = (i * 2 * Math.PI) / segments
+      
+      // 标准心形参数方程
+      const heartX = 16 * Math.pow(Math.sin(t), 3)
+      const heartY = 13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)
+      
+      // 计算缩放比例以匹配实际尺寸
+      // 标准心形的边界大约是 x: [-16, 16], y: [-13, 11]
+      // 实际宽度约32，高度约24
+      // 但需要根据实际的shape.height进行调整
+      const scaleX = heartWidth / 32
+      const scaleY = heartHeight / 24  // 使用实际高度而不是固定的24
+      
+      // 应用缩放和位置变换
+      const x = centerX + heartX * scaleX
+      const y = centerY - heartY * scaleY // 注意Y轴方向
+      
+      ring.push([x, y])
+    }
+    
+    // 闭合路径
+    ring.push(ring[0])
+
+    const minX = Math.min(...ring.map(p => p[0]))
+    const maxX = Math.max(...ring.map(p => p[0]))
+    const minY = Math.min(...ring.map(p => p[1]))
+    const maxY = Math.max(...ring.map(p => p[1]))
+    const calcWidth = maxX - minX
+    const calcHeight = maxY - minY
+
+    console.log('💖 心形多边形顶点示例:', ring.slice(0, 8))
+    console.log('💖 心形边界验证:', {
+      边界框: { minX, maxX, minY, maxY },
+      计算尺寸: { 宽度: calcWidth.toFixed(2), 高度: calcHeight.toFixed(2) },
+      期望尺寸: { 宽度: heartWidth, 高度: heartHeight },
+      缩放比例: { 
+        scaleX: (heartWidth / 32).toFixed(3), 
+        scaleY: (heartHeight / 24).toFixed(3) 
+      },
+      尺寸匹配: { 
+        宽度匹配: Math.abs(calcWidth - heartWidth) < 5,
+        高度匹配: Math.abs(calcHeight - heartHeight) < 5,
+        宽度偏差: Math.abs(calcWidth - heartWidth).toFixed(2),
+        高度偏差: Math.abs(calcHeight - heartHeight).toFixed(2)
+      },
+      中心点验证: {
+        计算中心X: ((minX + maxX) / 2).toFixed(2),
+        期望中心X: centerX,
+        计算中心Y: ((minY + maxY) / 2).toFixed(2),
+        期望中心Y: centerY,
+        中心X偏差: Math.abs((minX + maxX) / 2 - centerX).toFixed(2),
+        中心Y偏差: Math.abs((minY + maxY) / 2 - centerY).toFixed(2)
+      }
+    })
+
+    return [ring]
+  }
+
+  // 菱形转多边形
+  private static diamondToPolygon(shape: ShapeObject): PCPolygon {
+    // 使用Canvas中修复的坐标（Path类型图形已在extractShapeInfo中处理）
+    const centerX = shape.x
+    const centerY = shape.y
+    const halfWidth = (shape.width || 0) / 2
+    const halfHeight = (shape.height || 0) / 2
+
+    console.log('� 菱形转换:', { centerX, centerY, halfWidth, halfHeight })
+
+    const ring: [number, number][] = [
+      [centerX, centerY - halfHeight], // 上
+      [centerX + halfWidth, centerY], // 右
+      [centerX, centerY + halfHeight], // 下
+      [centerX - halfWidth, centerY], // 左
+      [centerX, centerY - halfHeight] // 闭合到顶点
+    ]
+
+    return [ring]
+  }
+
+  // 箭头转多边形
+  private static arrowToPolygon(shape: ShapeObject): PCPolygon {
+    // 对于Path类型的箭头，shape.x和shape.y已经在extractShapeInfo中通过边界框计算为中心点坐标
+    const centerX = shape.x
+    const centerY = shape.y
+    const arrowWidth = shape.width || 0
+    const arrowHeight = shape.height || 0
+    
+    // 从中心点计算左上角坐标
+    const leftX = centerX - arrowWidth / 2
+    const topY = centerY - arrowHeight / 2
+    
+    const shaftHeight = arrowHeight * 0.4
+    const headWidth = arrowWidth * 0.3
+    const headHeight = arrowHeight * 0.6
+    const shaftY = topY + (arrowHeight - shaftHeight) / 2
+    const headX = leftX + arrowWidth - headWidth
+    const headY = topY + (arrowHeight - headHeight) / 2
+
+    console.log('🔥 箭头转换:', { centerX, centerY, arrowWidth, arrowHeight, leftX, topY })
+
+    const ring: [number, number][] = [
+      [leftX, shaftY],
+      [headX, shaftY],
+      [headX, headY],
+      [leftX + arrowWidth, topY + arrowHeight / 2], // 箭头尖端
+      [headX, headY + headHeight],
+      [headX, shaftY + shaftHeight],
+      [leftX, shaftY + shaftHeight],
+      [leftX, shaftY] // 闭合
+    ]
+
+    console.log('🔥 箭头边界:', {
+      minX: Math.min(...ring.map(p => p[0])),
+      maxX: Math.max(...ring.map(p => p[0])),
+      minY: Math.min(...ring.map(p => p[1])),
+      maxY: Math.max(...ring.map(p => p[1]))
+    })
+
     return [ring]
   }
 
@@ -605,7 +1008,10 @@ export class PrecisionBooleanUtils {
 
   // 验证两个图形是否可以执行布尔运算
   static canPerformPrecisionBooleanOperation(shape1: ShapeObject, shape2: ShapeObject): boolean {
-    const supportedTypes = ['rect', 'circle', 'ellipse', 'polygon', 'line', 'path']
+    const supportedTypes = [
+      'rect', 'circle', 'ellipse', 'triangle', 'pentagon', 'hexagon', 
+      'star', 'heart', 'diamond', 'arrow', 'polygon', 'line', 'path'
+    ]
     const shape1Supported = supportedTypes.includes(shape1.type)
     const shape2Supported = supportedTypes.includes(shape2.type)
     

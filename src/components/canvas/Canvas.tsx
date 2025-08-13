@@ -52,6 +52,12 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
   private startY: number = 0
   private toolChangeHandler: ((e: ToolChangeEvent) => void) | null = null
   private resizeHandler: (() => void) | null = null
+  private addTestShapesHandler: ((e: any) => void) | null = null
+  private booleanResultHandler: ((e: any) => void) | null = null
+  private clearSelectionHandler: ((e: any) => void) | null = null
+  private clearResultHandler: ((e: any) => void) | null = null
+  private resetSceneHandler: ((e: any) => void) | null = null
+  private addRandomShapeHandler: ((e: any) => void) | null = null
 
   state: CanvasState = {
     currentTool: 'move',
@@ -67,6 +73,41 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
   stage: Konva.Stage | null = null
   layer: Konva.Layer | null = null
   transformer: Konva.Transformer | null = null
+
+  /**
+   * 创建心形路径
+   */
+  private createHeartPath(cx: number, cy: number, size: number): string {
+    const x = cx - size
+    const y = cy - size / 2
+    return `M ${x + size / 2} ${y + size / 4}
+            C ${x + size / 2} ${y}, ${x} ${y}, ${x} ${y + size / 4}
+            C ${x} ${y + size / 2}, ${x + size / 4} ${y + 3 * size / 4}, ${x + size / 2} ${y + size}
+            C ${x + 3 * size / 4} ${y + 3 * size / 4}, ${x + size} ${y + size / 2}, ${x + size} ${y + size / 4}
+            C ${x + size} ${y}, ${x + size / 2} ${y}, ${x + size / 2} ${y + size / 4} Z`
+  }
+
+  /**
+   * 创建箭头路径
+   */
+  private createArrowPath(x: number, y: number, width: number, height: number): string {
+    const shaftHeight = height * 0.4
+    const headWidth = width * 0.3
+    const headHeight = height * 0.6
+    
+    const shaftY = y + (height - shaftHeight) / 2
+    const headX = x + width - headWidth
+    const headY = y + (height - headHeight) / 2
+    
+    return `M ${x} ${shaftY}
+            L ${headX} ${shaftY}
+            L ${headX} ${headY}
+            L ${x + width} ${y + height / 2}
+            L ${headX} ${headY + headHeight}
+            L ${headX} ${shaftY + shaftHeight}
+            L ${x} ${shaftY + shaftHeight}
+            Z`
+  }
   /**
    * 更新选择状态并通知布尔运算面板
    */
@@ -74,15 +115,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     // 创建自定义事件，通知布尔运算面板选择状态变化
     const event = new CustomEvent('selection-changed', {
       detail: {
-        selectedShapes: selectedNodes.map(node => ({
-          id: node.id(),
-          type: node.getClassName().toLowerCase(),
-          x: node.x(),
-          y: node.y(),
-          width: node.width ? node.width() : 0,
-          height: node.height ? node.height() : 0,
-          radius: node.radius ? node.radius() : 0,
-        })),
+        selectedShapes: selectedNodes.map(node => this.extractShapeInfo(node)),
         canPerformBoolean: selectedNodes.length === 2,
         selectedShapeCount: selectedNodes.length,
       },
@@ -90,6 +123,110 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     document.dispatchEvent(event)
 
     console.log('🎯 选择状态更新:', selectedNodes.length, '个图形被选中')
+  }
+
+  /**
+   * 从Konva节点提取图形信息
+   */
+  private extractShapeInfo(node: Konva.Node) {
+    const className = node.getClassName()
+    const id = node.id()
+    
+    console.log('🔍 提取图形信息:', { className, id })
+    if (id.includes('diamond')) {
+      console.log('� 菱形节点详细调试:', {
+        className: className,
+        x: node.x(),
+        y: node.y(), 
+        width: (node as any).width ? (node as any).width() : 'undefined',
+        height: (node as any).height ? (node as any).height() : 'undefined',
+        data: (node as any).data ? (node as any).data() : 'undefined',
+        getClientRect: node.getClientRect ? node.getClientRect() : 'undefined'
+      })
+    }
+    
+    const baseInfo = {
+      id: id,
+      x: node.x(),
+      y: node.y(),
+      width: (node as any).width ? (node as any).width() : 0,
+      height: (node as any).height ? (node as any).height() : 0,
+      radius: (node as any).radius ? (node as any).radius() : 0,
+      radiusX: (node as any).radiusX ? (node as any).radiusX() : 0,
+      radiusY: (node as any).radiusY ? (node as any).radiusY() : 0,
+    }
+
+    // 根据ID和className推断实际的图形类型
+    let shapeType = className.toLowerCase()
+    
+    // 优先检查className，特别是Path类型
+    if (className === 'Path') {
+      // 对于Path类型，从ID推断具体的图形类型
+      if (id.includes('diamond')) {
+        shapeType = 'diamond'
+      } else if (id.includes('heart')) {
+        shapeType = 'heart'
+      } else if (id.includes('arrow')) {
+        shapeType = 'arrow'
+      } else {
+        shapeType = 'path'
+      }
+      
+      // 获取路径数据
+      const pathData = (node as any).data ? (node as any).data() : ''
+      
+      // 对于复杂图形（Path类型），需要从创建时的原始参数中获取几何信息
+      if (shapeType === 'diamond' || shapeType === 'heart' || shapeType === 'arrow') {
+        let originalInfo = baseInfo
+        
+        // 尝试从路径边界框计算几何信息
+        const bbox = node.getClientRect()
+        
+        console.log('🎯 Path类型图形调试:', { shapeType, id, bbox, baseInfo })
+        
+        // 强制使用边界框信息计算坐标
+        console.log('🎯 强制使用边界框计算坐标 - bbox:', bbox)
+        originalInfo = {
+          ...baseInfo,
+          x: bbox.x + bbox.width / 2,  // 中心点坐标
+          y: bbox.y + bbox.height / 2,
+          width: bbox.width,
+          height: bbox.height
+        }
+        console.log('🎯 边界框计算结果:', originalInfo)
+        
+        console.log('✅ 识别的图形类型:', shapeType)
+        
+        return { ...originalInfo, type: shapeType, pathData }
+      } else {
+        // 其他Path类型
+        return { ...baseInfo, type: 'path', pathData }
+      }
+    }
+    
+    // 特殊图形类型的识别（非Path类型）
+    if (id.includes('triangle')) {
+      shapeType = 'triangle'
+    } else if (id.includes('pentagon')) {
+      shapeType = 'pentagon'
+    } else if (id.includes('hexagon')) {
+      shapeType = 'hexagon'
+    } else if (id.includes('star')) {
+      shapeType = 'star'
+    } else if (id.includes('ellipse')) {
+      shapeType = 'ellipse'
+    } else if (className === 'RegularPolygon') {
+      // 根据边数判断多边形类型
+      const sides = (node as any).sides ? (node as any).sides() : 3
+      if (sides === 3) shapeType = 'triangle'
+      else if (sides === 5) shapeType = 'pentagon'
+      else if (sides === 6) shapeType = 'hexagon'
+      else shapeType = 'polygon'
+    }
+
+    console.log('✅ 识别的图形类型:', shapeType)
+    
+    return { ...baseInfo, type: shapeType }
   }
 
   /**
@@ -255,6 +392,20 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
             name: 'shape',
           })
           this.layer!.add(circle)
+        } else if (shape.type === 'ellipse') {
+          const ellipse = new Konva.Ellipse({
+            id: shape.id,
+            x: shape.x + shape.width / 2,
+            y: shape.y + shape.height / 2,
+            radiusX: shape.width / 2,
+            radiusY: shape.height / 2,
+            stroke: '#06b6d4',
+            strokeWidth: 2,
+            fill: 'rgba(6, 182, 212, 0.1)',
+            draggable: true,
+            name: 'shape',
+          })
+          this.layer!.add(ellipse)
         } else if (shape.type === 'triangle') {
           const triangle = new Konva.RegularPolygon({
             id: shape.id,
@@ -269,6 +420,34 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
             name: 'shape',
           })
           this.layer!.add(triangle)
+        } else if (shape.type === 'pentagon') {
+          const pentagon = new Konva.RegularPolygon({
+            id: shape.id,
+            x: shape.x + shape.width / 2,
+            y: shape.y + shape.height / 2,
+            sides: 5,
+            radius: Math.min(shape.width, shape.height) / 2,
+            stroke: '#f59e0b',
+            strokeWidth: 2,
+            fill: 'rgba(245, 158, 11, 0.1)',
+            draggable: true,
+            name: 'shape',
+          })
+          this.layer!.add(pentagon)
+        } else if (shape.type === 'hexagon') {
+          const hexagon = new Konva.RegularPolygon({
+            id: shape.id,
+            x: shape.x + shape.width / 2,
+            y: shape.y + shape.height / 2,
+            sides: 6,
+            radius: Math.min(shape.width, shape.height) / 2,
+            stroke: '#10b981',
+            strokeWidth: 2,
+            fill: 'rgba(16, 185, 129, 0.1)',
+            draggable: true,
+            name: 'shape',
+          })
+          this.layer!.add(hexagon)
         } else if (shape.type === 'star') {
           const star = new Konva.Star({
             id: shape.id,
@@ -284,6 +463,49 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
             name: 'shape',
           })
           this.layer!.add(star)
+        } else if (shape.type === 'heart') {
+          // 创建心形路径
+          const heartPath = this.createHeartPath(shape.x + shape.width / 2, shape.y + shape.height / 2, shape.width / 2)
+          const heart = new Konva.Path({
+            id: shape.id,
+            data: heartPath,
+            stroke: '#ec4899',
+            strokeWidth: 2,
+            fill: 'rgba(236, 72, 153, 0.1)',
+            draggable: true,
+            name: 'shape',
+          })
+          this.layer!.add(heart)
+        } else if (shape.type === 'diamond') {
+          // 创建菱形路径
+          const cx = shape.x + shape.width / 2
+          const cy = shape.y + shape.height / 2
+          const w = shape.width / 2
+          const h = shape.height / 2
+          const diamondPath = `M ${cx} ${cy - h} L ${cx + w} ${cy} L ${cx} ${cy + h} L ${cx - w} ${cy} Z`
+          const diamond = new Konva.Path({
+            id: shape.id,
+            data: diamondPath,
+            stroke: '#f97316',
+            strokeWidth: 2,
+            fill: 'rgba(249, 115, 22, 0.1)',
+            draggable: true,
+            name: 'shape',
+          })
+          this.layer!.add(diamond)
+        } else if (shape.type === 'arrow') {
+          // 创建箭头路径
+          const arrowPath = this.createArrowPath(shape.x, shape.y, shape.width, shape.height)
+          const arrow = new Konva.Path({
+            id: shape.id,
+            data: arrowPath,
+            stroke: '#6366f1',
+            strokeWidth: 2,
+            fill: 'rgba(99, 102, 241, 0.1)',
+            draggable: true,
+            name: 'shape',
+          })
+          this.layer!.add(arrow)
         }
       })
 
