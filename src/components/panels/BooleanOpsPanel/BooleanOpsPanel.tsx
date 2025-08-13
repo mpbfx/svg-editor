@@ -1,7 +1,7 @@
 import { tag, Component } from 'omi'
 import Konva from 'konva'
 import { ShapeObject } from '@/types'
-import { PrecisionBooleanUtils } from '@/utils/precisionBooleanUtils'
+import { PrecisionBooleanUtils } from '@/utils/boolean-ops/precisionBooleanUtils'
 import './PathProcessPanel'
 
 interface BooleanOpsPanelState {

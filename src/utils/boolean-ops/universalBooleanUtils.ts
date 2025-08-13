@@ -1,4 +1,4 @@
-import { BooleanOpType, BooleanResult, ShapeObject } from '../types'
+import { BooleanOpType, BooleanResult, ShapeObject } from '@/types'
 import { PrecisionBooleanUtils } from './precisionBooleanUtils'
 
 /**

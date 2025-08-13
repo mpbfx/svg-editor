@@ -15,7 +15,7 @@ import {
   toggleShapeSelection,
   isShapeSelected
 } from '@/store'
-import { PrecisionBooleanUtils } from '@/utils/precisionBooleanUtils'
+import { PrecisionBooleanUtils } from '@/utils/boolean-ops/precisionBooleanUtils'
 
 @tag('boolean-ops-working')
 class BooleanOpsWorking extends Component {
