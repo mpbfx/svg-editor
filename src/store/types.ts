@@ -1,7 +1,20 @@
 /**
  * 核心类型定义
  */
+export interface BBox {
+  width: number
+  height: number
+}
 
+export interface EllipseR {
+  rx: number
+  ry: number
+}
+export interface ElementMetadata {
+  bbox?: BBox
+  ellipseR?: EllipseR
+  [key: string]: unknown // 允许将来扩展
+}
 // 基础几何类型
 export interface Point {
   x: number
@@ -39,7 +52,7 @@ export interface ElementData {
   layerId: string
   locked?: boolean
   visible?: boolean
-  metadata?: Record<string, string | number | boolean>
+  metadata?: ElementMetadata
 }
 
 // 图层数据
