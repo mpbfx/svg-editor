@@ -23,8 +23,9 @@ export interface PathData {
   rotation: number
   scaleX: number
   scaleY: number
-  fill: string
-  stroke: string
+
+  fill: string | CanvasGradient
+  stroke: string | CanvasGradient
   strokeWidth: number
   opacity: number
   data: string // SVG path data
@@ -39,6 +40,59 @@ export class Path {
   // ✅ 新增：保存当前选中的图形实例
   private static selectedShape: Konva.Path | null = null
 
+
+  // ✅ 新增：订阅/通知机制（供侧边栏使用）
+  private static selectionListeners: Set<(data: PathData | null) => void> = new Set()
+  private static dataChangeListeners: Set<(data: PathData) => void> = new Set()
+
+  /**
+   * 订阅选中图形变化
+   */
+  static onSelectionChange(listener: (data: PathData | null) => void): () => void {
+    this.selectionListeners.add(listener)
+    return () => this.selectionListeners.delete(listener)
+  }
+
+  /**
+   * 订阅图形数据变化（位置、尺寸、样式等被更新时）
+   */
+  static onDataChange(listener: (data: PathData) => void): () => void {
+    this.dataChangeListeners.add(listener)
+    return () => this.dataChangeListeners.delete(listener)
+  }
+
+  private static emitSelectionChange() {
+    const data = this.getSelectedData()
+    // 回调方式
+    this.selectionListeners.forEach(cb => {
+      try {
+        cb(data)
+      } catch { }
+    })
+    // 事件总线方式（可选用）
+    document.dispatchEvent(
+      new CustomEvent('path:selection-change', {
+        detail: data,
+      })
+    )
+  }
+
+  private static emitDataChange() {
+    const data = this.getSelectedData()
+    if (!data) return
+    // 回调方式
+    this.dataChangeListeners.forEach(cb => {
+      try {
+        cb(data)
+      } catch { }
+    })
+    // 事件总线方式（可选用）
+    document.dispatchEvent(
+      new CustomEvent('path:data-change', {
+        detail: data,
+      })
+    )
+  }
   // 初始化方法
   static setup(layer: Konva.Layer, transformer: Konva.Transformer, stage: Konva.Stage) {
     this.layer = layer
@@ -55,16 +109,20 @@ export class Path {
       if (target === this.stage) {
         this.transformer?.nodes([])
         this.selectedShape = null // ✅ 清空选中引用
+        this.emitSelectionChange()
       } else if (target instanceof Konva.Path && target.name() === 'custom-path') {
         // 选中自定义路径
         this.transformer?.nodes([target])
         this.selectedShape = target // ✅ 保存选中图形引用
+
+        this.emitSelectionChange()
       }
     })
   }
 
-  /**
-   * 启动交互式创建：点击按钮后，拖拽生成三角形
+  /*
+    启动交互式创建：点击按钮后，拖拽生成
+
    */
   static startDrawing(shape: Shape) {
     if (!this.layer || !this.stage) return
@@ -90,12 +148,15 @@ export class Path {
       const startY = pos.y
 
       const previewPath = new Konva.Path({
+        id: shape.id,
         x: startX,
         y: startY,
         data: shape.attrs.d || '',
         fill: shape.attrs.fill || 'lightblue',
         stroke: shape.attrs.stroke || 'blue',
         strokeWidth: shape.attrs.strokeWidth || 2,
+        // 保持笔画粗细在缩放过程中不变
+        strokeScaleEnabled: false,
         opacity: 0.7,
         dash: [6, 4],
         scaleX: 0.1,
@@ -127,6 +188,8 @@ export class Path {
           .dash([])
           .opacity(1)
           .draggable(true)
+          // 再次确保最终图形笔画不随缩放改变
+          .strokeScaleEnabled(false)
           .name('custom-path') // ✅ 命名，便于选择
           .off('mousedown mousemove mouseup')
 
@@ -135,7 +198,8 @@ export class Path {
         this.selectedShape = previewPath // ✅ 创建后自动设为选中
 
         this.layer!.draw()
-
+        // 通知选中变化
+        this.emitSelectionChange()
         // ✅ 清理当前拖拽事件
         this.stage!.off('mousedown', handleMouseDown)
         this.stage!.off('mousemove', handleMouseMove)
@@ -161,6 +225,7 @@ export class Path {
 
     path.on('dragmove', () => {
       // console.log(`📍 ${path.id()} 移动到:`, path.x().toFixed(2), path.y().toFixed(2))
+      this.emitDataChange()
     })
 
     path.on('transform', () => {
@@ -170,6 +235,7 @@ export class Path {
       //   scaleY: path.scaleY().toFixed(2),
       // })
       path.getLayer()?.batchDraw()
+      this.emitDataChange()
     })
   }
 
@@ -191,8 +257,10 @@ export class Path {
       rotation: shape.rotation(),
       scaleX: scaleX,
       scaleY: scaleY,
-      fill: shape.fill() || '',
-      stroke: shape.stroke() || '',
+
+      // Konva 的 fill/stroke 可能为 string 或 CanvasGradient
+      fill: (shape.fill() as unknown as string | CanvasGradient) || '',
+      stroke: (shape.stroke() as unknown as string | CanvasGradient) || '',
       strokeWidth: shape.strokeWidth(),
       opacity: shape.opacity(),
       data: shape.data(), // 返回 SVG path d 属性
@@ -239,6 +307,7 @@ export class Path {
     shape.getLayer()?.batchDraw()
 
     // console.log('✅ 图形已更新:', updates)
+    this.emitDataChange()
     return true
   }
 }
