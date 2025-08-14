@@ -1,10 +1,10 @@
 import Konva from 'konva'
 import { tag, Component } from 'omi'
 
-import { ShapeObject } from '@/types'
-import { BooleanOpType } from '@/types'
+import { BooleanOpType, BooleanResult } from '@/types'
 import { performPrecisionBooleanOperation } from '@/service/boolean-ops'
 import { booleanOpShortcutManager } from '@/service/shortcuts'
+import PathProcessPanel from '../PathProcessPanel'
 
 interface TransformData {
   position: { x: number; y: number }
@@ -44,7 +44,7 @@ interface BooleanOpsPanelState {
   selectedShapes: Konva.Shape[] // 添加选中的图形数组
   history: string[]
   historyIndex: number
-  lastBooleanResult: Konva.Shape | null
+  lastBooleanResult: BooleanResult | null
   // 变换数据
   currentTransformData: TransformData | null
   isTransforming: boolean
@@ -56,7 +56,7 @@ interface BooleanOpsPanelState {
 
 @tag('boolean-ops-panel')
 export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
-  static css = `
+  static override css = `
     @keyframes pulse {
       0%, 100% { opacity: 1; }
       50% { opacity: 0.5; }
@@ -109,9 +109,6 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
     guidesEnabled: true,
   }
 
-  private stage: Konva.Stage | null = null
-  private layer: Konva.Layer | null = null
-  private transformer: Konva.Transformer | null = null
   private keydownHandler?: (e: KeyboardEvent) => void
 
   // 事件监听器
@@ -140,8 +137,8 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
       this.state.message = `正在执行${operationType}运算...`
       this.update()
 
-      // 获取当前选中的图形
-      const currentSelectedNodes = this.getCurrentSelectedShapes()
+      // 获取当前选中的图形（原始的Konva.Shape对象）
+      const currentSelectedNodes = this.state.selectedShapes
       console.log('🎯 获取到的选中图形:', currentSelectedNodes)
       console.log('🎯 选中图形数量:', currentSelectedNodes.length)
 
@@ -178,77 +175,6 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
       this.state.message = `运算失败: ${errorMsg}`
       this.update()
     }
-  }
-
-  // 映射Konva图形类型到ShapeObject类型
-  private mapKonvaTypeToShapeType(konvaType: string): ShapeObject['type'] {
-    console.log('🔄 映射Konva类型:', konvaType)
-
-    const typeMap: Record<string, ShapeObject['type']> = {
-      Rect: 'rect',
-      rect: 'rect',
-      Circle: 'circle',
-      circle: 'circle',
-      Ellipse: 'ellipse',
-      ellipse: 'ellipse',
-      RegularPolygon: 'polygon', // 三角形、五边形、六边形等都是RegularPolygon
-      Star: 'star',
-      star: 'star',
-      Path: 'path',
-      path: 'path',
-      Line: 'line',
-      line: 'line',
-      // 根据具体的图形属性进一步判断
-      triangle: 'triangle',
-      pentagon: 'pentagon',
-      hexagon: 'hexagon',
-      heart: 'heart',
-      diamond: 'diamond',
-      arrow: 'arrow',
-    }
-
-    const mappedType = typeMap[konvaType] || 'rect'
-    console.log('✅ 映射结果:', konvaType, '->', mappedType)
-    return mappedType
-  }
-
-  // 获取当前选中的图形
-  private getCurrentSelectedShapes() {
-    console.log('🔍 开始获取选中的图形...')
-
-    // 直接从 Canvas 组件传递的选择状态中获取图形数据
-    // 这些数据已经在 selection-changed 事件中传递过来了
-    const selectedShapes = this.state.selectedShapes || []
-    console.log('🔍 从状态获取到的选中图形:', selectedShapes)
-
-    if (selectedShapes.length === 0) {
-      console.log('⚠️ 状态中没有选中的图形数据')
-      return []
-    }
-
-    // 将选中的图形转换为标准格式，保持原始类型信息
-    const result = selectedShapes.map((shape: Konva.Shape) => {
-      const shapeData = {
-        id: shape.id || `shape-${Date.now()}`,
-        type: shape.type || 'rect', // 直接使用Canvas传递的类型信息
-        x: shape.x || 0,
-        y: shape.y || 0,
-        width: shape.width || 0,
-        height: shape.height || 0,
-        radius: shape.radius || 0,
-        radiusX: shape.radiusX || 0,
-        radiusY: shape.radiusY || 0,
-        pathData: shape.pathData || '', // 保持路径数据
-        // 添加一些辅助信息用于调试
-        originalType: shape.type,
-        className: shape.className,
-      }
-      console.log('🔍 处理图形数据:', shapeData)
-      return shapeData
-    })
-
-    console.log('✅ 最终返回的图形数据:', result)
-    return result
   }
 
   // 创建结果图形
@@ -544,12 +470,15 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
     return names[opType] || opType
   }
 
-  render() {
+  override render() {
     return (
       <div style="padding: 16px; height: 100%; overflow-y: auto;">
         <h2 style="font-size: 18px; font-weight: 600; margin-bottom: 16px; color: #1f2937;">
           🔧 布尔运算 - 完整版
         </h2>
+
+        {/* 路径处理信息面板 */}
+        <PathProcessPanel />
 
         {/* 状态显示 */}
         <div style="background: #f3f4f6; padding: 12px; border-radius: 8px; margin-bottom: 16px;">
@@ -1019,7 +948,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
     )
   }
 
-  installed() {
+  override installed() {
     // 监听选择状态变化
     this.selectionChangeHandler = (e: CustomEvent) => {
       console.log('🎯 布尔运算面板接收到选择变化:', e)
@@ -1077,7 +1006,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
     }
 
     // 绑定事件监听器
-    document.addEventListener('selection-changed', this.selectionChangeHandler)
+    document.addEventListener('selection-changed', this.selectionChangeHandler as EventListener)
 
     // 监听键盘快捷键（U/I/S/X）
     this.keydownHandler = (e: KeyboardEvent) => {
@@ -1121,10 +1050,10 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
     document.addEventListener('transformer-dragend', this.transformEventListener as EventListener)
   }
 
-  uninstall() {
+  override uninstall() {
     // 清理事件监听器
     if (this.selectionChangeHandler) {
-      document.removeEventListener('selection-changed', this.selectionChangeHandler)
+      document.removeEventListener('selection-changed', this.selectionChangeHandler as EventListener)
     }
 
     if (this.keydownHandler) {
@@ -1157,7 +1086,5 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
         this.transformEventListener as EventListener
       )
     }
-
-    super.uninstall()
   }
 }
