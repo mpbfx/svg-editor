@@ -2,9 +2,10 @@
  * 组件: PenTool
  * 说明: 基于 Konva 的钢笔工具，支持路径创建/编辑、贝塞尔控制柄预览与 SVG 导出。
  * 设计: 使用信号管理状态；当前路径与已完成路径分离；批量绘制提升性能。
+ * 职责: 核心绘制逻辑、路径管理、事件处理
  */
 import Konva from 'konva'
-import { tag, signal, Component } from 'omi'
+import { tag, signal, Component, effect, computed } from 'omi'
 
 /**
  * 路径点
@@ -18,6 +19,7 @@ interface PathPoint {
   cp1?: { x: number; y: number } // 控制点1
   cp2?: { x: number; y: number } // 控制点2
   id: string // 唯一标识符
+  handlesSymmetryMode?: 'full' | 'angle' | 'length' | 'independent' // 控制柄对称模式
 }
 
 /** 已完成的路径及其闭合状态 */
@@ -39,6 +41,10 @@ interface PenToolProps {
     completedPaths: CompletedPath[]
     closed: boolean
     mode: ToolMode
+    selectedPointIndex: number | null
+    isDrawing: boolean
+    strokeWidth: number
+    dashPreset: 'solid' | 'dashed' | 'dotted'
   }) => void
   onPathFinished?: (payload: { points: PathPoint[]; closed: boolean }) => void
   onPathCleared?: () => void
@@ -72,6 +78,20 @@ export default class PenTool extends Component<PenToolProps> {
     height: { type: Number },
     strokeColor: { type: String },
     strokeWidth: { type: Number },
+    strokeDash: {
+      type: Array,
+      changed(this: PenTool, v: number[]) {
+        if (!Array.isArray(v)) return
+        const isSame = (a: number[], b: number[]) =>
+          Array.isArray(a) && a.length === b.length && a.every((n, i) => n === b[i])
+        const nextPreset: 'solid' | 'dashed' | 'dotted' = isSame(v, [8, 4])
+          ? 'dashed'
+          : v.length > 0
+          ? 'dotted'
+          : 'solid'
+        this.dashPreset.value = nextPreset
+      },
+    },
   }
 
   // 状态信号
@@ -83,6 +103,9 @@ export default class PenTool extends Component<PenToolProps> {
   isDrawing = signal<boolean>(false)
   pathClosed = signal<boolean>(false)
   previewPoint = signal<{ x: number; y: number } | null>(null)
+
+  // 控制柄对称模式
+  handlesSymmetryMode = signal<'full' | 'angle' | 'length' | 'independent'>('full')
 
   // 悬浮高亮状态
   hoveredPathIndex = signal<{ pathIndex: number; segmentIndex: number } | null>(null)
@@ -107,6 +130,39 @@ export default class PenTool extends Component<PenToolProps> {
         : 'dotted'
       : 'solid'
   )
+
+  // 派生：由 dashPreset 计算 Konva 需要的 dash 数组
+  dashArray = computed<number[]>(() => {
+    switch (this.dashPreset.value) {
+      case 'dashed':
+        return [8, 4]
+      case 'dotted':
+        return [2, 4]
+      default:
+        return []
+    }
+  })
+
+  // 派生：是否启用段级 hover 命中
+  activeForHover = computed<boolean>(() => {
+    return (
+      this.mode.value === 'edit' && this.dragState.value.mode === 'none' && !this.isDrawing.value
+    )
+  })
+
+  /** 对外暴露：获取状态快照，供布局组件同步 */
+  getState() {
+    return {
+      points: this.pathPoints.value,
+      completedPaths: this.completedPaths.value,
+      closed: this.pathClosed.value,
+      mode: this.mode.value as ToolMode,
+      selectedPointIndex: this.selectedPointIndex.value,
+      isDrawing: this.isDrawing.value,
+      strokeWidth: this.strokeWidthState.value,
+      dashPreset: this.dashPreset.value,
+    }
+  }
 
   // Konva 实例
   private stage: Konva.Stage | null = null
@@ -145,6 +201,31 @@ export default class PenTool extends Component<PenToolProps> {
   private lastHighlightData = ''
   private lastHoverHighlightData = ''
   private segmentRebuildScheduled = false
+  private disposeStyleEffect?: () => void
+
+  // 事件降噪（微节流 + 浅比较）
+  private lastEmittedSnapshot?: {
+    pointsRef: PathPoint[]
+    completedRef: CompletedPath[]
+    closed: boolean
+    mode: ToolMode
+    selectedPointIndex: number | null
+    isDrawing: boolean
+    strokeWidth: number
+    dashPreset: 'solid' | 'dashed' | 'dotted'
+  }
+  private latestPendingSnapshot?: typeof this.lastEmittedSnapshot
+  private isEmitScheduled: boolean = false
+  private pendingEmitPayload: {
+    points: PathPoint[]
+    completedPaths: CompletedPath[]
+    closed: boolean
+    mode: ToolMode
+    selectedPointIndex: number | null
+    isDrawing: boolean
+    strokeWidth: number
+    dashPreset: 'solid' | 'dashed' | 'dotted'
+  } | null = null
 
   // 将零散的绘制统一调度到下一帧，避免频繁 batchDraw
   private drawScheduled = false
@@ -162,73 +243,24 @@ export default class PenTool extends Component<PenToolProps> {
     return `point_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`
   }
 
-  static override css = `
-    :host {
-      display: block;
-      position: relative;
-    }
-    .pen-tool-container {
-      border: 1px solid #e5e7eb;
-      border-radius: 8px;
-      overflow: hidden;
-      background: #ffffff;
-      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
-    }
-    .toolbar {
-      padding: 12px;
-      background: #f9fafb;
-      border-bottom: 1px solid #e5e7eb;
-      display: flex;
-      gap: 8px;
-      align-items: center;
-      flex-wrap: wrap;
-    }
-    .toolbar button {
-      padding: 6px 12px;
-      border: 1px solid #d1d5db;
-      border-radius: 6px;
-      background: #ffffff;
-      color: #374151;
-      cursor: pointer;
-      font-size: 14px;
-      transition: all 0.2s ease;
-    }
-    .toolbar button:hover {
-      background: #f3f4f6;
-      border-color: #9ca3af;
-    }
-    .toolbar button.active {
-      background: #2563eb;
-      color: #ffffff;
-      border-color: #2563eb;
-    }
-    .toolbar .separator {
-      width: 1px;
-      height: 24px;
-      background: #e5e7eb;
-      margin: 0 4px;
-    }
-    .status {
-      margin-left: auto;
-      color: #6b7280;
-      font-size: 12px;
-    }
-    .canvas-container {
-      position: relative;
-      background: #ffffff;
-    }
-  `
+  static override css = ``
 
   override installed() {
-    this.initKonva()
     this.bindKeyboardEvents()
+    // 用 effect 自动同步线条样式
+    this.disposeStyleEffect = effect(() => {
+      // 建立依赖关系
+      void this.strokeWidthState.value
+      void this.dashPreset.value
+      this.applyStrokeStyle()
+    })
   }
 
   override uninstall() {
-    if (this.stage) {
-      this.stage.destroy()
-    }
+    // Konva 实例的销毁现在由 Canvas 组件负责
+    // 只需要清理键盘事件监听
     this.unbindKeyboardEvents()
+    this.disposeStyleEffect?.()
   }
 
   // 键盘事件
@@ -322,28 +354,30 @@ export default class PenTool extends Component<PenToolProps> {
     this.selectPoint(nextIndex)
   }
 
-  /** 初始化 Konva 舞台与图层 */
-  private initKonva() {
-    const container = this.shadowRoot?.querySelector('.canvas-container') as HTMLDivElement
-    if (!container) return
+  /** 画布就绪回调 - 接收来自 Canvas 组件的 Konva 实例 */
+  handleCanvasReady = (stage: Konva.Stage, layer: Konva.Layer) => {
+    this.stage = stage
+    this.layer = layer
 
-    // 创建Stage
-    this.stage = new Konva.Stage({
-      container,
-      width: this.props.width || 800,
-      height: this.props.height || 600,
-    })
+    // 初始化所有绘制形状
+    this.initializeShapes()
 
-    // 创建Layer
-    this.layer = new Konva.Layer()
-    this.stage.add(this.layer)
+    // 初始渲染一次
+    this.updateMainPathData()
+    this.rebuildSegmentHitShapes()
+    this.layer.draw()
+  }
+
+  /** 初始化所有绘制形状 */
+  private initializeShapes() {
+    if (!this.layer) return
 
     // 使用 Konva.Path 基于 SVG path data 绘制主路径
     this.pathShape = new Konva.Path({
       data: '',
       stroke: this.props.strokeColor || '#2563eb',
       strokeWidth: this.strokeWidthState.value,
-      dash: this.getDashArray(),
+      dash: this.dashArray.value,
       fill: 'transparent',
       lineCap: 'round',
       lineJoin: 'round',
@@ -417,32 +451,13 @@ export default class PenTool extends Component<PenToolProps> {
     this.controlGripsGroup = new Konva.Group()
     this.layer.add(this.pointGripsGroup)
     this.layer.add(this.controlGripsGroup)
-
-    // 初始渲染一次
-    this.updateMainPathData()
-    this.rebuildSegmentHitShapes()
-
-    // 绑定事件
-    this.bindEvents()
-    this.layer.draw()
-  }
-
-  private getDashArray(): number[] {
-    switch (this.dashPreset.value) {
-      case 'dashed':
-        return [8, 4]
-      case 'dotted':
-        return [2, 4]
-      default:
-        return []
-    }
   }
 
   /** 应用线条样式到主路径形状 */
   private applyStrokeStyle() {
     if (!this.pathShape) return
     this.pathShape.strokeWidth(this.strokeWidthState.value)
-    this.pathShape.dash(this.getDashArray())
+    this.pathShape.dash(this.dashArray.value)
 
     // 同时更新高亮路径的线宽（比主路径稍粗）
     if (this.highlightShape) {
@@ -552,68 +567,63 @@ export default class PenTool extends Component<PenToolProps> {
 
   // 移除了自定义 Canvas 绘制，改由 Konva.Path 的 data() 统一渲染
 
-  /** 绑定舞台事件（委托） */
-  private bindEvents() {
-    if (!this.stage || !this.layer) return
+  /** 处理来自画布的鼠标按下事件 */
+  handleCanvasMouseDown = (_pos: { x: number; y: number }, evt: MouseEvent) => {
+    evt.preventDefault()
+    const pos = this.stage?.getPointerPosition()
+    if (!pos) return
 
-    // 使用Konva的事件委托，性能更好
-    this.stage.on('mousedown touchstart', e => {
-      e.evt.preventDefault()
-      const pos = this.stage!.getPointerPosition()
-      if (!pos) return
+    if (this.mode.value === 'create' || this.isDrawing.value) {
+      this.handleCreateModeMouseDown(pos, evt)
+    } else {
+      this.handleEditModeMouseDown(pos, null, evt)
+    }
+  }
 
-      const target = e.target
+  /** 处理来自画布的鼠标移动事件 */
+  handleCanvasMouseMove = (_pos: { x: number; y: number }, _evt: MouseEvent) => {
+    const pos = this.stage?.getPointerPosition()
+    if (!pos) return
 
-      if (this.mode.value === 'create' || this.isDrawing.value) {
-        this.handleCreateModeMouseDown(pos, e.evt)
-      } else {
-        this.handleEditModeMouseDown(pos, target, e.evt)
-      }
-    })
+    if (this.mode.value === 'create' || this.isDrawing.value) {
+      this.handleCreateModeMouseMove(pos)
+    } else {
+      this.handleEditModeMouseMove(pos)
+    }
 
-    this.stage.on('mousemove touchmove', () => {
-      const pos = this.stage!.getPointerPosition()
-      if (!pos) return
-
-      if (this.mode.value === 'create' || this.isDrawing.value) {
-        this.handleCreateModeMouseMove(pos)
-      } else {
-        this.handleEditModeMouseMove(pos)
-      }
-
-      // 非编辑或正在拖拽/绘制时，清除预览点与悬浮段
-      const isEdit = this.mode.value === 'edit'
-      const notDragging = this.dragState.value.mode === 'none'
-      const notDrawing = !this.isDrawing.value
-      const shouldKeepHover = isEdit && notDragging && notDrawing
-      if (!shouldKeepHover) {
-        this.clearPathHover()
-      }
-    })
-
-    this.stage.on('mouseup touchend', e => {
-      const pos = this.stage!.getPointerPosition()
-      if (!pos) return
-
-      if (this.mode.value === 'create' || this.isDrawing.value) {
-        this.handleCreateModeMouseUp(pos, e.evt)
-      } else {
-        this.handleEditModeMouseUp(pos, e.evt)
-      }
-    })
-
-    // 右键完成路径（仅绘制中生效）
-    this.stage.on('contextmenu', e => {
-      if (this.isDrawing.value) {
-        e.evt.preventDefault()
-        this.finishPath()
-      }
-    })
-
-    // 鼠标离开画布时清除悬浮状态
-    this.stage.on('mouseleave', () => {
+    // 非编辑或正在拖拽/绘制时，清除预览点与悬浮段
+    const isEdit = this.mode.value === 'edit'
+    const notDragging = this.dragState.value.mode === 'none'
+    const notDrawing = !this.isDrawing.value
+    const shouldKeepHover = isEdit && notDragging && notDrawing
+    if (!shouldKeepHover) {
       this.clearPathHover()
-    })
+    }
+  }
+
+  /** 处理来自画布的鼠标释放事件 */
+  handleCanvasMouseUp = (_pos: { x: number; y: number }, evt: MouseEvent) => {
+    const pos = this.stage?.getPointerPosition()
+    if (!pos) return
+
+    if (this.mode.value === 'create' || this.isDrawing.value) {
+      this.handleCreateModeMouseUp(pos, evt)
+    } else {
+      this.handleEditModeMouseUp(pos, evt)
+    }
+  }
+
+  /** 处理来自画布的右键菜单事件 */
+  handleCanvasContextMenu = (_pos: { x: number; y: number }, evt: MouseEvent) => {
+    if (this.isDrawing.value) {
+      evt.preventDefault()
+      this.finishPath()
+    }
+  }
+
+  /** 处理来自画布的鼠标离开事件 */
+  handleCanvasMouseLeave = () => {
+    this.clearPathHover()
   }
 
   // 预览线
@@ -1307,7 +1317,7 @@ export default class PenTool extends Component<PenToolProps> {
     this.clearSelection()
   }
 
-  private handleEditModeMouseMove(pos: { x: number; y: number }) {
+  private handleEditModeMouseMove(pos: { x: number; y: number }, evt?: MouseEvent) {
     const dragState = this.dragState.value
 
     if (dragState.mode === 'point' && dragState.pointIndex !== undefined) {
@@ -1317,7 +1327,20 @@ export default class PenTool extends Component<PenToolProps> {
       dragState.pointIndex !== undefined &&
       dragState.controlType
     ) {
-      this.updateControlPosition(dragState.pointIndex, dragState.controlType, pos)
+      // 检测修饰键状态
+      const modifierKeys = {
+        shift: evt?.shiftKey || false,
+        alt: evt?.altKey || false,
+        cmd: evt?.metaKey || evt?.ctrlKey || false,
+      }
+
+      this.updateControlPosition(
+        dragState.pointIndex,
+        dragState.controlType,
+        pos,
+        this.handlesSymmetryMode.value,
+        modifierKeys
+      )
     }
   }
 
@@ -1593,7 +1616,9 @@ export default class PenTool extends Component<PenToolProps> {
   private updateControlPosition(
     pointIndex: number,
     controlType: 'cp1' | 'cp2',
-    pos: { x: number; y: number }
+    pos: { x: number; y: number },
+    symmetryMode: 'full' | 'angle' | 'length' | 'independent' = 'full',
+    modifierKeys: { shift?: boolean; alt?: boolean; cmd?: boolean } = {}
   ) {
     const points = this.pathPoints.value
     const updatedPoints = [...points]
@@ -1601,24 +1626,87 @@ export default class PenTool extends Component<PenToolProps> {
 
     // 被拖拽的控制柄
     const draggedControl = { x: pos.x, y: pos.y }
+    const otherControlType = controlType === 'cp1' ? 'cp2' : 'cp1'
+    const currentOtherControl = anchor[otherControlType]
 
-    // 与锚点向量
-    // 对侧控制柄为关于锚点的镜像
-    const mirrored = this.mirrorAround(anchor, draggedControl)
+    let newOtherControl: { x: number; y: number } | undefined
 
-    // 同步两侧把手
+    // 根据对称模式和修饰键决定对侧控制柄的行为
+    if (modifierKeys.alt) {
+      // Alt键：完全独立，不更新对侧
+      symmetryMode = 'independent'
+    }
+
+    switch (symmetryMode) {
+      case 'full':
+        // 完全对称：角度和长度都镜像
+        newOtherControl = this.mirrorAround(anchor, draggedControl)
+        break
+
+      case 'angle':
+        // 角度对称，长度不对称：保持当前对侧长度，但角度镜像
+        if (currentOtherControl) {
+          const currentLength = Math.hypot(
+            currentOtherControl.x - anchor.x,
+            currentOtherControl.y - anchor.y
+          )
+          const dragAngle = Math.atan2(draggedControl.y - anchor.y, draggedControl.x - anchor.x)
+          const mirrorAngle = dragAngle + Math.PI
+          newOtherControl = {
+            x: anchor.x + Math.cos(mirrorAngle) * currentLength,
+            y: anchor.y + Math.sin(mirrorAngle) * currentLength,
+          }
+        } else {
+          // 如果对侧不存在，回退到完全对称
+          newOtherControl = this.mirrorAround(anchor, draggedControl)
+        }
+        break
+
+      case 'length':
+        // 长度对称，角度不对称：保持当前对侧角度，但长度匹配
+        if (currentOtherControl) {
+          const dragLength = Math.hypot(draggedControl.x - anchor.x, draggedControl.y - anchor.y)
+          const currentAngle = Math.atan2(
+            currentOtherControl.y - anchor.y,
+            currentOtherControl.x - anchor.x
+          )
+          newOtherControl = {
+            x: anchor.x + Math.cos(currentAngle) * dragLength,
+            y: anchor.y + Math.sin(currentAngle) * dragLength,
+          }
+        } else {
+          // 如果对侧不存在，回退到完全对称
+          newOtherControl = this.mirrorAround(anchor, draggedControl)
+        }
+        break
+
+      case 'independent':
+        // 完全独立：不更新对侧控制柄
+        newOtherControl = currentOtherControl
+        break
+    }
+
+    // 应用修饰键的额外约束
+    let finalDraggedControl = draggedControl
+    if (modifierKeys.shift) {
+      // Shift键：锁定到45度角
+      const angle = Math.atan2(draggedControl.y - anchor.y, draggedControl.x - anchor.x)
+      const length = Math.hypot(draggedControl.x - anchor.x, draggedControl.y - anchor.y)
+      const snapAngle = Math.round(angle / (Math.PI / 4)) * (Math.PI / 4)
+      finalDraggedControl = {
+        x: anchor.x + Math.cos(snapAngle) * length,
+        y: anchor.y + Math.sin(snapAngle) * length,
+      }
+    }
+
+    // 更新点状态
     const nextPointState = {
       ...anchor,
       type: 'C' as const,
-      cp1: controlType === 'cp1' ? draggedControl : anchor.cp1 || mirrored,
-      cp2: controlType === 'cp2' ? draggedControl : anchor.cp2 || mirrored,
-    }
-
-    // 设置另一侧为镜像位置
-    if (controlType === 'cp1') {
-      nextPointState.cp2 = mirrored
-    } else {
-      nextPointState.cp1 = mirrored
+      [controlType]: finalDraggedControl,
+      [otherControlType]: newOtherControl,
+      // 记录当前的对称模式
+      handlesSymmetryMode: symmetryMode,
     }
 
     updatedPoints[pointIndex] = nextPointState
@@ -1691,7 +1779,7 @@ export default class PenTool extends Component<PenToolProps> {
   // 节点类型切换
 
   /** 切换节点类型（直线/曲线） */
-  private togglePointType(pointIndex: number) {
+  togglePointType(pointIndex: number) {
     const points = this.pathPoints.value
     if (pointIndex < 0 || pointIndex >= points.length) return
 
@@ -1799,8 +1887,7 @@ export default class PenTool extends Component<PenToolProps> {
     if (!this.layer || !this.segmentHitGroup) return
 
     // 仅在编辑模式、非拖拽且非绘制时开启命中监听
-    const activeForHover =
-      this.mode.value === 'edit' && this.dragState.value.mode === 'none' && !this.isDrawing.value
+    const activeForHover = this.activeForHover.value
     this.segmentHitGroup.listening(activeForHover)
     this.segmentHitGroup.visible(true)
     // 只绑定一次 group 级别的 mouseleave，用于在离开整个命中区域时清理
@@ -2004,9 +2091,15 @@ export default class PenTool extends Component<PenToolProps> {
       listening: interactive,
     })
     if (interactive) {
-      cp1.on('dragmove', () => {
+      cp1.on('dragmove', evt => {
         const pos = cp1.position()
-        this.updateControlPosition(index, 'cp1', pos)
+        // 从 Konva 事件中获取修饰键状态
+        const modifierKeys = {
+          shift: evt.evt?.shiftKey || false,
+          alt: evt.evt?.altKey || false,
+          cmd: evt.evt?.metaKey || evt.evt?.ctrlKey || false,
+        }
+        this.updateControlPosition(index, 'cp1', pos, this.handlesSymmetryMode.value, modifierKeys)
       })
     }
 
@@ -2025,9 +2118,15 @@ export default class PenTool extends Component<PenToolProps> {
       listening: interactive,
     })
     if (interactive) {
-      cp2.on('dragmove', () => {
+      cp2.on('dragmove', evt => {
         const pos = cp2.position()
-        this.updateControlPosition(index, 'cp2', pos)
+        // 从 Konva 事件中获取修饰键状态
+        const modifierKeys = {
+          shift: evt.evt?.shiftKey || false,
+          alt: evt.evt?.altKey || false,
+          cmd: evt.evt?.metaKey || evt.evt?.ctrlKey || false,
+        }
+        this.updateControlPosition(index, 'cp2', pos, this.handlesSymmetryMode.value, modifierKeys)
       })
     }
 
@@ -2036,7 +2135,7 @@ export default class PenTool extends Component<PenToolProps> {
   // 工具栏操作
 
   /** 新建路径（保存当前、重置状态、进入创建） */
-  private newPath() {
+  newPath() {
     // 如果当前有路径，先保存到已完成路径中
     if (this.pathPoints.value.length > 0) {
       this.completedPaths.value = [
@@ -2055,7 +2154,7 @@ export default class PenTool extends Component<PenToolProps> {
   }
 
   /** 切换创建/编辑模式 */
-  private toggleMode() {
+  toggleMode() {
     const next = this.mode.value === 'create' ? 'edit' : 'create'
     if (
       next === 'edit' &&
@@ -2072,7 +2171,7 @@ export default class PenTool extends Component<PenToolProps> {
   }
 
   /** 清空所有路径与状态 */
-  private clearPath() {
+  clearPath() {
     this.pathPoints.value = []
     this.completedPaths.value = [] // 清空所有路径包括已完成的
     this.selectedPointIndex.value = null
@@ -2101,7 +2200,7 @@ export default class PenTool extends Component<PenToolProps> {
   // 节点编辑功能
 
   /** 删除当前选中节点 */
-  private deleteSelectedNode() {
+  deleteSelectedNode() {
     const selectedIndex = this.selectedPointIndex.value
     if (selectedIndex === null) return
 
@@ -2124,7 +2223,7 @@ export default class PenTool extends Component<PenToolProps> {
   }
 
   /** 开启/关闭当前路径闭合状态 */
-  private closeOpenPath() {
+  closeOpenPath() {
     if (this.pathClosed.value) {
       this.pathClosed.value = false
     } else {
@@ -2225,14 +2324,63 @@ export default class PenTool extends Component<PenToolProps> {
 
   /** 派发更新事件 */
   private emitPathUpdated() {
-    const payload = {
-      points: this.pathPoints.value,
-      completedPaths: this.completedPaths.value,
+    // 构建快照（浅比较）
+    const snapshot = {
+      pointsRef: this.pathPoints.value,
+      completedRef: this.completedPaths.value,
       closed: this.pathClosed.value,
-      mode: this.mode.value,
+      mode: this.mode.value as ToolMode,
+      selectedPointIndex: this.selectedPointIndex.value,
+      isDrawing: this.isDrawing.value,
+      strokeWidth: this.strokeWidthState.value,
+      dashPreset: this.dashPreset.value,
     }
-    this.fire('pathUpdated', payload)
-    this.props.onPathUpdated?.(payload)
+
+    // 生成上抛载荷
+    this.pendingEmitPayload = {
+      points: snapshot.pointsRef,
+      completedPaths: snapshot.completedRef,
+      closed: snapshot.closed,
+      mode: snapshot.mode,
+      selectedPointIndex: snapshot.selectedPointIndex,
+      isDrawing: snapshot.isDrawing,
+      strokeWidth: snapshot.strokeWidth,
+      dashPreset: snapshot.dashPreset,
+    }
+
+    this.latestPendingSnapshot = snapshot
+
+    // 若已安排在下一帧发射，则仅更新待发数据
+    if (this.isEmitScheduled) return
+    this.isEmitScheduled = true
+
+    requestAnimationFrame(() => {
+      this.isEmitScheduled = false
+      if (!this.pendingEmitPayload || !this.latestPendingSnapshot) return
+
+      const last = this.lastEmittedSnapshot
+      const next = this.latestPendingSnapshot
+
+      const changed =
+        !last ||
+        last.pointsRef !== next.pointsRef ||
+        last.completedRef !== next.completedRef ||
+        last.closed !== next.closed ||
+        last.mode !== next.mode ||
+        last.selectedPointIndex !== next.selectedPointIndex ||
+        last.isDrawing !== next.isDrawing ||
+        last.strokeWidth !== next.strokeWidth ||
+        last.dashPreset !== next.dashPreset
+
+      if (changed) {
+        this.lastEmittedSnapshot = next
+        this.props.onPathUpdated?.(this.pendingEmitPayload)
+      }
+
+      // 清理
+      this.pendingEmitPayload = null
+      this.latestPendingSnapshot = undefined
+    })
   }
 
   /** 派发完成事件 */
@@ -2240,135 +2388,54 @@ export default class PenTool extends Component<PenToolProps> {
     const payload = {
       points: this.pathPoints.value,
       closed,
+      mode: this.mode.value,
+      selectedPointIndex: this.selectedPointIndex.value,
+      isDrawing: this.isDrawing.value,
+      strokeWidth: this.strokeWidthState.value,
+      dashPreset: this.dashPreset.value,
     }
-    this.fire('pathFinished', payload)
     this.props.onPathFinished?.(payload)
   }
 
   /** 派发清空事件 */
   private emitPathCleared() {
-    this.fire('pathCleared', {})
     this.props.onPathCleared?.()
   }
+
+  // 属性面板回调方法
+  handlePropertyPanelNewPath = () => {
+    this.newPath()
+  }
+
+  handlePropertyPanelToggleMode = () => {
+    this.toggleMode()
+  }
+
+  handlePropertyPanelDeleteSelectedNode = () => {
+    this.deleteSelectedNode()
+  }
+
+  handlePropertyPanelTogglePointType = (index: number) => {
+    this.togglePointType(index)
+  }
+
+  handlePropertyPanelCloseOpenPath = () => {
+    this.closeOpenPath()
+  }
+
+  handlePropertyPanelClearPath = () => {
+    this.clearPath()
+  }
+
+  handlePropertyPanelStrokeWidthChange = (width: number) => {
+    this.strokeWidthState.value = width
+  }
+
+  handlePropertyPanelDashPresetChange = (preset: 'solid' | 'dashed' | 'dotted') => {
+    this.dashPreset.value = preset
+  }
   override render() {
-    const points = this.pathPoints.value
-    const mode = this.mode.value
-    const selectedIndex = this.selectedPointIndex.value
-    const isPathClosed = this.pathClosed.value
-    const isDrawing = this.isDrawing.value
-
-    return (
-      <div class="pen-tool-container" style={`width:${this.props.width || 800}px`}>
-        <div class="toolbar">
-          <button
-            class={mode === 'create' && !isDrawing ? 'active' : ''}
-            onclick={() => this.newPath()}
-            title="新建路径 (Ctrl+N)"
-          >
-            新建路径
-          </button>
-
-          <button
-            class={mode === 'edit' && !isDrawing ? 'active' : ''}
-            onclick={() => this.toggleMode()}
-            disabled={points.length === 0 && this.completedPaths.value.length === 0}
-            title="切换编辑/创建模式"
-          >
-            {mode === 'create' ? '编辑模式' : '创建模式'}
-          </button>
-
-          <div class="separator"></div>
-
-          {/* 线条样式 */}
-          <label style="display:flex; align-items:center; gap:6px;">
-            <span style="font-size:12px;color:#6b7280;">宽度</span>
-            <input
-              type="number"
-              min="1"
-              max="24"
-              value={this.strokeWidthState.value}
-              oninput={(e: Event) => {
-                const target = e.target as HTMLInputElement
-                const next = Math.max(1, Math.min(24, Number(target.value) || 1))
-                this.strokeWidthState.value = next
-                this.applyStrokeStyle()
-              }}
-              style="width:64px;padding:4px 6px;border:1px solid #d1d5db;border-radius:6px;"
-            />
-          </label>
-
-          <label style="display:flex; align-items:center; gap:6px;">
-            <span style="font-size:12px;color:#6b7280;">Dash</span>
-            <select
-              value={this.dashPreset.value}
-              onchange={(e: Event) => {
-                const select = e.target as HTMLSelectElement
-                this.dashPreset.value = select.value as 'solid' | 'dashed' | 'dotted'
-                this.applyStrokeStyle()
-              }}
-              style="padding:6px 8px;border:1px solid #d1d5db;border-radius:6px;"
-            >
-              <option value="solid">实线</option>
-              <option value="dashed">虚线</option>
-              <option value="dotted">点线</option>
-            </select>
-          </label>
-
-          <div class="separator"></div>
-
-          {/* 编辑模式专用工具 */}
-          {mode === 'edit' && !isDrawing && (
-            <>
-              <button
-                onclick={() => this.deleteSelectedNode()}
-                disabled={selectedIndex === null}
-                title="删除选中节点 (Delete)"
-              >
-                删除节点
-              </button>
-
-              <button
-                onclick={() => {
-                  if (selectedIndex !== null) {
-                    this.togglePointType(selectedIndex)
-                  }
-                }}
-                disabled={selectedIndex === null}
-                title="切换节点类型"
-              >
-                {selectedIndex !== null && points[selectedIndex]?.type === 'C'
-                  ? '转为直线'
-                  : '转为曲线'}
-              </button>
-
-              <button
-                onclick={() => this.closeOpenPath()}
-                disabled={points.length < 3}
-                title="开启/关闭路径"
-              >
-                {isPathClosed ? '打开路径' : '关闭路径'}
-              </button>
-
-              <div class="separator"></div>
-            </>
-          )}
-
-          <button onclick={() => this.clearPath()} title="清除所有点">
-            清除
-          </button>
-
-          <div class="status">
-            模式: {isDrawing ? '绘制中' : mode === 'create' ? '创建' : '编辑'} | 路径点:{' '}
-            {points.length} |{selectedIndex !== null ? `选中: ${selectedIndex}` : '未选中'} |
-            {isPathClosed ? '已关闭' : '开放路径'}
-          </div>
-        </div>
-
-        <div
-          class="canvas-container"
-          style={`width:${this.props.width || 1920}px; height:${this.props.height || 1080}px;`}
-        ></div>
-      </div>
-    )
+    // 仅承担钢笔逻辑与事件，不负责布局与子视图渲染
+    return <div style="display:none"></div>
   }
 }

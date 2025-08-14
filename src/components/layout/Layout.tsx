@@ -1,6 +1,6 @@
 import { tag, Component } from 'omi'
 import '../canvas/Canvas'
-import '@/components/toolbar/PenTool/PenTool'
+import '@/components/toolbar/PenTool/PenToolLayout'
 
 @tag('svg-layout')
 export default class Layout extends Component {
@@ -38,7 +38,7 @@ export default class Layout extends Component {
           {/* 中间画布 */}
           <section style="flex: 1; background-color: #ffffff; position: relative;">
             <div class="flex flex-col items-center gap-6 p-6">
-              <pen-tool
+              <pen-tool-layout
                 width={1920}
                 height={1080}
                 strokeColor="#000000"
@@ -46,7 +46,7 @@ export default class Layout extends Component {
                 onPathUpdated={this.handlePathUpdated}
                 onPathFinished={this.handlePathFinished}
                 onPathCleared={this.handlePathCleared}
-              ></pen-tool>
+              ></pen-tool-layout>
             </div>
             {/* <svg-canvas></svg-canvas> */}
           </section>
