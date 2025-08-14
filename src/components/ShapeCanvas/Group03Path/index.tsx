@@ -32,6 +32,7 @@ const RECTANGLE_SHAPE = {
   },
 }
 
+
 // 圆形（使用椭圆近似，基准宽60高52）
 const CIRCLE_SHAPE = {
   id: 'circle-1',
@@ -60,6 +61,7 @@ const LINE_SHAPE = {
   },
 }
 
+
 type AppState = Record<never, never>
 
 @tag('svg-layout')
@@ -68,7 +70,6 @@ export default class App extends Component<AppState> {
   layer: Konva.Layer | null = null
   transformer: Konva.Transformer | null = null
   private unsubscribeSelection: (() => void) | null = null
-
   /**
    * 初始化 Konva 画布
    */
@@ -115,6 +116,7 @@ export default class App extends Component<AppState> {
             <div className="flex gap-2 mb-4">
               <button
                 onClick={() => {
+
                   if (!Path.startDrawing) return
                   Path.startDrawing(RECTANGLE_SHAPE)
                 }}

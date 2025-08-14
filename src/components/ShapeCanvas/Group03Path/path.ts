@@ -23,6 +23,7 @@ export interface PathData {
   rotation: number
   scaleX: number
   scaleY: number
+
   fill: string | CanvasGradient
   stroke: string | CanvasGradient
   strokeWidth: number
@@ -38,6 +39,7 @@ export class Path {
 
   // ✅ 新增：保存当前选中的图形实例
   private static selectedShape: Konva.Path | null = null
+
 
   // ✅ 新增：订阅/通知机制（供侧边栏使用）
   private static selectionListeners: Set<(data: PathData | null) => void> = new Set()
@@ -91,7 +93,6 @@ export class Path {
       })
     )
   }
-
   // 初始化方法
   static setup(layer: Konva.Layer, transformer: Konva.Transformer, stage: Konva.Stage) {
     this.layer = layer
@@ -113,13 +114,15 @@ export class Path {
         // 选中自定义路径
         this.transformer?.nodes([target])
         this.selectedShape = target // ✅ 保存选中图形引用
+
         this.emitSelectionChange()
       }
     })
   }
 
-  /**
-   * 启动交互式创建：点击按钮后，拖拽生成
+  /*
+    启动交互式创建：点击按钮后，拖拽生成
+
    */
   static startDrawing(shape: Shape) {
     if (!this.layer || !this.stage) return
@@ -195,10 +198,8 @@ export class Path {
         this.selectedShape = previewPath // ✅ 创建后自动设为选中
 
         this.layer!.draw()
-
         // 通知选中变化
         this.emitSelectionChange()
-
         // ✅ 清理当前拖拽事件
         this.stage!.off('mousedown', handleMouseDown)
         this.stage!.off('mousemove', handleMouseMove)
@@ -256,6 +257,7 @@ export class Path {
       rotation: shape.rotation(),
       scaleX: scaleX,
       scaleY: scaleY,
+
       // Konva 的 fill/stroke 可能为 string 或 CanvasGradient
       fill: (shape.fill() as unknown as string | CanvasGradient) || '',
       stroke: (shape.stroke() as unknown as string | CanvasGradient) || '',

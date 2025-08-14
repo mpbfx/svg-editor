@@ -10,14 +10,11 @@ interface PropertyPanelState {
 @tag('property-panel')
 export default class PropertyPanel extends Component<Record<string, never>, PropertyPanelState> {
   static css = cssString
-
   private unsubscribeSelection?: () => void
   private unsubscribeData?: () => void
-
   state: PropertyPanelState = {
     selectedShape: null,
   }
-
   override install() {
     // 初始化时读取一次
     this.setState({ selectedShape: this.normalizeData(Path.getSelectedData()) })
@@ -125,9 +122,9 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
     const opacityPercent = Math.round((data.opacity ?? 1) * 100)
     const fillColor = typeof data.fill === 'string' ? data.fill : '#000000'
     const strokeColor = typeof data.stroke === 'string' ? data.stroke : '#000000'
-
     return (
       <div class="properties-container">
+
         <div class="property-group">
           <div class="group-title">位置和大小</div>
           <div class="property-row">
@@ -160,14 +157,17 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
           )}
         </div>
 
+
         <div class="property-group">
           <div class="group-title">外观</div>
           <div class="property-row">
             <div class="property-item full-width">
               <label class="property-label">填充颜色</label>
               <div class="color-input-wrapper">
+
                 <input type="color" class="color-input" value={fillColor} onInput={this.handleColorChange('fill')} />
                 <input type="text" class="color-text" value={fillColor} onInput={this.handleColorChange('fill')} />
+
               </div>
             </div>
           </div>
@@ -175,14 +175,17 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
             <div class="property-item full-width">
               <label class="property-label">边框颜色</label>
               <div class="color-input-wrapper">
+
                 <input type="color" class="color-input" value={strokeColor} onInput={this.handleColorChange('stroke')} />
                 <input type="text" class="color-text" value={strokeColor} onInput={this.handleColorChange('stroke')} />
+
               </div>
             </div>
           </div>
           <div class="property-row">
             <div class="property-item">
               <label class="property-label">边框粗细</label>
+
               <input type="number" class="property-input" min="0" value={String(Math.max(0, Math.round(data.strokeWidth ?? 0)))} onInput={this.handleNumberInput('strokeWidth')} />
             </div>
             <div class="property-item">

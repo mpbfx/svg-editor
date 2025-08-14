@@ -9,7 +9,6 @@ interface ShapesState {
   showDropdown: boolean
   selectedShape: string
 }
-
 const RECTANGLE_SHAPE = {
   id: 'rectangle-1',
   type: 'path',
@@ -44,7 +43,6 @@ const LINE_SHAPE = {
     strokeWidth: 3,
   },
 }
-
 const TRIANGLE_SHAPE = {
   id: 'triangle-1',
   type: 'path',
@@ -140,6 +138,7 @@ export default class Shapes extends Component<Record<string, never>, ShapesState
             ? LINE_SHAPE
             : TRIANGLE_SHAPE
     Path.startDrawing(shape)
+
     // 更新选中的形状并关闭下拉列表
     this.setState({
       showDropdown: false,
