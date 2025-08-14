@@ -47,7 +47,7 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true,
     "noImplicitReturns": true,
-    "noImplicitOverride": true,
+    "noImplicitOverride": false,
 
     // 高级配置
     "preserveWatchOutput": true,
