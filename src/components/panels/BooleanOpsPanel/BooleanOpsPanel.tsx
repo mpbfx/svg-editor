@@ -2,7 +2,8 @@ import Konva from 'konva'
 import { tag, Component } from 'omi'
 
 import { ShapeObject } from '@/types'
-import { PrecisionBooleanUtils } from '@/utils/boolean-ops/precisionBooleanUtils'
+import { BooleanOpType } from '@/service/boolean-ops'
+import { performPrecisionBooleanOperation } from '@/service/boolean-ops'
 
 interface TransformData {
   position: { x: number; y: number }
@@ -111,14 +112,13 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
   private layer: Konva.Layer | null = null
   private transformer: Konva.Transformer | null = null
   private keydownHandler?: (e: KeyboardEvent) => void
-  private selectionChangeHandler?: (e: any) => void
 
   // 事件监听器
   private selectionChangeHandler: ((e: CustomEvent) => void) | null = null
   private transformEventListener: ((e: CustomEvent) => void) | null = null
 
   // 布尔运算操作
-  performBooleanOp = async (operationType: string) => {
+  performBooleanOp = async (operationType: BooleanOpType) => {
     console.log('🎯 按钮被点击！performBooleanOp 被调用:', operationType)
     console.log('🎯 当前状态:', this.state)
 
@@ -130,8 +130,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
 
     try {
       // 映射操作类型
-      const opType = this.mapOperationType(operationType)
-      if (!opType) {
+      if (!operationType) {
         this.state.message = '不支持的操作类型'
         this.update()
         return
@@ -153,10 +152,10 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
       }
 
       const shapes = currentSelectedNodes
-      console.log('🔧 开始精确布尔运算:', { opType, shapes })
+      console.log('🔧 开始精确布尔运算:', { operationType, shapes })
 
       // 使用精确的布尔运算算法
-      const result = await this.performPrecisionBooleanOperation(shapes[0], shapes[1], opType)
+      const result = await performPrecisionBooleanOperation(shapes[0], shapes[1], operationType)
 
       if (result.success && result.resultShape) {
         console.log('✅ 布尔运算成功，创建结果图形:', result)
@@ -178,80 +177,6 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
       this.state.message = `运算失败: ${errorMsg}`
       this.update()
     }
-  }
-
-  // 映射操作类型
-  mapOperationType = (operationType: string): 'union' | 'intersect' | 'subtract' | 'xor' | null => {
-    switch (operationType) {
-      case '并集(Union)':
-        return 'union'
-      case '交集(Intersect)':
-        return 'intersect'
-      case '差集(Subtract)':
-        return 'subtract'
-      case '异或(XOR)':
-        return 'xor'
-      default:
-        return null
-    }
-  }
-
-  // 执行精确布尔运算
-  private async performPrecisionBooleanOperation(
-    shape1: Konva.Shape,
-    shape2: Konva.Shape,
-    opType: 'union' | 'intersect' | 'subtract' | 'xor'
-  ) {
-    // 模拟计算时间
-    await new Promise(resolve => setTimeout(resolve, 300))
-
-    console.log('🔧 执行精确布尔运算:', {
-      shape1: { type: shape1.type, x: shape1.x, y: shape1.y },
-      shape2: { type: shape2.type, x: shape2.x, y: shape2.y },
-      opType,
-    })
-
-    // 将图形转换为 ShapeObject 格式，保持原始图形类型
-    const shapeObj1: ShapeObject = {
-      id: shape1.id,
-      type: shape1.type || 'rect', // 直接使用Canvas传递的类型
-      x: shape1.x,
-      y: shape1.y,
-      width: shape1.width || 0,
-      height: shape1.height || 0,
-      radius: shape1.radius || 0,
-      radiusX: shape1.radiusX || 0,
-      radiusY: shape1.radiusY || 0,
-      pathData: shape1.pathData || '',
-      selected: false,
-    }
-
-    const shapeObj2: ShapeObject = {
-      id: shape2.id,
-      type: shape2.type || 'rect', // 直接使用Canvas传递的类型
-      x: shape2.x,
-      y: shape2.y,
-      width: shape2.width || 0,
-      height: shape2.height || 0,
-      radius: shape2.radius || 0,
-      radiusX: shape2.radiusX || 0,
-      radiusY: shape2.radiusY || 0,
-      pathData: shape2.pathData || '',
-      selected: false,
-    }
-
-    console.log('🔧 转换后的图形对象:', { shapeObj1, shapeObj2 })
-
-    // 使用精确的布尔运算库
-    const result = PrecisionBooleanUtils.performPrecisionBooleanOperation(
-      shapeObj1,
-      shapeObj2,
-      opType
-    )
-
-    console.log('✅ 精确布尔运算完成:', result)
-
-    return result
   }
 
   // 映射Konva图形类型到ShapeObject类型
@@ -748,7 +673,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
                   : 'background: #e5e7eb; color: #9ca3af; cursor: not-allowed'
               }`}
               disabled={!this.state.canPerformBoolean}
-              onClick={() => this.performBooleanOp('并集(Union)')}
+              onClick={() => this.performBooleanOp('union')}
             >
               并集
             </button>
@@ -760,7 +685,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
                   : 'background: #e5e7eb; color: #9ca3af; cursor: not-allowed'
               }`}
               disabled={!this.state.canPerformBoolean}
-              onClick={this.performBooleanOp.bind(this, '交集(Intersect)')}
+              onClick={this.performBooleanOp.bind(this, 'intersect')}
             >
               交集
             </button>
@@ -772,7 +697,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
                   : 'background: #e5e7eb; color: #9ca3af; cursor: not-allowed'
               }`}
               disabled={!this.state.canPerformBoolean}
-              onClick={this.performBooleanOp.bind(this, '差集(Subtract)')}
+              onClick={this.performBooleanOp.bind(this, 'subtract')}
             >
               差集
             </button>
@@ -784,7 +709,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
                   : 'background: #e5e7eb; color: #9ca3af; cursor: not-allowed'
               }`}
               disabled={!this.state.canPerformBoolean}
-              onClick={this.performBooleanOp.bind(this, '异或(XOR)')}
+              onClick={this.performBooleanOp.bind(this, 'xor')}
             >
               异或
             </button>
@@ -1162,19 +1087,19 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || isEditable) return
 
       const key = e.key.toLowerCase()
-      let opLabel: string | null = null
+      let booleanOpType: BooleanOpType | null = null
       switch (key) {
         case 'u':
-          opLabel = '并集(Union)'
+          booleanOpType = 'union'
           break
         case 'i':
-          opLabel = '交集(Intersect)'
+          booleanOpType = 'intersect'
           break
         case 's':
-          opLabel = '差集(Subtract)'
+          booleanOpType = 'subtract'
           break
         case 'x':
-          opLabel = '异或(XOR)'
+          booleanOpType = 'xor'
           break
         default:
           return
@@ -1184,8 +1109,8 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
       e.preventDefault()
 
       // 仅在可执行布尔运算时触发
-      if (this.state.canPerformBoolean && opLabel) {
-        this.performBooleanOp(opLabel)
+      if (this.state.canPerformBoolean && booleanOpType) {
+        this.performBooleanOp(booleanOpType)
       }
     }
     document.addEventListener('keydown', this.keydownHandler)
