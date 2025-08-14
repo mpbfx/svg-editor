@@ -110,6 +110,8 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
   private stage: Konva.Stage | null = null
   private layer: Konva.Layer | null = null
   private transformer: Konva.Transformer | null = null
+  private keydownHandler?: (e: KeyboardEvent) => void
+  private selectionChangeHandler?: (e: any) => void
 
   // 事件监听器
   private selectionChangeHandler: ((e: CustomEvent) => void) | null = null
@@ -787,6 +789,9 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
               异或
             </button>
           </div>
+          <div style="margin-top: 8px; font-size: 12px; color: #6b7280;">
+            提示：直接按 U / I / S / X 可触发并集 / 交集 / 差集 / 异或
+          </div>
         </div>
 
         {/* 辅助功能控制 */}
@@ -1020,6 +1025,9 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
               • <strong>多选支持:</strong> 按住Ctrl/Cmd键可以选择多个图形
             </p>
             <p style="margin: 4px 0;">
+              • <strong>快捷键:</strong> U=并集，I=交集，S=差集，X=异或
+            </p>
+            <p style="margin: 4px 0;">
               • <strong>并集(Union):</strong> 合并两个图形，移除重叠边界，形成一个完整形状
             </p>
             <p style="margin: 4px 0;">
@@ -1144,6 +1152,44 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
 
     // 绑定事件监听器
     document.addEventListener('selection-changed', this.selectionChangeHandler)
+
+    // 监听键盘快捷键（U/I/S/X）
+    this.keydownHandler = (e: KeyboardEvent) => {
+      // 避免在输入框、文本域等场景触发
+      const target = e.target as HTMLElement | null
+      const tag = target?.tagName
+      const isEditable = target && (target as any).isContentEditable
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || isEditable) return
+
+      const key = e.key.toLowerCase()
+      let opLabel: string | null = null
+      switch (key) {
+        case 'u':
+          opLabel = '并集(Union)'
+          break
+        case 'i':
+          opLabel = '交集(Intersect)'
+          break
+        case 's':
+          opLabel = '差集(Subtract)'
+          break
+        case 'x':
+          opLabel = '异或(XOR)'
+          break
+        default:
+          return
+      }
+
+      // 阻止浏览器默认行为（尤其是 Ctrl+S）
+      e.preventDefault()
+
+      // 仅在可执行布尔运算时触发
+      if (this.state.canPerformBoolean && opLabel) {
+        this.performBooleanOp(opLabel)
+      }
+    }
+    document.addEventListener('keydown', this.keydownHandler)
+
     document.addEventListener('transformer-transform', this.transformEventListener as EventListener)
     document.addEventListener(
       'transformer-transformstart',
@@ -1162,6 +1208,10 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
     // 清理事件监听器
     if (this.selectionChangeHandler) {
       document.removeEventListener('selection-changed', this.selectionChangeHandler)
+    }
+
+    if (this.keydownHandler) {
+      document.removeEventListener('keydown', this.keydownHandler)
     }
 
     if (this.transformEventListener) {
