@@ -1,9 +1,8 @@
 import { tag, Component } from 'omi'
-import '../canvas/Canvas'
 
 @tag('svg-layout')
 export default class Layout extends Component {
-  override render() {
+  render() {
     return (
       <div style="display: flex; flex-direction: column; min-height: 100vh;">
         {/* 顶部区域 */}
@@ -16,14 +15,11 @@ export default class Layout extends Component {
         <main style="display: flex; flex-direction: row; flex: 1; min-height: 0;">
           {/* 左侧工具栏 */}
           <aside style="width: 4rem; background-color:rgba(21, 185, 81, 0.77); border-right: 1px solid #e9ecef; display: flex; flex-direction: column; align-items: center; justify-content: space-start; padding: 0.8rem; gap: 0.75rem; box-shadow: 2px 0 4px rgba(0, 0, 0, 0.05);">
-            <move-tool></move-tool>
-            <shapes-tool></shapes-tool>
-            <pen-tool></pen-tool>
-            <text-tool></text-tool>
+            <div>工具栏已删除</div>
           </aside>
           {/* 中间画布 */}
-          <section style="flex: 1; background-color: #ffffff; position: relative;">
-            <svg-canvas></svg-canvas>
+          <section style="flex: 1; background-color: #ffffff; position: relative; display: flex; align-items: center; justify-content: center;">
+            <div style="color: #666; font-size: 1.2rem;">画布组件已删除</div>
           </section>
           {/* 右侧属性面板 */}
           <aside style="width: 16rem; background-color: #fde047; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; font-size: 1.2rem; padding: 1rem 0;">
