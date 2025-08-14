@@ -1,48 +1,66 @@
-// ========================================
-// Store 统一出口
-// ========================================
+/**
+ * Store模块统一入口
+ */
 
-// 1. 导出规范示例模块
+export * from './types'
 export * from './uiState'
+export * from './shapesState'
+export * from './historyState'
+export {
+  // 基础状态
+  activeTool,
+  zoomLevel,
+  panPosition,
+  canvasSize,
+  gridSettings,
 
-// 2. 业务组实现的其他模块
-// export * from './shapesState'      // 图形状态管理
-// export * from './historyState'     // 历史记录管理
-// export * from './panelState'       // 面板状态管理
-// export * from './toolState'        // 工具状态管理
-// export * from './canvasState'      // 画布状态管理
+  // 计算属性
+  zoomPercentage,
+  viewportTransform,
 
-// 3. 初始化函数示例
-import { effect } from 'omi'
+  // 操作函数
+  setActiveTool,
+  setZoom,
+  zoomIn,
+  zoomOut,
+  setPan,
+  resetView,
+  toggleGrid,
+  snapToGrid,
+} from './uiState'
+export {
+  // 基础状态
+  elements,
+  selectedElementIds,
+  layers,
 
-import { zoomLevel } from './uiState'
+  // 计算属性
+  selectedElements,
+  selectionInfo,
+  elementsStats,
 
-export const initializeStore = () => {
-  // 示例：从 localStorage 恢复用户偏好的缩放级别
-  const savedZoom = localStorage.getItem('user-preferred-zoom')
-  if (savedZoom) {
-    zoomLevel.value = Number(savedZoom)
-  }
+  // 操作函数
+  addElement,
+  deleteElement,
+  updateElement,
+  moveElement,
+  moveElements,
+  duplicateElement,
+  selectElement,
+  clearSelection,
+  getElementBounds,
+  getSelectionBounds,
+} from './shapesState'
 
-  // 示例：监听缩放级别变化并保存到 localStorage
-  effect(() => {
-    localStorage.setItem('user-preferred-zoom', String(zoomLevel.value))
-  })
+// 历史记录快捷导入
+export {
+  // 状态
+  historyInfo,
+  historyList,
 
-  console.warn('Store initialized successfully')
-}
-
-// 4. 重置函数示例
-export const resetStore = () => {
-  // 示例：重置所有状态到初始值
-  zoomLevel.value = 1
-  console.warn('Store reset completed')
-}
-
-// ========================================
-// 使用说明：
-// 1. 通过统一出口导入所有状态
-// 2. 在应用启动时调用 initializeStore()
-// 3. 根据需要调用 resetStore()
-// 4. 业务组实现其他模块后取消注释
-// ========================================
+  // 操作函数
+  undo,
+  redo,
+  addHistoryItem,
+  executeWithHistory,
+} from './historyState'
