@@ -194,6 +194,25 @@ function shapeToElement(shape: Shape, layerId: string): ElementData | null {
     metadata.matrix = matrix
   }
 
+  // 4) 结构化 metadata
+  const metadata: ElementData['metadata'] = {}
+
+  // ellipse→path 的半径恢复（无 any，直接从 Record<string, unknown> 取）
+  const src = a['__source' as keyof typeof a]
+  if (shape.type === 'path' && typeof src === 'string' && src === 'ellipse') {
+    const rx = toNum(a['__rx' as keyof typeof a])
+    const ry = toNum(a['__ry' as keyof typeof a])
+    if (rx != null && ry != null) {
+      metadata.source = 'ellipse'
+      metadata.ellipseR = { rx, ry }
+    }
+  }
+
+  // 完整矩阵
+  if (matrix) {
+    metadata.matrix = matrix
+  }
+
   return {
     id: shape.id,
     type,
