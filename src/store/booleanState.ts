@@ -79,7 +79,7 @@ export const removeSelectedShape = (shapeId: string) => {
 }
 
 // 清除选择
-export const clearSelection = () => {
+export const clearBooleanSelection = () => {
   selectedShapes.value = []
 }
 
