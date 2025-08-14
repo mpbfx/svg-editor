@@ -194,10 +194,10 @@ function shapeToElement(shape: Shape, layerId: string): ElementData | null {
     metadata.matrix = matrix
   }
 
-  // 4) 结构化 metadata
+  // 4) metadata：放置 bbox / 椭圆半径 / 完整矩阵等“附加信息”
   const metadata: ElementData['metadata'] = {}
 
-  // ellipse→path 的半径恢复（无 any，直接从 Record<string, unknown> 取）
+  // ellipse→path：把 rx/ry 保存在 metadata.ellipseR，供 bbox 计算与 UI 使用
   const src = a['__source' as keyof typeof a]
   if (shape.type === 'path' && typeof src === 'string' && src === 'ellipse') {
     const rx = toNum(a['__rx' as keyof typeof a])
@@ -208,15 +208,14 @@ function shapeToElement(shape: Shape, layerId: string): ElementData | null {
     }
   }
 
-  // 完整矩阵
   if (matrix) {
-    metadata.matrix = matrix
+    metadata.matrix = matrix // 可选：若后续不用，可不存，减小状态体积
   }
 
   return {
     id: shape.id,
     type,
-    name: shape.id,
+    name: shape.id, // 默认名：用 id 填充（UI 可二次重命名）
     attrs,
     style,
     transform,
