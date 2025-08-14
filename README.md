@@ -12,6 +12,27 @@ pnpm install
 pnpm dev
 ```
 
+### 构建项目
+
+```bash
+pnpm build
+```
+
+### 代码质量检查
+
+在提交代码前，请运行以下命令确保代码质量：
+
+```bash
+
+# 自动修复代码格式
+pnpm format
+
+# 自动修复ESLint问题
+pnpm lint:fix
+
+# 构建项目
+pnpm build
+```
 参考[约定式提交规范](https://www.conventionalcommits.org/zh-hans/v1.0.0/#%E7%BA%A6%E5%AE%9A%E5%BC%8F%E6%8F%90%E4%BA%A4%E8%A7%84%E8%8C%83)：
 
 - `feat` 新功能
