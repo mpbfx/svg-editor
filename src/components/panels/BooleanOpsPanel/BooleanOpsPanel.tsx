@@ -2,8 +2,9 @@ import Konva from 'konva'
 import { tag, Component } from 'omi'
 
 import { ShapeObject } from '@/types'
-import { BooleanOpType } from '@/service/boolean-ops'
+import { BooleanOpType } from '@/types'
 import { performPrecisionBooleanOperation } from '@/service/boolean-ops'
+import { booleanOpShortcutManager } from '@/service/shortcuts'
 
 interface TransformData {
   position: { x: number; y: number }
@@ -715,7 +716,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
             </button>
           </div>
           <div style="margin-top: 8px; font-size: 12px; color: #6b7280;">
-            提示：直接按 U / I / S / X 可触发并集 / 交集 / 差集 / 异或
+            提示：按 ctrl/meta 的同时按 U / I / S / X 可触发并集 / 交集 / 差集 / 异或
           </div>
         </div>
 
@@ -1087,23 +1088,14 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || isEditable) return
 
       const key = e.key.toLowerCase()
-      let booleanOpType: BooleanOpType | null = null
-      switch (key) {
-        case 'u':
-          booleanOpType = 'union'
-          break
-        case 'i':
-          booleanOpType = 'intersect'
-          break
-        case 's':
-          booleanOpType = 'subtract'
-          break
-        case 'x':
-          booleanOpType = 'xor'
-          break
-        default:
-          return
-      }
+      const booleanOpType = booleanOpShortcutManager.getOperationByKey(
+        key,
+        e.ctrlKey,
+        e.metaKey,
+        e.shiftKey,
+        e.altKey
+      )
+      console.log(booleanOpType)
 
       // 阻止浏览器默认行为（尤其是 Ctrl+S）
       e.preventDefault()
