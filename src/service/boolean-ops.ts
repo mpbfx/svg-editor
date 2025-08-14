@@ -1,8 +1,6 @@
 import Konva from 'konva'
-import { ShapeObject } from '@/types'
+import { ShapeObject, BooleanOpType } from '@/types'
 import PrecisionBooleanUtils from '@/utils/boolean-ops/precisionBooleanUtils'
-
-export type BooleanOpType = 'union' | 'intersect' | 'subtract' | 'xor'
 
 /**
  * 执行精确的布尔运算
