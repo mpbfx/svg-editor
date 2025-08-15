@@ -1,10 +1,12 @@
 import Konva from 'konva'
 import { tag, Component } from 'omi'
 
-import { BooleanOpType, BooleanResult } from '@/types'
-import { performPrecisionBooleanOperation } from '@/service/boolean-ops'
-import { booleanOpShortcutManager } from '@/service/shortcuts'
 import PathProcessPanel from '../PathProcessPanel'
+
+import { booleanOpShortcutManager } from '@/service/shortcuts'
+import { isSimplificationEnabled, simplificationTolerance } from '@/store/uiState'
+import { BooleanOpType, BooleanResult } from '@/types'
+import { PrecisionBooleanUtils } from '@/utils/boolean-ops/precisionBooleanUtils'
 
 interface TransformData {
   position: { x: number; y: number }
@@ -117,46 +119,27 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
 
   // 布尔运算操作
   performBooleanOp = async (operationType: BooleanOpType) => {
-    console.log('🎯 按钮被点击！performBooleanOp 被调用:', operationType)
-    console.log('🎯 当前状态:', this.state)
-
-    if (!this.state.canPerformBoolean) {
-      this.state.message = '无法执行布尔运算：请先选择两个图形'
+    const { selectedShapes } = this.state
+    if (selectedShapes.length < 2) {
+      this.state.message = '请至少选择两个图形进行布尔运算'
       this.update()
       return
     }
 
+    this.state.message = `正在执行${operationType}运算...`
+    this.update()
+
     try {
-      // 映射操作类型
-      if (!operationType) {
-        this.state.message = '不支持的操作类型'
-        this.update()
-        return
-      }
-
-      this.state.message = `正在执行${operationType}运算...`
-      this.update()
-
-      // 获取当前选中的图形（原始的Konva.Shape对象）
-      const currentSelectedNodes = this.state.selectedShapes
-      console.log('🎯 获取到的选中图形:', currentSelectedNodes)
-      console.log('🎯 选中图形数量:', currentSelectedNodes.length)
-
-      if (currentSelectedNodes.length !== 2) {
-        console.log('❌ 选中图形数量不正确，期望2个，实际:', currentSelectedNodes.length)
-        this.state.message = '请选择两个图形进行布尔运算'
-        this.update()
-        return
-      }
-
-      const shapes = currentSelectedNodes
-      console.log('🔧 开始精确布尔运算:', { operationType, shapes })
-
-      // 使用精确的布尔运算算法
-      const result = await performPrecisionBooleanOperation(shapes[0], shapes[1], operationType)
+      const result: BooleanResult =
+        selectedShapes.length === 2
+          ? PrecisionBooleanUtils.performPrecisionBooleanOperation(
+              selectedShapes[0],
+              selectedShapes[1],
+              operationType
+            )
+          : PrecisionBooleanUtils.performBatchBooleanOperation(selectedShapes, operationType)
 
       if (result.success && result.resultShape) {
-        console.log('✅ 布尔运算成功，创建结果图形:', result)
         this.createResultShape(result.resultShape)
         this.state.message = `${operationType}运算完成！查看绿色结果图形`
         this.state.lastBooleanResult = result
@@ -165,13 +148,11 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
         // 布尔运算完成后自动清除选择，为下次运算做准备
         this.clearSelection()
       } else {
-        console.error('❌ 布尔运算失败:', result.error)
         this.state.message = `${operationType}运算失败: ${result.error}`
         this.update()
       }
     } catch (error) {
       const errorMsg = error instanceof Error ? error.message : '未知错误'
-      console.error('❌ 布尔运算异常:', error)
       this.state.message = `运算失败: ${errorMsg}`
       this.update()
     }
@@ -179,8 +160,6 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
 
   // 创建结果图形
   private createResultShape = (resultShape: ResultShapeData) => {
-    console.log('🎨 创建结果图形:', resultShape)
-
     // 直接使用原始的布尔运算结果，保持精确性
     const preciseResultShape = {
       id: resultShape.id || `result-${Date.now()}`,
@@ -197,8 +176,6 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
       timestamp: resultShape.timestamp,
     }
 
-    console.log('🎨 精确结果图形:', preciseResultShape)
-
     // 触发画布更新，显示结果图形
     const event = new CustomEvent('boolean-operation-result', {
       detail: { resultShape: preciseResultShape },
@@ -208,7 +185,6 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
 
   // 生成测试图形
   generateTestShapes = () => {
-    console.log('🎨 生成测试图形')
     this.state.message = '正在生成测试图形...'
     this.update()
 
@@ -318,18 +294,14 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
 
   // 清除选择
   clearSelection = () => {
-    console.log('🧹 清除选择')
-
     try {
-      console.log('🧹 清除所有选择')
       this.state.message = '已清除所有选择'
       this.update()
 
       // 触发自定义事件，通知画布清除选择
       const event = new CustomEvent('clear-selection')
       document.dispatchEvent(event)
-    } catch (error) {
-      console.error('❌ 清除选择失败:', error)
+    } catch {
       this.state.message = '清除选择失败'
       this.update()
     }
@@ -337,7 +309,6 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
 
   // 清除结果
   clearResult = () => {
-    console.log('🧹 清除结果')
     this.state.message = '已清除结果'
     this.update()
 
@@ -348,7 +319,6 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
 
   // 重置场景
   resetScene = () => {
-    console.log('🔄 重置场景')
     this.clearSelection()
     this.clearResult()
     this.state.message = '场景已重置'
@@ -361,8 +331,6 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
 
   // 添加随机图形
   addRandomShape = () => {
-    console.log('🎲 添加随机图形')
-
     const shapeType = Math.random() > 0.5 ? 'rect' : 'circle'
     const colors = ['#F59E0B', '#8B5CF6', '#06B6D4', '#F97316']
     const color = colors[Math.floor(Math.random() * colors.length)]
@@ -439,8 +407,6 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
       detail: { enabled: newSnapState },
     })
     document.dispatchEvent(event)
-
-    console.log(`🎯 移动吸附功能${newSnapState ? '开启' : '关闭'}`)
   }
 
   // 切换辅助线功能
@@ -455,8 +421,6 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
       detail: { enabled: newGuidesState },
     })
     document.dispatchEvent(event)
-
-    console.log(`📏 辅助线显示${newGuidesState ? '开启' : '关闭'}`)
   }
 
   // 获取操作名称
@@ -581,7 +545,6 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
           <button
             style="padding: 8px 16px; border-radius: 6px; border: 1px solid #d1d5db; background: #10b981; color: white; font-size: 14px; font-weight: 500; cursor: pointer;"
             onClick={() => {
-              console.log('🧪 测试按钮被点击！')
               this.state.message = '测试按钮工作正常！'
               this.update()
             }}
@@ -646,6 +609,40 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
           </div>
           <div style="margin-top: 8px; font-size: 12px; color: #6b7280;">
             提示：按 ctrl/meta 的同时按 U / I / S / X 可触发并集 / 交集 / 差集 / 异或
+          </div>
+        </div>
+
+        {/* 路径简化控制 */}
+        <div style="margin-bottom: 20px;">
+          <h3 style="font-size: 16px; font-weight: 600; margin-bottom: 12px; color: #374151;">
+            路径简化
+          </h3>
+          <div style="display: flex; align-items: center; margin-bottom: 8px;">
+            <input
+              type="checkbox"
+              id="simplification-toggle"
+              checked={isSimplificationEnabled.value}
+              onChange={e => (isSimplificationEnabled.value = e.target.checked)}
+              style="margin-right: 8px;"
+            />
+            <label for="simplification-toggle" style="font-size: 14px; color: #374151;">
+              启用路径简化
+            </label>
+          </div>
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <input
+              type="range"
+              min="0"
+              max="10"
+              step="0.1"
+              value={simplificationTolerance.value}
+              onInput={e => (simplificationTolerance.value = parseFloat(e.target.value))}
+              disabled={!isSimplificationEnabled.value}
+              style="width: 100%;"
+            />
+            <span style="font-size: 14px; color: #374151; min-width: 40px;">
+              {simplificationTolerance.value.toFixed(1)}
+            </span>
           </div>
         </div>
 
@@ -951,34 +948,27 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
   override installed() {
     // 监听选择状态变化
     this.selectionChangeHandler = (e: CustomEvent) => {
-      console.log('🎯 布尔运算面板接收到选择变化:', e)
       const { selectedShapes, canPerformBoolean, selectedShapeCount } = e.detail
-      console.log('🎯 布尔运算面板接收到选择变化:', {
-        selectedShapes,
-        canPerformBoolean,
-        selectedShapeCount,
-      })
 
-      // 更新选择状态
-      this.state.canPerformBoolean = canPerformBoolean
+      this.state.canPerformBoolean = selectedShapeCount >= 2
       this.state.selectedShapeCount = selectedShapeCount
       this.state.selectedShapes = selectedShapes || [] // 保存选中的图形数据
 
       // 如果选择了单个图形，保存其ID用于变换监听
       if (selectedShapeCount === 1 && selectedShapes && selectedShapes.length > 0) {
         this.state.selectedShapeId = selectedShapes[0].id
-        console.log('🎯 已选择图形ID:', this.state.selectedShapeId)
       } else {
         this.state.selectedShapeId = null
         this.state.currentTransformData = null
         this.state.isTransforming = false
       }
 
-      this.state.message = canPerformBoolean
-        ? '已选择两个图形，可以进行布尔运算！'
-        : selectedShapeCount === 1
-        ? '已选择1个图形，请再选择1个图形进行布尔运算'
-        : '请选择两个图形进行布尔运算'
+      this.state.message =
+        selectedShapeCount >= 2
+          ? `已选择 ${selectedShapeCount} 个图形，可以进行布尔运算！`
+          : selectedShapeCount === 1
+          ? '已选择1个图形，请再选择至少1个图形进行布尔运算'
+          : '请选择至少两个图形进行布尔运算'
       this.update()
     }
 
@@ -988,8 +978,6 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
 
       // 只处理当前选中图形的变换事件
       if (this.state.selectedShapeId && this.state.selectedShapeId === shapeId) {
-        console.log('📊 布尔运算面板接收到变换数据:', { shapeId, transform })
-
         this.state.currentTransformData = {
           position: transform.position,
           scale: transform.scale,
@@ -1013,7 +1001,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
       // 避免在输入框、文本域等场景触发
       const target = e.target as HTMLElement | null
       const tag = target?.tagName
-      const isEditable = target && (target as any).isContentEditable
+      const isEditable = target && (target as HTMLElement).isContentEditable
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || isEditable) return
 
       const key = e.key.toLowerCase()
@@ -1024,7 +1012,6 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
         e.shiftKey,
         e.altKey
       )
-      console.log(booleanOpType)
 
       // 阻止浏览器默认行为（尤其是 Ctrl+S）
       e.preventDefault()
@@ -1053,7 +1040,10 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
   override uninstall() {
     // 清理事件监听器
     if (this.selectionChangeHandler) {
-      document.removeEventListener('selection-changed', this.selectionChangeHandler as EventListener)
+      document.removeEventListener(
+        'selection-changed',
+        this.selectionChangeHandler as EventListener
+      )
     }
 
     if (this.keydownHandler) {
