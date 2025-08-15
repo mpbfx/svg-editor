@@ -2,7 +2,7 @@
 import Konva from 'konva'
 import { Component, tag } from 'omi'
 
-import Path from './path'
+import Path from '../Path/path'
 
 // 三角形定义（宽60，高52）
 const TRIANGLE_SHAPE = {
