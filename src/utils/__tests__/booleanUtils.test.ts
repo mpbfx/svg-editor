@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest'
+
+import { ShapeObject } from '../../types'
 import { performBooleanOperationSync, canPerformBooleanOperation } from '../booleanUtils'
-import { BooleanOpType, ShapeObject } from '../../types'
 
 describe('booleanUtils', () => {
   let shape1: ShapeObject

@@ -18,7 +18,7 @@ export class BooleanResultTransformer {
     scaleY: 1,
     rotation: 0,
     x: 0,
-    y: 0
+    y: 0,
   }
 
   constructor(node: Konva.Path) {
@@ -68,7 +68,7 @@ export class BooleanResultTransformer {
       scaleY: this.node.scaleY(),
       rotation: this.node.rotation(),
       x: this.node.x(),
-      y: this.node.y()
+      y: this.node.y(),
     }
   }
 
@@ -83,15 +83,15 @@ export class BooleanResultTransformer {
       scaleY: this.node.scaleY(),
       rotation: this.node.rotation(),
       x: this.node.x(),
-      y: this.node.y()
+      y: this.node.y(),
     }
 
     // 检查是否需要更新路径数据
-    const hasScaleChanged = 
+    const hasScaleChanged =
       Math.abs(currentTransform.scaleX - this.transformCache.scaleX) > 0.001 ||
       Math.abs(currentTransform.scaleY - this.transformCache.scaleY) > 0.001
 
-    const hasRotationChanged = 
+    const hasRotationChanged =
       Math.abs(currentTransform.rotation - this.transformCache.rotation) > 0.001
 
     if (hasScaleChanged || hasRotationChanged) {
@@ -107,7 +107,7 @@ export class BooleanResultTransformer {
 
     console.log('🔄 布尔结果拖拽:', {
       x: this.node.x().toFixed(1),
-      y: this.node.y().toFixed(1)
+      y: this.node.y().toFixed(1),
     })
   }
 
@@ -120,7 +120,7 @@ export class BooleanResultTransformer {
     console.log('🔄 路径变换更新:', {
       scaleX: transform.scaleX.toFixed(3),
       scaleY: transform.scaleY.toFixed(3),
-      rotation: transform.rotation.toFixed(1) + '°'
+      rotation: transform.rotation.toFixed(1) + '°',
     })
   }
 
@@ -135,7 +135,7 @@ export class BooleanResultTransformer {
       位置: `(${this.node.x().toFixed(1)}, ${this.node.y().toFixed(1)})`,
       缩放: `${this.node.scaleX().toFixed(3)} × ${this.node.scaleY().toFixed(3)}`,
       旋转: `${this.node.rotation().toFixed(1)}°`,
-      边界框: `${bbox.width.toFixed(1)} × ${bbox.height.toFixed(1)}`
+      边界框: `${bbox.width.toFixed(1)} × ${bbox.height.toFixed(1)}`,
     })
   }
 
@@ -150,7 +150,7 @@ export class BooleanResultTransformer {
     this.node.rotation(0)
     this.node.x(0)
     this.node.y(0)
-    
+
     this.cacheCurrentTransform()
     console.log('🔄 布尔结果变换已重置')
   }

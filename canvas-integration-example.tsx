@@ -1,8 +1,9 @@
 // 示例：Canvas组件中集成布尔运算功能
 import Konva from 'konva'
 import { tag, Component } from 'omi'
+
+import { selectedShapes, toggleShapeSelection, clearSelection } from '@/store'
 import { ShapeObject } from '@/types'
-import { selectedShapes, toggleShapeSelection, setSelectedShapes, clearSelection } from '@/store'
 
 @tag('canvas-boolean-integration')
 export default class CanvasBooleanIntegration extends Component {
