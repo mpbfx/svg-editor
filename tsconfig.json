@@ -19,15 +19,7 @@
     "paths": {
       "@/*": ["src/*"],
       "@/components/*": ["src/components/*"],
-      "@/styles/*": ["src/styles/*"],
-      "@/pages/*": ["src/pages/*"],
-      "@/core/*": ["src/core/*"],
-      "@/utils/*": ["src/utils/*"],
-      "@/types/*": ["src/types/*"],
-      "@/assets/*": ["src/assets/*"],
-      "@/hooks/*": ["src/hooks/*"],
-      "@/stores/*": ["src/stores/*"],
-      "@/layouts/*": ["src/layouts/*"]
+      "@/styles/*": ["src/styles/*"]
     },
 
     // 构建模式配置
@@ -47,7 +39,7 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true,
     "noImplicitReturns": true,
-    "noImplicitOverride": false,
+    "noImplicitOverride": true,
 
     // 高级配置
     "preserveWatchOutput": true,
