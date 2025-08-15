@@ -2,53 +2,77 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  width: auto;
-  height: 2.75rem;
-  padding: 0 0.5rem;
-  background: #f8f9fa;
-  border: 0.0625rem solid #e9ecef;
-  border-radius: 0.5rem;
+  width: 3.5rem;
+  height: 2.5rem;
+  padding: 0 0.4rem;
+  background: linear-gradient(145deg, #ffffff, #f1f3f5);
+  border: 0.0625rem solid #dee2e6;
+  border-radius: 0.75rem;
   cursor: pointer;
-  color: #495057;
-  transition: all 0.2s ease;
-  box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.1);
-  gap: 0.25rem;
+  color: #343a40;
+  transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+  box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.08);
+  gap: 0.3rem;
 }
 
 .pen-tool:hover {
-  background: #e9ecef;
-  border-color: #dee2e6;
-  box-shadow: 0 0.125rem 0.375rem rgba(0, 0, 0, 0.15);
-  transform: translateY(-0.0625rem);
+  background: linear-gradient(145deg, #f8f9fa, #e9ecef);
+  border-color: #ced4da;
+  box-shadow: 0 0.25rem 0.5rem rgba(0, 0, 0, 0.12);
+  transform: translateY(-0.1rem);
 }
 
 .pen-tool.active {
-  background: rgba(220, 53, 69, 0.1) !important;
-  border-color: #dc3545 !important;
-  color: #dc3545 !important;
-  box-shadow: 0 0 0 0.125rem rgba(220, 53, 69, 0.2) !important;
+  background: linear-gradient(145deg, rgba(220, 53, 69, 0.15), rgba(220, 53, 69, 0.1)) !important;
+  border-color: #0d6efd !important;
+  color: #0d6efd !important;
+  box-shadow: 0 0 0 0.15rem rgba(220, 53, 69, 0.25) !important;
+  transform: scale(1.02);
 }
 
-.pen-tool svg {
-  width: 2rem;
-  height: 2rem;
-  color: #666;
-  transition: color 0.2s ease;
+.pen-tool svg.icon {
+  width: 1.1rem;
+  height: 1.1rem;
+  color: #6c757d;
+  transition:
+    color 0.3s ease,
+    transform 0.3s ease;
   flex-shrink: 0;
 }
 
-.pen-tool.active svg {
-  color: #dc3545 !important;
+.pen-tool:hover svg.icon {
+  transform: scale(1.1);
 }
 
-.pen-tool .dropdown-arrow {
-  width: 1rem;
-  height: 1rem;
-  color: #666;
-  transition: color 0.2s ease;
+.pen-tool.active svg.icon {
+  color: #0d6efd !important;
+}
+
+.pen-tool span {
+  font-size: 0.6rem;
+  font-weight: 600;
+  flex-grow: 1;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #343a40;
+  transition: color 0.3s ease;
+}
+
+.pen-tool.active span {
+  color: #0d6efd !important;
+}
+
+.pen-tool span.placeholder {
+  width: 0.6rem;
+  height: 0.6rem;
   flex-shrink: 0;
 }
 
-.pen-tool.active .dropdown-arrow {
-  color: #dc3545 !important;
+.pen-tool-container {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  margin: 0.3rem 0;
 }
