@@ -1,4 +1,5 @@
 import Konva from 'konva'
+
 import { ShapeObject, BooleanOpType } from '@/types'
 import PrecisionBooleanUtils from '@/utils/boolean-ops/precisionBooleanUtils'
 

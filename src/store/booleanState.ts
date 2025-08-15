@@ -2,6 +2,7 @@
 // 基于 Omi Signal 的响应式状态管理规范
 
 import { signal, computed, effect } from 'omi'
+
 import { ShapeObject, BooleanResult } from '@/types'
 
 // === 基础状态 Signal ===
@@ -16,7 +17,9 @@ export const isProcessing = signal(false)
 export const lastBooleanResult = signal<BooleanResult | null>(null)
 
 // 当前激活的布尔运算类型
-export const activeBooleanOperation = signal<'union' | 'intersect' | 'subtract' | 'xor' | null>(null)
+export const activeBooleanOperation = signal<'union' | 'intersect' | 'subtract' | 'xor' | null>(
+  null
+)
 
 // 布尔运算历史记录
 export const booleanHistory = signal<BooleanResult[]>([])
@@ -38,19 +41,19 @@ export const booleanStatusText = computed(() => {
   if (isProcessing.value) {
     return `正在执行${activeBooleanOperation.value}运算...`
   }
-  
+
   if (selectedShapes.value.length === 0) {
     return '请选择两个图形进行布尔运算'
   }
-  
+
   if (selectedShapes.value.length === 1) {
     return '请再选择一个图形'
   }
-  
+
   if (selectedShapes.value.length === 2) {
     return '已选择两个图形，可以执行布尔运算'
   }
-  
+
   return '选择的图形过多，请重新选择'
 })
 
@@ -88,7 +91,7 @@ export const startBooleanOperation = (opType: 'union' | 'intersect' | 'subtract'
   if (!canPerformBoolean.value) {
     throw new Error('无法执行布尔运算：请先选择两个图形')
   }
-  
+
   isProcessing.value = true
   activeBooleanOperation.value = opType
 }
@@ -98,10 +101,10 @@ export const completeBooleanOperation = (result: BooleanResult) => {
   lastBooleanResult.value = result
   isProcessing.value = false
   activeBooleanOperation.value = null
-  
+
   // 添加到历史记录
   booleanHistory.value = [...booleanHistory.value, result]
-  
+
   // 限制历史记录数量
   if (booleanHistory.value.length > 20) {
     booleanHistory.value = booleanHistory.value.slice(-20)
@@ -118,7 +121,7 @@ export const failBooleanOperation = (error: string) => {
     inputShapes: selectedShapes.value,
     timestamp: Date.now(),
   }
-  
+
   completeBooleanOperation(errorResult)
 }
 
@@ -193,24 +196,26 @@ export const toggleShapeSelection = (shape: ShapeObject) => {
 export const getSelectedShapeTypes = () => {
   const types = selectedShapes.value.map(shape => shape.type)
   const counts: Record<string, number> = {}
-  
+
   types.forEach(type => {
     counts[type] = (counts[type] || 0) + 1
   })
-  
+
   return counts
 }
 
 // 验证是否可以执行特定的布尔运算
-export const canPerformSpecificBoolean = (opType: 'union' | 'intersect' | 'subtract' | 'xor'): boolean => {
+export const canPerformSpecificBoolean = (
+  opType: 'union' | 'intersect' | 'subtract' | 'xor'
+): boolean => {
   if (!canPerformBoolean.value) return false
-  
+
   // 这里可以添加特定运算的额外验证逻辑
   // 例如：某些图形类型组合可能不支持特定运算
   const shapeTypes = getSelectedShapeTypes()
-  
+
   // 示例：所有运算都支持，但可以根据需要添加限制
   console.log(`验证${opType}运算，图形类型:`, shapeTypes)
-  
+
   return true
 }

@@ -18,8 +18,8 @@ export * from './historyState' // 历史记录管理
 // 4. 初始化函数示例
 import { effect } from 'omi'
 
-import { zoomLevel } from './uiState'
 import { loadBooleanHistoryFromStorage } from './booleanState'
+import { zoomLevel } from './uiState'
 
 export const initializeStore = () => {
   // 示例：从 localStorage 恢复用户偏好的缩放级别

@@ -1,12 +1,12 @@
-import { BooleanOpType, BooleanResult, ShapeObject } from '@/types'
 import { PrecisionBooleanUtils } from './precisionBooleanUtils'
+
+import { BooleanOpType, BooleanResult, ShapeObject } from '@/types'
 
 /**
  * 通用布尔运算工具类
  * 支持任意图形类型的布尔运算
  */
 export class UniversalBooleanUtils {
-  
   /**
    * 执行通用布尔运算 - 支持任意图形
    */
@@ -16,10 +16,10 @@ export class UniversalBooleanUtils {
     opType: BooleanOpType
   ): Promise<BooleanResult> {
     try {
-      console.log('🌟 开始通用布尔运算:', { 
-        shape1: { type: shape1.type, id: shape1.id }, 
-        shape2: { type: shape2.type, id: shape2.id }, 
-        opType 
+      console.log('🌟 开始通用布尔运算:', {
+        shape1: { type: shape1.type, id: shape1.id },
+        shape2: { type: shape2.type, id: shape2.id },
+        opType,
       })
 
       // 验证输入
@@ -45,8 +45,11 @@ export class UniversalBooleanUtils {
         opType
       )
 
-      console.log('✅ 通用布尔运算完成:', { success: result.success, hasResult: !!result.resultShape })
-      
+      console.log('✅ 通用布尔运算完成:', {
+        success: result.success,
+        hasResult: !!result.resultShape,
+      })
+
       return result
     } catch (error) {
       console.error('❌ 通用布尔运算失败:', error)
@@ -72,37 +75,41 @@ export class UniversalBooleanUtils {
 
     switch (shape.type) {
       case 'rect':
-        return typeof shape.x === 'number' && 
-               typeof shape.y === 'number' && 
-               typeof shape.width === 'number' && 
-               typeof shape.height === 'number' &&
-               shape.width > 0 && 
-               shape.height > 0
+        return (
+          typeof shape.x === 'number' &&
+          typeof shape.y === 'number' &&
+          typeof shape.width === 'number' &&
+          typeof shape.height === 'number' &&
+          shape.width > 0 &&
+          shape.height > 0
+        )
 
       case 'circle':
-        return typeof shape.x === 'number' && 
-               typeof shape.y === 'number' && 
-               typeof shape.radius === 'number' &&
-               shape.radius > 0
+        return (
+          typeof shape.x === 'number' &&
+          typeof shape.y === 'number' &&
+          typeof shape.radius === 'number' &&
+          shape.radius > 0
+        )
 
       case 'ellipse':
-        return typeof shape.x === 'number' && 
-               typeof shape.y === 'number' && 
-               ((typeof shape.radiusX === 'number' && typeof shape.radiusY === 'number') ||
-                (typeof shape.width === 'number' && typeof shape.height === 'number'))
+        return (
+          typeof shape.x === 'number' &&
+          typeof shape.y === 'number' &&
+          ((typeof shape.radiusX === 'number' && typeof shape.radiusY === 'number') ||
+            (typeof shape.width === 'number' && typeof shape.height === 'number'))
+        )
 
       case 'polygon':
-        return Array.isArray(shape.points) && 
-               shape.points.length >= 6 && 
-               shape.points.length % 2 === 0
+        return (
+          Array.isArray(shape.points) && shape.points.length >= 6 && shape.points.length % 2 === 0
+        )
 
       case 'line':
-        return Array.isArray(shape.points) && 
-               shape.points.length >= 4
+        return Array.isArray(shape.points) && shape.points.length >= 4
 
       case 'path':
-        return typeof shape.pathData === 'string' && 
-               shape.pathData.length > 0
+        return typeof shape.pathData === 'string' && shape.pathData.length > 0
 
       default:
         console.warn('⚠️ 不支持的图形类型:', shape.type)
@@ -136,7 +143,7 @@ export class UniversalBooleanUtils {
         // 标准化椭圆参数
         processedShape.x = shape.x || 0
         processedShape.y = shape.y || 0
-        
+
         if (shape.radiusX && shape.radiusY) {
           processedShape.radiusX = shape.radiusX
           processedShape.radiusY = shape.radiusY
@@ -154,11 +161,13 @@ export class UniversalBooleanUtils {
           console.warn('⚠️ 多边形点数不足，创建默认三角形')
           processedShape.points = [0, 0, 50, 0, 25, 43]
         }
-        
+
         // 确保多边形路径闭合
         const points = processedShape.points
-        if (points.length >= 4 && 
-            (points[0] !== points[points.length - 2] || points[1] !== points[points.length - 1])) {
+        if (
+          points.length >= 4 &&
+          (points[0] !== points[points.length - 2] || points[1] !== points[points.length - 1])
+        ) {
           processedShape.points = [...points, points[0], points[1]]
         }
         break
@@ -179,7 +188,9 @@ export class UniversalBooleanUtils {
           const y = shape.y || 0
           const w = shape.width || 50
           const h = shape.height || 50
-          processedShape.pathData = `M ${x} ${y} L ${x + w} ${y} L ${x + w} ${y + h} L ${x} ${y + h} Z`
+          processedShape.pathData = `M ${x} ${y} L ${x + w} ${y} L ${x + w} ${y + h} L ${x} ${
+            y + h
+          } Z`
         }
         break
     }
@@ -197,11 +208,11 @@ export class UniversalBooleanUtils {
 
     const isValid1 = this.validateShape(shape1)
     const isValid2 = this.validateShape(shape2)
-    
+
     console.log('🔍 布尔运算可行性检查:', {
       shape1: { type: shape1.type, valid: isValid1 },
       shape2: { type: shape2.type, valid: isValid2 },
-      canPerform: isValid1 && isValid2
+      canPerform: isValid1 && isValid2,
     })
 
     return isValid1 && isValid2
@@ -225,8 +236,8 @@ export class UniversalBooleanUtils {
    * 创建测试图形 - 用于演示任意图形布尔运算
    */
   static createTestShapes(): {
-    basicShapes: ShapeObject[],
-    complexShapes: ShapeObject[],
+    basicShapes: ShapeObject[]
+    complexShapes: ShapeObject[]
     pathShapes: ShapeObject[]
   } {
     const basicShapes: ShapeObject[] = [
@@ -237,7 +248,7 @@ export class UniversalBooleanUtils {
         y: 100,
         width: 120,
         height: 80,
-        selected: false
+        selected: false,
       },
       {
         id: 'test-circle',
@@ -245,7 +256,7 @@ export class UniversalBooleanUtils {
         x: 180,
         y: 140,
         radius: 60,
-        selected: false
+        selected: false,
       },
       {
         id: 'test-ellipse',
@@ -254,8 +265,8 @@ export class UniversalBooleanUtils {
         y: 120,
         radiusX: 70,
         radiusY: 45,
-        selected: false
-      }
+        selected: false,
+      },
     ]
 
     const complexShapes: ShapeObject[] = [
@@ -265,7 +276,7 @@ export class UniversalBooleanUtils {
         x: 0,
         y: 0,
         points: this.createRegularPolygonPoints(400, 150, 50, 5),
-        selected: false
+        selected: false,
       },
       {
         id: 'test-hexagon',
@@ -273,7 +284,7 @@ export class UniversalBooleanUtils {
         x: 0,
         y: 0,
         points: this.createRegularPolygonPoints(500, 180, 60, 6),
-        selected: false
+        selected: false,
       },
       {
         id: 'test-octagon',
@@ -281,8 +292,8 @@ export class UniversalBooleanUtils {
         x: 0,
         y: 0,
         points: this.createRegularPolygonPoints(600, 150, 55, 8),
-        selected: false
-      }
+        selected: false,
+      },
     ]
 
     const pathShapes: ShapeObject[] = [
@@ -292,7 +303,7 @@ export class UniversalBooleanUtils {
         x: 0,
         y: 0,
         pathData: this.createStarPath(150, 300, 50, 5),
-        selected: false
+        selected: false,
       },
       {
         id: 'test-heart',
@@ -300,7 +311,7 @@ export class UniversalBooleanUtils {
         x: 0,
         y: 0,
         pathData: this.createHeartPath(300, 300, 40),
-        selected: false
+        selected: false,
       },
       {
         id: 'test-butterfly',
@@ -308,8 +319,8 @@ export class UniversalBooleanUtils {
         x: 0,
         y: 0,
         pathData: this.createButterflyPath(450, 300, 35),
-        selected: false
-      }
+        selected: false,
+      },
     ]
 
     return { basicShapes, complexShapes, pathShapes }
@@ -318,26 +329,36 @@ export class UniversalBooleanUtils {
   /**
    * 创建正多边形点数组
    */
-  private static createRegularPolygonPoints(centerX: number, centerY: number, radius: number, sides: number): number[] {
+  private static createRegularPolygonPoints(
+    centerX: number,
+    centerY: number,
+    radius: number,
+    sides: number
+  ): number[] {
     const points: number[] = []
-    
+
     for (let i = 0; i < sides; i++) {
       const angle = (2 * Math.PI * i) / sides - Math.PI / 2
       const x = centerX + radius * Math.cos(angle)
       const y = centerY + radius * Math.sin(angle)
       points.push(x, y)
     }
-    
+
     // 闭合多边形
     points.push(points[0], points[1])
-    
+
     return points
   }
 
   /**
    * 创建星形路径
    */
-  private static createStarPath(centerX: number, centerY: number, radius: number, points: number): string {
+  private static createStarPath(
+    centerX: number,
+    centerY: number,
+    radius: number,
+    points: number
+  ): string {
     const outerRadius = radius
     const innerRadius = radius * 0.4
     let path = ''
@@ -347,14 +368,14 @@ export class UniversalBooleanUtils {
       const r = i % 2 === 0 ? outerRadius : innerRadius
       const x = centerX + r * Math.cos(angle)
       const y = centerY + r * Math.sin(angle)
-      
+
       if (i === 0) {
         path += `M ${x} ${y}`
       } else {
         path += ` L ${x} ${y}`
       }
     }
-    
+
     path += ' Z'
     return path
   }
@@ -383,12 +404,16 @@ export class UniversalBooleanUtils {
     const s = size
 
     return `M ${x} ${y}
-            C ${x - s * 0.6} ${y - s * 0.8}, ${x - s * 1.2} ${y - s * 0.4}, ${x - s * 0.8} ${y + s * 0.2}
+            C ${x - s * 0.6} ${y - s * 0.8}, ${x - s * 1.2} ${y - s * 0.4}, ${x - s * 0.8} ${
+              y + s * 0.2
+            }
             C ${x - s * 0.4} ${y + s * 0.6}, ${x} ${y + s * 0.3}, ${x} ${y}
             C ${x} ${y + s * 0.3}, ${x + s * 0.4} ${y + s * 0.6}, ${x + s * 0.8} ${y + s * 0.2}
             C ${x + s * 1.2} ${y - s * 0.4}, ${x + s * 0.6} ${y - s * 0.8}, ${x} ${y}
             M ${x} ${y}
-            C ${x - s * 0.6} ${y + s * 0.8}, ${x - s * 1.2} ${y + s * 0.4}, ${x - s * 0.8} ${y - s * 0.2}
+            C ${x - s * 0.6} ${y + s * 0.8}, ${x - s * 1.2} ${y + s * 0.4}, ${x - s * 0.8} ${
+              y - s * 0.2
+            }
             C ${x - s * 0.4} ${y - s * 0.6}, ${x} ${y - s * 0.3}, ${x} ${y}
             C ${x} ${y - s * 0.3}, ${x + s * 0.4} ${y - s * 0.6}, ${x + s * 0.8} ${y - s * 0.2}
             C ${x + s * 1.2} ${y + s * 0.4}, ${x + s * 0.6} ${y + s * 0.8}, ${x} ${y}`
@@ -399,12 +424,12 @@ export class UniversalBooleanUtils {
    */
   static getShapeTypeName(type: string): string {
     const names: Record<string, string> = {
-      'rect': '矩形',
-      'circle': '圆形',
-      'ellipse': '椭圆',
-      'polygon': '多边形',
-      'line': '线段',
-      'path': '路径'
+      rect: '矩形',
+      circle: '圆形',
+      ellipse: '椭圆',
+      polygon: '多边形',
+      line: '线段',
+      path: '路径',
     }
     return names[type] || type
   }
@@ -414,10 +439,10 @@ export class UniversalBooleanUtils {
    */
   static getOperationTypeName(type: BooleanOpType): string {
     const names: Record<BooleanOpType, string> = {
-      'union': '并集',
-      'intersect': '交集',
-      'subtract': '差集',
-      'xor': '异或'
+      union: '并集',
+      intersect: '交集',
+      subtract: '差集',
+      xor: '异或',
     }
     return names[type] || type
   }
@@ -425,14 +450,19 @@ export class UniversalBooleanUtils {
   /**
    * 计算图形的边界框
    */
-  static calculateBoundingBox(shape: ShapeObject): { x: number, y: number, width: number, height: number } {
+  static calculateBoundingBox(shape: ShapeObject): {
+    x: number
+    y: number
+    width: number
+    height: number
+  } {
     switch (shape.type) {
       case 'rect':
         return {
           x: shape.x,
           y: shape.y,
           width: shape.width || 0,
-          height: shape.height || 0
+          height: shape.height || 0,
         }
 
       case 'circle':
@@ -441,7 +471,7 @@ export class UniversalBooleanUtils {
           x: shape.x - radius,
           y: shape.y - radius,
           width: radius * 2,
-          height: radius * 2
+          height: radius * 2,
         }
 
       case 'ellipse':
@@ -451,7 +481,7 @@ export class UniversalBooleanUtils {
           x: shape.x - rx,
           y: shape.y - ry,
           width: rx * 2,
-          height: ry * 2
+          height: ry * 2,
         }
 
       case 'polygon':
@@ -459,20 +489,20 @@ export class UniversalBooleanUtils {
         if (!shape.points || shape.points.length < 2) {
           return { x: 0, y: 0, width: 0, height: 0 }
         }
-        
+
         const xs = shape.points.filter((_, i) => i % 2 === 0)
         const ys = shape.points.filter((_, i) => i % 2 === 1)
-        
+
         const minX = Math.min(...xs)
         const maxX = Math.max(...xs)
         const minY = Math.min(...ys)
         const maxY = Math.max(...ys)
-        
+
         return {
           x: minX,
           y: minY,
           width: maxX - minX,
-          height: maxY - minY
+          height: maxY - minY,
         }
 
       case 'path':
@@ -481,7 +511,7 @@ export class UniversalBooleanUtils {
           x: shape.x,
           y: shape.y,
           width: shape.width || 100,
-          height: shape.height || 100
+          height: shape.height || 100,
         }
 
       default:
@@ -496,25 +526,27 @@ export class UniversalBooleanUtils {
     const box1 = this.calculateBoundingBox(shape1)
     const box2 = this.calculateBoundingBox(shape2)
 
-    return !(box1.x + box1.width < box2.x || 
-             box2.x + box2.width < box1.x || 
-             box1.y + box1.height < box2.y || 
-             box2.y + box2.height < box1.y)
+    return !(
+      box1.x + box1.width < box2.x ||
+      box2.x + box2.width < box1.x ||
+      box1.y + box1.height < box2.y ||
+      box2.y + box2.height < box1.y
+    )
   }
 
   /**
    * 生成布尔运算的详细报告
    */
   static generateOperationReport(
-    shape1: ShapeObject, 
-    shape2: ShapeObject, 
-    opType: BooleanOpType, 
+    shape1: ShapeObject,
+    shape2: ShapeObject,
+    opType: BooleanOpType,
     result: BooleanResult
   ): string {
     const shape1Name = this.getShapeTypeName(shape1.type)
     const shape2Name = this.getShapeTypeName(shape2.type)
     const opName = this.getOperationTypeName(opType)
-    
+
     const overlap = this.shapesOverlap(shape1, shape2)
     const box1 = this.calculateBoundingBox(shape1)
     const box2 = this.calculateBoundingBox(shape2)
@@ -529,11 +561,11 @@ export class UniversalBooleanUtils {
     report += `  尺寸：${box2.width.toFixed(1)} × ${box2.height.toFixed(1)}\n`
     report += `重叠检测：${overlap ? '重叠' : '不重叠'}\n`
     report += `运算结果：${result.success ? '成功' : '失败'}\n`
-    
+
     if (result.error) {
       report += `错误信息：${result.error}\n`
     }
-    
+
     report += `执行时间：${new Date(result.timestamp).toLocaleTimeString()}\n`
 
     return report

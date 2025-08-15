@@ -1,10 +1,10 @@
 import Konva from 'konva'
 import { tag, Component } from 'omi'
 
-import { ShapeObject } from '@/types'
-import { BooleanOpType } from '@/types'
 import { performPrecisionBooleanOperation } from '@/service/boolean-ops'
 import { booleanOpShortcutManager } from '@/service/shortcuts'
+import { ShapeObject } from '@/types'
+import { BooleanOpType } from '@/types'
 
 interface TransformData {
   position: { x: number; y: number }
