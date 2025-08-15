@@ -155,7 +155,7 @@ export class UniversalBooleanUtils {
         }
         break
 
-      case 'polygon':
+      case 'polygon': {
         // 确保多边形点数组有效
         if (!processedShape.points || processedShape.points.length < 6) {
           console.warn('⚠️ 多边形点数不足，创建默认三角形')
@@ -171,7 +171,7 @@ export class UniversalBooleanUtils {
           processedShape.points = [...points, points[0], points[1]]
         }
         break
-
+      }
       case 'line':
         // 确保线段有足够的点
         if (!processedShape.points || processedShape.points.length < 4) {
@@ -465,7 +465,7 @@ export class UniversalBooleanUtils {
           height: shape.height || 0,
         }
 
-      case 'circle':
+      case 'circle': {
         const radius = shape.radius || 0
         return {
           x: shape.x - radius,
@@ -473,8 +473,8 @@ export class UniversalBooleanUtils {
           width: radius * 2,
           height: radius * 2,
         }
-
-      case 'ellipse':
+      }
+      case 'ellipse': {
         const rx = shape.radiusX || shape.width! / 2 || 0
         const ry = shape.radiusY || shape.height! / 2 || 0
         return {
@@ -483,9 +483,9 @@ export class UniversalBooleanUtils {
           width: rx * 2,
           height: ry * 2,
         }
-
+      }
       case 'polygon':
-      case 'line':
+      case 'line': {
         if (!shape.points || shape.points.length < 2) {
           return { x: 0, y: 0, width: 0, height: 0 }
         }
@@ -504,7 +504,7 @@ export class UniversalBooleanUtils {
           width: maxX - minX,
           height: maxY - minY,
         }
-
+      }
       case 'path':
         // 对于路径，返回预设的边界框或者基于位置的估算
         return {
