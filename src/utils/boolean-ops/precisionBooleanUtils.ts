@@ -1,7 +1,9 @@
 import polygonClipping from 'polygon-clipping'
+import simplify from 'simplify-js'
 
 import { PathProcessor } from '../pathProcessor'
 
+import { isSimplificationEnabled, simplificationTolerance } from '@/store/uiState'
 import { BooleanOpType, BooleanResult, ShapeObject } from '@/types'
 
 export interface Point {
@@ -22,8 +24,6 @@ export class PrecisionBooleanUtils {
     opType: BooleanOpType
   ): BooleanResult {
     try {
-      console.log(`🔧 执行精确布尔运算: ${opType}`, { shape1, shape2 })
-
       // 🔒 预先验证路径图形是否适合布尔运算
       const shape1ValidationError = this.validateShapeForBooleanOperation(shape1)
       const shape2ValidationError = this.validateShapeForBooleanOperation(shape2)
@@ -67,7 +67,6 @@ export class PrecisionBooleanUtils {
 
       // 执行布尔运算
       let result: PCMultiPolygon
-
       switch (opType) {
         case 'union':
           result = polygonClipping.union(polygon1, polygon2)
@@ -81,39 +80,32 @@ export class PrecisionBooleanUtils {
         case 'xor':
           result = polygonClipping.xor(polygon1, polygon2)
           break
-        default:
-          throw new Error(`不支持的布尔运算类型: ${opType}`)
       }
-
-      console.log(`✅ 布尔运算完成，结果多边形数量: ${result.length}`)
-
-      // 详细分析布尔运算结果
-      result.forEach((polygon, index) => {
-        const coords = polygon[0] // 外环坐标
-        const minX = Math.min(...coords.map(p => p[0]))
-        const maxX = Math.max(...coords.map(p => p[0]))
-        const minY = Math.min(...coords.map(p => p[1]))
-        const maxY = Math.max(...coords.map(p => p[1]))
-
-        console.log(`🔍 结果多边形 ${index + 1}:`, {
-          顶点数: coords.length,
-          边界: { minX, maxX, minY, maxY },
-          尺寸: {
-            宽度: maxX - minX,
-            高度: maxY - minY,
-          },
-          中心点: {
-            x: (minX + maxX) / 2,
-            y: (minY + maxY) / 2,
-          },
-        })
-      })
+      let finalResultPolygon = result
+      if (isSimplificationEnabled.value && result.length > 0) {
+        try {
+          finalResultPolygon = result.map(polygon =>
+            polygon.map(ring => {
+              if (ring.length < 3) return ring
+              const pointsToSimplify = ring.map(p => ({ x: p[0], y: p[1] }))
+              const simplifiedPoints = simplify(
+                pointsToSimplify,
+                simplificationTolerance.value,
+                true
+              )
+              return simplifiedPoints.map(p => [p.x, p.y])
+            })
+          )
+        } catch {
+          finalResultPolygon = result
+        }
+      }
+      // --- Path Simplification End ---
 
       // 将结果转换为SVG路径
-      const rawPathData = this.multiPolygonToPath(result)
+      const rawPathData = this.multiPolygonToPath(finalResultPolygon)
 
       if (!rawPathData) {
-        console.warn('⚠️ 布尔运算结果为空')
         return {
           success: false,
           pathData: '',
@@ -125,7 +117,6 @@ export class PrecisionBooleanUtils {
       }
 
       // 🔧 应用路径处理: 自动闭合、非法命令过滤、空结果检测
-      console.log('🔧 开始处理布尔运算结果路径...')
       const pathProcessResult = PathProcessor.processPath(rawPathData)
 
       let finalPathData = pathProcessResult.pathData
@@ -134,22 +125,17 @@ export class PrecisionBooleanUtils {
 
       // 检查处理结果
       if (!pathProcessResult.success) {
-        console.error('❌ 路径处理失败:', pathProcessResult.errors)
         hasErrors = true
         finalPathData = rawPathData // 使用原始路径数据
       } else {
         warnings = pathProcessResult.warnings
-        if (warnings.length > 0) {
-          console.log('⚠️ 路径处理警告:', warnings)
-        }
         if (pathProcessResult.processed) {
-          console.log('✅ 路径已优化处理')
+          // path was processed
         }
       }
 
       // 检测空结果
       if (PathProcessor.isEmptyResult(finalPathData)) {
-        console.warn('⚠️ 检测到空的布尔运算结果')
         return {
           success: false,
           pathData: '',
@@ -161,7 +147,7 @@ export class PrecisionBooleanUtils {
       }
 
       // 计算结果的边界框
-      const bounds = this.calculatePathBounds(result)
+      const bounds = this.calculatePathBounds(finalResultPolygon)
 
       // 构建成功结果
       const successResult: BooleanResult = {
@@ -184,13 +170,7 @@ export class PrecisionBooleanUtils {
 
       // 如果有路径处理信息，添加到结果中
       if (warnings.length > 0 || hasErrors) {
-        console.log('📋 布尔运算路径处理摘要:', {
-          原始路径: rawPathData.substring(0, 100) + '...',
-          处理后路径: finalPathData.substring(0, 100) + '...',
-          警告: warnings,
-          错误: pathProcessResult.errors,
-          已处理: pathProcessResult.processed,
-        })
+        // warnings are available in the successResult
       }
 
       // 🔔 发送路径处理信息事件
@@ -198,7 +178,6 @@ export class PrecisionBooleanUtils {
 
       return successResult
     } catch (error) {
-      console.error('❌ 精确布尔运算失败:', error)
       return {
         success: false,
         pathData: '',
@@ -210,11 +189,103 @@ export class PrecisionBooleanUtils {
     }
   }
 
+  static performBatchBooleanOperation(shapes: ShapeObject[], opType: BooleanOpType): BooleanResult {
+    // ...输入验证...
+    if (!shapes || shapes.length < 2) {
+      return {
+        success: false,
+        pathData: '',
+        error: '批量布尔运算需要至少两个图形',
+        operationType: opType,
+        inputShapes: shapes,
+        timestamp: Date.now(),
+      }
+    }
+
+    // 将所有图形转换为多边形
+    const polygons = shapes.map(s => this.shapeToPolygon(s)).filter(p => p) as PCPolygon[]
+
+    if (polygons.length !== shapes.length) {
+      return {
+        success: false,
+        pathData: '',
+        error: '部分图形无法转换为多边形',
+        operationType: opType,
+        inputShapes: shapes,
+        timestamp: Date.now(),
+      }
+    }
+
+    let result: PCMultiPolygon
+
+    if (opType === 'subtract') {
+      // 差集特殊处理：A - (B U C U D...)
+      const firstPolygon = polygons.shift()! // 第一个图形作为被减数
+      if (polygons.length > 0) {
+        // 将余下的所有图形进行一次并集操作
+        const unionOfOthers = polygonClipping.union(...(polygons as [PCPolygon, ...PCPolygon[]]))
+        // 执行差集
+        result = polygonClipping.difference(firstPolygon, unionOfOthers)
+      } else {
+        result = firstPolygon // 如果只有一个图形，则结果是它本身
+      }
+    } else if (opType === 'intersect') {
+      // 交集迭代处理 A ∩ B ∩ C ...
+      let currentResult = polygons.shift()!
+      for (const nextPolygon of polygons) {
+        currentResult = polygonClipping.intersection(currentResult, nextPolygon)
+      }
+      result = currentResult
+    } else {
+      // 并集、异或：直接使用扩展运算符一次性传入所有图形
+      result = polygonClipping[opType](...(polygons as [PCPolygon, ...PCPolygon[]]))
+    }
+
+    // --- Path Simplification Start ---
+    let finalResultPolygon = result
+    if (isSimplificationEnabled.value && result.length > 0) {
+      try {
+        finalResultPolygon = result.map(polygon =>
+          polygon.map(ring => {
+            if (ring.length < 3) return ring
+            const pointsToSimplify = ring.map(p => ({ x: p[0], y: p[1] }))
+            const simplifiedPoints = simplify(pointsToSimplify, simplificationTolerance.value, true)
+            return simplifiedPoints.map(p => [p.x, p.y])
+          })
+        )
+      } catch {
+        finalResultPolygon = result
+      }
+    }
+    // --- Path Simplification End ---
+
+    const rawPathData = this.multiPolygonToPath(finalResultPolygon)
+    const bounds = this.calculatePathBounds(finalResultPolygon)
+
+    const successResult: BooleanResult = {
+      success: true,
+      pathData: rawPathData,
+      resultShape: {
+        id: `result-${Date.now()}`,
+        type: 'path',
+        x: bounds.x,
+        y: bounds.y,
+        width: bounds.width,
+        height: bounds.height,
+        pathData: rawPathData,
+        selected: false,
+      },
+      operationType: opType,
+      inputShapes: shapes,
+      timestamp: Date.now(),
+    }
+
+    return successResult
+  }
+
   // 将图形转换为多边形格式
   private static shapeToPolygon(shape: ShapeObject): PCPolygon | null {
     try {
-      console.log(`🔄 转换图形到多边形: ${shape.type}`, shape)
-
       if (shape.type === 'rect') {
         return this.rectangleToPolygon(shape)
       } else if (shape.type === 'circle') {
@@ -242,11 +313,9 @@ export class PrecisionBooleanUtils {
       } else if (shape.type === 'path' && shape.pathData) {
         return this.pathToPolygon(shape.pathData, shape.x, shape.y)
       } else {
-        console.warn('❌ 不支持的图形类型:', shape.type)
         return null
       }
-    } catch (error) {
-      console.error('❌ 图形转换失败:', error)
+    } catch {
       return null
     }
   }
@@ -280,14 +349,6 @@ export class PrecisionBooleanUtils {
     const centerY = shape.y
     const radius = shape.radius || 0
 
-    console.log('🔍 圆形转换:', {
-      centerX,
-      centerY,
-      radius,
-      width: shape.width,
-      height: shape.height,
-    })
-
     const ring: [number, number][] = []
 
     // 生成圆周上的点
@@ -300,13 +361,6 @@ export class PrecisionBooleanUtils {
 
     // 闭合路径
     ring.push(ring[0])
-
-    console.log('🔍 圆形边界:', {
-      minX: Math.min(...ring.map(p => p[0])),
-      maxX: Math.max(...ring.map(p => p[0])),
-      minY: Math.min(...ring.map(p => p[1])),
-      maxY: Math.max(...ring.map(p => p[1])),
-    })
 
     // 返回多边形格式：外环
     return [ring]
@@ -348,8 +402,6 @@ export class PrecisionBooleanUtils {
     // 三角形的半径计算：使用较小的尺寸
     const radius = Math.min(triangleWidth, triangleHeight) / 2
 
-    console.log('🔺 三角形转换:', { centerX, centerY, radius, triangleWidth, triangleHeight })
-
     // 等边三角形的三个顶点，从顶部开始，顺时针方向
     const ring: [number, number][] = [
       [centerX, centerY - radius], // 顶点（上）
@@ -357,26 +409,6 @@ export class PrecisionBooleanUtils {
       [centerX - radius * Math.cos(Math.PI / 6), centerY + radius * Math.sin(Math.PI / 6)], // 左下角
       [centerX, centerY - radius], // 闭合到顶点
     ]
-
-    // 计算实际边界
-    const minX = Math.min(...ring.map(p => p[0]))
-    const maxX = Math.max(...ring.map(p => p[0]))
-    const minY = Math.min(...ring.map(p => p[1]))
-    const maxY = Math.max(...ring.map(p => p[1]))
-    const calcWidth = maxX - minX
-    const calcHeight = maxY - minY
-
-    console.log('🔺 三角形边界验证:', {
-      边界框: { minX, maxX, minY, maxY },
-      计算尺寸: { 宽度: calcWidth.toFixed(2), 高度: calcHeight.toFixed(2) },
-      期望尺寸: { 宽度: triangleWidth, 高度: triangleHeight },
-      中心点验证: {
-        计算中心X: ((minX + maxX) / 2).toFixed(2),
-        期望中心X: centerX,
-        计算中心Y: ((minY + maxY) / 2).toFixed(2),
-        期望中心Y: centerY,
-      },
-    })
 
     return [ring]
   }
@@ -393,8 +425,6 @@ export class PrecisionBooleanUtils {
     const radius = Math.min(pentagonWidth, pentagonHeight) / 2
     const sides = 5
 
-    console.log('🔶 五边形转换:', { centerX, centerY, radius, pentagonWidth, pentagonHeight })
-
     const ring: [number, number][] = []
 
     // 正五边形，从顶点开始（-π/2），顺时针方向
@@ -407,26 +437,6 @@ export class PrecisionBooleanUtils {
 
     // 闭合路径
     ring.push(ring[0])
-
-    // 计算实际边界
-    const minX = Math.min(...ring.map(p => p[0]))
-    const maxX = Math.max(...ring.map(p => p[0]))
-    const minY = Math.min(...ring.map(p => p[1]))
-    const maxY = Math.max(...ring.map(p => p[1]))
-    const calcWidth = maxX - minX
-    const calcHeight = maxY - minY
-
-    console.log('🔶 五边形边界验证:', {
-      边界框: { minX, maxX, minY, maxY },
-      计算尺寸: { 宽度: calcWidth.toFixed(2), 高度: calcHeight.toFixed(2) },
-      期望尺寸: { 宽度: pentagonWidth, 高度: pentagonHeight },
-      中心点验证: {
-        计算中心X: ((minX + maxX) / 2).toFixed(2),
-        期望中心X: centerX,
-        计算中心Y: ((minY + maxY) / 2).toFixed(2),
-        期望中心Y: centerY,
-      },
-    })
 
     return [ring]
   }
@@ -446,13 +456,6 @@ export class PrecisionBooleanUtils {
     const radius = Math.min(hexWidth, hexHeight) / 2
     const sides = 6
 
-    console.log('🔷 六边形转换:', { centerX, centerY, radius, hexWidth, hexHeight })
-    console.log('🔷 六边形详细调试:', {
-      原始坐标: { x: shape.x, y: shape.y },
-      计算的中心点: { centerX, centerY },
-      尺寸计算: { radius, 原始宽度: hexWidth, 原始高度: hexHeight },
-    })
-
     const ring: [number, number][] = []
 
     // 正六边形的起始角度：从顶点开始（-π/2），这样可以让六边形"站立"
@@ -465,36 +468,6 @@ export class PrecisionBooleanUtils {
 
     // 闭合路径
     ring.push(ring[0])
-
-    // 计算实际边界
-    const minX = Math.min(...ring.map(p => p[0]))
-    const maxX = Math.max(...ring.map(p => p[0]))
-    const minY = Math.min(...ring.map(p => p[1]))
-    const maxY = Math.max(...ring.map(p => p[1]))
-    const calcWidth = maxX - minX
-    const calcHeight = maxY - minY
-
-    console.log('🔷 六边形顶点总数:', ring.length, '前4个顶点:', ring.slice(0, 4))
-    console.log('🔷 六边形所有顶点:', ring)
-    console.log('🔷 六边形边界验证:', {
-      边界框: { minX, maxX, minY, maxY },
-      计算尺寸: { 宽度: calcWidth.toFixed(2), 高度: calcHeight.toFixed(2) },
-      期望尺寸: { 宽度: hexWidth, 高度: hexHeight },
-      尺寸匹配: {
-        宽度匹配: Math.abs(calcWidth - hexWidth) < 3,
-        高度匹配: Math.abs(calcHeight - hexHeight) < 3,
-        宽度偏差: Math.abs(calcWidth - hexWidth).toFixed(2),
-        高度偏差: Math.abs(calcHeight - hexHeight).toFixed(2),
-      },
-      中心点验证: {
-        计算中心X: ((minX + maxX) / 2).toFixed(2),
-        期望中心X: centerX,
-        计算中心Y: ((minY + maxY) / 2).toFixed(2),
-        期望中心Y: centerY,
-        中心X偏差: Math.abs((minX + maxX) / 2 - centerX).toFixed(2),
-        中心Y偏差: Math.abs((minY + maxY) / 2 - centerY).toFixed(2),
-      },
-    })
 
     return [ring]
   }
@@ -512,15 +485,6 @@ export class PrecisionBooleanUtils {
     const innerRadius = outerRadius * 0.4 // 内径是外径的40%
     const points = 5
 
-    console.log('⭐ 星形转换:', {
-      centerX,
-      centerY,
-      outerRadius,
-      innerRadius,
-      starWidth,
-      starHeight,
-    })
-
     const ring: [number, number][] = []
 
     // 五角星，从顶点开始（-π/2），交替外点和内点
@@ -535,26 +499,6 @@ export class PrecisionBooleanUtils {
     // 闭合路径
     ring.push(ring[0])
 
-    // 计算实际边界
-    const minX = Math.min(...ring.map(p => p[0]))
-    const maxX = Math.max(...ring.map(p => p[0]))
-    const minY = Math.min(...ring.map(p => p[1]))
-    const maxY = Math.max(...ring.map(p => p[1]))
-    const calcWidth = maxX - minX
-    const calcHeight = maxY - minY
-
-    console.log('⭐ 星形边界验证:', {
-      边界框: { minX, maxX, minY, maxY },
-      计算尺寸: { 宽度: calcWidth.toFixed(2), 高度: calcHeight.toFixed(2) },
-      期望尺寸: { 宽度: starWidth, 高度: starHeight },
-      中心点验证: {
-        计算中心X: ((minX + maxX) / 2).toFixed(2),
-        期望中心X: centerX,
-        计算中心Y: ((minY + maxY) / 2).toFixed(2),
-        期望中心Y: centerY,
-      },
-    })
-
     return [ring]
   }
 
@@ -567,14 +511,6 @@ export class PrecisionBooleanUtils {
     // 从createHeartPath分析实际尺寸关系
     const heartWidth = shape.width || 0
     const heartHeight = shape.height || 0
-
-    console.log('💖 心形转换:', {
-      centerX,
-      centerY,
-      heartWidth,
-      heartHeight,
-      shape对象: shape,
-    })
 
     const ring: [number, number][] = []
 
@@ -604,38 +540,6 @@ export class PrecisionBooleanUtils {
     // 闭合路径
     ring.push(ring[0])
 
-    const minX = Math.min(...ring.map(p => p[0]))
-    const maxX = Math.max(...ring.map(p => p[0]))
-    const minY = Math.min(...ring.map(p => p[1]))
-    const maxY = Math.max(...ring.map(p => p[1]))
-    const calcWidth = maxX - minX
-    const calcHeight = maxY - minY
-
-    console.log('💖 心形多边形顶点示例:', ring.slice(0, 8))
-    console.log('💖 心形边界验证:', {
-      边界框: { minX, maxX, minY, maxY },
-      计算尺寸: { 宽度: calcWidth.toFixed(2), 高度: calcHeight.toFixed(2) },
-      期望尺寸: { 宽度: heartWidth, 高度: heartHeight },
-      缩放比例: {
-        scaleX: (heartWidth / 32).toFixed(3),
-        scaleY: (heartHeight / 24).toFixed(3),
-      },
-      尺寸匹配: {
-        宽度匹配: Math.abs(calcWidth - heartWidth) < 5,
-        高度匹配: Math.abs(calcHeight - heartHeight) < 5,
-        宽度偏差: Math.abs(calcWidth - heartWidth).toFixed(2),
-        高度偏差: Math.abs(calcHeight - heartHeight).toFixed(2),
-      },
-      中心点验证: {
-        计算中心X: ((minX + maxX) / 2).toFixed(2),
-        期望中心X: centerX,
-        计算中心Y: ((minY + maxY) / 2).toFixed(2),
-        期望中心Y: centerY,
-        中心X偏差: Math.abs((minX + maxX) / 2 - centerX).toFixed(2),
-        中心Y偏差: Math.abs((minY + maxY) / 2 - centerY).toFixed(2),
-      },
-    })
-
     return [ring]
   }
 
@@ -646,8 +550,6 @@ export class PrecisionBooleanUtils {
     const centerY = shape.y
     const halfWidth = (shape.width || 0) / 2
     const halfHeight = (shape.height || 0) / 2
-
-    console.log('� 菱形转换:', { centerX, centerY, halfWidth, halfHeight })
 
     const ring: [number, number][] = [
       [centerX, centerY - halfHeight], // 上
@@ -679,8 +581,6 @@ export class PrecisionBooleanUtils {
     const headX = leftX + arrowWidth - headWidth
     const headY = topY + (arrowHeight - headHeight) / 2
 
-    console.log('🔥 箭头转换:', { centerX, centerY, arrowWidth, arrowHeight, leftX, topY })
-
     const ring: [number, number][] = [
       [leftX, shaftY],
       [headX, shaftY],
@@ -692,20 +592,12 @@ export class PrecisionBooleanUtils {
       [leftX, shaftY], // 闭合
     ]
 
-    console.log('🔥 箭头边界:', {
-      minX: Math.min(...ring.map(p => p[0])),
-      maxX: Math.max(...ring.map(p => p[0])),
-      minY: Math.min(...ring.map(p => p[1])),
-      maxY: Math.max(...ring.map(p => p[1])),
-    })
-
     return [ring]
   }
 
   // 多边形转多边形（已经是多边形格式）
   private static polygonToPolygon(shape: ShapeObject): PCPolygon {
     if (!shape.points || shape.points.length < 6) {
-      console.warn('❌ 多边形点数据不足')
       return []
     }
 
@@ -733,7 +625,6 @@ export class PrecisionBooleanUtils {
   // 线段转多边形（为线段添加宽度）
   private static lineToPolygon(shape: ShapeObject, strokeWidth: number = 2): PCPolygon {
     if (!shape.points || shape.points.length < 4) {
-      console.warn('❌ 线段点数据不足')
       return []
     }
 
@@ -780,19 +671,12 @@ export class PrecisionBooleanUtils {
     offsetY: number = 0
   ): PCPolygon | null {
     try {
-      console.log('🔍 解析SVG路径:', pathData)
-
       // 🔧 在解析前先处理输入路径（自动闭合、命令过滤等）
       const inputProcessResult = PathProcessor.processPath(pathData)
       let processedPathData = pathData
 
       if (inputProcessResult.success && inputProcessResult.processed) {
         processedPathData = inputProcessResult.pathData
-        console.log('🔧 输入路径已预处理:', {
-          原始: pathData,
-          处理后: processedPathData,
-          警告: inputProcessResult.warnings,
-        })
 
         // 发送输入路径处理信息事件
         this.dispatchPathProcessingEvent(inputProcessResult, pathData, processedPathData)
@@ -935,7 +819,6 @@ export class PrecisionBooleanUtils {
       }
 
       if (ring.length < 3) {
-        console.warn('❌ 路径点数不足，无法形成多边形')
         return null
       }
 
@@ -949,17 +832,14 @@ export class PrecisionBooleanUtils {
 
       // 应用位移偏移量
       if (offsetX !== 0 || offsetY !== 0) {
-        console.log(`🔄 应用路径偏移: (${offsetX}, ${offsetY})`)
         for (let i = 0; i < ring.length; i++) {
           ring[i][0] += offsetX
           ring[i][1] += offsetY
         }
       }
 
-      console.log('✅ 路径解析完成，生成', ring.length, '个点')
       return [ring]
-    } catch (error) {
-      console.error('❌ 路径解析失败:', error)
+    } catch {
       return null
     }
   }
@@ -1187,7 +1067,6 @@ export class PrecisionBooleanUtils {
 
       if (!validation.valid) {
         const errorMsg = validation.errors.join('; ')
-        console.log(`❌ 图形${shape.id}路径验证失败:`, errorMsg)
         return errorMsg
       }
 
@@ -1196,11 +1075,8 @@ export class PrecisionBooleanUtils {
           ? `首尾距离${validation.unclosedDistance.toFixed(3)}px`
           : '未知距离'
         const errorMsg = `包含非闭合路径(${distanceMsg})，不适合布尔运算`
-        console.log(`🚫 图形${shape.id}包含非闭合路径:`, errorMsg)
         return errorMsg
       }
-
-      console.log(`✅ 图形${shape.id}路径验证通过`)
     }
 
     return null
@@ -1225,11 +1101,6 @@ export class PrecisionBooleanUtils {
     ]
     const shape1Supported = supportedTypes.includes(shape1.type)
     const shape2Supported = supportedTypes.includes(shape2.type)
-
-    console.log('🔍 验证布尔运算支持:', {
-      shape1: { type: shape1.type, supported: shape1Supported },
-      shape2: { type: shape2.type, supported: shape2Supported },
-    })
 
     return shape1Supported && shape2Supported
   }
@@ -1470,10 +1341,8 @@ export class PrecisionBooleanUtils {
         detail: processInfo,
       })
       document.dispatchEvent(event)
-
-      console.log('📤 已发送路径处理信息事件:', processInfo)
-    } catch (error) {
-      console.error('❌ 发送路径处理信息事件失败:', error)
+    } catch {
+      // ignore
     }
   }
 }
