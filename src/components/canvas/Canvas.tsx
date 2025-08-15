@@ -1,7 +1,7 @@
 import Konva from 'konva'
 import { tag, Component } from 'omi'
 
-import Path from '../ShapeCanvas/Group03Path/path'
+import Path from '../ShapeCanvas/Path/path'
 
 import cssString from '@/components/canvas/Canvas.css?raw'
 
@@ -90,7 +90,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     Path.setup(this.layer, this.transformer, this.stage)
 
     this.layer.draw()
-    console.log('✅ Konva 初始化完成')
+    // console.log('✅ Konva 初始化完成')
   }
 
   installed() {

@@ -1,7 +1,7 @@
 import { tag, Component } from 'omi'
 
 import cssString from './PropertyPanel.css?raw'
-import Path, { PathData } from '@/components/ShapeCanvas/Group03Path/path'
+import Path, { PathData } from '@/components/ShapeCanvas/Path/path'
 
 interface PropertyPanelState {
   selectedShape: PathData | null

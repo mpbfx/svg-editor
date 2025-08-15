@@ -1,6 +1,6 @@
 import { tag, Component } from 'omi'
 
-import Path from '../../ShapeCanvas/Group03Path/path'
+import Path from '../../ShapeCanvas/Path/path'
 
 import cssString from '@/components/toolbar/Shapes/Shapes.css?raw'
 import { toolbarState, LocalToolType } from '@/components/toolbar/ToolbarState'
