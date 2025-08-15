@@ -32,7 +32,7 @@ import {
   realtimeSyncFrequency,
 } from '@/store/transformerState'
 import { ShapeObject } from '@/types'
-import { PrecisionBooleanUtils } from '@/utils/precisionBooleanUtils'
+import { PrecisionBooleanUtils } from '@/utils/boolean-ops/precisionBooleanUtils'
 
 // 吸附信息接口
 interface SnapInfo {
