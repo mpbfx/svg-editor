@@ -1,3 +1,6 @@
+// 绕过 eslint 的 any 声明检查。后面尽量将 any 替换成更具体的类型
+/* eslint-disable @typescript-eslint/no-explicit-any */
+
 // 布尔运算类型
 export type BooleanOpType = 'union' | 'intersect' | 'subtract' | 'xor'
 
