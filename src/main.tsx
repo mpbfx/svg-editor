@@ -2,13 +2,15 @@ import { render, define } from 'omi'
 
 import '@/styles/index.css'
 import App from '@/components/App'
-import ImportExportPanel from '@/components/panels/ImportExportPanel'
-import PropertyPanel from '@/components/panels/PropertyPanel'
+import BooleanOpsPanel from '@/components/panels/BooleanOpsPanel/BooleanOpsPanel'
+import ImportExportPanel from '@/components/panels/ImportExportPanel/ImportExportPanel'
+import PropertyPanel from '@/components/panels/PropertyPanel/PropertyPanel'
 import MoveTool from '@/components/toolbar/MoveTool/MoveTool'
 import PenTool from '@/components/toolbar/PenTool/PenTool'
 import Shapes from '@/components/toolbar/Shapes/Shapes'
 import Text from '@/components/toolbar/Text/Text'
 import Toolbar from '@/components/toolbar/Toolbar'
+
 // 定义组件 - 添加重复定义检查
 if (!customElements.get('svg-editor-app')) {
   define('svg-editor-app', App)
@@ -33,6 +35,9 @@ if (!customElements.get('property-panel')) {
 }
 if (!customElements.get('import-export-panel')) {
   define('import-export-panel', ImportExportPanel)
+}
+if (!customElements.get('boolean-ops-panel')) {
+  define('boolean-ops-panel', BooleanOpsPanel)
 }
 // 渲染主应用
 render(<svg-editor-app></svg-editor-app>, document.getElementById('app'))
