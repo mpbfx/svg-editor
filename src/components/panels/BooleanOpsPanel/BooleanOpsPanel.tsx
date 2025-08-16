@@ -177,9 +177,9 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
       console.log('🎯 获取到的选中图形:', currentSelectedNodes)
       console.log('🎯 选中图形数量:', currentSelectedNodes.length)
 
-      if (currentSelectedNodes.length < 2) {
-        console.log('❌ 选中图形数量不正确，期望至少2个，实际:', currentSelectedNodes.length)
-        this.state.message = '请选择至少两个图形进行布尔运算'
+      if (currentSelectedNodes.length !== 2) {
+        console.log('❌ 选中图形数量不正确，期望2个，实际:', currentSelectedNodes.length)
+        this.state.message = '请选择两个图形进行布尔运算'
         this.state.isOperating = false
         this.state.operationStartTime = null
         this.update()
@@ -189,11 +189,8 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
       const shapes = currentSelectedNodes
       console.log('🔧 开始精确布尔运算:', { operationType, shapes })
 
-      // 使用精确的布尔运算算法 - 支持批量运算
-      const result: BooleanResult =
-        shapes.length === 2
-          ? await performPrecisionBooleanOperation(shapes[0], shapes[1], operationType)
-          : await performPrecisionBooleanOperation(shapes[0], shapes[1], operationType) // 暂时保持2个图形的逻辑
+      // 使用精确的布尔运算算法
+      const result = await performPrecisionBooleanOperation(shapes[0], shapes[1], operationType)
 
       // 记录操作完成时间
       const endTime = performance.now()
