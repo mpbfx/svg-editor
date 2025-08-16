@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import Konva from 'konva'
 
 import { ShapeObject, TransformerState } from '../types'
