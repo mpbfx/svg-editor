@@ -27,7 +27,7 @@ src/
 │       └── BooleanOpsPanel/
 │           └── BooleanOpsPanel.tsx # 集成路径处理的布尔运算面板
 └── service/
-    └── boolean-ops.ts            # 布尔运算服务接口
+    └── booleanOps.ts            # 布尔运算服务接口
 ```
 
 #### 集成方式
