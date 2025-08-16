@@ -6,7 +6,7 @@ import PathProcessPanel from '../PathProcessPanel'
 import {
   performBatchBooleanOperation,
   performPrecisionBooleanOperation,
-} from '@/service/boolean-ops'
+} from '@/service/booleanOps.ts'
 import { booleanOpShortcutManager } from '@/service/shortcuts'
 import { isSimplificationEnabled, simplificationTolerance } from '@/store/uiState'
 import { BooleanOpType, BooleanResult } from '@/types'
