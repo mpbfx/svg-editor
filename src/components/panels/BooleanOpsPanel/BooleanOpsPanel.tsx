@@ -3,10 +3,13 @@ import { tag, Component } from 'omi'
 
 import PathProcessPanel from '../PathProcessPanel'
 
-import { BooleanOpType, BooleanResult } from '@/types'
-import { performPrecisionBooleanOperation } from '@/service/boolean-ops'
+import {
+  performBatchBooleanOperation,
+  performPrecisionBooleanOperation,
+} from '@/service/boolean-ops'
 import { booleanOpShortcutManager } from '@/service/shortcuts'
 import { isSimplificationEnabled, simplificationTolerance } from '@/store/uiState'
+import { BooleanOpType, BooleanResult } from '@/types'
 
 interface TransformData {
   position: { x: number; y: number }
@@ -140,7 +143,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
     isOperating: false,
     operationStartTime: null,
     lastOperationDuration: null,
-    operationHistory: []
+    operationHistory: [],
   }
 
   private keydownHandler?: (e: KeyboardEvent) => void
@@ -158,62 +161,55 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
       return
     }
 
-    // 映射操作类型
     if (!operationType) {
       this.state.message = '不支持的操作类型'
       this.update()
       return
     }
 
-    // 开始性能监控
     this.state.isOperating = true
     this.state.operationStartTime = performance.now()
-    this.state.message = `正在执行${operationType}运算...`
+    this.state.message = `正在执行${this.getOperationName(operationType)}运算... (${
+      selectedShapes.length
+    }个图形)`
     this.update()
 
     try {
-      // 目前只支持两个图形的布尔运算
-      if (selectedShapes.length !== 2) {
-        this.state.message = '目前仅支持两个图形的布尔运算'
-        this.state.isOperating = false
-        this.state.operationStartTime = null
-        this.update()
-        return
+      let result: BooleanResult
+      if (selectedShapes.length > 2) {
+        // 批量布尔运算
+        result = await performBatchBooleanOperation(selectedShapes, operationType)
+      } else {
+        // 两个图形的布尔运算
+        result = await performPrecisionBooleanOperation(
+          selectedShapes[0],
+          selectedShapes[1],
+          operationType
+        )
       }
 
-      // 使用service层的布尔运算函数
-      const result = await performPrecisionBooleanOperation(
-        selectedShapes[0],
-        selectedShapes[1],
-        operationType
-      )
-
-      // 记录操作完成时间
       const endTime = performance.now()
       const duration = this.state.operationStartTime ? endTime - this.state.operationStartTime : 0
       this.state.lastOperationDuration = duration
       this.state.isOperating = false
       this.state.operationStartTime = null
 
-      // 添加到操作历史
       this.state.operationHistory.unshift({
-        operation: operationType,
+        operation: `${this.getOperationName(operationType)} (x${selectedShapes.length})`,
         duration: duration,
         timestamp: Date.now(),
         complexityScore: result.complexityScore,
-        timeout: result.timeout
+        timeout: result.timeout,
       })
 
-      // 保持历史记录不超过10条
       if (this.state.operationHistory.length > 10) {
         this.state.operationHistory = this.state.operationHistory.slice(0, 10)
       }
 
       if (result.success && result.resultShape) {
         this.createResultShape(result.resultShape)
-        
-        // 显示结果消息，包含性能信息
-        let message = `${operationType}运算完成！`
+
+        let message = `${this.getOperationName(operationType)}运算完成！`
         if (result.timeout) {
           message += ` (${duration.toFixed(0)}ms - 超时简化)`
         } else {
@@ -222,29 +218,34 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
         if (result.complexityScore !== undefined) {
           message += ` 复杂度: ${result.complexityScore.toFixed(1)}`
         }
-        
+
         this.state.message = message
         this.state.lastBooleanResult = result
         this.update()
-
-        // 布尔运算完成后自动清除选择，为下次运算做准备
         this.clearSelection()
       } else {
         console.error('❌ 布尔运算失败:', result.error)
-        let errorMessage = `${operationType}运算失败: ${result.error}`
+        let errorMessage = `${this.getOperationName(operationType)}运算失败: ${result.error}`
         if (result.timeout) {
           errorMessage += ` (${duration.toFixed(0)}ms - 超时)`
         }
         this.state.message = errorMessage
+        this.state.lastBooleanResult = result
         this.update()
       }
     } catch (error) {
-      // 重置性能监控状态
       this.state.isOperating = false
       this.state.operationStartTime = null
-      
+
       const errorMsg = error instanceof Error ? error.message : '未知错误'
       this.state.message = `运算失败: ${errorMsg}`
+      this.state.lastBooleanResult = {
+        success: false,
+        error: errorMsg,
+        operationType: operationType,
+        inputShapes: [],
+        timestamp: Date.now(),
+      }
       this.update()
     }
   }
@@ -572,8 +573,8 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
             <div style="background: white; padding: 6px 8px; border-radius: 4px; border: 1px solid #fbbf24;">
               <div style="font-size: 11px; color: #92400e; font-weight: 600;">上次耗时</div>
               <div style="font-size: 14px; color: #92400e;">
-                {this.state.lastOperationDuration !== null 
-                  ? `${this.state.lastOperationDuration.toFixed(0)}ms` 
+                {this.state.lastOperationDuration !== null
+                  ? `${this.state.lastOperationDuration.toFixed(0)}ms`
                   : '无数据'}
               </div>
             </div>
@@ -587,12 +588,23 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
               </div>
               <div style="max-height: 120px; overflow-y: auto; background: white; border-radius: 4px; padding: 6px;">
                 {this.state.operationHistory.slice(0, 5).map((record, index) => {
-                  const timeColor = record.timeout ? '#dc2626' : record.duration > 300 ? '#f59e0b' : '#059669'
-                  const complexityColor = record.complexityScore && record.complexityScore > 70 ? '#dc2626' : 
-                                        record.complexityScore && record.complexityScore > 40 ? '#f59e0b' : '#059669'
-                  
+                  const timeColor = record.timeout
+                    ? '#dc2626'
+                    : record.duration > 300
+                    ? '#f59e0b'
+                    : '#059669'
+                  const complexityColor =
+                    record.complexityScore && record.complexityScore > 70
+                      ? '#dc2626'
+                      : record.complexityScore && record.complexityScore > 40
+                      ? '#f59e0b'
+                      : '#059669'
+
                   return (
-                    <div key={index} style="display: flex; justify-content: space-between; align-items: center; padding: 2px 0; border-bottom: 1px solid #f3f4f6;">
+                    <div
+                      key={index}
+                      style="display: flex; justify-content: space-between; align-items: center; padding: 2px 0; border-bottom: 1px solid #f3f4f6;"
+                    >
                       <span style="font-size: 11px; color: #6b7280; flex: 1;">
                         {record.operation}
                       </span>
