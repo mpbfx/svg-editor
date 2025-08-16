@@ -260,6 +260,18 @@ export class PrecisionBooleanUtils {
     // --- Path Simplification End ---
 
     const rawPathData = this.multiPolygonToPath(finalResultPolygon)
+
+    // 增加空结果判断
+    if (rawPathData.trim() === '') {
+      return {
+        success: false,
+        pathData: '',
+        error: `${this.getOperationChineseName(opType)}运算结果为空或无有效内容`,
+        operationType: opType,
+        inputShapes: shapes,
+        timestamp: Date.now(),
+      }
+    }
     const bounds = this.calculatePathBounds(finalResultPolygon)
 
     const successResult: BooleanResult = {
