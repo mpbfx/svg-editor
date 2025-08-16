@@ -170,6 +170,7 @@ export default class CanvasBooleanIntegration extends Component {
   }
 
   // 创建结果图形
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   createResultShape(resultData: any) {
     if (!this.layer) return
 
