@@ -2,6 +2,7 @@
 import Konva from 'konva'
 import { Component, tag } from 'omi'
 
+import Group from '../Group/group'
 import Path from '../Path/path'
 
 // 三角形定义（宽60，高52）
@@ -16,6 +17,7 @@ const TRIANGLE_SHAPE = {
     shadowColor: 'rgba(0,0,0,0.2)',
     shadowBlur: 4,
   },
+  locked: false,
 }
 
 // 矩形定义（宽60，高52）
@@ -30,8 +32,8 @@ const RECTANGLE_SHAPE = {
     shadowColor: 'rgba(0,0,0,0.2)',
     shadowBlur: 4,
   },
+  locked: false,
 }
-
 
 // 圆形（使用椭圆近似，基准宽60高52）
 const CIRCLE_SHAPE = {
@@ -45,6 +47,7 @@ const CIRCLE_SHAPE = {
     shadowColor: 'rgba(0,0,0,0.2)',
     shadowBlur: 4,
   },
+  locked: false,
 }
 
 // 线段（基准对角线，从原点到 60x52）
@@ -59,8 +62,8 @@ const LINE_SHAPE = {
     shadowColor: 'rgba(0,0,0,0.2)',
     shadowBlur: 0,
   },
+  locked: false,
 }
-
 
 type AppState = Record<never, never>
 
@@ -69,6 +72,7 @@ export default class App extends Component<AppState> {
   stage: Konva.Stage | null = null
   layer: Konva.Layer | null = null
   transformer: Konva.Transformer | null = null
+  group: Group | null = null
   private unsubscribeSelection: (() => void) | null = null
   /**
    * 初始化 Konva 画布
@@ -80,7 +84,7 @@ export default class App extends Component<AppState> {
     this.stage = new Konva.Stage({
       container,
       width: 1000,
-      height: 500,
+      height: 1000,
     })
 
     this.layer = new Konva.Layer()
@@ -91,7 +95,7 @@ export default class App extends Component<AppState> {
 
     // 初始化 Path 模块
     Path.setup(this.layer, this.transformer, this.stage)
-
+    this.group = new Group(this.stage, this.layer, this.transformer)
     this.layer.draw()
     console.log('✅ Konva 初始化完成')
   }
@@ -105,6 +109,7 @@ export default class App extends Component<AppState> {
       this.stage = null
       this.layer = null
       this.transformer = null
+      this.group?.destroy()
     }
   }
 
@@ -116,7 +121,6 @@ export default class App extends Component<AppState> {
             <div className="flex gap-2 mb-4">
               <button
                 onClick={() => {
-
                   if (!Path.startDrawing) return
                   Path.startDrawing(RECTANGLE_SHAPE)
                 }}
@@ -176,6 +180,40 @@ export default class App extends Component<AppState> {
                 className="bg-blue-500 text-white px-4 py-2 rounded hover:bg-blue-600 transition"
               >
                 使图形旋转角度为 45°
+              </button>
+              <button
+                onClick={() => {}}
+                className="bg-blue-500 text-white px-4 py-2 rounded hover:bg-blue-600 transition"
+              >
+                move工具
+              </button>
+              <button
+                onClick={() => {
+                  console.log('当前选中的节点：', this.transformer.nodes())
+                  this.group.groupSelected(this.transformer.nodes())
+                }}
+                className="bg-blue-500 text-white px-4 py-2 rounded hover:bg-blue-600 transition"
+              >
+                组合为group
+              </button>
+              <button
+                onClick={() => {
+                  console.log('当前选中的节点：', this.transformer.nodes())
+                  this.group.ungroup(this.transformer.nodes())
+                }}
+                className="bg-blue-500 text-white px-4 py-2 rounded hover:bg-blue-600 transition"
+              >
+                拆分group
+              </button>
+              <button
+                onClick={() => {
+                  console.log(this.transformer.nodes())
+                  const allElements = [...this.stage.find('.*')]
+                  console.log('画布上所有元素：', allElements, this.stage)
+                }}
+                className="bg-blue-500 text-white px-4 py-2 rounded hover:bg-blue-600 transition"
+              >
+                测试
               </button>
             </div>
 

@@ -1,6 +1,6 @@
-// components/Path.ts
 import Konva from 'konva'
 
+// 定义图形结构
 interface Shape {
   id: string
   type: string
@@ -11,9 +11,10 @@ interface Shape {
     strokeWidth?: number
     [key: string]: unknown
   }
+  locked?: boolean // 是否锁定
 }
 
-// ✅ 新增：定义导出的数据结构
+// ✅ 导出的数据结构
 export interface PathData {
   id: string
   x: number
@@ -23,7 +24,6 @@ export interface PathData {
   rotation: number
   scaleX: number
   scaleY: number
-
   fill: string | CanvasGradient
   stroke: string | CanvasGradient
   strokeWidth: number
@@ -37,16 +37,15 @@ export class Path {
   private static stage: Konva.Stage | null = null
   private static currentTool: 'draw' | 'select' | null = 'select' // 默认选择模式
 
-  // ✅ 新增：保存当前选中的图形实例
+  // ✅ 当前选中的图形
   private static selectedShape: Konva.Path | null = null
 
-
-  // ✅ 新增：订阅/通知机制（供侧边栏使用）
+  // ✅ 订阅机制
   private static selectionListeners: Set<(data: PathData | null) => void> = new Set()
   private static dataChangeListeners: Set<(data: PathData) => void> = new Set()
 
   /**
-   * 订阅选中图形变化
+   * 订阅选中变化
    */
   static onSelectionChange(listener: (data: PathData | null) => void): () => void {
     this.selectionListeners.add(listener)
@@ -54,7 +53,7 @@ export class Path {
   }
 
   /**
-   * 订阅图形数据变化（位置、尺寸、样式等被更新时）
+   * 订阅数据变化
    */
   static onDataChange(listener: (data: PathData) => void): () => void {
     this.dataChangeListeners.add(listener)
@@ -63,83 +62,70 @@ export class Path {
 
   private static emitSelectionChange() {
     const data = this.getSelectedData()
-    // 回调方式
     this.selectionListeners.forEach(cb => {
       try {
         cb(data)
-      } catch { }
+      } catch (e) {
+        /* 忽略错误 */
+      }
     })
-    // 事件总线方式（可选用）
-    document.dispatchEvent(
-      new CustomEvent('path:selection-change', {
-        detail: data,
-      })
-    )
+    document.dispatchEvent(new CustomEvent('path:selection-change', { detail: data }))
   }
 
   private static emitDataChange() {
     const data = this.getSelectedData()
     if (!data) return
-    // 回调方式
     this.dataChangeListeners.forEach(cb => {
       try {
         cb(data)
-      } catch { }
+      } catch (e) {
+        /* 忽略错误 */
+      }
     })
-    // 事件总线方式（可选用）
-    document.dispatchEvent(
-      new CustomEvent('path:data-change', {
-        detail: data,
-      })
-    )
+    document.dispatchEvent(new CustomEvent('path:data-change', { detail: data }))
   }
-  // 初始化方法
+
+  /**
+   * 初始化
+   */
   static setup(layer: Konva.Layer, transformer: Konva.Transformer, stage: Konva.Stage) {
     this.layer = layer
     this.transformer = transformer
     this.stage = stage
 
-    // ✅ 新增：绑定舞台点击事件，实现点击选中图形
     this.stage.on('click', e => {
-      // 如果当前是绘制模式，不响应选择
       if (this.currentTool === 'draw') return
 
       const target = e.target
-      // 如果点击的是舞台空白区域，target 是 stage 本身
+
+      // 点击空白处取消选中
       if (target === this.stage) {
         this.transformer?.nodes([])
-        this.selectedShape = null // ✅ 清空选中引用
+        this.selectedShape = null
         this.emitSelectionChange()
       } else if (target instanceof Konva.Path && target.name() === 'custom-path') {
-        // 选中自定义路径
-        this.transformer?.nodes([target])
-        this.selectedShape = target // ✅ 保存选中图形引用
+        // 跳过锁定元素
+        if (target.getAttr('locked') === true) return
 
+        this.transformer?.nodes([target])
+        this.selectedShape = target
         this.emitSelectionChange()
       }
     })
   }
 
-  /*
-    启动交互式创建：点击按钮后，拖拽生成
-
+  /**
+   * 启动绘制模式
    */
   static startDrawing(shape: Shape) {
     if (!this.layer || !this.stage) return
 
-    // ✅ 1. 如果已经在绘制模式，先退出，防止重复进入
-    if (this.currentTool === 'draw') {
-      // console.log('⚠️ 已在绘制模式，忽略重复点击')
-      return
-    }
+    // 防止重复进入绘制模式
+    if (this.currentTool === 'draw') return
 
     this.currentTool = 'draw'
-    this.stage.container().style.cursor = 'crosshair'
-    document.body.style.cursor = 'crosshair'
+    this.setCursor('crosshair')
 
-    // console.log('🎯 进入绘制模式：请在画布上点击并拖拽', this.currentTool)
-
-    // ✅ 2. 定义事件处理器
     const handleMouseDown = (e: Konva.KonvaEventObject<MouseEvent>) => {
       if (e.evt.button !== 0) return
 
@@ -147,6 +133,7 @@ export class Path {
       const startX = pos.x
       const startY = pos.y
 
+      // 创建预览图形
       const previewPath = new Konva.Path({
         id: shape.id,
         x: startX,
@@ -155,13 +142,13 @@ export class Path {
         fill: shape.attrs.fill || 'lightblue',
         stroke: shape.attrs.stroke || 'blue',
         strokeWidth: shape.attrs.strokeWidth || 2,
-        // 保持笔画粗细在缩放过程中不变
         strokeScaleEnabled: false,
         opacity: 0.7,
         dash: [6, 4],
         scaleX: 0.1,
         scaleY: 0.1,
         name: 'preview-path',
+        locked: shape.locked === true, // ✅ 保存 locked 状态
       })
 
       this.layer!.add(previewPath)
@@ -181,65 +168,64 @@ export class Path {
       }
 
       const handleMouseUp = () => {
-        // const finalScaleX = previewPath.scaleX()
-        // const finalScaleY = previewPath.scaleY()
-
+        // 提升为正式图形
         previewPath
           .dash([])
           .opacity(1)
-          .draggable(true)
-          // 再次确保最终图形笔画不随缩放改变
+          .draggable(shape.locked !== true) // 锁定则不可拖
           .strokeScaleEnabled(false)
-          .name('custom-path') // ✅ 命名，便于选择
-          .off('mousedown mousemove mouseup')
+          .name('custom-path')
+          .setAttr('locked', shape.locked === true) // ✅ 确保属性保留
 
         this.bindEvents(previewPath)
         this.transformer?.nodes([previewPath])
-        this.selectedShape = previewPath // ✅ 创建后自动设为选中
+        this.selectedShape = previewPath
+        this.emitSelectionChange()
 
         this.layer!.draw()
-        // 通知选中变化
-        this.emitSelectionChange()
-        // ✅ 清理当前拖拽事件
-        this.stage!.off('mousedown', handleMouseDown)
+
+        // 清理事件
         this.stage!.off('mousemove', handleMouseMove)
         this.stage!.off('mouseup', handleMouseUp)
-
-        // ✅ 重置状态
-        this.stage!.container().style.cursor = 'default'
-        document.body.style.cursor = 'default'
+        this.setCursor('default')
         this.currentTool = 'select'
       }
 
       this.stage!.on('mousemove', handleMouseMove)
       this.stage!.on('mouseup', handleMouseUp)
+      this.stage!.off('mousedown', handleMouseDown)
     }
 
-    // ✅ 3. 绑定 mousedown —— 但先解绑防止重复
+    // 绑定 mousedown（先解绑防止重复）
     this.stage.off('mousedown', handleMouseDown)
     this.stage.on('mousedown', handleMouseDown)
   }
 
+  /**
+   * 绑定交互事件（拖拽、变换）
+   */
   private static bindEvents(path: Konva.Path) {
-    path.off('dragmove transform')
+    // 锁定元素不绑定交互
+    if (path.getAttr('locked') === true) {
+      path.draggable(false)
+      return
+    }
+
+    path.off('dragmove transform') // 清理旧事件
 
     path.on('dragmove', () => {
-      // console.log(`📍 ${path.id()} 移动到:`, path.x().toFixed(2), path.y().toFixed(2))
       this.emitDataChange()
     })
 
     path.on('transform', () => {
-      // console.log(`🔄 ${path.id()} 变换:`, {
-      //   rotation: path.rotation().toFixed(2),
-      //   scaleX: path.scaleX().toFixed(2),
-      //   scaleY: path.scaleY().toFixed(2),
-      // })
       path.getLayer()?.batchDraw()
       this.emitDataChange()
     })
   }
 
-  // ✅ 新增：对外暴露当前选中图形的数据
+  /**
+   * 获取当前选中图形的数据
+   */
   static getSelectedData(): PathData | null {
     if (!this.selectedShape) return null
 
@@ -247,9 +233,8 @@ export class Path {
     const scaleX = shape.scaleX()
     const scaleY = shape.scaleY()
 
-    // 根据原始 path 尺寸（宽60，高52）计算实际宽高
     return {
-      id: shape.id() || shape._id.toString(), // 防止无id
+      id: shape.id() || shape._id.toString(),
       x: shape.x(),
       y: shape.y(),
       width: 60 * Math.abs(scaleX),
@@ -257,24 +242,22 @@ export class Path {
       rotation: shape.rotation(),
       scaleX: scaleX,
       scaleY: scaleY,
-
-      // Konva 的 fill/stroke 可能为 string 或 CanvasGradient
-      fill: (shape.fill() as unknown as string | CanvasGradient) || '',
-      stroke: (shape.stroke() as unknown as string | CanvasGradient) || '',
+      fill: shape.fill() as string | CanvasGradient,
+      stroke: shape.stroke() as string | CanvasGradient,
       strokeWidth: shape.strokeWidth(),
       opacity: shape.opacity(),
-      data: shape.data(), // 返回 SVG path d 属性
+      data: shape.data(),
     }
   }
+
+  /**
+   * 更新当前选中图形
+   */
   static updateSelectedData(updates: Partial<PathData>): boolean {
-    if (!this.selectedShape) {
-      // console.warn('❌ 没有选中任何图形，无法更新')
-      return false
-    }
+    if (!this.selectedShape) return false
 
     const shape = this.selectedShape
 
-    // 执行更新（只更新传入的字段）
     if (updates.x !== undefined) shape.x(updates.x)
     if (updates.y !== undefined) shape.y(updates.y)
     if (updates.rotation !== undefined) shape.rotation(updates.rotation)
@@ -283,32 +266,62 @@ export class Path {
     if (updates.strokeWidth !== undefined) shape.strokeWidth(updates.strokeWidth)
     if (updates.opacity !== undefined) shape.opacity(updates.opacity)
 
-    // 特别注意：width / height 是通过 scaleX/scaleY 控制的
-    // 原始 path 宽60 高52，所以我们要反推 scale
+    // 处理 width/height → 转为 scale
     if (updates.width !== undefined && typeof updates.width === 'number') {
-      const originalWidth = 60
-      const currentScaleX = shape.scaleX()
-      const newScaleX = (currentScaleX < 0 ? -1 : 1) * (updates.width / originalWidth)
+      const newScaleX = (shape.scaleX() < 0 ? -1 : 1) * (updates.width / 60)
       shape.scaleX(newScaleX)
     }
     if (updates.height !== undefined && typeof updates.height === 'number') {
-      const originalHeight = 52
-      const currentScaleY = shape.scaleY()
-      const newScaleY = (currentScaleY < 0 ? -1 : 1) * (updates.height / originalHeight)
+      const newScaleY = (shape.scaleY() < 0 ? -1 : 1) * (updates.height / 52)
       shape.scaleY(newScaleY)
     }
 
-    // 如果更新了 data（SVG路径），支持动态修改形状
     if (updates.data !== undefined) {
       shape.data(updates.data)
     }
 
-    // 触发重绘
     shape.getLayer()?.batchDraw()
-
-    // console.log('✅ 图形已更新:', updates)
     this.emitDataChange()
     return true
+  }
+
+  /**
+   * 设置鼠标样式
+   */
+  private static setCursor(cursor: string) {
+    if (this.stage) {
+      this.stage.container().style.cursor = cursor
+    }
+    document.body.style.cursor = cursor
+  }
+
+  /**
+   * 设置锁定状态（外部调用）
+   */
+  static setLocked(locked: boolean): boolean {
+    if (!this.selectedShape) return false
+
+    this.selectedShape.setAttr('locked', locked)
+    this.selectedShape.draggable(!locked)
+    this.selectedShape.opacity(locked ? 0.6 : 1)
+
+    // 视觉反馈：可加边框或滤镜
+    if (locked) {
+      this.selectedShape.stroke('#999')
+    } else {
+      // 恢复原 stroke，这里可扩展保存原值
+    }
+
+    this.selectedShape.getLayer()?.batchDraw()
+    this.emitDataChange()
+    return true
+  }
+
+  /**
+   * 判断当前选中是否锁定
+   */
+  static isLocked(): boolean {
+    return this.selectedShape?.getAttr('locked') === true
   }
 }
 
