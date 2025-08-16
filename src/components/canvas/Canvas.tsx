@@ -1,8 +1,9 @@
 import Konva from 'konva'
 import { tag, Component } from 'omi'
 
+import Path from '../ShapeCanvas/Path/path'
+
 import cssString from '@/components/canvas/Canvas.css?raw'
-import Path from '@/components/ShapeCanvas/Group03Path/path'
 import { createBooleanResultTransformer } from '@/utils/boolean-ops/booleanResultTransformer'
 
 interface Shape {
