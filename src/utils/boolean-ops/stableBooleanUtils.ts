@@ -302,7 +302,7 @@ export class StableBooleanUtils {
           }
           break
 
-        case 'intersect':
+        case 'intersect': {
           const intersectX = Math.max(box1.x, box2.x)
           const intersectY = Math.max(box1.y, box2.y)
           const intersectW = Math.min(box1.x + box1.width, box2.x + box2.width) - intersectX
@@ -326,7 +326,7 @@ export class StableBooleanUtils {
             height: intersectH,
           }
           break
-
+        }
         case 'subtract':
           // 差集近似为第一个图形
           resultBox = box1
