@@ -19,6 +19,7 @@ type DrawableTag =
   | 'marker'
   | 'linearGradient'
   | 'radialGradient'
+  | 'text'
 
 export function parseSVGString(svgText: string, opts: ParseOptions = {}): ImportResult {
   const idGen = opts.generateId ?? (() => `shape_${Math.random().toString(36).slice(2)}`)
@@ -124,20 +125,44 @@ function dfs(
       })
       return
     }
+
     case 'rect': {
+      // 先取出几何
+      const x = toNumber(el.getAttribute('x')) ?? 0
+      const y = toNumber(el.getAttribute('y')) ?? 0
+      const width = toNonNeg(el.getAttribute('width'))
+      const height = toNonNeg(el.getAttribute('height'))
+
+      // 解析圆角
+      let rx = toNonNeg(el.getAttribute('rx'))
+      let ry = toNonNeg(el.getAttribute('ry'))
+
+      // 只给了一个就用同值补全另一个
+      if (rx == null && ry != null) rx = ry
+      if (ry == null && rx != null) ry = rx
+
+      // 夹紧到 width/2、height/2（只有在两者存在且有宽高时才做）
+      if (width != null && height != null && rx != null && ry != null) {
+        rx = Math.min(rx, width / 2)
+        ry = Math.min(ry, height / 2)
+      }
+
       out.push({
         id: el.getAttribute('id') || idGen(),
         type: 'rect',
         attrs: {
-          x: toNumber(el.getAttribute('x')) ?? 0,
-          y: toNumber(el.getAttribute('y')) ?? 0,
-          width: toNumber(el.getAttribute('width')),
-          height: toNumber(el.getAttribute('height')),
+          x,
+          y,
+          width,
+          height,
+          ...(rx != null ? { rx } : {}),
+          ...(ry != null ? { ry } : {}),
           ...common,
         },
       })
       return
     }
+
     case 'circle': {
       out.push({
         id: el.getAttribute('id') || idGen(),
@@ -160,10 +185,22 @@ function dfs(
       out.push({
         id: el.getAttribute('id') || idGen(),
         type: 'path',
-        attrs: { d, x: anchor.x, y: anchor.y, ...extra, ...common },
+        attrs: {
+          d,
+          x: anchor.x,
+          y: anchor.y,
+          __source: 'ellipse',
+          __cx: toNumber(el.getAttribute('cx')),
+          __cy: toNumber(el.getAttribute('cy')),
+          __rx: toNumber(el.getAttribute('rx')),
+          __ry: toNumber(el.getAttribute('ry')),
+          ...extra,
+          ...common,
+        },
       })
       return
     }
+
     case 'line': {
       const x1 = toNumber(el.getAttribute('x1')) ?? 0
       const y1 = toNumber(el.getAttribute('y1')) ?? 0
@@ -201,42 +238,81 @@ function dfs(
       })
       return
     }
+    case 'text': {
+      const x = toNumber(el.getAttribute('x')) ?? 0
+      const y = toNumber(el.getAttribute('y')) ?? 0
+      const textContent = Array.from(el.childNodes)
+        .map(n => n.textContent ?? '')
+        .join('')
+      const shape: Shape = {
+        id: el.getAttribute('id') || idGen(),
+        type: 'text',
+        attrs: {
+          x,
+          y,
+          text: textContent,
+          fontSize: toNumber(curStyle['font-size'] ?? el.getAttribute('font-size')),
+          fontFamily: curStyle['font-family'] ?? el.getAttribute('font-family') ?? 'sans-serif',
+          fontWeight: curStyle['font-weight'] ?? el.getAttribute('font-weight') ?? 'normal',
+          textAnchor: (curStyle['text-anchor'] ?? el.getAttribute('text-anchor') ?? 'start') as
+            | 'start'
+            | 'middle'
+            | 'end',
+          fill: curStyle.fill ?? el.getAttribute('fill') ?? '#000',
+          ...(opts.keepTransform && curXf ? { transform: curXf } : {}),
+        },
+      }
+      out.push(shape)
+      return
+    }
+
     default:
       return
   }
 }
 
+// 解析 <polyline>/<polygon> 的 points 字符串，返回纯数字数组 [x0,y0,x1,y1,...]
 function parsePoints(raw: string): number[] {
   const trimmed = raw.trim()
   if (!trimmed) return []
   return trimmed
-    .replace(/,/g, ' ')
-    .split(/\s+/)
-    .filter(Boolean)
-    .map(s => Number(s))
-    .filter(n => Number.isFinite(n))
+    .replace(/,/g, ' ') // 逗号统一为空格
+    .split(/\s+/) // 按任意空白切分
+    .filter(Boolean) // 过滤空片段
+    .map(s => Number(s)) // 转为数字
+    .filter(n => Number.isFinite(n)) // 仅保留有限数
 }
 
+// 把点列 [x0,y0,x1,y1,...] 拼成封闭路径的 d 字符串："M x0 y0 L x1 y1 ... Z"
 function buildPolygonPathD(nums: number[]): string {
   const pairs: Array<[number, number]> = []
   for (let i = 0; i < nums.length; i += 2) {
     const x = nums[i]
     const y = nums[i + 1]
     if (Number.isFinite(x) && Number.isFinite(y)) {
-      pairs.push([x, y])
+      pairs.push([x, y]) // 仅收集有效坐标对
     }
   }
-  if (pairs.length === 0) return ''
+  if (pairs.length === 0) return '' // 无有效点则返回空
   const [x0, y0] = pairs[0]
   const tail = pairs
     .slice(1)
     .map(([x, y]) => `L ${x} ${y}`)
     .join(' ')
-  return `M ${x0} ${y0} ${tail} Z`.trim()
+  return `M ${x0} ${y0} ${tail} Z`.trim() // Z 代表闭合
 }
 
+// 通用数值解析：去掉末尾 px，转 number；失败返回 undefined（可用于 x/y 等可为负值的属性）
 function toNumber(v?: string | null): number | undefined {
   if (v == null) return undefined
   const n = Number(String(v).replace(/px$/u, ''))
   return Number.isFinite(n) ? n : undefined
+}
+
+// 更稳健的长度解析：去掉 px，转 number，并夹为非负；失败返回 undefined（用于 width/height/rx/ry 等）
+function toNonNeg(v?: string | null): number | undefined {
+  if (v == null) return undefined
+  const n = Number(String(v).trim().replace(/px$/i, ''))
+  if (!Number.isFinite(n)) return undefined
+  return Math.max(0, n)
 }
