@@ -8,6 +8,13 @@ import {
   performPrecisionBooleanOperation,
 } from '@/service/booleanOps.ts'
 import { booleanOpShortcutManager } from '@/service/shortcuts'
+import {
+  addBooleanResult,
+  clearBooleanResults,
+  undo as storeUndo,
+  redo as storeRedo,
+  historyInfo,
+} from '@/store'
 import { isSimplificationEnabled, simplificationTolerance } from '@/store/uiState'
 import { BooleanOpType, BooleanResult } from '@/types'
 
@@ -19,18 +26,7 @@ interface TransformData {
   pathData?: string
 }
 
-interface ResultShapeData {
-  id?: string
-  type?: string
-  x?: number
-  y?: number
-  width?: number
-  height?: number
-  pathData?: string
-  operationType?: string
-  inputShapes?: unknown[]
-  timestamp?: number
-}
+// 布尔结果图形数据由 historyState 管理
 
 type RandomShape = {
   id: string
@@ -47,8 +43,6 @@ interface BooleanOpsPanelState {
   initialized: boolean
   konvaShapes: Map<string, Konva.Shape>
   selectedShapes: Konva.Shape[] // 添加选中的图形数组
-  history: string[]
-  historyIndex: number
   lastBooleanResult: BooleanResult | null
   // 变换数据
   currentTransformData: TransformData | null
@@ -129,8 +123,6 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
     initialized: false,
     konvaShapes: new Map(),
     selectedShapes: [], // 初始化选中的图形数组
-    history: [],
-    historyIndex: -1,
     lastBooleanResult: null,
     // 初始化变换数据
     currentTransformData: null,
@@ -207,7 +199,8 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
       }
 
       if (result.success && result.resultShape) {
-        this.createResultShape(result.resultShape)
+        // 交由 historyState 管理布尔结果与历史
+        addBooleanResult(result.pathData)
 
         let message = `${this.getOperationName(operationType)}运算完成！`
         if (result.timeout) {
@@ -224,7 +217,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
         this.update()
         this.clearSelection()
       } else {
-        console.error('❌ 布尔运算失败:', result.error)
+        // console.error('❌ 布尔运算失败:', result.error)
         let errorMessage = `${this.getOperationName(operationType)}运算失败: ${result.error}`
         if (result.timeout) {
           errorMessage += ` (${duration.toFixed(0)}ms - 超时)`
@@ -241,6 +234,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
       this.state.message = `运算失败: ${errorMsg}`
       this.state.lastBooleanResult = {
         success: false,
+        pathData: '',
         error: errorMsg,
         operationType: operationType,
         inputShapes: [],
@@ -250,30 +244,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
     }
   }
 
-  // 创建结果图形
-  private createResultShape = (resultShape: ResultShapeData) => {
-    // 直接使用原始的布尔运算结果，保持精确性
-    const preciseResultShape = {
-      id: resultShape.id || `result-${Date.now()}`,
-      type: 'path', // 布尔运算结果应该是路径类型
-      x: resultShape.x || 0,
-      y: resultShape.y || 0,
-      width: resultShape.width || 100,
-      height: resultShape.height || 100,
-      pathData: resultShape.pathData || '', // 保持原始的 pathData
-      selected: false,
-      // 添加更多精确属性
-      operationType: resultShape.operationType,
-      inputShapes: resultShape.inputShapes,
-      timestamp: resultShape.timestamp,
-    }
-
-    // 触发画布更新，显示结果图形
-    const event = new CustomEvent('boolean-operation-result', {
-      detail: { resultShape: preciseResultShape },
-    })
-    document.dispatchEvent(event)
-  }
+  // 结果图形创建逻辑由 historyState 管理
 
   // 生成测试图形
   generateTestShapes = () => {
@@ -401,12 +372,9 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
 
   // 清除结果
   clearResult = () => {
+    clearBooleanResults()
     this.state.message = '已清除结果'
     this.update()
-
-    // 触发自定义事件，通知画布清除结果
-    const event = new CustomEvent('clear-result')
-    document.dispatchEvent(event)
   }
 
   // 重置场景
@@ -471,8 +439,8 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
 
   // 撤销
   undo = () => {
-    if (this.state.historyIndex > 0) {
-      this.state.historyIndex = this.state.historyIndex - 1
+    const ok = storeUndo()
+    if (ok) {
       this.state.message = '已撤销'
       this.update()
     }
@@ -480,8 +448,8 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
 
   // 重做
   redo = () => {
-    if (this.state.historyIndex < this.state.history.length - 1) {
-      this.state.historyIndex = this.state.historyIndex + 1
+    const ok = storeRedo()
+    if (ok) {
       this.state.message = '已重做'
       this.update()
     }
@@ -544,8 +512,8 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
             已选择: {this.state.selectedShapeCount} 个图形
           </div>
           <div style="font-size: 12px; color: #6b7280; margin-top: 2px;">
-            历史记录: {this.state.history.length} 个快照 | 位置: {this.state.historyIndex + 1} /{' '}
-            {this.state.history.length}
+            历史记录: {historyInfo.value.total} 个快照 | 位置: {historyInfo.value.current} /{' '}
+            {historyInfo.value.total}
           </div>
         </div>
 
@@ -955,11 +923,11 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
           <div style="display: flex; gap: 8px;">
             <button
               style={`padding: 8px 12px; border-radius: 6px; border: none; font-size: 12px; font-weight: 500; cursor: pointer; transition: all 0.2s; ${
-                this.state.historyIndex > 0
+                historyInfo.value.current > 0
                   ? 'background: #3b82f6; color: white; hover:background: #2563eb'
                   : 'background: #e5e7eb; color: #9ca3af; cursor: not-allowed'
               }`}
-              disabled={this.state.historyIndex <= 0}
+              disabled={historyInfo.value.current < 1}
               onClick={this.undo}
             >
               ↩️ 撤销
@@ -967,11 +935,11 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
 
             <button
               style={`padding: 8px 12px; border-radius: 6px; border: none; font-size: 12px; font-weight: 500; cursor: pointer; transition: all 0.2s; ${
-                this.state.historyIndex < this.state.history.length - 1
+                historyInfo.value.current < historyInfo.value.total
                   ? 'background: #3b82f6; color: white; hover:background: #2563eb'
                   : 'background: #e5e7eb; color: #9ca3af; cursor: not-allowed'
               }`}
-              disabled={this.state.historyIndex >= this.state.history.length - 1}
+              disabled={historyInfo.value.current >= historyInfo.value.total}
               onClick={this.redo}
             >
               ↪️ 重做
