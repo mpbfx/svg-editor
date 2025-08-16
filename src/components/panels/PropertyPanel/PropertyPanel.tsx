@@ -47,17 +47,15 @@ interface PropertyPanelState {
 }
 
 @tag('property-panel')
-export default class PropertyPanel extends Component {
+export default class PropertyPanel extends Component<Record<string, never>, PropertyPanelState> {
   static css = cssString
-
+  private disposePenEffect?: () => void
+  private unsubscribeSelection?: () => void
+  private unsubscribeData?: () => void
   state: PropertyPanelState = {
     selectedShape: null,
     penState: null,
   }
-
-  private disposePenEffect?: () => void
-  private unsubscribeSelection?: () => void
-  private unsubscribeData?: () => void
 
   override install() {
     // 通过 store 信号实时同步钢笔状态

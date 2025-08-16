@@ -472,7 +472,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     Path.setup(this.layer, this.transformer, this.stage)
 
     this.layer.draw()
-    // 通知其他模块（如钢笔）画布已就绪
+    // 通知如钢笔画布已就绪
     const readyEvent = new CustomEvent('canvas-ready', {
       detail: { stage: this.stage, layer: this.layer },
     })
