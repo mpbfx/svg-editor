@@ -1,8 +1,9 @@
 import Konva from 'konva'
 import { tag, Component } from 'omi'
 
+import Path from '../ShapeCanvas/Path/path'
+
 import cssString from '@/components/canvas/Canvas.css?raw'
-import Path from '@/components/ShapeCanvas/Group03Path/path'
 import { createBooleanResultTransformer } from '@/utils/boolean-ops/booleanResultTransformer'
 
 interface Shape {
@@ -458,7 +459,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     Path.setup(this.layer, this.transformer, this.stage)
 
     this.layer.draw()
-    console.log('✅ Konva 初始化完成')
+    // console.log('✅ Konva 初始化完成')
   }
 
   /**
