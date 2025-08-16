@@ -50,6 +50,10 @@ export default defineConfig([
       'prettier/prettier': 'error',
       // 关闭TypeScript自带的未使用变量检测，使用更强大的unused-imports插件
       '@typescript-eslint/no-unused-vars': 'off',
+      '@typescript-eslint/no-explicit-any': 'off',
+      '@typescript-eslint/no-empty-object-type': 'off',
+      '@typescript-eslint/no-require-imports': 'off',
+      'no-case-declarations': 'off',
       // 检测未使用的变量，忽略以下划线开头的变量和参数
       'unused-imports/no-unused-vars': [
         'warn',
