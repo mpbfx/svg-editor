@@ -1,4 +1,5 @@
 import Konva from 'konva'
+
 import { ShapeObject, BooleanOpType } from '@/types'
 import PrecisionBooleanUtils from '@/utils/boolean-ops/precisionBooleanUtils'
 
@@ -62,6 +63,40 @@ export async function performPrecisionBooleanOperation(
   )
 
   console.log('✅ 精确布尔运算完成:', result)
+
+  return result
+}
+
+/**
+ * 执行批量的精确布尔运算
+ * @param shapes 一组图形
+ * @param opType 布尔运算类型
+ * @returns 布尔运算结果
+ */
+export async function performBatchBooleanOperation(shapes: Konva.Shape[], opType: BooleanOpType) {
+  await new Promise(resolve => setTimeout(resolve, 100)) // Simulate async work
+
+  console.log(`🔧 Executing batch boolean operation: ${opType} on ${shapes.length} shapes`)
+
+  const shapeObjects: ShapeObject[] = shapes.map(shape => ({
+    id: shape.id,
+    type: shape.type || 'rect',
+    x: shape.x,
+    y: shape.y,
+    width: shape.width || 0,
+    height: shape.height || 0,
+    radius: shape.radius || 0,
+    radiusX: shape.radiusX || 0,
+    radiusY: shape.radiusY || 0,
+    pathData: shape.pathData || '',
+    selected: false,
+  }))
+
+  console.log('🔧 Converted batch shape objects:', shapeObjects)
+
+  const result = PrecisionBooleanUtils.performBatchBooleanOperation(shapeObjects, opType)
+
+  console.log('✅ Batch boolean operation complete:', result)
 
   return result
 }
