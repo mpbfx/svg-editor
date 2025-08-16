@@ -95,7 +95,6 @@ export class PrecisionBooleanUtils {
       // 🚨 超时检测：如果操作耗时超过500ms，给出警告
       if (operationDuration > 500) {
         console.warn(`⚠️ 布尔运算耗时过长: ${operationDuration}ms，建议简化路径`)
-        // 仍然返回结果，但添加警告信息
         
         return {
           success: false,
@@ -108,23 +107,6 @@ export class PrecisionBooleanUtils {
           duration: operationDuration,
           complexityScore: complexityScore,
         }
-      }
-
-      switch (opType) {
-        case 'union':
-          result = polygonClipping.union(polygon1, polygon2)
-          break
-        case 'intersect':
-          result = polygonClipping.intersection(polygon1, polygon2)
-          break
-        case 'subtract':
-          result = polygonClipping.difference(polygon1, polygon2)
-          break
-        case 'xor':
-          result = polygonClipping.xor(polygon1, polygon2)
-          break
-        default:
-          throw new Error(`不支持的布尔运算类型: ${opType}`)
       }
 
       console.log(`✅ 布尔运算完成，结果多边形数量: ${result.length}`)
@@ -1614,6 +1596,28 @@ export class PrecisionBooleanUtils {
     }
 
     return totalArea
+  }
+
+  /**
+   * 批量布尔运算 (目前暂时使用两个形状的逻辑)
+   */
+  static performBatchBooleanOperation(
+    shapes: ShapeObject[],
+    opType: BooleanOpType
+  ): BooleanResult {
+    if (shapes.length < 2) {
+      return {
+        success: false,
+        pathData: '',
+        error: '批量运算需要至少两个图形',
+        operationType: opType,
+        inputShapes: shapes,
+        timestamp: Date.now(),
+      }
+    }
+
+    // 目前简化为使用前两个图形
+    return this.performPrecisionBooleanOperation(shapes[0], shapes[1], opType)
   }
 }
 
