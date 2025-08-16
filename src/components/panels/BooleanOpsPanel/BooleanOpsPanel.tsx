@@ -11,6 +11,11 @@ import { booleanOpShortcutManager } from '@/service/shortcuts'
 import { isSimplificationEnabled, simplificationTolerance } from '@/store/uiState'
 import { BooleanOpType, BooleanResult } from '@/types'
 
+// 引入新的单引擎双模式系统
+import { booleanOps } from '../../../core/algorithms'
+import { BooleanOperationType, ProcessingMode, BooleanResult as NewBooleanResult } from '../../../core/algorithms/types'
+import { KonvaBridge } from '../../../core/canvas/konva-bridge'
+
 interface TransformData {
   position: { x: number; y: number }
   scale: { x: number; y: number }
@@ -68,6 +73,16 @@ interface BooleanOpsPanelState {
     complexityScore?: number
     timeout?: boolean
   }>
+  // 新增：单引擎双模式支持
+  processingMode: ProcessingMode
+  showPreview: boolean
+  newBooleanResult: NewBooleanResult | null
+  performanceStats: {
+    realtimeAvgTime: number
+    precisionAvgTime: number
+    cacheHitRate: number
+    errorRate: number
+  }
 }
 
 @tag('boolean-ops-panel')
@@ -144,13 +159,218 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
     operationStartTime: null,
     lastOperationDuration: null,
     operationHistory: [],
+    // 新增：单引擎双模式状态
+    processingMode: 'realtime',
+    showPreview: true,
+    newBooleanResult: null,
+    performanceStats: {
+      realtimeAvgTime: 0,
+      precisionAvgTime: 0,
+      cacheHitRate: 0,
+      errorRate: 0
+    }
   }
 
   private keydownHandler?: (e: KeyboardEvent) => void
+  private konvaBridge?: KonvaBridge
 
   // 事件监听器
   private selectionChangeHandler: ((e: CustomEvent) => void) | null = null
   private transformEventListener: ((e: CustomEvent) => void) | null = null
+
+  /**
+   * 新增：初始化 Konva 桥接器
+   */
+  initializeKonvaBridge(layer: Konva.Layer) {
+    this.konvaBridge = new KonvaBridge(layer)
+  }
+
+  /**
+   * 新增：更新性能统计
+   */
+  updatePerformanceStats = () => {
+    const metrics = booleanOps.getMetrics()
+    this.state.performanceStats = {
+      realtimeAvgTime: metrics.modeStats.realtime.averageTime,
+      precisionAvgTime: metrics.modeStats.precision.averageTime,
+      cacheHitRate: metrics.cacheHitRate,
+      errorRate: metrics.errorRate
+    }
+    this.update()
+  }
+
+  /**
+   * 新增：执行单引擎双模式布尔运算
+   */
+  performNewBooleanOp = async (operation: BooleanOperationType) => {
+    const { selectedShapes } = this.state
+    if (selectedShapes.length < 2) {
+      this.state.message = '请至少选择两个图形进行布尔运算'
+      this.update()
+      return
+    }
+
+    if (!this.konvaBridge) {
+      this.state.message = 'Konva 桥接器未初始化'
+      this.update()
+      return
+    }
+
+    this.state.isOperating = true
+    this.state.operationStartTime = performance.now()
+    this.state.message = `正在执行${operation}运算...`
+    this.update()
+
+    try {
+      // 提取路径数据
+      const pathA = this.konvaBridge.extractPathFromShape(selectedShapes[0])
+      const pathB = this.konvaBridge.extractPathFromShape(selectedShapes[1])
+
+      let result: NewBooleanResult
+
+      if (this.state.processingMode === 'realtime') {
+        // 实时预览模式
+        result = await booleanOps.previewOperation(pathA, pathB, operation)
+        
+        if (this.state.showPreview && result.success) {
+          this.konvaBridge.renderPreview(result, {
+            fill: 'rgba(0, 150, 255, 0.3)',
+            stroke: '#0096ff',
+            strokeWidth: 2,
+            opacity: 0.8
+          })
+        }
+      } else {
+        // 精确确认模式
+        result = await booleanOps.confirmOperation(pathA, pathB, operation)
+        
+        if (result.success) {
+          // 应用到画布
+          this.konvaBridge.applyResult(result, selectedShapes)
+        }
+      }
+
+      // 记录操作完成时间
+      const endTime = performance.now()
+      const duration = this.state.operationStartTime ? endTime - this.state.operationStartTime : 0
+      
+      this.state.lastOperationDuration = duration
+      this.state.isOperating = false
+      this.state.operationStartTime = null
+      this.state.newBooleanResult = result
+
+      // 更新性能统计
+      this.updatePerformanceStats()
+
+      if (result.success) {
+        let message = `${operation}运算完成！`
+        message += ` (${duration.toFixed(0)}ms)`
+        if (result.metadata.cacheHit) {
+          message += ' [缓存命中]'
+        }
+        
+        this.state.message = message
+        
+        if (this.state.processingMode === 'precision') {
+          // 精确模式完成后自动清除选择
+          this.clearSelection()
+        }
+      } else {
+        this.state.message = `${operation}运算失败: ${result.error?.message || '未知错误'}`
+      }
+
+      this.update()
+
+    } catch (error) {
+      this.state.isOperating = false
+      this.state.operationStartTime = null
+      
+      const errorMsg = error instanceof Error ? error.message : '未知错误'
+      this.state.message = `运算失败: ${errorMsg}`
+      this.update()
+    }
+  }
+
+  /**
+   * 新增：确认预览结果
+   */
+  confirmPreview = async () => {
+    if (!this.konvaBridge || !this.state.newBooleanResult || this.state.selectedShapes.length < 2) {
+      return
+    }
+
+    this.state.isOperating = true
+    this.state.message = '正在确认预览结果...'
+    this.update()
+
+    try {
+      // 提取路径数据
+      const pathA = this.konvaBridge.extractPathFromShape(this.state.selectedShapes[0])
+      const pathB = this.konvaBridge.extractPathFromShape(this.state.selectedShapes[1])
+
+      // 执行精确运算
+      const operation = this.state.newBooleanResult.metadata.operation
+      const result = await booleanOps.confirmOperation(pathA, pathB, operation)
+
+      if (result.success) {
+        // 应用到画布
+        this.konvaBridge.applyResult(result, this.state.selectedShapes)
+        this.state.message = '预览结果已确认并应用'
+        this.clearSelection()
+      } else {
+        this.state.message = `确认失败: ${result.error?.message || '未知错误'}`
+      }
+
+    } catch (error) {
+      this.state.message = `确认失败: ${error instanceof Error ? error.message : '未知错误'}`
+    }
+
+    this.state.isOperating = false
+    this.state.processingMode = 'realtime' // 重置为实时模式
+    this.update()
+  }
+
+  /**
+   * 新增：取消预览
+   */
+  cancelPreview = () => {
+    if (this.konvaBridge) {
+      this.konvaBridge.clearPreview()
+    }
+    this.state.newBooleanResult = null
+    this.state.message = '预览已取消'
+    this.update()
+  }
+
+  /**
+   * 新增：切换处理模式
+   */
+  toggleProcessingMode = () => {
+    const newMode: ProcessingMode = this.state.processingMode === 'realtime' ? 'precision' : 'realtime'
+    this.state.processingMode = newMode
+    this.state.message = `切换到${newMode === 'realtime' ? '实时预览' : '精确'}模式`
+    
+    if (newMode === 'precision' && this.konvaBridge) {
+      // 切换到精确模式时清除预览
+      this.konvaBridge.clearPreview()
+    }
+    
+    this.update()
+  }
+
+  /**
+   * 新增：切换预览显示
+   */
+  togglePreview = () => {
+    this.state.showPreview = !this.state.showPreview
+    this.state.message = `预览显示已${this.state.showPreview ? '开启' : '关闭'}`
+    
+    if (!this.state.showPreview && this.konvaBridge) {
+      this.konvaBridge.clearPreview()
+    }
+    
+    this.update()
+  }
 
   // 布尔运算操作
   performBooleanOp = async (operationType: BooleanOpType) => {

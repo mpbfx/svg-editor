@@ -145,6 +145,8 @@ export class BooleanOpsManager implements BooleanOpsInterface {
   getSupportedShapeTypes(): string[] {
     return UniversalBooleanUtils.getSupportedShapeTypes()
   }
+
+  async performBooleanOperation(
     shape1: ShapeObject,
     shape2: ShapeObject,
     opType: 'union' | 'intersect' | 'subtract' | 'xor'
