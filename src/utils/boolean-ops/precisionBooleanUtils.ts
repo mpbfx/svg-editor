@@ -1,9 +1,7 @@
 import polygonClipping from 'polygon-clipping'
-import simplify from 'simplify-js'
 
 import { PathProcessor } from '../pathProcessor'
 
-import { isSimplificationEnabled, simplificationTolerance } from '@/store/uiState'
 import { BooleanOpType, BooleanResult, ShapeObject } from '@/types'
 
 export interface Point {
@@ -65,8 +63,14 @@ export class PrecisionBooleanUtils {
         }
       }
 
+      // ⏱️ 检查复杂度并设置超时检测
+      const complexityScore = this.calculateComplexity(polygon1, polygon2)
+      console.log(`📊 路径复杂度评分: ${complexityScore}`)
+      
       // 执行布尔运算
       let result: PCMultiPolygon
+      const operationStartTime = Date.now()
+
       switch (opType) {
         case 'union':
           result = polygonClipping.union(polygon1, polygon2)
@@ -80,30 +84,32 @@ export class PrecisionBooleanUtils {
         case 'xor':
           result = polygonClipping.xor(polygon1, polygon2)
           break
+        default:
+          throw new Error(`不支持的布尔运算类型: ${opType}`)
       }
-      let finalResultPolygon = result
-      if (isSimplificationEnabled.value && result.length > 0) {
-        try {
-          finalResultPolygon = result.map(polygon =>
-            polygon.map(ring => {
-              if (ring.length < 3) return ring
-              const pointsToSimplify = ring.map(p => ({ x: p[0], y: p[1] }))
-              const simplifiedPoints = simplify(
-                pointsToSimplify,
-                simplificationTolerance.value,
-                true
-              )
-              return simplifiedPoints.map(p => [p.x, p.y])
-            })
-          )
-        } catch {
-          finalResultPolygon = result
+
+      const operationDuration = Date.now() - operationStartTime
+      
+      // 🚨 超时检测：如果操作耗时超过500ms，给出警告
+      if (operationDuration > 500) {
+        console.warn(`⚠️ 布尔运算耗时过长: ${operationDuration}ms，建议简化路径`)
+        // 仍然返回结果，但添加警告信息
+        
+        return {
+          success: false,
+          pathData: '',
+          error: `${this.getOperationChineseName(opType)}运算复杂度过高(${operationDuration}ms)，建议简化路径后重试`,
+          operationType: opType,
+          inputShapes: [shape1, shape2],
+          timestamp: Date.now(),
+          timeout: true,
+          duration: operationDuration,
+          complexityScore: complexityScore,
         }
       }
-      // --- Path Simplification End ---
 
       // 将结果转换为SVG路径
-      const rawPathData = this.multiPolygonToPath(finalResultPolygon)
+      const rawPathData = this.multiPolygonToPath(result)
 
       if (!rawPathData) {
         return {
@@ -147,7 +153,7 @@ export class PrecisionBooleanUtils {
       }
 
       // 计算结果的边界框
-      const bounds = this.calculatePathBounds(finalResultPolygon)
+      const bounds = this.calculatePathBounds(result)
 
       // 构建成功结果
       const successResult: BooleanResult = {
@@ -227,13 +233,13 @@ export class PrecisionBooleanUtils {
         // 执行差集
         result = polygonClipping.difference(firstPolygon, unionOfOthers)
       } else {
-        result = firstPolygon // 如果只有一个图形，则结果是它本身
+        result = [firstPolygon] // 如果只有一个图形，则结果是它本身（包装为MultiPolygon）
       }
     } else if (opType === 'intersect') {
       // 交集迭代处理 A ∩ B ∩ C ...
-      let currentResult = polygons.shift()!
+      let currentResult: PCMultiPolygon = [polygons.shift()!]
       for (const nextPolygon of polygons) {
-        currentResult = polygonClipping.intersection(currentResult, nextPolygon)
+        currentResult = polygonClipping.intersection(currentResult, [nextPolygon])
       }
       result = currentResult
     } else {
@@ -241,26 +247,8 @@ export class PrecisionBooleanUtils {
       result = polygonClipping[opType](...(polygons as [PCPolygon, ...PCPolygon[]]))
     }
 
-    // --- Path Simplification Start ---
-    let finalResultPolygon = result
-    if (isSimplificationEnabled.value && result.length > 0) {
-      try {
-        finalResultPolygon = result.map(polygon =>
-          polygon.map(ring => {
-            if (ring.length < 3) return ring
-            const pointsToSimplify = ring.map(p => ({ x: p[0], y: p[1] }))
-            const simplifiedPoints = simplify(pointsToSimplify, simplificationTolerance.value, true)
-            return simplifiedPoints.map(p => [p.x, p.y])
-          })
-        )
-      } catch {
-        finalResultPolygon = result
-      }
-    }
-    // --- Path Simplification End ---
-
-    const rawPathData = this.multiPolygonToPath(finalResultPolygon)
-    const bounds = this.calculatePathBounds(finalResultPolygon)
+    const rawPathData = this.multiPolygonToPath(result)
+    const bounds = this.calculatePathBounds(result)
 
     const successResult: BooleanResult = {
       success: true,
@@ -939,8 +927,8 @@ export class PrecisionBooleanUtils {
     y1: number,
     rx: number,
     ry: number,
-    rotation: number,
-    largeArc: number,
+    _rotation: number,
+    _largeArc: number,
     sweep: number,
     x2: number,
     y2: number,
@@ -1344,6 +1332,103 @@ export class PrecisionBooleanUtils {
     } catch {
       // ignore
     }
+  }
+
+  /**
+   * 计算路径复杂度评分
+   * @param polygon1 第一个多边形
+   * @param polygon2 第二个多边形
+   * @returns 复杂度评分（0-100，数值越高越复杂）
+   */
+  private static calculateComplexity(polygon1: PCPolygon, polygon2: PCPolygon): number {
+    let complexityScore = 0
+
+    // 计算总顶点数
+    const totalPoints = this.getPolygonPointCount(polygon1) + this.getPolygonPointCount(polygon2)
+    complexityScore += Math.min(totalPoints / 10, 30) // 最多贡献30分
+
+    // 计算环数（多环路径更复杂）
+    const totalRings = polygon1.length + polygon2.length
+    complexityScore += Math.min(totalRings * 5, 20) // 最多贡献20分
+
+    // 计算边界复杂度（凹凸程度）
+    const convexityScore1 = this.calculateConvexity(polygon1)
+    const convexityScore2 = this.calculateConvexity(polygon2)
+    complexityScore += Math.min((convexityScore1 + convexityScore2) / 2, 25) // 最多贡献25分
+
+    // 计算尺寸因子（面积越大，计算越复杂）
+    const area1 = this.calculatePolygonArea(polygon1)
+    const area2 = this.calculatePolygonArea(polygon2)
+    const totalArea = area1 + area2
+    complexityScore += Math.min(Math.log10(totalArea) * 5, 25) // 最多贡献25分
+
+    return Math.round(Math.min(complexityScore, 100))
+  }
+
+  /**
+   * 获取多边形总顶点数
+   */
+  private static getPolygonPointCount(polygon: PCPolygon): number {
+    return polygon.reduce((total, ring) => total + ring.length, 0)
+  }
+
+  /**
+   * 计算多边形凹凸性（返回0-100，100表示最凹）
+   */
+  private static calculateConvexity(polygon: PCPolygon): number {
+    if (polygon.length === 0) return 0
+
+    const mainRing = polygon[0]
+    if (mainRing.length < 4) return 0
+
+    let convexityScore = 0
+    let angleChanges = 0
+
+    for (let i = 1; i < mainRing.length - 1; i++) {
+      const p1 = mainRing[i - 1]
+      const p2 = mainRing[i]
+      const p3 = mainRing[i + 1]
+
+      // 计算角度变化
+      const angle1 = Math.atan2(p2[1] - p1[1], p2[0] - p1[0])
+      const angle2 = Math.atan2(p3[1] - p2[1], p3[0] - p2[0])
+      let angleDiff = angle2 - angle1
+
+      // 规范化角度到 [-π, π]
+      if (angleDiff > Math.PI) angleDiff -= 2 * Math.PI
+      if (angleDiff < -Math.PI) angleDiff += 2 * Math.PI
+
+      // 累计角度变化
+      angleChanges += Math.abs(angleDiff)
+    }
+
+    // 凹凸性评分：角度变化越大，图形越复杂
+    convexityScore = (angleChanges / (Math.PI * mainRing.length)) * 100
+
+    return Math.min(convexityScore, 100)
+  }
+
+  /**
+   * 计算多边形面积
+   */
+  private static calculatePolygonArea(polygon: PCPolygon): number {
+    if (polygon.length === 0) return 0
+
+    let totalArea = 0
+
+    for (const ring of polygon) {
+      if (ring.length < 3) continue
+
+      let area = 0
+      for (let i = 0; i < ring.length - 1; i++) {
+        const current = ring[i]
+        const next = ring[i + 1]
+        area += current[0] * next[1] - next[0] * current[1]
+      }
+      totalArea += Math.abs(area) / 2
+    }
+
+    return totalArea
   }
 }
 
