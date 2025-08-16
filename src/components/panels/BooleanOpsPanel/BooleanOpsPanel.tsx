@@ -1084,7 +1084,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
       // 避免在输入框、文本域等场景触发
       const target = e.target as HTMLElement | null
       const tag = target?.tagName
-      const isEditable = target && (target as any).isContentEditable
+      const isEditable = target && target.isContentEditable
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || isEditable) return
 
       const key = e.key.toLowerCase()
