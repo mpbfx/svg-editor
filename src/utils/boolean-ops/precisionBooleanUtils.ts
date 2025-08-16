@@ -345,279 +345,528 @@ export class PrecisionBooleanUtils {
     }
   }
 
-  // 矩形转多边形
-  private static rectangleToPolygon(shape: ShapeObject): PCPolygon {
+  // 通用坐标变换工具函数
+  private static applyTransform(
+    vertices: [number, number][],
+    shape: ShapeObject,
+    centerX: number = 0,
+    centerY: number = 0
+  ): [number, number][] {
+    const scaleX = shape.scaleX || 1
+    const scaleY = shape.scaleY || 1
+    const rotation = shape.rotation || 0
     const x = shape.x
     const y = shape.y
+
+    // 计算旋转角度（弧度）
+    const rotationRad = (rotation * Math.PI) / 180
+    const cos = Math.cos(rotationRad)
+    const sin = Math.sin(rotationRad)
+
+    return vertices.map(([vx, vy]) => {
+      // 1. 相对于中心点的坐标
+      const relativeX = vx - centerX
+      const relativeY = vy - centerY
+
+      // 2. 应用缩放
+      const scaledX = relativeX * scaleX
+      const scaledY = relativeY * scaleY
+
+      // 3. 应用旋转
+      const rotatedX = scaledX * cos - scaledY * sin
+      const rotatedY = scaledX * sin + scaledY * cos
+
+      // 4. 应用平移（移动到最终位置）
+      return [x + centerX + rotatedX, y + centerY + rotatedY] as [number, number]
+    })
+  }
+
+  // 矩形转多边形
+  private static rectangleToPolygon(shape: ShapeObject): PCPolygon {
+    const x = shape.x // 变换后的左上角x坐标
+    const y = shape.y // 变换后的左上角y坐标
     const width = shape.width || 0
     const height = shape.height || 0
+    const scaleX = shape.scaleX || 1
+    const scaleY = shape.scaleY || 1
+    const rotation = shape.rotation || 0
+    // TODO: 支持圆角矩形 (radius 属性)
 
-    // 矩形的四个顶点，按逆时针顺序
-    // polygon-clipping使用 [x, y] 数组格式
-    const ring: [number, number][] = [
-      [x, y],
-      [x + width, y],
-      [x + width, y + height],
-      [x, y + height],
-      [x, y], // 闭合路径
+    // 计算缩放后的尺寸
+    const scaledWidth = width * scaleX
+    const scaledHeight = height * scaleY
+
+    // 计算旋转角度（弧度）
+    const rotationRad = (rotation * Math.PI) / 180
+    const cos = Math.cos(rotationRad)
+    const sin = Math.sin(rotationRad)
+
+    // 定义相对于左上角的向量（缩放后但未旋转）
+    const rightVector = [scaledWidth, 0] // 向右的向量
+    const downVector = [0, scaledHeight] // 向下的向量
+
+    // 对向量应用旋转变换
+    const rotatedRightVector = [
+      rightVector[0] * cos - rightVector[1] * sin,
+      rightVector[0] * sin + rightVector[1] * cos,
     ]
 
+    const rotatedDownVector = [
+      downVector[0] * cos - downVector[1] * sin,
+      downVector[0] * sin + downVector[1] * cos,
+    ]
+
+    // 计算四个顶点的最终坐标
+    const vertices: [number, number][] = [
+      [x, y], // 左上角（已知）
+      [x + rotatedRightVector[0], y + rotatedRightVector[1]], // 右上角 = 左上角 + 旋转后的右向量
+      [
+        x + rotatedRightVector[0] + rotatedDownVector[0],
+        y + rotatedRightVector[1] + rotatedDownVector[1],
+      ], // 右下角 = 左上角 + 右向量 + 下向量
+      [x + rotatedDownVector[0], y + rotatedDownVector[1]], // 左下角 = 左上角 + 旋转后的下向量
+    ]
+
+    // 闭合路径（添加第一个点到末尾）
+    vertices.push(vertices[0])
+
     // 返回多边形格式：外环
-    return [ring]
+    return [vertices]
   }
 
   // 圆形转多边形（近似）
   private static circleToPolygon(shape: ShapeObject, segments: number = 32): PCPolygon {
-    // Konva中圆形的x,y是圆心坐标，但在Canvas创建时会偏移
-    // 实际测试：直接使用传入的x,y作为圆心坐标
-    const centerX = shape.x
-    const centerY = shape.y
     const radius = shape.radius || 0
 
-    const ring: [number, number][] = []
-
-    // 生成圆周上的点
+    // 生成基础圆形顶点（以原点为中心）
+    const baseVertices: [number, number][] = []
     for (let i = 0; i < segments; i++) {
       const angle = (2 * Math.PI * i) / segments
-      const x = centerX + radius * Math.cos(angle)
-      const y = centerY + radius * Math.sin(angle)
-      ring.push([x, y])
+      const x = radius * Math.cos(angle)
+      const y = radius * Math.sin(angle)
+      baseVertices.push([x, y])
     }
 
+    // 应用变换（缩放、旋转、平移）
+    const transformedVertices = this.applyTransform(baseVertices, shape, 0, 0)
+
     // 闭合路径
-    ring.push(ring[0])
+    transformedVertices.push(transformedVertices[0])
 
     // 返回多边形格式：外环
-    return [ring]
+    return [transformedVertices]
   }
 
   // 椭圆转多边形（近似）
   private static ellipseToPolygon(shape: ShapeObject, segments: number = 32): PCPolygon {
-    // 对于Ellipse类型，shape.x和shape.y已经是中心点坐标
-    const centerX = shape.x
-    const centerY = shape.y
     const radiusX = shape.radiusX || (shape.width || 0) / 2
     const radiusY = shape.radiusY || (shape.height || 0) / 2
 
-    const ring: [number, number][] = []
-
-    // 生成椭圆周上的点
+    // 生成基础椭圆顶点（以原点为中心）
+    const baseVertices: [number, number][] = []
     for (let i = 0; i < segments; i++) {
       const angle = (2 * Math.PI * i) / segments
-      const x = centerX + radiusX * Math.cos(angle)
-      const y = centerY + radiusY * Math.sin(angle)
-      ring.push([x, y])
+      const x = radiusX * Math.cos(angle)
+      const y = radiusY * Math.sin(angle)
+      baseVertices.push([x, y])
     }
 
+    // 应用变换（缩放、旋转、平移）
+    const transformedVertices = this.applyTransform(baseVertices, shape, 0, 0)
+
     // 闭合路径
-    ring.push(ring[0])
+    transformedVertices.push(transformedVertices[0])
 
     // 返回多边形格式：外环
-    return [ring]
+    return [transformedVertices]
   }
 
   // 三角形转多边形
   private static triangleToPolygon(shape: ShapeObject): PCPolygon {
-    // 对于RegularPolygon类型，shape.x和shape.y已经是中心点坐标
-    const centerX = shape.x
-    const centerY = shape.y
     const triangleWidth = shape.width || 0
     const triangleHeight = shape.height || 0
-
-    // 三角形的半径计算：使用较小的尺寸
     const radius = Math.min(triangleWidth, triangleHeight) / 2
 
-    // 等边三角形的三个顶点，从顶部开始，顺时针方向
-    const ring: [number, number][] = [
-      [centerX, centerY - radius], // 顶点（上）
-      [centerX + radius * Math.cos(Math.PI / 6), centerY + radius * Math.sin(Math.PI / 6)], // 右下角
-      [centerX - radius * Math.cos(Math.PI / 6), centerY + radius * Math.sin(Math.PI / 6)], // 左下角
-      [centerX, centerY - radius], // 闭合到顶点
+    // 生成基础三角形顶点（以原点为中心），从顶部开始，顺时针方向
+    const baseVertices: [number, number][] = [
+      [0, -radius], // 顶点（上）
+      [radius * Math.cos(Math.PI / 6), radius * Math.sin(Math.PI / 6)], // 右下角
+      [-radius * Math.cos(Math.PI / 6), radius * Math.sin(Math.PI / 6)], // 左下角
     ]
 
-    return [ring]
+    // 应用变换（缩放、旋转、平移）
+    const transformedVertices = this.applyTransform(baseVertices, shape, 0, 0)
+
+    // 闭合路径
+    transformedVertices.push(transformedVertices[0])
+
+    return [transformedVertices]
   }
 
   // 五边形转多边形
   private static pentagonToPolygon(shape: ShapeObject): PCPolygon {
-    // 对于RegularPolygon类型，shape.x和shape.y已经是中心点坐标
-    const centerX = shape.x
-    const centerY = shape.y
     const pentagonWidth = shape.width || 0
     const pentagonHeight = shape.height || 0
-
-    // 五边形的半径计算：使用较小的尺寸
     const radius = Math.min(pentagonWidth, pentagonHeight) / 2
     const sides = 5
 
-    const ring: [number, number][] = []
+    // 生成基础五边形顶点（以原点为中心），从顶点开始
+    const baseVertices: [number, number][] = []
 
-    // 正五边形，从顶点开始（-π/2），顺时针方向
     for (let i = 0; i < sides; i++) {
       const angle = (i * 2 * Math.PI) / sides - Math.PI / 2 // 从-90度开始
-      const x = centerX + radius * Math.cos(angle)
-      const y = centerY + radius * Math.sin(angle)
-      ring.push([x, y])
+      const x = radius * Math.cos(angle)
+      const y = radius * Math.sin(angle)
+      baseVertices.push([x, y])
     }
 
-    // 闭合路径
-    ring.push(ring[0])
+    // 应用变换（缩放、旋转、平移）
+    const transformedVertices = this.applyTransform(baseVertices, shape, 0, 0)
 
-    return [ring]
+    // 闭合路径
+    transformedVertices.push(transformedVertices[0])
+
+    return [transformedVertices]
   }
 
   // 六边形转多边形
   private static hexagonToPolygon(shape: ShapeObject): PCPolygon {
-    // 对于RegularPolygon类型，shape.x和shape.y已经是中心点坐标
-    const centerX = shape.x
-    const centerY = shape.y
-
-    // 六边形的半径计算：对于正六边形，外接圆半径 = 边长
-    // 而边界框的宽度/高度与半径的关系：width = height = 2 * radius
     const hexWidth = shape.width || 0
     const hexHeight = shape.height || 0
-
-    // 使用较小的尺寸来计算半径，确保六边形完全在边界框内
     const radius = Math.min(hexWidth, hexHeight) / 2
     const sides = 6
 
-    const ring: [number, number][] = []
-
-    // 正六边形的起始角度：从顶点开始（-π/2），这样可以让六边形"站立"
+    // 生成基础六边形顶点（以原点为中心），从顶点开始
+    const baseVertices: [number, number][] = []
     for (let i = 0; i < sides; i++) {
       const angle = (i * 2 * Math.PI) / sides - Math.PI / 2 // 从-90度开始
-      const x = centerX + radius * Math.cos(angle)
-      const y = centerY + radius * Math.sin(angle)
-      ring.push([x, y])
+      const x = radius * Math.cos(angle)
+      const y = radius * Math.sin(angle)
+      baseVertices.push([x, y])
     }
 
-    // 闭合路径
-    ring.push(ring[0])
+    // 应用变换（缩放、旋转、平移）
+    const transformedVertices = this.applyTransform(baseVertices, shape, 0, 0)
 
-    return [ring]
+    // 闭合路径
+    transformedVertices.push(transformedVertices[0])
+
+    return [transformedVertices]
   }
 
   // 星形转多边形
   private static starToPolygon(shape: ShapeObject): PCPolygon {
-    // 对于Star类型，shape.x和shape.y已经是中心点坐标
-    const centerX = shape.x
-    const centerY = shape.y
     const starWidth = shape.width || 0
     const starHeight = shape.height || 0
-
-    // 星形的半径计算：使用较小的尺寸
     const outerRadius = Math.min(starWidth, starHeight) / 2
     const innerRadius = outerRadius * 0.4 // 内径是外径的40%
     const points = 5
 
-    const ring: [number, number][] = []
-
-    // 五角星，从顶点开始（-π/2），交替外点和内点
+    // 生成基础星形顶点（以原点为中心），从顶点开始，交替外点和内点
+    const baseVertices: [number, number][] = []
     for (let i = 0; i < points * 2; i++) {
       const angle = (i * Math.PI) / points - Math.PI / 2 // 从-90度开始
       const radius = i % 2 === 0 ? outerRadius : innerRadius
-      const x = centerX + radius * Math.cos(angle)
-      const y = centerY + radius * Math.sin(angle)
-      ring.push([x, y])
+      const x = radius * Math.cos(angle)
+      const y = radius * Math.sin(angle)
+      baseVertices.push([x, y])
     }
 
-    // 闭合路径
-    ring.push(ring[0])
+    // 应用变换（缩放、旋转、平移）
+    const transformedVertices = this.applyTransform(baseVertices, shape, 0, 0)
 
-    return [ring]
+    // 闭合路径
+    transformedVertices.push(transformedVertices[0])
+
+    return [transformedVertices]
   }
 
   // 心形转多边形（近似）
   private static heartToPolygon(shape: ShapeObject, segments: number = 100): PCPolygon {
-    // 对于Path类型的心形，shape.x和shape.y已经在extractShapeInfo中通过边界框计算为中心点坐标
-    const centerX = shape.x
-    const centerY = shape.y
+    const boundingWidth = shape.width || 0 // 变换后边界框宽度
+    const boundingHeight = shape.height || 0 // 变换后边界框高度
+    const centerX = shape.x || 0
+    const centerY = shape.y || 0
+    const scaleX = shape.scaleX || 1
+    const scaleY = shape.scaleY || 1
+    const rotation = shape.rotation || 0
 
-    // 从createHeartPath分析实际尺寸关系
-    const heartWidth = shape.width || 0
-    const heartHeight = shape.height || 0
+    // 生成标准心形的顶点（使用参数方程）
+    // 心形参数方程：x = 16sin³(t), y = 13cos(t) - 5cos(2t) - 2cos(3t) - cos(4t)
+    // 简化版本：更适合计算的心形方程
+    const baseVertices: [number, number][] = []
 
-    const ring: [number, number][] = []
-
-    // 使用标准心形参数方程创建精确的心形轮廓
-    // 心形方程: x = 16*sin³(t), y = 13*cos(t) - 5*cos(2t) - 2*cos(3t) - cos(4t)
-    for (let i = 0; i < segments; i++) {
+    for (let i = 0; i <= segments; i++) {
       const t = (i * 2 * Math.PI) / segments
 
-      // 标准心形参数方程
-      const heartX = 16 * Math.pow(Math.sin(t), 3)
-      const heartY = 13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)
+      // 标准心形参数方程（归一化到合适的尺寸）
+      const x = 16 * Math.pow(Math.sin(t), 3)
+      // 取反Y坐标以适配图形坐标系（Y轴向下）
+      const y = -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t))
 
-      // 计算缩放比例以匹配实际尺寸
-      // 标准心形的边界大约是 x: [-16, 16], y: [-13, 11]
-      // 实际宽度约32，高度约24
-      // 但需要根据实际的shape.height进行调整
-      const scaleX = heartWidth / 32
-      const scaleY = heartHeight / 24 // 使用实际高度而不是固定的24
-
-      // 应用缩放和位置变换
-      const x = centerX + heartX * scaleX
-      const y = centerY - heartY * scaleY // 注意Y轴方向
-
-      ring.push([x, y])
+      baseVertices.push([x, y])
     }
 
-    // 闭合路径
-    ring.push(ring[0])
+    // 计算标准心形的边界框
+    let minX = Infinity,
+      maxX = -Infinity
+    let minY = Infinity,
+      maxY = -Infinity
 
-    return [ring]
+    baseVertices.forEach(([x, y]) => {
+      minX = Math.min(minX, x)
+      maxX = Math.max(maxX, x)
+      minY = Math.min(minY, y)
+      maxY = Math.max(maxY, y)
+    })
+
+    const standardWidth = maxX - minX
+    const standardHeight = maxY - minY
+    const standardCenterX = (minX + maxX) / 2
+    const standardCenterY = (minY + maxY) / 2
+
+    // 将标准心形居中到原点
+    const centeredVertices: [number, number][] = baseVertices.map(([x, y]) => [
+      x - standardCenterX,
+      y - standardCenterY,
+    ])
+
+    // 计算需要的原始缩放，使得变换后匹配边界框
+    // 这里需要考虑旋转对边界框的影响
+    const rotationRad = (rotation * Math.PI) / 180
+    const cos = Math.cos(rotationRad)
+    const sin = Math.sin(rotationRad)
+    const absCos = Math.abs(cos)
+    const absSin = Math.abs(sin)
+
+    // 估算经过缩放和旋转后的边界框尺寸
+    // 对于复杂形状，使用近似计算
+    const scaledWidth = standardWidth * Math.abs(scaleX)
+    const scaledHeight = standardHeight * Math.abs(scaleY)
+
+    // 旋转后的边界框尺寸（近似）
+    const estimatedBoundingWidth = scaledWidth * absCos + scaledHeight * absSin
+    const estimatedBoundingHeight = scaledWidth * absSin + scaledHeight * absCos
+
+    // 计算调整系数，使最终边界框匹配目标尺寸
+    const adjustScaleX = boundingWidth / estimatedBoundingWidth
+    const adjustScaleY = boundingHeight / estimatedBoundingHeight
+
+    // 应用所有变换：缩放 -> 旋转 -> 平移
+    const transformedVertices: [number, number][] = centeredVertices.map(([x, y]) => {
+      // 1. 应用原始缩放
+      const scaledX = x * scaleX * adjustScaleX
+      const scaledY = y * scaleY * adjustScaleY
+
+      // 2. 应用旋转变换
+      const rotatedX = scaledX * cos - scaledY * sin
+      const rotatedY = scaledX * sin + scaledY * cos
+
+      // 3. 平移到最终中心点
+      return [centerX + rotatedX, centerY + rotatedY]
+    })
+
+    // 确保路径闭合
+    if (transformedVertices.length > 0) {
+      const firstVertex = transformedVertices[0]
+      const lastVertex = transformedVertices[transformedVertices.length - 1]
+
+      if (firstVertex[0] !== lastVertex[0] || firstVertex[1] !== lastVertex[1]) {
+        transformedVertices.push(firstVertex)
+      }
+    }
+
+    return [transformedVertices]
   }
 
   // 菱形转多边形
   private static diamondToPolygon(shape: ShapeObject): PCPolygon {
-    // 使用Canvas中修复的坐标（Path类型图形已在extractShapeInfo中处理）
-    const centerX = shape.x
-    const centerY = shape.y
-    const halfWidth = (shape.width || 0) / 2
-    const halfHeight = (shape.height || 0) / 2
+    const boundingWidth = shape.width || 0 // 旋转后边界框的宽度
+    const boundingHeight = shape.height || 0 // 旋转后边界框的高度
+    const centerX = shape.x || 0
+    const centerY = shape.y || 0
+    const rotation = shape.rotation || 0
 
-    const ring: [number, number][] = [
-      [centerX, centerY - halfHeight], // 上
-      [centerX + halfWidth, centerY], // 右
-      [centerX, centerY + halfHeight], // 下
-      [centerX - halfWidth, centerY], // 左
-      [centerX, centerY - halfHeight], // 闭合到顶点
+    // 将旋转角度转换为弧度
+    const rotationRad = (rotation * Math.PI) / 180
+    const cos = Math.cos(rotationRad)
+    const sin = Math.sin(rotationRad)
+
+    // 从旋转后的边界框反推原始菱形的对角线长度
+    // 对于菱形，如果完整的水平对角线为D1，垂直对角线为D2，旋转θ后：
+    // boundingWidth = D1 * |cos(θ)| + D2 * |sin(θ)|
+    // boundingHeight = D1 * |sin(θ)| + D2 * |cos(θ)|
+
+    const absCos = Math.abs(cos)
+    const absSin = Math.abs(sin)
+
+    // 如果旋转角度使得cos和sin都不为0，则使用更复杂的计算
+    if (absCos > 1e-10 && absSin > 1e-10) {
+      // 解方程组来求完整对角线长度D1和D2
+      const det = absCos * absCos - absSin * absSin
+      if (Math.abs(det) > 1e-10) {
+        // 使用克拉默法则求解
+        const D1 = (boundingWidth * absCos - boundingHeight * absSin) / det
+        const D2 = (boundingHeight * absCos - boundingWidth * absSin) / det
+
+        // 确保对角线长度为正，并转换为半对角线长度（用于顶点坐标）
+        const diagonalX = Math.abs(D1) / 2 // 水平半对角线
+        const diagonalY = Math.abs(D2) / 2 // 垂直半对角线
+
+        // 生成原始菱形顶点（以原点为中心）
+        const baseVertices: [number, number][] = [
+          [0, -diagonalY], // 上顶点
+          [diagonalX, 0], // 右顶点
+          [0, diagonalY], // 下顶点
+          [-diagonalX, 0], // 左顶点
+        ]
+
+        // 应用旋转变换并平移到中心点
+        const transformedVertices: [number, number][] = baseVertices.map(([x, y]) => {
+          const rotatedX = x * cos - y * sin
+          const rotatedY = x * sin + y * cos
+          return [centerX + rotatedX, centerY + rotatedY]
+        })
+
+        // 闭合路径
+        transformedVertices.push(transformedVertices[0])
+
+        return [transformedVertices]
+      }
+    }
+
+    // 兜底方案：假设是正菱形或者角度为0/90度的特殊情况
+    let diagonalX, diagonalY
+
+    if (Math.abs(sin) < 1e-10) {
+      // 旋转角度接近0°或180°，菱形水平放置
+      // 此时：boundingWidth = D1, boundingHeight = D2
+      diagonalX = boundingWidth / 2 // D1/2 水平半对角线
+      diagonalY = boundingHeight / 2 // D2/2 垂直半对角线
+    } else if (Math.abs(cos) < 1e-10) {
+      // 旋转角度接近90°或270°，菱形垂直放置
+      // 此时：boundingWidth = D2, boundingHeight = D1
+      diagonalX = boundingHeight / 2 // D1/2 原水平半对角线
+      diagonalY = boundingWidth / 2 // D2/2 原垂直半对角线
+    } else {
+      // 其他角度，假设正菱形（对角线长度相等：D1 = D2 = D）
+      // boundingWidth = D * (|cos(θ)| + |sin(θ)|)
+      // boundingHeight = D * (|sin(θ)| + |cos(θ)|) = boundingWidth
+      const avgBounding = (boundingWidth + boundingHeight) / 2
+      const D = avgBounding / (absCos + absSin)
+      diagonalX = D / 2 // D/2 半对角线
+      diagonalY = D / 2 // D/2 半对角线
+    }
+
+    // 生成原始菱形顶点（以原点为中心）
+    const baseVertices: [number, number][] = [
+      [0, -diagonalY], // 上顶点
+      [diagonalX, 0], // 右顶点
+      [0, diagonalY], // 下顶点
+      [-diagonalX, 0], // 左顶点
     ]
 
-    return [ring]
-  }
+    // 应用旋转变换并平移到中心点
+    const transformedVertices: [number, number][] = baseVertices.map(([x, y]) => {
+      const rotatedX = x * cos - y * sin
+      const rotatedY = x * sin + y * cos
+      return [centerX + rotatedX, centerY + rotatedY]
+    })
 
+    // 闭合路径
+    transformedVertices.push(transformedVertices[0])
+
+    return [transformedVertices]
+  }
   // 箭头转多边形
   private static arrowToPolygon(shape: ShapeObject): PCPolygon {
-    // 对于Path类型的箭头，shape.x和shape.y已经在extractShapeInfo中通过边界框计算为中心点坐标
-    const centerX = shape.x
-    const centerY = shape.y
-    const arrowWidth = shape.width || 0
-    const arrowHeight = shape.height || 0
+    const boundingWidth = shape.width || 0 // 变换后边界框宽度
+    const boundingHeight = shape.height || 0 // 变换后边界框高度
+    const centerX = shape.x || 0
+    const centerY = shape.y || 0
+    const scaleX = shape.scaleX || 1
+    const scaleY = shape.scaleY || 1
+    const rotation = shape.rotation || 0
 
-    // 从中心点计算左上角坐标
-    const leftX = centerX - arrowWidth / 2
-    const topY = centerY - arrowHeight / 2
+    // 生成标准箭头的顶点（使用固定的标准尺寸）
+    const standardWidth = 40 // 标准箭头宽度
+    const standardHeight = 30 // 标准箭头高度
 
-    const shaftHeight = arrowHeight * 0.4
-    const headWidth = arrowWidth * 0.3
-    const headHeight = arrowHeight * 0.6
-    const shaftY = topY + (arrowHeight - shaftHeight) / 2
-    const headX = leftX + arrowWidth - headWidth
-    const headY = topY + (arrowHeight - headHeight) / 2
+    // 计算箭头各部分的尺寸
+    const halfWidth = standardWidth / 2
+    const shaftHeight = standardHeight * 0.4
+    const headWidth = standardWidth * 0.3
+    const headHeight = standardHeight * 0.6
 
-    const ring: [number, number][] = [
-      [leftX, shaftY],
-      [headX, shaftY],
-      [headX, headY],
-      [leftX + arrowWidth, topY + arrowHeight / 2], // 箭头尖端
-      [headX, headY + headHeight],
-      [headX, shaftY + shaftHeight],
-      [leftX, shaftY + shaftHeight],
-      [leftX, shaftY], // 闭合
+    // 计算各部分的偏移量
+    const shaftHalfHeight = shaftHeight / 2
+    const headHalfHeight = headHeight / 2
+    const headStartX = halfWidth - headWidth
+
+    // 生成标准箭头顶点（以原点为中心）
+    const baseVertices: [number, number][] = [
+      [-halfWidth, -shaftHalfHeight], // 箭杆左上
+      [headStartX, -shaftHalfHeight], // 箭杆右上
+      [headStartX, -headHalfHeight], // 箭头左上
+      [halfWidth, 0], // 箭头尖端
+      [headStartX, headHalfHeight], // 箭头左下
+      [headStartX, shaftHalfHeight], // 箭杆右下
+      [-halfWidth, shaftHalfHeight], // 箭杆左下
     ]
 
-    return [ring]
+    // 计算标准箭头的边界框
+    let minX = Infinity,
+      maxX = -Infinity
+    let minY = Infinity,
+      maxY = -Infinity
+
+    baseVertices.forEach(([x, y]) => {
+      minX = Math.min(minX, x)
+      maxX = Math.max(maxX, x)
+      minY = Math.min(minY, y)
+      maxY = Math.max(maxY, y)
+    })
+
+    const standardBoundingWidth = maxX - minX
+    const standardBoundingHeight = maxY - minY
+
+    // 计算旋转和缩放参数
+    const rotationRad = (rotation * Math.PI) / 180
+    const cos = Math.cos(rotationRad)
+    const sin = Math.sin(rotationRad)
+    const absCos = Math.abs(cos)
+    const absSin = Math.abs(sin)
+
+    // 估算经过缩放和旋转后的边界框尺寸
+    const scaledWidth = standardBoundingWidth * Math.abs(scaleX)
+    const scaledHeight = standardBoundingHeight * Math.abs(scaleY)
+
+    // 旋转后的边界框尺寸（近似）
+    const estimatedBoundingWidth = scaledWidth * absCos + scaledHeight * absSin
+    const estimatedBoundingHeight = scaledWidth * absSin + scaledHeight * absCos
+
+    // 计算调整系数，使最终边界框匹配目标尺寸
+    const adjustScaleX = boundingWidth / estimatedBoundingWidth
+    const adjustScaleY = boundingHeight / estimatedBoundingHeight
+
+    // 应用所有变换：缩放 -> 旋转 -> 平移
+    const transformedVertices: [number, number][] = baseVertices.map(([x, y]) => {
+      // 1. 应用缩放（包括调整系数）
+      const scaledX = x * scaleX * adjustScaleX
+      const scaledY = y * scaleY * adjustScaleY
+
+      // 2. 应用旋转变换
+      const rotatedX = scaledX * cos - scaledY * sin
+      const rotatedY = scaledX * sin + scaledY * cos
+
+      // 3. 平移到最终中心点
+      return [centerX + rotatedX, centerY + rotatedY]
+    })
+
+    // 闭合路径
+    transformedVertices.push(transformedVertices[0])
+
+    return [transformedVertices]
   }
 
   // 多边形转多边形（已经是多边形格式）
@@ -626,25 +875,47 @@ export class PrecisionBooleanUtils {
       return []
     }
 
-    const ring: [number, number][] = []
+    console.log('🔸 多边形转换:', {
+      centerX: shape.x,
+      centerY: shape.y,
+      pointsLength: shape.points.length,
+      scaleX: shape.scaleX,
+      scaleY: shape.scaleY,
+      rotation: shape.rotation,
+    })
 
-    // 解析点数组 [x1, y1, x2, y2, ...]
+    // 解析点数组 [x1, y1, x2, y2, ...] 并转换为相对于中心点的坐标
+    const baseVertices: [number, number][] = []
     for (let i = 0; i < shape.points.length; i += 2) {
       if (i + 1 < shape.points.length) {
-        ring.push([shape.points[i], shape.points[i + 1]])
+        // 将绝对坐标转换为相对于中心点的坐标
+        const x = shape.points[i] - shape.x
+        const y = shape.points[i + 1] - shape.y
+        baseVertices.push([x, y])
       }
     }
 
+    // 应用变换（缩放、旋转、平移）
+    const transformedVertices = this.applyTransform(baseVertices, shape, 0, 0)
+
     // 确保路径闭合
     if (
-      ring.length > 0 &&
-      (ring[ring.length - 1][0] !== ring[0][0] || ring[ring.length - 1][1] !== ring[0][1])
+      transformedVertices.length > 0 &&
+      (transformedVertices[transformedVertices.length - 1][0] !== transformedVertices[0][0] ||
+        transformedVertices[transformedVertices.length - 1][1] !== transformedVertices[0][1])
     ) {
-      ring.push(ring[0])
+      transformedVertices.push(transformedVertices[0])
     }
 
+    console.log('🔸 多边形变换结果:', {
+      原始顶点数: baseVertices.length,
+      变换: { scaleX: shape.scaleX, scaleY: shape.scaleY, rotation: shape.rotation },
+      中心点: { x: shape.x, y: shape.y },
+      最终顶点数: transformedVertices.length,
+    })
+
     // 返回多边形格式：外环
-    return [ring]
+    return [transformedVertices]
   }
 
   // 线段转多边形（为线段添加宽度）
