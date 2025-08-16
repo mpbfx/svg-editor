@@ -40,6 +40,10 @@ export interface BooleanResult {
   operationType: BooleanOpType;
   inputShapes: ShapeObject[];
   timestamp: number;
+  // 超时降级相关字段
+  timeout?: boolean;
+  duration?: number;
+  complexityScore?: number;
 }
 
 // 选择状态
