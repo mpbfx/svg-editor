@@ -147,24 +147,80 @@ export function importSVGTextIntoStore(
   svgText: string,
   parserOpts: ParseOptions = {
     keepTransform: true,
-    normalizeToPath: false,
+    normalizeToPath: true,
     acceptInvisible: false,
   },
   layerId = 'default-layer'
 ) {
-  const { shapes, warnings, meta } = parseSVGString(svgText, parserOpts)
-
-  let imported = 0 //  实际导入计数（避免“解析数”与“落库数”不一致）
-  executeWithHistory('导入 SVG', () => {
-    for (const s of shapes) {
-      const el = shapeToElement(s, layerId)
-      if (el) {
-        addElement(el)
-        imported++
+  try {
+    // 确保svgText是字符串
+    if (typeof svgText !== 'string') {
+      return {
+        count: 0,
+        ignored: 0,
+        meta: {},
+        warnings: ['输入的SVG内容不是有效的字符串'],
       }
     }
-  })
 
-  // 返回“实际导入数”，并附带忽略数量（方便 UI 提示：成功 X，忽略 Y）
-  return { count: imported, ignored: shapes.length - imported, meta, warnings }
+    const result = parseSVGString(svgText, parserOpts)
+
+    // 确保结果对象的完整性
+    const shapes = Array.isArray(result.shapes) ? result.shapes : []
+    const warnings = Array.isArray(result.warnings) ? result.warnings : []
+    const meta = result.meta || {}
+
+    let imported = 0 // 实际导入计数（避免"解析数"与"落库数"不一致）
+    executeWithHistory('导入 SVG', () => {
+      for (let i = 0; i < shapes.length; i++) {
+        try {
+          const s = shapes[i]
+          // 确保形状对象有效
+          if (!s || typeof s !== 'object') {
+            warnings.push(`第${i + 1}个形状无效: 不是对象`)
+            continue
+          }
+
+          // 检查形状是否有必要的属性
+          if (!s.type || !s.attrs) {
+            warnings.push(`第${i + 1}个形状无效: 缺少必要属性`)
+            continue
+          }
+
+          // 确保points属性是数组（如果存在）
+          if (s.type === 'line' && s.attrs.points && !Array.isArray(s.attrs.points)) {
+            warnings.push(`第${i + 1}个形状无效: points不是数组`)
+            continue
+          }
+
+          const el = shapeToElement(s, layerId)
+          if (el) {
+            addElement(el)
+            imported++
+          }
+        } catch (err) {
+          console.error('处理单个形状时出错:', err)
+          warnings.push(
+            `处理第${i + 1}个形状时出错: ${err instanceof Error ? err.message : '未知错误'}`
+          )
+        }
+      }
+    })
+
+    // 返回"实际导入数"，并附带忽略数量（方便 UI 提示：成功 X，忽略 Y）
+    return {
+      count: imported,
+      ignored: shapes.length - imported,
+      meta,
+      warnings,
+    }
+  } catch (error) {
+    console.error('SVG导入过程中发生错误:', error)
+    return {
+      count: 0,
+      ignored: 0,
+      meta: {},
+      warnings: [`SVG解析失败: ${error instanceof Error ? error.message : '未知错误'}`],
+    }
+  }
 }
