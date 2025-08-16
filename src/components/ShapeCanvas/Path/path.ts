@@ -40,7 +40,6 @@ export class Path {
   // ✅ 新增：保存当前选中的图形实例
   private static selectedShape: Konva.Path | null = null
 
-
   // ✅ 新增：订阅/通知机制（供侧边栏使用）
   private static selectionListeners: Set<(data: PathData | null) => void> = new Set()
   private static dataChangeListeners: Set<(data: PathData) => void> = new Set()
@@ -67,7 +66,9 @@ export class Path {
     this.selectionListeners.forEach(cb => {
       try {
         cb(data)
-      } catch { }
+      } catch (error) {
+        console.error('Selection change listener error:', error)
+      }
     })
     // 事件总线方式（可选用）
     document.dispatchEvent(
@@ -84,7 +85,9 @@ export class Path {
     this.dataChangeListeners.forEach(cb => {
       try {
         cb(data)
-      } catch { }
+      } catch (error) {
+        console.error('Data change listener error:', error)
+      }
     })
     // 事件总线方式（可选用）
     document.dispatchEvent(
