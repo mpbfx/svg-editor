@@ -261,6 +261,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     const id = node.id()
 
     console.log('🔍 提取图形信息:', { className, id })
+    console.log(node)
     if (id.includes('diamond')) {
       console.log('� 菱形节点详细调试:', {
         className: className,
@@ -286,6 +287,10 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       radius: (node as KonvaNodeWithProps).radius ? (node as KonvaNodeWithProps).radius() : 0,
       radiusX: (node as KonvaNodeWithProps).radiusX ? (node as KonvaNodeWithProps).radiusX() : 0,
       radiusY: (node as KonvaNodeWithProps).radiusY ? (node as KonvaNodeWithProps).radiusY() : 0,
+      // 提取变换属性
+      rotation: node.rotation(),
+      scaleX: node.scaleX(),
+      scaleY: node.scaleY(),
     }
 
     // 根据ID和className推断实际的图形类型
