@@ -1,0 +1,176 @@
+# Store 全局状态管理规范
+
+基于 Omi 原生 Signal 的全局响应式状态管理规范，为 SVG 编辑器提供统一的状态管理标准。
+
+## 📁 **模块结构参考**
+
+```
+src/store/
+├── index.ts          # 统一出口，整合所有模块
+├── uiState.ts        # 状态管理规范示例（完整实现）
+├── shapesState.ts    # 图形状态管理
+├── historyState.ts   # 历史记录管理
+└── README.md         # 使用规范文档
+```
+
+## 🚀 **快速开始**
+
+### 1. 导入状态
+
+1. 导入状态与操作
+   在任何组件（类组件或函数组件）中，直接从@/store导入所需的signal和action。
+
+```typescript
+// 导入UI状态（规范示例）
+import { zoomLevel, zoomIn, zoomOut, zoomPercentage } from '@/store'
+```
+
+### 2. 在组件中使用
+
+Omi的响应式系统会自动追踪.value的访问，并在其变化时精准更新UI。
+
+```typescript
+// 函数组件中使用
+// 示例：一个显示和控制缩放的状态栏组件
+import { zoomIn, zoomOut, zoomPercentage } from '@/store'
+
+export function StatusBar() {
+  return (
+    <div className="status-bar">
+      <div className="zoom-control">
+        <button onClick={zoomOut}>-</button>
+        {/* 直接使用 computed signal 的 .value 进行渲染 */}
+        <span>{zoomPercentage.value}</span>
+        <button onClick={zoomIn}>+</button>
+      </div>
+    </div>
+  )
+}
+```
+
+## 📋 **规范详解**
+
+### UI 状态管理规范示例 (`uiState.ts`)
+
+**state定义规范**
+
+```typescript
+// file: src/store/uiState.ts
+
+import { signal, computed } from 'omi'
+
+// 1. 使用 signal() 创建独立的、响应式的状态单元
+export const activeTool = signal<string>('select')
+
+// 画布缩放级别，以数字表示（例如 1 代表 100%）
+export const zoomLevel = signal(1)
+
+// 2. 使用 computed() 基于其他signal创建派生状态 (计算属性)
+// 根据 zoomLevel 派生出用于UI展示的百分比字符串
+export const zoomPercentage = computed(() => {
+  return `${Math.round(zoomLevel.value * 100)}%`
+})
+```
+
+**Action定义规范**
+
+```typescript
+// file: src/store/uiState.ts (续)
+
+// 1. 基础操作函数
+export const setActiveTool = (toolName: string) => {
+  activeTool.value = toolName
+}
+
+export const setZoom = (level: number) => {
+  // 可以在Action中封装业务逻辑，如边界保护
+  const clampedLevel = Math.max(0.1, Math.min(level, 16)) // 限制在10%到1600%
+  zoomLevel.value = clampedLevel
+}
+
+// 2. 复合操作函数 (可以调用其他Action)
+export const zoomIn = () => {
+  setZoom(zoomLevel.value + 0.25)
+}
+
+export const zoomOut = () => {
+  setZoom(zoomLevel.value - 0.25)
+}
+```
+
+## 🔧 **最佳实践**
+
+### 1. **状态访问**
+
+```typescript
+// ✅ 正确：在组件中直接导入需要的 signal
+// ✅ 正确：在组件中直接导入需要的 signal
+import { zoomLevel } from '@/store'
+
+// ✅ 正确：在模板或JS逻辑中通过 .value 访问其值
+const currentZoom = zoomLevel.value
+```
+
+### 2. **状态修改**
+
+Omi Signal 对于数组和对象的“原地修改”（如 `push`, `splice`）**不会自动触发更新**。因此，我们有两种选择，**强烈推荐第一种**。
+
+```typescript
+// ✅ 最佳实践：始终返回一个新数组（不可变更新），这是最安全、最推荐的方式。
+shapes.value = [...shapes.value, newShape]
+
+// 🟡 可行，但不推荐：如果确实需要原地修改，必须手动调用 .update() 来通知Omi更新。
+shapes.value.push(newShape)
+shapes.update() // 如果忘记调用这句，UI将不会变化！
+
+// ❌ 错误：缺少 .update() 的原地修改
+shapes.value.push(newShape) // UI不会有任何反应
+```
+
+### 3. **副作用处理**
+
+使用effect处理需要响应状态变化的副作用，如与localStorage同步。
+
+```typescript
+import { effect } from 'omi'
+import { zoomLevel } from '@/store'
+
+// effect 会在 zoomLevel.value 变化时，自动重新执行
+const dispose = effect(() => {
+  console.log('Zoom level changed to:', zoomLevel.value)
+  // 示例：将用户偏好的缩放级别存入本地存储
+  localStorage.setItem('user-preferred-zoom', String(zoomLevel.value))
+})
+
+// 注意: 在组件卸载时，应调用 dispose() 函数来清理副作用，防止内存泄漏。
+```
+
+### 4. **类型安全**
+
+```typescript
+// ✅ 正确：使用类型约束
+export const currentTheme = signal<'light' | 'dark'>('light')
+
+// ✅ 正确：使用接口定义
+export interface Shape {
+  id: string
+  type: string
+  // ...
+}
+```
+
+## 📝 **注意事项**
+
+1. **避免循环依赖**：模块间不要相互导入
+2. **性能优化**：合理使用 `computed` 和 `effect`
+3. **内存管理**：及时清理不需要的 `effect`
+4. **调试友好**：使用有意义的信号名称和描述
+
+## 🚀 **扩展指南**
+
+### 添加新的状态模块
+
+1. 创建新的状态文件：`src/store/newModule.ts`
+2. 参考 `uiState.ts` 的规范实现
+3. 在 `src/store/index.ts` 中导出
+4. 更新此文档

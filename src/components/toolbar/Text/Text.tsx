@@ -1,7 +1,7 @@
 import { tag, Component } from 'omi'
 
 import cssString from '@/components/toolbar/Text/Text.css?raw'
-import { toolbarState, ToolType } from '@/components/toolbar/ToolbarState'
+import { toolbarState, LocalToolType } from '@/components/toolbar/ToolbarState'
 
 interface TextState {
   isActive: boolean
@@ -19,7 +19,7 @@ export default class Text extends Component<Record<string, never>, TextState> {
   }
 
   override install() {
-    this.unsubscribe = toolbarState.subscribe((activeTool: ToolType) => {
+    this.unsubscribe = toolbarState.subscribe((activeTool: LocalToolType) => {
       this.setState({ isActive: activeTool === 'text' })
     })
   }
@@ -44,20 +44,23 @@ export default class Text extends Component<Record<string, never>, TextState> {
     const { isActive } = this.state
 
     return (
-      <div className={`text-tool ${isActive ? 'active' : ''}`} onClick={this.handleClick}>
-        <svg
-          width="32"
-          height="32"
-          viewBox="0 0 117 117"
-          fill="none"
-          xmlns="http://www.w3.org/2000/svg"
-        >
-          <path
-            d="M9.75 9.75L107.25 9.75L107.25 107.25L9.75 107.25L9.75 9.75ZM19.5 19.5L19.5 97.5L97.5 97.5L97.5 19.5L19.5 19.5ZM53.625 41.4375L29.25 41.4375V31.6875L87.75 31.6875V41.4375L63.375 41.4375L63.375 87.75L53.625 87.75L53.625 41.4375Z"
-            fill="currentColor"
-            fillOpacity="0.9"
-          />
-        </svg>
+      <div className="text-tool-container">
+        <div className={`text-tool ${isActive ? 'active' : ''}`} onClick={this.handleClick}>
+          <svg
+            className="icon"
+            viewBox="0 0 117 117"
+            fill="none"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <path
+              d="M9.75 9.75L107.25 9.75L107.25 107.25L9.75 107.25L9.75 9.75ZM19.5 19.5L19.5 97.5L97.5 97.5L97.5 19.5L19.5 19.5ZM53.625 41.4375L29.25 41.4375V31.6875L87.75 31.6875V41.4375L63.375 41.4375L63.375 87.75L53.625 87.75L53.625 41.4375Z"
+              fill="currentColor"
+              fillOpacity="0.9"
+            />
+          </svg>
+          <span>文本</span>
+          <span className="placeholder"></span>
+        </div>
       </div>
     )
   }
