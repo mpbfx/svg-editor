@@ -1,22 +1,15 @@
 import { tag, Component } from 'omi'
 import '../canvas/Canvas'
-import '@/components/toolbar/PenTool/PenToolLayout'
+
+interface LayoutState {
+  activePanel: 'properties' | 'import-export' | 'boolean-ops'
+}
 
 @tag('svg-layout')
-export default class Layout extends Component {
-  // 事件处理
-  handlePathUpdated = () => {
-    // console.log('[PenEditor] Path Updated:', payload)
+export default class Layout extends Component<Record<string, never>, LayoutState> {
+  state: LayoutState = {
+    activePanel: 'properties',
   }
-
-  handlePathFinished = () => {
-    // console.log('[PenEditor] Path Finished:', payload)
-  }
-
-  handlePathCleared = () => {
-    // console.log('[PenEditor] Path Cleared')
-  }
-
   override render() {
     return (
       <div style="display: flex; flex-direction: column; min-height: 100vh;">
@@ -29,30 +22,62 @@ export default class Layout extends Component {
         {/* 主体区域：左中右三栏布局 */}
         <main style="display: flex; flex-direction: row; flex: 1; min-height: 0;">
           {/* 左侧工具栏 */}
-          <aside style="width: 4rem; background-color:rgba(21, 185, 81, 0.77); border-right: 1px solid #e9ecef; display: flex; flex-direction: column; align-items: center; justify-content: space-start; padding: 0.8rem; gap: 0.75rem; box-shadow: 2px 0 4px rgba(0, 0, 0, 0.05);">
-            <move-tool></move-tool>
-            <shapes-tool></shapes-tool>
-            {/* <pen-tool></pen-tool> */}
-            <text-tool></text-tool>
+          <aside style="width: 6rem; background-color:#ffffff; display: flex; flex-direction: column; align-items: center; justify-content: space-start; box-shadow: 2px 0 4px rgba(0, 0, 0, 0.05);">
+            <toolbar-component></toolbar-component>
           </aside>
           {/* 中间画布 */}
           <section style="flex: 1; background-color: #ffffff; position: relative;">
-            <div class="flex flex-col items-center gap-6 p-6">
-              <pen-tool-layout
-                width={1920}
-                height={1080}
-                strokeColor="#000000"
-                strokeWidth={1}
-                onPathUpdated={this.handlePathUpdated}
-                onPathFinished={this.handlePathFinished}
-                onPathCleared={this.handlePathCleared}
-              ></pen-tool-layout>
-            </div>
-            {/* <svg-canvas></svg-canvas> */}
+            <svg-canvas></svg-canvas>
           </section>
-          {/* 右侧属性面板 */}
-          <aside style="width: 16rem; background-color: #fde047; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; font-size: 1.2rem; padding: 1rem 0;">
-            Properties
+          {/* 右侧面板 */}
+          <aside style="width: 16rem; background-color: #ffffff; border-left: 1px solid #e5e7eb; display: flex; flex-direction: column;">
+            {/* 面板标签页 */}
+            <div style="display: flex; border-bottom: 1px solid #e5e7eb; background: #f8fafc;">
+              <button
+                style={`flex: 1; padding: 12px 16px; border: none; background: ${
+                  this.state.activePanel === 'properties' ? '#ffffff' : 'transparent'
+                }; color: ${
+                  this.state.activePanel === 'properties' ? '#1f2937' : '#6b7280'
+                }; font-size: 13px; font-weight: 500; cursor: pointer; border-bottom: 2px solid ${
+                  this.state.activePanel === 'properties' ? '#3b82f6' : 'transparent'
+                }; transition: all 0.15s ease;`}
+                onClick={() => this.setState({ activePanel: 'properties' })}
+              >
+                ⚙️ 属性
+              </button>
+              <button
+                style={`flex: 1; padding: 12px 16px; border: none; background: ${
+                  this.state.activePanel === 'import-export' ? '#ffffff' : 'transparent'
+                }; color: ${
+                  this.state.activePanel === 'import-export' ? '#1f2937' : '#6b7280'
+                }; font-size: 13px; font-weight: 500; cursor: pointer; border-bottom: 2px solid ${
+                  this.state.activePanel === 'import-export' ? '#3b82f6' : 'transparent'
+                }; transition: all 0.15s ease;`}
+                onClick={() => this.setState({ activePanel: 'import-export' })}
+              >
+                📁 导入导出
+              </button>
+              <button
+                style={`flex: 1; padding: 12px 16px; border: none; background: ${
+                  this.state.activePanel === 'boolean-ops' ? '#ffffff' : 'transparent'
+                }; color: ${
+                  this.state.activePanel === 'boolean-ops' ? '#1f2937' : '#6b7280'
+                }; font-size: 13px; font-weight: 500; cursor: pointer; border-bottom: 2px solid ${
+                  this.state.activePanel === 'boolean-ops' ? '#3b82f6' : 'transparent'
+                }; transition: all 0.15s ease;`}
+                onClick={() => this.setState({ activePanel: 'boolean-ops' })}
+              >
+                🔧 布尔运算
+              </button>
+            </div>
+            {/* 面板内容 */}
+            <div style="flex: 1; overflow: hidden;">
+              {this.state.activePanel === 'properties' && <property-panel></property-panel>}
+              {this.state.activePanel === 'import-export' && (
+                <import-export-panel></import-export-panel>
+              )}
+              {this.state.activePanel === 'boolean-ops' && <boolean-ops-panel></boolean-ops-panel>}
+            </div>
           </aside>
         </main>
       </div>

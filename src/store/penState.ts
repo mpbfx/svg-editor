@@ -1,0 +1,79 @@
+import { signal, computed } from 'omi'
+
+import type {
+  PathPoint,
+  CompletedPath,
+  ToolMode,
+  DragState,
+  HoverPreviewPoint,
+  HoveredPathIndex,
+  DashPreset,
+  HandlesSymmetryMode,
+} from '@/components/Toolbar/PenTool/Pen/types'
+
+export const penPathPoints = signal<PathPoint[]>([])
+export const penCompletedPaths = signal<CompletedPath[]>([])
+export const penMode = signal<ToolMode>('create')
+export const penSelectedPointIndex = signal<number | null>(null)
+export const penDragState = signal<DragState>({ mode: 'none' })
+export const penIsDrawing = signal<boolean>(false)
+export const penPathClosed = signal<boolean>(false)
+export const penPreviewPoint = signal<{ x: number; y: number } | null>(null)
+
+export const penHandlesSymmetryMode = signal<HandlesSymmetryMode>('full')
+export const penHoveredPathIndex = signal<HoveredPathIndex | null>(null)
+export const penHoverPreviewPoint = signal<HoverPreviewPoint | null>(null)
+
+export const penStrokeWidth = signal<number>(1)
+export const penDashPreset = signal<DashPreset>('solid')
+
+export const penDashArray = computed<number[]>(() => {
+  switch (penDashPreset.value) {
+    case 'dashed':
+      return [8, 4]
+    case 'dotted':
+      return [2, 4]
+    default:
+      return []
+  }
+})
+
+let currentPenInstance: any | null = null
+export const setPenToolInstance = (inst: any | null) => {
+  currentPenInstance = inst
+}
+
+export const setPenStrokeWidth = (width: number | string) => {
+  const numeric = typeof width === 'string' ? Number(width) : width
+  const clamped = Math.max(1, Math.min(24, Math.floor(Number(numeric) || 1)))
+  penStrokeWidth.value = clamped
+}
+
+export const setPenDashPreset = (preset: DashPreset | string) => {
+  const v = preset as DashPreset
+  if (v === 'solid' || v === 'dashed' || v === 'dotted') {
+    penDashPreset.value = v
+  }
+}
+
+export const setPenHandlesSymmetryMode = (mode: HandlesSymmetryMode | string) => {
+  const v = mode as HandlesSymmetryMode
+  if (v === 'full' || v === 'angle' || v === 'length' || v === 'independent') {
+    penHandlesSymmetryMode.value = v
+  }
+}
+
+export const penNewPath = () => currentPenInstance?.newPath?.()
+export const penToggleMode = () => currentPenInstance?.toggleMode?.()
+export const penDeleteSelectedNode = () => currentPenInstance?.deleteSelectedNode?.()
+export const penTogglePointType = (index?: number) =>
+  currentPenInstance?.togglePointType?.(
+    typeof index === 'number' ? index : currentPenInstance?.selectedPointIndex?.value
+  )
+export const penCloseOpenPath = () => currentPenInstance?.closeOpenPath?.()
+export const penClearPath = () => currentPenInstance?.clearPath?.()
+
+// 载入外部节点数据进入编辑模式
+export const penLoadForEditing = (points: PathPoint[], closed: boolean) =>
+  currentPenInstance?.loadForEditing?.(points, closed)
+

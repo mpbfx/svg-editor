@@ -1,12 +1,26 @@
 import { tag, Component } from 'omi'
 
-import cssString from '@/components/toolbar/Shapes/Shapes.css?raw'
-import { toolbarState, ToolType } from '@/components/toolbar/ToolbarState'
+import Path from '../../ShapeCanvas/Group03Path/path'
 
+import cssString from '@/components/toolbar/Shapes/Shapes.css?raw'
+import { toolbarState, LocalToolType } from '@/components/toolbar/ToolbarState'
 interface ShapesState {
   isActive: boolean
   showDropdown: boolean
   selectedShape: string
+}
+
+const TRIANGLE_SHAPE = {
+  id: 'triangle-1',
+  type: 'path',
+  attrs: {
+    d: 'M30 0 L60 52 L0 52 Z',
+    fill: 'blue',
+    stroke: 'darkblue',
+    strokeWidth: 3,
+    shadowColor: 'rgba(0,0,0,0.2)',
+    shadowBlur: 4,
+  },
 }
 
 @tag('shapes-tool')
@@ -34,7 +48,7 @@ export default class Shapes extends Component<Record<string, never>, ShapesState
     })
 
     // 订阅状态变化
-    this.unsubscribe = toolbarState.subscribe((activeTool: ToolType) => {
+    this.unsubscribe = toolbarState.subscribe((activeTool: LocalToolType) => {
       const isShapeToolActive = ['shapes', 'rectangle', 'circle', 'triangle', 'line'].includes(
         activeTool || ''
       )
@@ -74,7 +88,7 @@ export default class Shapes extends Component<Record<string, never>, ShapesState
 
   handleShapeSelect = (shapeType: string) => {
     // 设置选中的形状类型
-    toolbarState.setActiveTool(shapeType as ToolType)
+    toolbarState.setActiveTool(shapeType as LocalToolType)
 
     // 触发工具变化事件，包含形状类型信息
     const event = new CustomEvent('tool-changed', {
@@ -82,7 +96,7 @@ export default class Shapes extends Component<Record<string, never>, ShapesState
       bubbles: true,
     })
     document.dispatchEvent(event)
-
+    Path.startDrawing(TRIANGLE_SHAPE)
     // 更新选中的形状并关闭下拉列表
     this.setState({
       showDropdown: false,
@@ -160,17 +174,15 @@ export default class Shapes extends Component<Record<string, never>, ShapesState
       <div className="shapes-tool-container">
         <div className={`shapes-tool ${isActive ? 'active' : ''}`} onClick={this.handleClick}>
           <svg
-            width="32"
-            height="32"
+            className="icon"
             viewBox="0 0 117 117"
             fill="none"
             xmlns="http://www.w3.org/2000/svg"
           >
             {this.getShapeIcon(selectedShape)}
           </svg>
+          <span>图形</span>
           <svg
-            width="16"
-            height="16"
             viewBox="0 0 60 60"
             fill="none"
             xmlns="http://www.w3.org/2000/svg"
@@ -186,15 +198,9 @@ export default class Shapes extends Component<Record<string, never>, ShapesState
         </div>
 
         {showDropdown && (
-          <div className="shapes-dropdown">
+          <div className="dropdown-menu">
             <div className="dropdown-item" onClick={() => this.handleShapeSelect('rectangle')}>
-              <svg
-                width="20"
-                height="20"
-                viewBox="0 0 24 24"
-                fill="none"
-                xmlns="http://www.w3.org/2000/svg"
-              >
+              <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
                 <rect
                   x="3"
                   y="6"
@@ -208,37 +214,19 @@ export default class Shapes extends Component<Record<string, never>, ShapesState
               <span>矩形</span>
             </div>
             <div className="dropdown-item" onClick={() => this.handleShapeSelect('circle')}>
-              <svg
-                width="20"
-                height="20"
-                viewBox="0 0 24 24"
-                fill="none"
-                xmlns="http://www.w3.org/2000/svg"
-              >
+              <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
                 <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="2" fill="none" />
               </svg>
               <span>圆形</span>
             </div>
             <div className="dropdown-item" onClick={() => this.handleShapeSelect('triangle')}>
-              <svg
-                width="20"
-                height="20"
-                viewBox="0 0 24 24"
-                fill="none"
-                xmlns="http://www.w3.org/2000/svg"
-              >
+              <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
                 <path d="M12 2 L22 20 L2 20 Z" stroke="currentColor" strokeWidth="2" fill="none" />
               </svg>
               <span>三角形</span>
             </div>
             <div className="dropdown-item" onClick={() => this.handleShapeSelect('line')}>
-              <svg
-                width="20"
-                height="20"
-                viewBox="0 0 24 24"
-                fill="none"
-                xmlns="http://www.w3.org/2000/svg"
-              >
+              <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
                 <line x1="3" y1="21" x2="21" y2="3" stroke="currentColor" strokeWidth="2" />
               </svg>
               <span>直线</span>
