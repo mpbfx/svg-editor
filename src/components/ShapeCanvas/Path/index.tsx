@@ -2,7 +2,7 @@
 import Konva from 'konva'
 import { Component, tag } from 'omi'
 
-import Path from './path'
+import Path from '../Path/path'
 
 // 三角形定义（宽60，高52）
 const TRIANGLE_SHAPE = {
@@ -32,7 +32,6 @@ const RECTANGLE_SHAPE = {
   },
 }
 
-
 // 圆形（使用椭圆近似，基准宽60高52）
 const CIRCLE_SHAPE = {
   id: 'circle-1',
@@ -60,7 +59,6 @@ const LINE_SHAPE = {
     shadowBlur: 0,
   },
 }
-
 
 type AppState = Record<never, never>
 
@@ -116,7 +114,6 @@ export default class App extends Component<AppState> {
             <div className="flex gap-2 mb-4">
               <button
                 onClick={() => {
-
                   if (!Path.startDrawing) return
                   Path.startDrawing(RECTANGLE_SHAPE)
                 }}
