@@ -113,12 +113,33 @@ export class Path {
         this.transformer?.nodes([])
         this.selectedShape = null // ✅ 清空选中引用
         this.emitSelectionChange()
-      } else if (target instanceof Konva.Path && target.name() === 'custom-path') {
-        // 选中自定义路径
+      } else if (
+        target instanceof Konva.Path &&
+        (target.name() === 'custom-path' ||
+          (typeof target.hasName === 'function' && target.hasName('shape')))
+      ) {
+        // 选中自定义路径或钢笔创建的路径（命名为 'shape'）
         this.transformer?.nodes([target])
         this.selectedShape = target // ✅ 保存选中图形引用
+        // 绑定移动/变换事件，推动属性面板实时更新
+        this.bindEvents(target)
 
         this.emitSelectionChange()
+      }
+    })
+
+    // 兼容外部钢笔触发的选择事件
+    document.addEventListener('external-select', (ev: Event) => {
+      const ce = ev as CustomEvent<{ nodeId: string }>
+      const nodeId = ce?.detail?.nodeId
+      if (!nodeId || !this.layer || !this.transformer) return
+      const node = this.layer.findOne(`#${nodeId}`)
+      if (node && node instanceof Konva.Path) {
+        this.transformer.nodes([node])
+        this.selectedShape = node
+        this.bindEvents(node)
+        this.emitSelectionChange()
+        this.layer.draw()
       }
     })
   }
