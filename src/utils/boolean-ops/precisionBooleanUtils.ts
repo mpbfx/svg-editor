@@ -247,8 +247,40 @@ export class PrecisionBooleanUtils {
       result = polygonClipping[opType](...(polygons as [PCPolygon, ...PCPolygon[]]))
     }
 
-    const rawPathData = this.multiPolygonToPath(result)
-    const bounds = this.calculatePathBounds(result)
+
+    // --- Path Simplification Start ---
+    let finalResultPolygon = result
+    if (isSimplificationEnabled.value && result.length > 0) {
+      try {
+        finalResultPolygon = result.map(polygon =>
+          polygon.map(ring => {
+            if (ring.length < 3) return ring
+            const pointsToSimplify = ring.map(p => ({ x: p[0], y: p[1] }))
+            const simplifiedPoints = simplify(pointsToSimplify, simplificationTolerance.value, true)
+            return simplifiedPoints.map(p => [p.x, p.y])
+          })
+        )
+      } catch {
+        finalResultPolygon = result
+      }
+    }
+    // --- Path Simplification End ---
+
+    const rawPathData = this.multiPolygonToPath(finalResultPolygon)
+
+    // 增加空结果判断
+    if (rawPathData.trim() === '') {
+      return {
+        success: false,
+        pathData: '',
+        error: `${this.getOperationChineseName(opType)}运算结果为空或无有效内容`,
+        operationType: opType,
+        inputShapes: shapes,
+        timestamp: Date.now(),
+      }
+    }
+    const bounds = this.calculatePathBounds(finalResultPolygon)
+
 
     const successResult: BooleanResult = {
       success: true,
