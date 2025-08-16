@@ -7,7 +7,7 @@
 import Konva from 'konva'
 import { tag, Component } from 'omi'
 
-import PenTool from './PenTool'
+import PenTool from '.'
 import './PenToolPropertyPanel'
 import './Canvas'
 
