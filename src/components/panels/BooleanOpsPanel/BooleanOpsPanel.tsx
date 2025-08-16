@@ -3,10 +3,10 @@ import { tag, Component } from 'omi'
 
 import PathProcessPanel from '../PathProcessPanel'
 
+import { BooleanOpType, BooleanResult } from '@/types'
+import { performPrecisionBooleanOperation } from '@/service/boolean-ops'
 import { booleanOpShortcutManager } from '@/service/shortcuts'
 import { isSimplificationEnabled, simplificationTolerance } from '@/store/uiState'
-import { BooleanOpType, BooleanResult } from '@/types'
-import { PrecisionBooleanUtils } from '@/utils/boolean-ops/precisionBooleanUtils'
 
 interface TransformData {
   position: { x: number; y: number }
@@ -54,6 +54,17 @@ interface BooleanOpsPanelState {
   // 吸附和辅助线控制
   snapEnabled: boolean
   guidesEnabled: boolean
+  // 性能监控数据
+  isOperating: boolean
+  operationStartTime: number | null
+  lastOperationDuration: number | null
+  operationHistory: Array<{
+    operation: string
+    duration: number
+    timestamp: number
+    complexityScore?: number
+    timeout?: boolean
+  }>
 }
 
 @tag('boolean-ops-panel')
@@ -91,6 +102,22 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
       border-color: #0ea5e9 !important;
       background-color: #f0f9ff !important;
     }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.5; }
+    }
+
+    @keyframes shimmer {
+      0% { background-position: -200px 0; }
+      100% { background-position: 200px 0; }
+    }
+
+    .performance-shimmer {
+      background: linear-gradient(90deg, #fef3c7 0%, #fbbf24 50%, #fef3c7 100%);
+      background-size: 200px 100%;
+      animation: shimmer 2s infinite;
+    }
   `
   state: BooleanOpsPanelState = {
     message: '布尔运算面板已加载',
@@ -109,6 +136,11 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
     // 初始化吸附和辅助线状态
     snapEnabled: true,
     guidesEnabled: true,
+    // 初始化性能监控数据
+    isOperating: false,
+    operationStartTime: null,
+    lastOperationDuration: null,
+    operationHistory: []
   }
 
   private keydownHandler?: (e: KeyboardEvent) => void
@@ -126,32 +158,91 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
       return
     }
 
+    // 映射操作类型
+    if (!operationType) {
+      this.state.message = '不支持的操作类型'
+      this.update()
+      return
+    }
+
+    // 开始性能监控
+    this.state.isOperating = true
+    this.state.operationStartTime = performance.now()
     this.state.message = `正在执行${operationType}运算...`
     this.update()
 
     try {
-      const result: BooleanResult =
-        selectedShapes.length === 2
-          ? PrecisionBooleanUtils.performPrecisionBooleanOperation(
-              selectedShapes[0],
-              selectedShapes[1],
-              operationType
-            )
-          : PrecisionBooleanUtils.performBatchBooleanOperation(selectedShapes, operationType)
+      // 目前只支持两个图形的布尔运算
+      if (selectedShapes.length !== 2) {
+        this.state.message = '目前仅支持两个图形的布尔运算'
+        this.state.isOperating = false
+        this.state.operationStartTime = null
+        this.update()
+        return
+      }
+
+      // 使用service层的布尔运算函数
+      const result = await performPrecisionBooleanOperation(
+        selectedShapes[0],
+        selectedShapes[1],
+        operationType
+      )
+
+      // 记录操作完成时间
+      const endTime = performance.now()
+      const duration = this.state.operationStartTime ? endTime - this.state.operationStartTime : 0
+      this.state.lastOperationDuration = duration
+      this.state.isOperating = false
+      this.state.operationStartTime = null
+
+      // 添加到操作历史
+      this.state.operationHistory.unshift({
+        operation: operationType,
+        duration: duration,
+        timestamp: Date.now(),
+        complexityScore: result.complexityScore,
+        timeout: result.timeout
+      })
+
+      // 保持历史记录不超过10条
+      if (this.state.operationHistory.length > 10) {
+        this.state.operationHistory = this.state.operationHistory.slice(0, 10)
+      }
 
       if (result.success && result.resultShape) {
         this.createResultShape(result.resultShape)
-        this.state.message = `${operationType}运算完成！查看绿色结果图形`
+        
+        // 显示结果消息，包含性能信息
+        let message = `${operationType}运算完成！`
+        if (result.timeout) {
+          message += ` (${duration.toFixed(0)}ms - 超时简化)`
+        } else {
+          message += ` (${duration.toFixed(0)}ms)`
+        }
+        if (result.complexityScore !== undefined) {
+          message += ` 复杂度: ${result.complexityScore.toFixed(1)}`
+        }
+        
+        this.state.message = message
         this.state.lastBooleanResult = result
         this.update()
 
         // 布尔运算完成后自动清除选择，为下次运算做准备
         this.clearSelection()
       } else {
-        this.state.message = `${operationType}运算失败: ${result.error}`
+        console.error('❌ 布尔运算失败:', result.error)
+        let errorMessage = `${operationType}运算失败: ${result.error}`
+        if (result.timeout) {
+          errorMessage += ` (${duration.toFixed(0)}ms - 超时)`
+        }
+        this.state.message = errorMessage
         this.update()
       }
     } catch (error) {
+      // 重置性能监控状态
+      this.state.isOperating = false
+      this.state.operationStartTime = null
+      
       const errorMsg = error instanceof Error ? error.message : '未知错误'
       this.state.message = `运算失败: ${errorMsg}`
       this.update()
@@ -457,6 +548,73 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
           </div>
         </div>
 
+        {/* 性能监控显示 */}
+        <div style="background: #fef3c7; border: 1px solid #f59e0b; padding: 12px; border-radius: 8px; margin-bottom: 16px;">
+          <div style="display: flex; align-items: center; margin-bottom: 8px;">
+            <h3 style="font-size: 16px; font-weight: 600; color: #92400e; margin: 0; flex-grow: 1;">
+              ⚡ 性能监控
+            </h3>
+            {this.state.isOperating && (
+              <span style="font-size: 12px; color: #f59e0b; animation: pulse 2s infinite;">
+                🔄 运算中...
+              </span>
+            )}
+          </div>
+
+          {/* 当前操作状态 */}
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px;">
+            <div style="background: white; padding: 6px 8px; border-radius: 4px; border: 1px solid #fbbf24;">
+              <div style="font-size: 11px; color: #92400e; font-weight: 600;">当前状态</div>
+              <div style="font-size: 14px; color: #92400e;">
+                {this.state.isOperating ? '运算中' : '空闲'}
+              </div>
+            </div>
+            <div style="background: white; padding: 6px 8px; border-radius: 4px; border: 1px solid #fbbf24;">
+              <div style="font-size: 11px; color: #92400e; font-weight: 600;">上次耗时</div>
+              <div style="font-size: 14px; color: #92400e;">
+                {this.state.lastOperationDuration !== null 
+                  ? `${this.state.lastOperationDuration.toFixed(0)}ms` 
+                  : '无数据'}
+              </div>
+            </div>
+          </div>
+
+          {/* 最近操作历史 */}
+          {this.state.operationHistory.length > 0 && (
+            <div style="margin-top: 8px;">
+              <div style="font-size: 12px; color: #92400e; font-weight: 600; margin-bottom: 4px;">
+                最近操作记录:
+              </div>
+              <div style="max-height: 120px; overflow-y: auto; background: white; border-radius: 4px; padding: 6px;">
+                {this.state.operationHistory.slice(0, 5).map((record, index) => {
+                  const timeColor = record.timeout ? '#dc2626' : record.duration > 300 ? '#f59e0b' : '#059669'
+                  const complexityColor = record.complexityScore && record.complexityScore > 70 ? '#dc2626' : 
+                                        record.complexityScore && record.complexityScore > 40 ? '#f59e0b' : '#059669'
+                  
+                  return (
+                    <div key={index} style="display: flex; justify-content: space-between; align-items: center; padding: 2px 0; border-bottom: 1px solid #f3f4f6;">
+                      <span style="font-size: 11px; color: #6b7280; flex: 1;">
+                        {record.operation}
+                      </span>
+                      <div style="display: flex; align-items: center; gap: 4px;">
+                        <span style={`font-size: 11px; color: ${timeColor}; font-weight: 500;`}>
+                          {record.duration.toFixed(0)}ms
+                          {record.timeout && ' (超时)'}
+                        </span>
+                        {record.complexityScore !== undefined && (
+                          <span style={`font-size: 10px; color: ${complexityColor};`}>
+                            复杂度: {record.complexityScore.toFixed(0)}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+
         {/* 变换数据展示区域 */}
         {this.state.currentTransformData && (
           <div
@@ -622,7 +780,10 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
               type="checkbox"
               id="simplification-toggle"
               checked={isSimplificationEnabled.value}
-              onChange={e => (isSimplificationEnabled.value = e.target.checked)}
+              onChange={e => {
+                const target = e.target as HTMLInputElement
+                isSimplificationEnabled.value = target.checked
+              }}
               style="margin-right: 8px;"
             />
             <label for="simplification-toggle" style="font-size: 14px; color: #374151;">
@@ -636,7 +797,10 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
               max="10"
               step="0.1"
               value={simplificationTolerance.value}
-              onInput={e => (simplificationTolerance.value = parseFloat(e.target.value))}
+              onInput={e => {
+                const target = e.target as HTMLInputElement
+                simplificationTolerance.value = parseFloat(target.value)
+              }}
               disabled={!isSimplificationEnabled.value}
               style="width: 100%;"
             />
@@ -948,7 +1112,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
   override installed() {
     // 监听选择状态变化
     this.selectionChangeHandler = (e: CustomEvent) => {
-      const { selectedShapes, canPerformBoolean, selectedShapeCount } = e.detail
+      const { selectedShapes, selectedShapeCount } = e.detail
 
       this.state.canPerformBoolean = selectedShapeCount >= 2
       this.state.selectedShapeCount = selectedShapeCount
