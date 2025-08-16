@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { ShapeObject, BooleanResult } from '@/types'
 import { AdvancedBooleanUtils } from '@/utils/boolean-ops/advancedBooleanUtils'
 import { StableBooleanUtils } from '@/utils/boolean-ops/stableBooleanUtils'
