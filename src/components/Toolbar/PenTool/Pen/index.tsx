@@ -6,24 +6,6 @@
  */
 import Konva from 'konva'
 import { tag, Component, effect, computed } from 'omi'
-import cssString from '@/components/toolbar/PenTool/PenTool.css?raw'
-import { toolbarState, type LocalToolType } from '@/components/toolbar/ToolbarState'
-import {
-  penPathPoints,
-  penCompletedPaths,
-  penMode,
-  penSelectedPointIndex,
-  penDragState,
-  penIsDrawing,
-  penPathClosed,
-  penHoverPreviewPoint,
-  penHoveredPathIndex,
-  penStrokeWidth,
-  penDashPreset,
-  penDashArray,
-  penHandlesSymmetryMode,
-  setPenToolInstance,
-} from '@/store'
 
 import {
   handleCanvasMouseDown,
@@ -72,6 +54,25 @@ import type {
   HoverPreviewPoint,
   HoveredPathIndex,
 } from './types'
+
+import cssString from '@/components/toolbar/PenTool/PenTool.css?raw'
+import { toolbarState, type LocalToolType } from '@/components/toolbar/ToolbarState'
+import {
+  penPathPoints,
+  penCompletedPaths,
+  penMode,
+  penSelectedPointIndex,
+  penDragState,
+  penIsDrawing,
+  penPathClosed,
+  penHoverPreviewPoint,
+  penHoveredPathIndex,
+  penStrokeWidth,
+  penDashPreset,
+  penDashArray,
+  penHandlesSymmetryMode,
+  setPenToolInstance,
+} from '@/store'
 
 interface PenToolState {
   isActive: boolean
@@ -275,7 +276,6 @@ export default class PenTool extends Component<PenToolProps> {
     }
   }
 
-
   override installed() {
     // 注册全局实例，供 store 动作调用
     setPenToolInstance(this)
@@ -387,17 +387,17 @@ export default class PenTool extends Component<PenToolProps> {
           e.preventDefault()
           // 切换到钢笔工具并载入编辑
           toolbarState.setActiveTool('pen')
-          
+
           // 标记为编辑现有节点并隐藏原节点
           this.editingNode = node
           node.visible(false)
           const layerOfNode = node.getLayer ? node.getLayer() : null
           ;(layerOfNode || this.layer)?.draw()
-          
+
           // 使用绝对变换矩阵处理复合变换（位移+缩放+旋转）
           const absoluteTransform = node.getAbsoluteTransform()
           const adjustedPoints = transformPathPoints(penPoints, absoluteTransform)
-          
+
           this.loadForEditing(adjustedPoints, penClosed)
           // 取消当前选择
           if (transformer) {
@@ -525,7 +525,7 @@ export default class PenTool extends Component<PenToolProps> {
       // 统一转为坐标与原生事件
       const pos = this.stage!.getPointerPosition()
       if (pos) {
-        const nativeEvt = (e.evt as unknown) as MouseEvent
+        const nativeEvt = e.evt as unknown as MouseEvent
         nativeEvt.preventDefault?.()
         this.handleCanvasMouseDown(pos, nativeEvt)
       }
@@ -533,14 +533,14 @@ export default class PenTool extends Component<PenToolProps> {
     this.handleStageMouseMove = e => {
       const pos = this.stage!.getPointerPosition()
       if (pos) {
-        const nativeEvt = (e.evt as unknown) as MouseEvent
+        const nativeEvt = e.evt as unknown as MouseEvent
         this.handleCanvasMouseMove(pos, nativeEvt)
       }
     }
     this.handleStageMouseUp = e => {
       const pos = this.stage!.getPointerPosition()
       if (pos) {
-        const nativeEvt = (e.evt as unknown) as MouseEvent
+        const nativeEvt = e.evt as unknown as MouseEvent
         this.handleCanvasMouseUp(pos, nativeEvt)
       }
     }
@@ -1103,15 +1103,11 @@ export default class PenTool extends Component<PenToolProps> {
         const relativePoints = payload.points.map(p => {
           // 逆变换主坐标点
           const relativePoint = inverseTransform.point({ x: p.x, y: p.y })
-          
+
           // 逆变换控制点
-          const relativeCp1 = p.cp1 
-            ? inverseTransform.point({ x: p.cp1.x, y: p.cp1.y })
-            : undefined
-          const relativeCp2 = p.cp2 
-            ? inverseTransform.point({ x: p.cp2.x, y: p.cp2.y })
-            : undefined
-          
+          const relativeCp1 = p.cp1 ? inverseTransform.point({ x: p.cp1.x, y: p.cp1.y }) : undefined
+          const relativeCp2 = p.cp2 ? inverseTransform.point({ x: p.cp2.x, y: p.cp2.y }) : undefined
+
           return {
             ...p,
             x: relativePoint.x,
@@ -1137,7 +1133,9 @@ export default class PenTool extends Component<PenToolProps> {
         this.layer.draw()
 
         // 通知 Canvas 选择该节点，并切回选择工具
-        const selectEvent = new CustomEvent('external-select', { detail: { nodeId: this.editingNode.id() } })
+        const selectEvent = new CustomEvent('external-select', {
+          detail: { nodeId: this.editingNode.id() },
+        })
         document.dispatchEvent(selectEvent)
         toolbarState.setActiveTool('move')
 
@@ -1145,7 +1143,7 @@ export default class PenTool extends Component<PenToolProps> {
         this.mode.value = 'create' // 重置内部模式
         this.selectedPointIndex.value = null
         this.clearPathHover() // 清理预览点和悬浮状态
-        
+
         // 清空内部编辑路径状态（在更新节点后清理）
         this.pathPoints.value = []
         this.pathClosed.value = false
@@ -1199,7 +1197,7 @@ export default class PenTool extends Component<PenToolProps> {
         })
         // 附加可编辑元数据，存储相对于节点原点的坐标（因为节点创建时position为(0,0)）
         ;(node as any).setAttrs({ penPoints: payload.points, penClosed: payload.closed })
-        
+
         // 双击进入编辑模式
         node.on('dblclick dbltap', () => {
           const attrs = (node as any).attrs || {}
@@ -1220,11 +1218,11 @@ export default class PenTool extends Component<PenToolProps> {
               this.shapes.hoverPreviewPointShape.visible(false)
               this.shapes.previewLine.visible(false)
             }
-            
+
             // 使用绝对变换矩阵处理复合变换（位移+缩放+旋转）
             const absoluteTransform = node.getAbsoluteTransform()
             const adjustedPoints = transformPathPoints(points, absoluteTransform)
-            
+
             this.loadForEditing(adjustedPoints, closed)
             // 取消当前选择
             const transformer = this.layer!.findOne<Konva.Transformer>('Transformer')
@@ -1286,7 +1284,11 @@ export default class PenTool extends Component<PenToolProps> {
 
         // 通知 Canvas 更新选择状态（让侧边面板等联动）
         const selEvent = new CustomEvent('selection-changed', {
-          detail: { selectedShapes: [{ id: node.id(), type: 'path' }], canPerformBoolean: false, selectedShapeCount: 1 },
+          detail: {
+            selectedShapes: [{ id: node.id(), type: 'path' }],
+            canPerformBoolean: false,
+            selectedShapeCount: 1,
+          },
         })
         document.dispatchEvent(selEvent)
 
