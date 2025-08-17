@@ -119,6 +119,8 @@ export interface PenContext {
   strokeWidthState: { value: number }
   dashPreset: { value: DashPreset }
   handlesSymmetryMode: { value: HandlesSymmetryMode }
+  // ESC 结束当前子路径后，下一次点击以 M 开启新子路径
+  subpathBreakPending?: { value: boolean }
 
   // Konva 实例
   stage: Konva.Stage | null

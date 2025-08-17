@@ -127,6 +127,9 @@ export default class PenTool extends Component<PenToolProps> {
   // 悬浮预览点状态
   hoverPreviewPoint = penHoverPreviewPoint
 
+  // ESC 后开启新子路径的等待标记（局部信号）
+  private subpathBreakPending = { value: false }
+
   // 线条样式状态
   strokeWidthState = penStrokeWidth
   dashPreset = penDashPreset
@@ -250,6 +253,7 @@ export default class PenTool extends Component<PenToolProps> {
       strokeWidthState: this.strokeWidthState,
       dashPreset: this.dashPreset,
       handlesSymmetryMode: this.handlesSymmetryMode,
+      subpathBreakPending: this.subpathBreakPending,
 
       // Konva 实例
       stage: this.stage,
@@ -305,8 +309,9 @@ export default class PenTool extends Component<PenToolProps> {
           // 重新显示钢笔工具的覆盖形状（上一次退出时可能被隐藏）
           if (this.shapes) {
             this.shapes.pathShape.visible(true)
-            this.shapes.highlightShape.visible(true)
-            this.shapes.hoverHighlightShape.visible(true)
+            // 高亮与悬浮高亮在无选择/悬浮时应保持隐藏
+            this.shapes.highlightShape.visible(false)
+            this.shapes.hoverHighlightShape.visible(false)
             // 预览点与预览线仅在需要时显示，这里确保它们默认隐藏
             this.shapes.hoverPreviewPointShape.visible(false)
             this.shapes.previewLine.visible(false)
@@ -314,18 +319,28 @@ export default class PenTool extends Component<PenToolProps> {
             this.shapes.controlGripsGroup.visible(true)
             this.shapes.segmentHitGroup.visible(true)
             this.shapes.segmentHitGroup.listening(true)
+            // 清空高亮数据，避免残留
+            this.shapes.highlightShape.data('')
+            this.shapes.hoverHighlightShape.data('')
           }
           // 清空悬浮/预览状态，避免残留
           this.hoverPreviewPoint.value = null
           this.hoveredPathIndex.value = null
+          // 重置渲染缓存，确保后续更新不使用旧数据
+          this.renderCache.lastHighlightData = ''
+          this.renderCache.lastHoverHighlightData = ''
+          // 触发一次可视化同步，按当前状态决定是否展示高亮
+          this.updateHighlightPath()
+          this.updateHoverHighlightPath()
           this.updateHoverPreviewPoint()
-          if (this.layer) this.layer.draw()
+          this.requestDraw()
         } else {
           // 关闭时解绑舞台事件
           this.unbindStageEvents()
           // 若有隐藏的编辑目标，恢复显示并清理编辑态
           if (this.editingNode) {
             try {
+              this.editingNode.setAttr('penEditingHidden', false)
               this.editingNode.visible(true)
               const layerOfNode = this.editingNode.getLayer ? this.editingNode.getLayer() : null
               ;(layerOfNode || this.layer)?.draw()
@@ -390,13 +405,20 @@ export default class PenTool extends Component<PenToolProps> {
 
           // 标记为编辑现有节点并隐藏原节点
           this.editingNode = node
+          node.setAttr('penEditingHidden', true)
           node.visible(false)
           const layerOfNode = node.getLayer ? node.getLayer() : null
           ;(layerOfNode || this.layer)?.draw()
 
-          // 使用绝对变换矩阵处理复合变换（位移+缩放+旋转）
-          const absoluteTransform = node.getAbsoluteTransform()
-          const adjustedPoints = transformPathPoints(penPoints, absoluteTransform)
+          // 使用相对图层的变换矩阵（节点→图层），避免叠加舞台缩放
+          const adjustedTransform = this.layer
+            ? this.layer
+                .getAbsoluteTransform()
+                .copy()
+                .invert()
+                .multiply(node.getAbsoluteTransform())
+            : node.getTransform()
+          const adjustedPoints = transformPathPoints(penPoints, adjustedTransform)
 
           this.loadForEditing(adjustedPoints, penClosed)
           // 取消当前选择
@@ -424,6 +446,7 @@ export default class PenTool extends Component<PenToolProps> {
     // 若有隐藏的编辑目标，组件卸载时确保恢复
     if (this.editingNode) {
       try {
+        this.editingNode.setAttr('penEditingHidden', false)
         this.editingNode.visible(true)
         if (this.layer) this.layer.draw()
       } finally {
@@ -1097,9 +1120,9 @@ export default class PenTool extends Component<PenToolProps> {
     try {
       // 若当前正在编辑既有节点，则直接更新该节点，避免创建重复路径
       if (this.editingNode && this.layer) {
-        // 使用逆变换将编辑后的绝对坐标转换回相对坐标
-        const absoluteTransform = this.editingNode.getAbsoluteTransform()
-        const inverseTransform = absoluteTransform.copy().invert()
+        // 使用节点相对图层的逆变换将图层坐标转换回节点局部坐标
+        const nodeLocalTransform = this.editingNode.getTransform()
+        const inverseTransform = nodeLocalTransform.copy().invert()
         const relativePoints = payload.points.map(p => {
           // 逆变换主坐标点
           const relativePoint = inverseTransform.point({ x: p.x, y: p.y })
@@ -1129,6 +1152,7 @@ export default class PenTool extends Component<PenToolProps> {
           strokeWidth: this.strokeWidthState.value,
           dash: this.dashArray.value,
         })
+        this.editingNode.setAttr('penEditingHidden', false)
         this.editingNode.visible(true)
         this.layer.draw()
 
@@ -1208,6 +1232,7 @@ export default class PenTool extends Component<PenToolProps> {
             toolbarState.setActiveTool('pen')
             // 标记为编辑现有节点并隐藏原节点，避免与内部编辑视图重复
             this.editingNode = node
+            node.setAttr('penEditingHidden', true)
             node.visible(false)
             const layerOfNode = node.getLayer ? node.getLayer() : null
             ;(layerOfNode || this.layer)?.draw()
@@ -1219,9 +1244,15 @@ export default class PenTool extends Component<PenToolProps> {
               this.shapes.previewLine.visible(false)
             }
 
-            // 使用绝对变换矩阵处理复合变换（位移+缩放+旋转）
-            const absoluteTransform = node.getAbsoluteTransform()
-            const adjustedPoints = transformPathPoints(points, absoluteTransform)
+            // 使用相对图层的变换矩阵（节点→图层），避免叠加舞台缩放
+            const adjustedTransform = this.layer
+              ? this.layer
+                  .getAbsoluteTransform()
+                  .copy()
+                  .invert()
+                  .multiply(node.getAbsoluteTransform())
+              : node.getTransform()
+            const adjustedPoints = transformPathPoints(points, adjustedTransform)
 
             this.loadForEditing(adjustedPoints, closed)
             // 取消当前选择
@@ -1246,6 +1277,7 @@ export default class PenTool extends Component<PenToolProps> {
             toolbarState.setActiveTool('pen')
             // 标记为编辑现有节点并隐藏
             this.editingNode = node
+            node.setAttr('penEditingHidden', true)
             node.visible(false)
             const layerOfNode2 = node.getLayer ? node.getLayer() : null
             ;(layerOfNode2 || this.layer)?.draw()
@@ -1257,9 +1289,15 @@ export default class PenTool extends Component<PenToolProps> {
               this.shapes.previewLine.visible(false)
             }
 
-            // 使用绝对变换矩阵处理复合变换（位移+缩放+旋转）
-            const absoluteTransform = node.getAbsoluteTransform()
-            const adjustedPoints = transformPathPoints(points, absoluteTransform)
+            // 使用相对图层的变换矩阵（节点→图层），避免叠加舞台缩放
+            const adjustedTransform = this.layer
+              ? this.layer
+                  .getAbsoluteTransform()
+                  .copy()
+                  .invert()
+                  .multiply(node.getAbsoluteTransform())
+              : node.getTransform()
+            const adjustedPoints = transformPathPoints(points, adjustedTransform)
 
             this.loadForEditing(adjustedPoints, closed)
             transformer.nodes([])
