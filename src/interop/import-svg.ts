@@ -1,118 +1,197 @@
-import type { ElementData, Transform } from '@/store'
+// 入口：把 SVG 文本解析为 Shape[] → 映射为 ElementData → 一次性写入 Store（带历史）
+import type { ElementData, Transform } from '@/store/types'
+import type { Matrix } from '@/utils/svg-parser/transform'
 import type { Shape, ParseOptions } from '@/utils/svg-parser/types'
 
 import { executeWithHistory, addElement } from '@/store'
 import { parseSVGString } from '@/utils/svg-parser'
+import { parseTransformToMatrix, decomposeMatrix } from '@/utils/svg-parser/transform'
 
-// 1) Shape.type -> ElementData.type
+// Shape.type → ElementData.type 映射
 function mapType(t: Shape['type']): ElementData['type'] | null {
   if (t === 'rect') return 'rectangle'
   if (t === 'circle') return 'circle'
   if (t === 'line') return 'line'
   if (t === 'path') return 'path'
-  return null // 其他类型（如尚未支持）暂不导入
+  if (t === 'text') return 'text'
+  return null
 }
 
-// 2) 解析 transform（支持 translate/scale/rotate/matrix）
-function parseTransformString(s?: string): Transform {
-  const out: Transform = { x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1 }
-  if (!s || !s.trim()) return out
+// 解析 transform 属性 → 计算 2D 仿射矩阵 → 分解得到 (x, y, rotation, scale)
+function buildTransformFromAttr(a: Record<string, unknown>): {
+  transform: Transform
+  matrix: Matrix | null
+} {
+  const raw = typeof a.transform === 'string' ? a.transform : ''
+  if (!raw.trim()) {
+    return { transform: { x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1 }, matrix: null }
+  }
+  const M = parseTransformToMatrix(raw)
+  const { x, y, rotation, scaleX, scaleY } = decomposeMatrix(M)
+  return { transform: { x, y, rotation, scaleX, scaleY }, matrix: M }
+}
 
-  // matrix(a b c d e f)
-  s.replace(
-    /matrix\(\s*([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s*\)/g,
-    (_m, A, B, C, D, E, F) => {
-      const a = +A,
-        b = +B,
-        c = +C,
-        d = +D,
-        e = +E,
-        f = +F
-      const scaleX = Math.hypot(a, b) || 1
-      const rotation = (Math.atan2(b, a) * 180) / Math.PI
-      const det = a * d - b * c
-      const scaleY = det / scaleX || 1
-      out.x += e
-      out.y += f
-      out.scaleX *= scaleX
-      out.scaleY *= scaleY
-      out.rotation += rotation
-      return ''
-    }
-  )
+// 将解析层的 Shape → 渲染/状态层的 ElementData（统一收口）
+// ---------- 辅助类型 ----------
+type AttrsMap = Record<string, unknown>
 
-  // translate(tx, ty?)
-  s.replace(/translate\(\s*([-\d.]+)(?:[ ,]\s*([-\d.]+))?\s*\)/g, (_m, TX, TY) => {
-    out.x += +TX
-    out.y += +(TY ?? 0)
-    return ''
-  })
+const isFiniteNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 
-  // scale(sx, sy?)
-  s.replace(/scale\(\s*([-\d.]+)(?:[ ,]\s*([-\d.]+))?\s*\)/g, (_m, SX, SY) => {
-    const sx = +SX,
-      sy = +(SY ?? SX)
-    out.scaleX *= sx
-    out.scaleY *= sy
-    return ''
-  })
+const toNum = (v: unknown): number | undefined => {
+  if (isFiniteNumber(v)) return v
+  if (typeof v === 'string') {
+    const n = Number(v.trim().replace(/px$/i, ''))
+    return Number.isFinite(n) ? n : undefined
+  }
+  return undefined
+}
 
-  // rotate(angle[, cx, cy]) —— 这里忽略旋转中心（如需高保真，可后续补偿）
-  s.replace(/rotate\(\s*([-\d.]+)(?:[ ,]\s*([-\d.]+)\s*,?\s*([-\d.]+))?\s*\)/g, (_m, A) => {
-    out.rotation += +A
-    return ''
-  })
+const toPrimitive = (v: unknown): string | number | boolean | undefined => {
+  if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') return v
+  return undefined
+}
 
+const getString = (a: AttrsMap, key: string): string | undefined => {
+  const v = a[key]
+  return typeof v === 'string' ? v : undefined
+}
+
+const getNumber = (a: AttrsMap, key: string): number | undefined => toNum(a[key])
+
+// 解析 text-anchor，只允许 'start' | 'middle' | 'end'
+const getTextAnchor = (a: AttrsMap, key: string): 'start' | 'middle' | 'end' => {
+  const v = a[key]
+  return v === 'middle' || v === 'end' ? v : 'start'
+}
+
+// points 解析：允许 number[] 或 字符串数字数组
+const getPoints = (a: AttrsMap): number[] => {
+  const raw = a.points
+  if (!Array.isArray(raw)) return []
+  const out: number[] = []
+  for (const v of raw) {
+    const n = toNum(v)
+    if (n !== undefined) out.push(n)
+  }
   return out
 }
 
-// 3) Shape -> ElementData（对齐 ElementData 结构）
+// ---------- 主函数：严格类型版 ----------
 function shapeToElement(shape: Shape, layerId: string): ElementData | null {
   const type = mapType(shape.type)
   if (!type) return null
-  const a = shape.attrs || {}
 
-  // transform
-  const t = parseTransformString(typeof a.transform === 'string' ? a.transform : undefined)
-  const transform: Transform = {
-    x: (typeof a.x === 'number' ? a.x : Number(a.x)) + t.x || 0,
-    y: (typeof a.y === 'number' ? a.y : Number(a.y)) + t.y || 0,
-    rotation: t.rotation,
-    scaleX: t.scaleX,
-    scaleY: t.scaleY,
+  const a: AttrsMap = shape.attrs ?? {}
+
+  // 1) 位姿：把 transform 分解的平移与几何锚点合并
+  const { transform: t0, matrix } = buildTransformFromAttr(a)
+
+  // 基础几何锚点（rect/text 使用 x/y；circle 后面会改）
+  let anchorX = getNumber(a, 'x') ?? 0
+  let anchorY = getNumber(a, 'y') ?? 0
+
+  // circle：cx,cy,r -> 左上角(cx-r, cy-r)
+  if (type === 'circle') {
+    const r = getNumber(a, 'radius') ?? getNumber(a, 'r') ?? 0
+    const cx = getNumber(a, 'cx') ?? 0
+    const cy = getNumber(a, 'cy') ?? 0
+    if (cx || cy) {
+      anchorX = cx - r
+      anchorY = cy - r
+    }
   }
 
-  // style（只允许标量）
-  const toPrimitive = (v: unknown) =>
-    typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean' ? v : undefined
+  const transform: Transform = {
+    x: anchorX + t0.x,
+    y: anchorY + t0.y,
+    rotation: t0.rotation,
+    scaleX: t0.scaleX,
+    scaleY: t0.scaleY,
+  }
 
+  // 2) 样式：同时兼容 strokeWidth 与 'stroke-width'
   const style: ElementData['style'] = {}
   const fill = toPrimitive(a.fill)
   if (fill !== undefined) style.fill = fill
+
   const stroke = toPrimitive(a.stroke)
   if (stroke !== undefined) style.stroke = stroke
-  const sw = toPrimitive(a.strokeWidth)
-  if (sw !== undefined) style.strokeWidth = sw
-  const op = toPrimitive(a.opacity)
-  if (op !== undefined) style.opacity = op
 
-  // attrs（允许数组）
+  const strokeWidth =
+    toPrimitive((a as AttrsMap)['strokeWidth']) ?? toPrimitive((a as AttrsMap)['stroke-width'])
+  if (typeof strokeWidth === 'number') style.strokeWidth = strokeWidth
+
+  const opacity = toPrimitive(a.opacity)
+  if (typeof opacity === 'number') style.opacity = opacity
+
+  // 3) 几何 attrs（位置统一在 transform，不重复写 x/y）
   let attrs: ElementData['attrs'] = {}
-  if (type === 'rectangle') {
-    const rx = Number.isFinite(+a.rx!) ? +a.rx! : undefined
-    const ry = Number.isFinite(+a.ry!) ? +a.ry! : undefined
-    attrs = {
-      width: +a.width! || 0,
-      height: +a.height! || 0,
-      ...(rx != null ? { rx } : {}),
-      ...(ry != null ? { ry } : {}),
+
+  switch (type) {
+    case 'rectangle': {
+      const rx = getNumber(a, 'rx')
+      const ry = getNumber(a, 'ry')
+      attrs = {
+        width: getNumber(a, 'width') ?? 0,
+        height: getNumber(a, 'height') ?? 0,
+        ...(rx !== undefined ? { rx } : {}),
+        ...(ry !== undefined ? { ry } : {}),
+      }
+      break
     }
-  } else if (type === 'circle') {
-    attrs = { radius: +a.radius! || 0 }
-  } else if (type === 'line') {
-    attrs = { points: Array.isArray(a.points) ? a.points : [] }
-  } else if (type === 'path') {
-    attrs = { d: typeof a.d === 'string' ? a.d : '' }
+    case 'circle': {
+      const radius = getNumber(a, 'radius') ?? getNumber(a, 'r') ?? 0
+      attrs = { radius }
+      break
+    }
+    case 'line': {
+      const pts = getPoints(a)
+      if (pts.length === 0) {
+        const x1 = getNumber(a, 'x1') ?? 0
+        const y1 = getNumber(a, 'y1') ?? 0
+        const x2 = getNumber(a, 'x2') ?? 0
+        const y2 = getNumber(a, 'y2') ?? 0
+        attrs = { points: [x1, y1, x2, y2] }
+      } else {
+        attrs = { points: pts }
+      }
+      break
+    }
+    case 'path': {
+      const d = getString(a, 'd') ?? ''
+      attrs = { d }
+      break
+    }
+    case 'text': {
+      const text = getString(a, 'text') ?? ''
+      const fontSize = getNumber(a, 'fontSize')
+      const fontFamily = getString(a, 'fontFamily')
+      const fontWeight = getString(a, 'fontWeight')
+      const textAnchor = getTextAnchor(a, 'textAnchor')
+      attrs = {
+        text,
+        textAnchor,
+        ...(fontSize !== undefined ? { fontSize } : {}),
+        ...(fontFamily !== undefined ? { fontFamily } : {}),
+        ...(fontWeight !== undefined ? { fontWeight } : {}),
+      }
+      break
+    }
+  }
+
+  // 4) metadata
+  const metadata: ElementData['metadata'] = {}
+  const source = getString(a, '__source')
+  if (shape.type === 'path' && source === 'ellipse') {
+    const rx = getNumber(a, '__rx')
+    const ry = getNumber(a, '__ry')
+    if (rx !== undefined && ry !== undefined) {
+      metadata.source = 'ellipse'
+      metadata.ellipseR = { rx, ry }
+    }
+  }
+  if (matrix) {
+    metadata.matrix = matrix
   }
 
   return {
@@ -125,11 +204,11 @@ function shapeToElement(shape: Shape, layerId: string): ElementData | null {
     layerId,
     visible: true,
     locked: false,
-    metadata: {},
+    metadata,
   }
 }
 
-// 4) 入口：导入 SVG 文本到 Store（一次历史记录）
+// 公开入口：批量导入（按一次历史记录打包）
 export function importSVGTextIntoStore(
   svgText: string,
   parserOpts: ParseOptions = {
@@ -141,12 +220,17 @@ export function importSVGTextIntoStore(
 ) {
   const { shapes, warnings, meta } = parseSVGString(svgText, parserOpts)
 
+  let imported = 0 //  实际导入计数（避免“解析数”与“落库数”不一致）
   executeWithHistory('导入 SVG', () => {
-    shapes.forEach(s => {
+    for (const s of shapes) {
       const el = shapeToElement(s, layerId)
-      if (el) addElement(el)
-    })
+      if (el) {
+        addElement(el)
+        imported++
+      }
+    }
   })
 
-  return { count: shapes.length, meta, warnings }
+  // 返回“实际导入数”，并附带忽略数量（方便 UI 提示：成功 X，忽略 Y）
+  return { count: imported, ignored: shapes.length - imported, meta, warnings }
 }
