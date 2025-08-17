@@ -816,7 +816,7 @@ function finishEditPath(ctx: PenContext) {
   // 编辑模式：保持当前的闭合状态
   if (ctx.pathPoints.value.length > 0) {
     const currentClosed = ctx.pathClosed.value
-    
+
     ctx.completedPaths.value = [
       ...ctx.completedPaths.value,
       { points: [...ctx.pathPoints.value], closed: currentClosed },
@@ -1118,7 +1118,7 @@ function selectNextPoint(ctx: PenContext, reverse: boolean = false) {
 }
 
 /** 进入编辑模式；若无当前路径，载入最后一条已完成路径 */
-function enterEditMode(ctx: PenContext) {
+function _enterEditMode(ctx: PenContext) {
   // 若当前没有可编辑的路径，尝试从已完成路径中载入最后一条
   if (ctx.pathPoints.value.length === 0 && ctx.completedPaths.value.length > 0) {
     loadCompletedPathForEditing(ctx, ctx.completedPaths.value.length - 1)

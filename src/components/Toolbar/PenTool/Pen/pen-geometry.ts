@@ -220,22 +220,15 @@ export function calculateControlPoints(
  * @param transform Konva变换矩阵
  * @returns 变换后的路径点数组
  */
-export function transformPathPoints(
-  points: PathPoint[],
-  transform: Konva.Transform
-): PathPoint[] {
+export function transformPathPoints(points: PathPoint[], transform: Konva.Transform): PathPoint[] {
   return points.map(p => {
     // 变换主坐标点
     const transformedPoint = transform.point({ x: p.x, y: p.y })
-    
+
     // 变换控制点
-    const transformedCp1 = p.cp1 
-      ? transform.point({ x: p.cp1.x, y: p.cp1.y })
-      : undefined
-    const transformedCp2 = p.cp2 
-      ? transform.point({ x: p.cp2.x, y: p.cp2.y })
-      : undefined
-    
+    const transformedCp1 = p.cp1 ? transform.point({ x: p.cp1.x, y: p.cp1.y }) : undefined
+    const transformedCp2 = p.cp2 ? transform.point({ x: p.cp2.x, y: p.cp2.y }) : undefined
+
     return {
       ...p,
       x: transformedPoint.x,
