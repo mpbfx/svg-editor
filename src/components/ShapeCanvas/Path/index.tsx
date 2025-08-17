@@ -2,6 +2,7 @@
 import Konva from 'konva'
 import { Component, tag } from 'omi'
 
+import Group from '../Group/group'
 import Path from '../Path/path'
 
 // 三角形定义（宽60，高52）
@@ -16,6 +17,7 @@ const TRIANGLE_SHAPE = {
     shadowColor: 'rgba(0,0,0,0.2)',
     shadowBlur: 4,
   },
+  locked: false,
 }
 
 // 矩形定义（宽60，高52）
@@ -30,6 +32,7 @@ const RECTANGLE_SHAPE = {
     shadowColor: 'rgba(0,0,0,0.2)',
     shadowBlur: 4,
   },
+  locked: false,
 }
 
 // 圆形（使用椭圆近似，基准宽60高52）
@@ -44,6 +47,7 @@ const CIRCLE_SHAPE = {
     shadowColor: 'rgba(0,0,0,0.2)',
     shadowBlur: 4,
   },
+  locked: false,
 }
 
 // 线段（基准对角线，从原点到 60x52）
@@ -58,6 +62,7 @@ const LINE_SHAPE = {
     shadowColor: 'rgba(0,0,0,0.2)',
     shadowBlur: 0,
   },
+  locked: false,
 }
 
 type AppState = Record<never, never>
@@ -67,6 +72,7 @@ export default class App extends Component<AppState> {
   stage: Konva.Stage | null = null
   layer: Konva.Layer | null = null
   transformer: Konva.Transformer | null = null
+  group: Group | null = null
   private unsubscribeSelection: (() => void) | null = null
   /**
    * 初始化 Konva 画布
@@ -78,7 +84,7 @@ export default class App extends Component<AppState> {
     this.stage = new Konva.Stage({
       container,
       width: 1000,
-      height: 500,
+      height: 1000,
     })
 
     this.layer = new Konva.Layer()
@@ -89,7 +95,7 @@ export default class App extends Component<AppState> {
 
     // 初始化 Path 模块
     Path.setup(this.layer, this.transformer, this.stage)
-
+    this.group = new Group(this.stage, this.layer, this.transformer)
     this.layer.draw()
     console.log('✅ Konva 初始化完成')
   }
@@ -103,7 +109,60 @@ export default class App extends Component<AppState> {
       this.stage = null
       this.layer = null
       this.transformer = null
+      this.group?.destroy()
     }
+  }
+
+  public hand() {
+    const children = this.stage.children[0].children
+
+    const realNodes = children
+      .filter(child => child.id() !== 'selection-rectangle') // 排除 selectionRect
+      .filter((child, index) => index !== 0) // 排除第一个元素
+
+    console.log('图中的节点：', realNodes)
+
+    // ✅ 提取所有叶子节点（包括嵌套在 Group 中的）
+    const allShapes = this.flattenNodes(realNodes)
+    console.log('所有可编辑图形节点：', allShapes)
+  }
+
+  /**
+   * 递归遍历节点树，提取所有符合条件的子节点
+   * @param nodes Konva.Node 数组
+   * @returns 扁平化的 Konva.Node 数组
+   */
+  private flattenNodes(nodes: Konva.Node[]): Konva.Node[] {
+    const result: Konva.Node[] = []
+
+    nodes.forEach(node => {
+      // 如果是 Group，递归处理其子节点
+      if (node instanceof Konva.Group) {
+        const groupChildren = node.getChildren()
+
+        // 递归提取子节点
+        const nestedShapes = this.flattenNodes(groupChildren)
+        result.push(...nestedShapes)
+      }
+      // 如果是普通图形（Path, Rect, Circle 等），直接加入
+      else if (node instanceof Konva.Shape) {
+        // ✅ 可选：过滤 locked 或 name
+        if (node.getAttr('locked') === true) return
+        if (node.getAttr('name') !== 'custom-path') return
+
+        result.push(node)
+      }
+      // 其他类型如 Text、Label 等也可按需处理
+      else {
+        // 非 Shape 非 Group 的节点，比如透明 Rect 遮罩
+        // 可根据需要过滤
+        if (node.getAttr('locked') !== true) {
+          result.push(node)
+        }
+      }
+    })
+
+    return result
   }
 
   override render() {
@@ -173,6 +232,38 @@ export default class App extends Component<AppState> {
                 className="bg-blue-500 text-white px-4 py-2 rounded hover:bg-blue-600 transition"
               >
                 使图形旋转角度为 45°
+              </button>
+              <button
+                onClick={() => {}}
+                className="bg-blue-500 text-white px-4 py-2 rounded hover:bg-blue-600 transition"
+              >
+                move工具
+              </button>
+              <button
+                onClick={() => {
+                  console.log('当前选中的节点：', this.transformer.nodes())
+                  this.group.groupSelected(this.transformer.nodes())
+                }}
+                className="bg-blue-500 text-white px-4 py-2 rounded hover:bg-blue-600 transition"
+              >
+                组合为group
+              </button>
+              <button
+                onClick={() => {
+                  console.log('当前选中的节点：', this.transformer.nodes())
+                  this.group.ungroup(this.transformer.nodes())
+                }}
+                className="bg-blue-500 text-white px-4 py-2 rounded hover:bg-blue-600 transition"
+              >
+                拆分group
+              </button>
+              <button
+                onClick={() => {
+                  this.hand()
+                }}
+                className="bg-blue-500 text-white px-4 py-2 rounded hover:bg-blue-600 transition"
+              >
+                测试
               </button>
             </div>
 
