@@ -6,7 +6,7 @@ import BooleanOpsPanel from '@/components/panels/BooleanOpsPanel/BooleanOpsPanel
 import ImportExportPanel from '@/components/panels/ImportExportPanel/ImportExportPanel'
 import PropertyPanel from '@/components/panels/PropertyPanel/PropertyPanel'
 import MoveTool from '@/components/toolbar/MoveTool/MoveTool'
-import PenTool from '@/components/toolbar/PenTool/PenTool'
+import PenTool from '@/components/Toolbar/PenTool/Pen'
 import Shapes from '@/components/toolbar/Shapes/Shapes'
 import Text from '@/components/toolbar/Text/Text'
 import Toolbar from '@/components/toolbar/Toolbar'

@@ -1,0 +1,647 @@
+/**
+ * 模块: PenView
+ * 说明: 钢笔工具的绘制与视觉层，负责 Konva 形状的管理、更新和渲染
+ * 职责: Konva 形状初始化、路径渲染、控制柄可视化、段级命中检测
+ */
+import Konva from 'konva'
+
+import {
+  generateSVGPathFromPoints,
+  buildSegmentPathData,
+  getSelectedPointSegments,
+  calculateSegmentMidPoint,
+} from './pen-path'
+
+import type {
+  PathPoint,
+  CompletedPath,
+  ToolMode,
+  HandlesSymmetryMode,
+  ModifierKeys,
+  HoverPreviewPoint,
+  HoveredPathIndex,
+} from '../types'
+
+/** Konva 形状集合类型 */
+export interface PenViewShapes {
+  pathShape: Konva.Path
+  highlightShape: Konva.Path
+  hoverHighlightShape: Konva.Path
+  hoverPreviewPointShape: Konva.Circle
+  previewLine: Konva.Line
+  pointGripsGroup: Konva.Group
+  controlGripsGroup: Konva.Group
+  segmentHitGroup: Konva.Group
+}
+
+/** 绘制样式配置 */
+export interface PenViewStyle {
+  strokeColor: string
+  strokeWidth: number
+  dashArray: number[]
+}
+
+/** 渲染缓存 */
+export interface ViewRenderCache {
+  lastMainPathData: string
+  lastHighlightData: string
+  lastHoverHighlightData: string
+  segmentRebuildScheduled: boolean
+  drawScheduled: boolean
+}
+
+/** 段悬浮信息 */
+export interface SegmentHoverInfo {
+  pathIndex: number
+  segmentIndex: number
+  x: number
+  y: number
+  t?: number
+}
+
+/** 段点击信息 */
+export interface SegmentClickInfo {
+  pathIndex: number
+  segmentIndex: number
+  x: number
+  y: number
+  t?: number
+}
+
+// 常量配置
+const GRIP_RADIUS = 4
+const CONTROL_RADIUS = 3
+const SEGMENT_HIT_EXTRA = 20
+
+/** 初始化所有 Konva 绘制形状 */
+export function initializeShapes(layer: Konva.Layer, style: PenViewStyle): PenViewShapes {
+  // 使用 Konva.Path 基于 SVG path data 绘制主路径
+  const pathShape = new Konva.Path({
+    data: '',
+    stroke: style.strokeColor,
+    strokeWidth: style.strokeWidth,
+    dash: style.dashArray,
+    fill: 'transparent',
+    lineCap: 'round',
+    lineJoin: 'round',
+    listening: false,
+  })
+  layer.add(pathShape)
+
+  // 创建高亮路径（Konva.Path）
+  const highlightShape = new Konva.Path({
+    data: '',
+    stroke: '#ef4444',
+    strokeWidth: style.strokeWidth + 1,
+    fill: 'transparent',
+    lineCap: 'round',
+    lineJoin: 'round',
+    visible: false,
+    listening: false,
+  })
+  layer.add(highlightShape)
+
+  // 创建悬浮高亮路径（Konva.Path）
+  const hoverHighlightShape = new Konva.Path({
+    data: '',
+    stroke: '#10b981',
+    strokeWidth: style.strokeWidth + 1,
+    fill: 'transparent',
+    lineCap: 'round',
+    lineJoin: 'round',
+    visible: false,
+    listening: false,
+  })
+  layer.add(hoverHighlightShape)
+
+  // 段命中分组（用于段级 hover/命中，保持不可见）
+  const segmentHitGroup = new Konva.Group({ listening: true })
+  layer.add(segmentHitGroup)
+
+  // 创建悬浮预览点形状，用于在路径段中间显示可添加的预览点
+  const hoverPreviewPointShape = new Konva.Circle({
+    radius: 4,
+    fill: '#4A90E2',
+    stroke: '#ffffff',
+    strokeWidth: 2,
+    visible: false,
+    listening: false,
+    opacity: 0.8,
+    // 添加鼠标悬浮效果
+    shadowColor: '#4A90E2',
+    shadowBlur: 8,
+    shadowOpacity: 0.3,
+  })
+  layer.add(hoverPreviewPointShape)
+
+  // 创建预览线（支持贝塞尔）
+  const previewLine = new Konva.Line({
+    stroke: '#94a3b8',
+    strokeWidth: 1,
+    dash: [5, 5],
+    visible: false,
+    bezier: false, // 动态设置
+  })
+  layer.add(previewLine)
+
+  // 创建Group管理控制点，提高性能
+  const pointGripsGroup = new Konva.Group()
+  const controlGripsGroup = new Konva.Group()
+  layer.add(pointGripsGroup)
+  layer.add(controlGripsGroup)
+
+  return {
+    pathShape,
+    highlightShape,
+    hoverHighlightShape,
+    hoverPreviewPointShape,
+    previewLine,
+    pointGripsGroup,
+    controlGripsGroup,
+    segmentHitGroup,
+  }
+}
+
+/** 应用线条样式到主路径形状 */
+export function applyStrokeStyle(shapes: PenViewShapes, style: PenViewStyle): void {
+  shapes.pathShape.strokeWidth(style.strokeWidth)
+  shapes.pathShape.dash(style.dashArray)
+
+  // 同时更新高亮路径的线宽（比主路径稍粗）
+  shapes.highlightShape.strokeWidth(style.strokeWidth + 2)
+  shapes.hoverHighlightShape.strokeWidth(style.strokeWidth + 1)
+}
+
+/** 汇总并更新主路径（Konva.Path.data） */
+export function updateMainPathData(
+  shapes: PenViewShapes,
+  completedPaths: CompletedPath[],
+  currentPoints: PathPoint[],
+  pathClosed: boolean,
+  cache: ViewRenderCache
+): void {
+  const parts: string[] = []
+
+  // 已完成路径
+  completedPaths.forEach(item => {
+    const d = generateSVGPathFromPoints(item.points, item.closed)
+    if (d) parts.push(d)
+  })
+
+  // 当前编辑路径
+  if (currentPoints.length > 0) {
+    const d = generateSVGPathFromPoints(currentPoints, pathClosed)
+    if (d) parts.push(d)
+  }
+
+  const nextData = parts.join(' ')
+  if (nextData !== cache.lastMainPathData) {
+    shapes.pathShape.data(nextData)
+    cache.lastMainPathData = nextData
+  }
+}
+
+/** 更新高亮路径的显示状态 */
+export function updateHighlightPath(
+  shapes: PenViewShapes,
+  currentPoints: PathPoint[],
+  selectedPointIndex: number | null,
+  mode: ToolMode,
+  pathClosed: boolean,
+  strokeWidth: number,
+  cache: ViewRenderCache
+): void {
+  const hasSelection = selectedPointIndex !== null && mode === 'edit'
+  const segments = getSelectedPointSegments(currentPoints, selectedPointIndex)
+
+  if (hasSelection && segments.length > 0) {
+    // 更新高亮路径的数据与线宽
+    const dParts: string[] = []
+    for (const seg of segments) {
+      const segPath = buildSegmentPathData(currentPoints, seg.startIndex, pathClosed)
+      dParts.push(segPath)
+    }
+    const d = dParts.join(' ')
+    if (d !== cache.lastHighlightData) {
+      shapes.highlightShape.data(d)
+      cache.lastHighlightData = d
+    }
+    shapes.highlightShape.strokeWidth(strokeWidth + 2)
+    shapes.highlightShape.visible(true)
+  } else {
+    shapes.highlightShape.visible(false)
+  }
+}
+
+/** 更新悬浮高亮路径的显示状态 */
+export function updateHoverHighlightPath(
+  shapes: PenViewShapes,
+  hoveredPathIndex: HoveredPathIndex | null,
+  completedPaths: CompletedPath[],
+  currentPoints: PathPoint[],
+  pathClosed: boolean,
+  strokeWidth: number,
+  cache: ViewRenderCache
+): void {
+  if (hoveredPathIndex) {
+    // 计算该段路径数据
+    const { pathIndex, segmentIndex } = hoveredPathIndex
+    let points: PathPoint[] = []
+    let closed = false
+
+    if (pathIndex === -1) {
+      points = currentPoints
+      closed = pathClosed
+    } else {
+      const cp = completedPaths[pathIndex]
+      if (cp) {
+        points = cp.points
+        closed = cp.closed
+      }
+    }
+
+    if (points.length > 0 && segmentIndex >= 0) {
+      const d = buildSegmentPathData(points, segmentIndex, closed)
+      if (d !== cache.lastHoverHighlightData) {
+        shapes.hoverHighlightShape.data(d)
+        cache.lastHoverHighlightData = d
+      }
+      shapes.hoverHighlightShape.strokeWidth(strokeWidth + 1)
+      shapes.hoverHighlightShape.visible(true)
+    } else {
+      shapes.hoverHighlightShape.visible(false)
+    }
+  } else {
+    shapes.hoverHighlightShape.visible(false)
+  }
+}
+
+/** 更新悬浮预览点显示 */
+export function updateHoverPreviewPoint(
+  shapes: PenViewShapes,
+  hoverPreviewPoint: HoverPreviewPoint | null,
+  mode: ToolMode
+): void {
+  // 只在编辑模式下显示预览点
+  if (hoverPreviewPoint && mode === 'edit') {
+    shapes.hoverPreviewPointShape.x(hoverPreviewPoint.x)
+    shapes.hoverPreviewPointShape.y(hoverPreviewPoint.y)
+    shapes.hoverPreviewPointShape.visible(true)
+    // 视觉反馈：根据是否可点击调整透明度和半径
+    shapes.hoverPreviewPointShape.opacity(0.9)
+    shapes.hoverPreviewPointShape.radius(4)
+  } else {
+    shapes.hoverPreviewPointShape.visible(false)
+  }
+}
+
+/** 重建段命中形状，使用 Konva 的 hitStrokeWidth 做段级命中与 hover */
+export function rebuildSegmentHitShapes(args: {
+  shapes: PenViewShapes
+  completedPaths: CompletedPath[]
+  currentPoints: PathPoint[]
+  pathClosed: boolean
+  strokeWidth: number
+  activeForHover: boolean
+  stage: Konva.Stage | null
+  onSegmentHover: (info: SegmentHoverInfo) => void
+  onSegmentClick: (info: SegmentClickInfo) => void
+  clearPathHover: () => void
+}): void {
+  const {
+    shapes,
+    completedPaths,
+    currentPoints,
+    pathClosed,
+    strokeWidth,
+    activeForHover,
+    stage,
+    onSegmentHover,
+    onSegmentClick,
+    clearPathHover,
+  } = args
+
+  // 仅在编辑模式、非拖拽且非绘制时开启命中监听
+  shapes.segmentHitGroup.listening(activeForHover)
+  shapes.segmentHitGroup.visible(true)
+
+  // 只绑定一次 group 级别的 mouseleave，用于在离开整个命中区域时清理
+  shapes.segmentHitGroup.off('mouseleave')
+  shapes.segmentHitGroup.on('mouseleave', () => {
+    if (stage) stage.container()!.style.cursor = 'crosshair'
+    clearPathHover()
+  })
+
+  // 若当前不需要 hover 命中，跳过重建，降低频繁更新的开销
+  if (!activeForHover) return
+
+  // 清空旧的段命中形状
+  shapes.segmentHitGroup.destroyChildren()
+
+  const addShapeForSegment = (
+    points: PathPoint[],
+    closed: boolean,
+    pathIndex: number,
+    segmentIndex: number
+  ) => {
+    if (points.length < 2) return
+    const d = buildSegmentPathData(points, segmentIndex, closed)
+    if (!d) return
+
+    const hitWidth = strokeWidth + SEGMENT_HIT_EXTRA
+
+    const segShape = new Konva.Path({
+      data: d,
+      stroke: '#000000',
+      strokeWidth: Math.max(strokeWidth, 1),
+      lineCap: 'round',
+      lineJoin: 'round',
+      opacity: 0, // 几乎不可见，但仍参与可视与命中绘制
+      hitStrokeWidth: hitWidth,
+      shadowForStrokeEnabled: false,
+      listening: activeForHover,
+    })
+
+    // 悬浮时更新预览点与高亮段
+    const onHover = () => {
+      const isClosing = segmentIndex === points.length - 1 && closed && points.length > 2
+      const start = points[segmentIndex]
+      const end = isClosing ? points[0] : points[segmentIndex + 1]
+      const mid = calculateSegmentMidPoint(start, end)
+
+      onSegmentHover({
+        pathIndex,
+        segmentIndex,
+        x: mid.x,
+        y: mid.y,
+        t: mid.t,
+      })
+
+      if (stage) stage.container()!.style.cursor = 'pointer'
+    }
+
+    segShape.on('mouseenter', onHover)
+    segShape.on('mousemove', onHover)
+
+    // 点击段中点插入点
+    segShape.on('click', () => {
+      const isClosing = segmentIndex === points.length - 1 && closed && points.length > 2
+      const start = points[segmentIndex]
+      const end = isClosing ? points[0] : points[segmentIndex + 1]
+      const mid = calculateSegmentMidPoint(start, end)
+
+      onSegmentClick({
+        pathIndex,
+        segmentIndex,
+        x: mid.x,
+        y: mid.y,
+        t: mid.t,
+      })
+    })
+
+    shapes.segmentHitGroup.add(segShape)
+  }
+
+  // 为已完成路径创建段命中
+  for (let p = 0; p < completedPaths.length; p++) {
+    const cp = completedPaths[p]
+    const pts = cp.points
+    for (let s = 0; s < pts.length - 1; s++) {
+      addShapeForSegment(pts, cp.closed, p, s)
+    }
+    if (cp.closed && pts.length > 2) {
+      addShapeForSegment(pts, true, p, pts.length - 1)
+    }
+  }
+
+  // 为当前编辑路径创建段命中
+  if (currentPoints.length > 1) {
+    for (let s = 0; s < currentPoints.length - 1; s++) {
+      addShapeForSegment(currentPoints, pathClosed, -1, s)
+    }
+    if (pathClosed && currentPoints.length > 2) {
+      addShapeForSegment(currentPoints, true, -1, currentPoints.length - 1)
+    }
+  }
+}
+
+/** 刷新锚点可视化（抓手） */
+export function updatePointGrips(
+  shapes: PenViewShapes,
+  points: PathPoint[],
+  selectedPointIndex: number | null,
+  mode: ToolMode,
+  isDrawing: boolean,
+  onPointDragStart: (index: number, pos: { x: number; y: number }) => void,
+  onPointDragMove: (index: number, pos: { x: number; y: number }) => void,
+  onPointDragEnd: () => void,
+  onPointSelect: (index: number) => void
+): void {
+  // 清除现有的点抓手
+  shapes.pointGripsGroup.destroyChildren()
+
+  points.forEach((point, index) => {
+    const isSelected = index === selectedPointIndex
+    const grip = new Konva.Circle({
+      x: point.x,
+      y: point.y,
+      radius: GRIP_RADIUS,
+      fill: isSelected ? '#ef4444' : '#2563eb',
+      stroke: '#ffffff',
+      strokeWidth: 2,
+      visible: mode === 'edit' || isDrawing,
+      draggable: mode === 'edit',
+    })
+
+    // 仅编辑模式可拖拽
+    if (mode === 'edit') {
+      grip.on('dragstart', () => {
+        onPointSelect(index)
+        onPointDragStart(index, { x: point.x, y: point.y })
+      })
+
+      grip.on('dragmove', () => {
+        const pos = grip.position()
+        onPointDragMove(index, pos)
+      })
+
+      grip.on('dragend', () => {
+        onPointDragEnd()
+      })
+    }
+
+    shapes.pointGripsGroup.add(grip)
+  })
+}
+
+/** 刷新控制柄可视化 */
+export function updateControlGrips(
+  shapes: PenViewShapes,
+  points: PathPoint[],
+  selectedPointIndex: number | null,
+  mode: ToolMode,
+  isDrawing: boolean,
+  handlesSymmetryMode: HandlesSymmetryMode,
+  onControlDragMove: (
+    index: number,
+    controlType: 'cp1' | 'cp2',
+    pos: { x: number; y: number },
+    symmetryMode: HandlesSymmetryMode,
+    modifierKeys: ModifierKeys
+  ) => void
+): void {
+  // 清除现有的控制点抓手
+  shapes.controlGripsGroup.destroyChildren()
+
+  const isEdit = mode === 'edit'
+
+  // 编辑模式：按选择规则显示并可交互
+  if (isEdit) {
+    points.forEach((point, index) => {
+      const shouldShow =
+        point.type === 'C' && (selectedPointIndex === null || selectedPointIndex === index)
+      if (shouldShow) {
+        createControlVisualization(
+          shapes,
+          point,
+          index,
+          true,
+          handlesSymmetryMode,
+          onControlDragMove
+        )
+      }
+    })
+  }
+
+  // 创建模式：绘制中显示最后一个点的控制柄
+  if (!isEdit && isDrawing && points.length > 0) {
+    const lastIndex = points.length - 1
+    const lastPoint = points[lastIndex]
+    // 支持任何有控制柄的点类型（包括M类型的点，因为拖拽时会添加控制柄）
+    if (lastPoint.cp1 || lastPoint.cp2) {
+      createControlVisualization(
+        shapes,
+        lastPoint,
+        lastIndex,
+        false,
+        handlesSymmetryMode,
+        onControlDragMove
+      )
+    }
+  }
+}
+
+/** 创建单个点的控制柄与连线可视化 */
+export function createControlVisualization(
+  shapes: PenViewShapes,
+  point: PathPoint,
+  index: number,
+  interactive: boolean,
+  handlesSymmetryMode: HandlesSymmetryMode,
+  onControlDragMove: (
+    index: number,
+    controlType: 'cp1' | 'cp2',
+    pos: { x: number; y: number },
+    symmetryMode: HandlesSymmetryMode,
+    modifierKeys: ModifierKeys
+  ) => void
+): void {
+  if (!point.cp1 || !point.cp2) return
+
+  // 控制线1
+  const line1 = new Konva.Line({
+    points: [point.x, point.y, point.cp1.x, point.cp1.y],
+    stroke: '#94a3b8',
+    strokeWidth: 1,
+    dash: [3, 3],
+    listening: false,
+  })
+  shapes.controlGripsGroup.add(line1)
+
+  // 控制线2
+  const line2 = new Konva.Line({
+    points: [point.x, point.y, point.cp2.x, point.cp2.y],
+    stroke: '#94a3b8',
+    strokeWidth: 1,
+    dash: [3, 3],
+    listening: false,
+  })
+  shapes.controlGripsGroup.add(line2)
+
+  // 控制点1
+  const cp1 = new Konva.Circle({
+    x: point.cp1.x,
+    y: point.cp1.y,
+    radius: CONTROL_RADIUS,
+    fill: '#ef4444',
+    stroke: '#ffffff',
+    strokeWidth: 1,
+    draggable: interactive,
+    listening: interactive,
+  })
+
+  if (interactive) {
+    cp1.on('dragmove', evt => {
+      const pos = cp1.position()
+      // 从 Konva 事件中获取修饰键状态
+      const modifierKeys: ModifierKeys = {
+        shift: evt.evt?.shiftKey || false,
+        alt: evt.evt?.altKey || false,
+        cmd: evt.evt?.metaKey || evt.evt?.ctrlKey || false,
+      }
+      onControlDragMove(index, 'cp1', pos, handlesSymmetryMode, modifierKeys)
+    })
+  }
+
+  shapes.controlGripsGroup.add(cp1)
+
+  // 控制点2
+  const cp2 = new Konva.Circle({
+    x: point.cp2.x,
+    y: point.cp2.y,
+    radius: CONTROL_RADIUS,
+    fill: '#3b82f6',
+    stroke: '#ffffff',
+    strokeWidth: 1,
+    draggable: interactive,
+    listening: interactive,
+  })
+
+  if (interactive) {
+    cp2.on('dragmove', evt => {
+      const pos = cp2.position()
+      // 从 Konva 事件中获取修饰键状态
+      const modifierKeys: ModifierKeys = {
+        shift: evt.evt?.shiftKey || false,
+        alt: evt.evt?.altKey || false,
+        cmd: evt.evt?.metaKey || evt.evt?.ctrlKey || false,
+      }
+      onControlDragMove(index, 'cp2', pos, handlesSymmetryMode, modifierKeys)
+    })
+  }
+
+  shapes.controlGripsGroup.add(cp2)
+}
+
+/** 统一调度绘制请求到下一帧 */
+export function requestDraw(layer: Konva.Layer | null, cache: ViewRenderCache): void {
+  if (!layer || cache.drawScheduled) return
+  cache.drawScheduled = true
+  requestAnimationFrame(() => {
+    cache.drawScheduled = false
+    if (layer) layer.batchDraw()
+  })
+}
+
+/** 调度段命中形状重建（合帧） */
+export function scheduleRebuildSegmentHitShapes(
+  cache: ViewRenderCache,
+  rebuildCallback: () => void
+): void {
+  if (cache.segmentRebuildScheduled) return
+  cache.segmentRebuildScheduled = true
+  requestAnimationFrame(() => {
+    cache.segmentRebuildScheduled = false
+    rebuildCallback()
+  })
+}
