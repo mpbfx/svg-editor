@@ -51,6 +51,7 @@ interface BooleanOpsPanelState {
   // 吸附和辅助线控制
   snapEnabled: boolean
   guidesEnabled: boolean
+  goldenRatioEnabled: boolean
   // 性能监控数据
   isOperating: boolean
   operationStartTime: number | null
@@ -131,6 +132,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
     // 初始化吸附和辅助线状态
     snapEnabled: true,
     guidesEnabled: true,
+    goldenRatioEnabled: true,
     // 初始化性能监控数据
     isOperating: false,
     operationStartTime: null,
@@ -483,6 +485,20 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
     document.dispatchEvent(event)
   }
 
+  // 切换黄金比例功能
+  toggleGoldenRatio = () => {
+    const newGoldenRatioState = !this.state.goldenRatioEnabled
+    this.state.goldenRatioEnabled = newGoldenRatioState
+    this.state.message = `黄金比例吸附已${newGoldenRatioState ? '开启' : '关闭'}`
+    this.update()
+
+    // 通知Canvas组件切换黄金比例功能
+    const event = new CustomEvent('toggle-golden-ratio', {
+      detail: { enabled: newGoldenRatioState },
+    })
+    document.dispatchEvent(event)
+  }
+
   // 获取操作名称
   private getOperationName(opType: string): string {
     const names: Record<string, string> = {
@@ -795,7 +811,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
           <h3 style="font-size: 16px; font-weight: 600; margin-bottom: 12px; color: #374151;">
             🎯 辅助功能
           </h3>
-          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px;">
+          <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 12px;">
             <button
               style={`padding: 10px 12px; border-radius: 6px; border: 1px solid ${
                 this.state.snapEnabled ? '#10b981' : '#d1d5db'
@@ -831,6 +847,25 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
                 </span>
               </div>
             </button>
+
+            <button
+              style={`padding: 10px 12px; border-radius: 6px; border: 1px solid ${
+                this.state.goldenRatioEnabled ? '#fbbf24' : '#d1d5db'
+              }; font-size: 14px; font-weight: 500; cursor: pointer; transition: all 0.2s; ${
+                this.state.goldenRatioEnabled
+                  ? 'background: #fbbf24; color: white; box-shadow: 0 2px 4px rgba(251, 191, 36, 0.2);'
+                  : 'background: white; color: #6b7280;'
+              }`}
+              onClick={this.toggleGoldenRatio}
+              title="黄金比例吸附 (0.382, 0.618)"
+            >
+              <div style="display: flex; align-items: center; justify-content: center; gap: 4px;">
+                <span>🌟</span>
+                <span style="font-size: 13px;">
+                  {this.state.goldenRatioEnabled ? '黄金: 开' : '黄金: 关'}
+                </span>
+              </div>
+            </button>
           </div>
 
           {/* 功能说明 */}
@@ -845,13 +880,21 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
                 <span style="font-weight: 500;">移动吸附:</span>{' '}
                 拖拽时自动吸附到其他图形的边界、中心点
               </div>
-              <div style="display: flex; align-items: center; gap: 4px;">
+              <div style="display: flex; align-items: center; gap: 4px; margin-bottom: 4px;">
                 <span
                   style={`width: 6px; height: 6px; border-radius: 50%; background: ${
                     this.state.guidesEnabled ? '#3b82f6' : '#9ca3af'
                   };`}
                 ></span>
                 <span style="font-weight: 500;">辅助线:</span> 显示对齐辅助线和吸附点指示器
+              </div>
+              <div style="display: flex; align-items: center; gap: 4px;">
+                <span
+                  style={`width: 6px; height: 6px; border-radius: 50%; background: ${
+                    this.state.goldenRatioEnabled ? '#fbbf24' : '#9ca3af'
+                  };`}
+                ></span>
+                <span style="font-weight: 500;">黄金比例:</span> 按黄金比例 (38.2%, 61.8%) 智能吸附
               </div>
             </div>
           </div>
