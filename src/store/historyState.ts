@@ -27,7 +27,34 @@ export const historyInfo = computed(() => {
     total: historyItems.value.length,
   }
 })
+// ================================
+// 布尔结果集中管理
+// ================================
+export type BooleanResultSnapshot = { id: string; pathData: string }
+export const booleanResults = signal<BooleanResultSnapshot[]>([])
 
+// 添加布尔运算结果，并记录历史
+export const addBooleanResult = (pathData: string): string => {
+  const id = `boolean-result-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+  booleanResults.value = [...booleanResults.value, { id, pathData }]
+
+  // 向画布发送事件，立即展示
+  const event = new CustomEvent('boolean-operation-result', {
+    detail: { resultShape: { id, type: 'path', x: 0, y: 0, width: 0, height: 0, pathData } },
+  })
+  document.dispatchEvent(event)
+
+  addHistoryItem('布尔运算：结果新增')
+  return id
+}
+
+// 清除所有布尔结果，并记录历史
+export const clearBooleanResults = () => {
+  booleanResults.value = []
+  const event = new CustomEvent('clear-result')
+  document.dispatchEvent(event)
+  addHistoryItem('清除布尔运算结果')
+}
 // 历史记录列表（用于UI显示）
 export const historyList = computed(() => {
   return historyItems.value.map((item, index) => ({
@@ -45,6 +72,7 @@ const createSnapshot = () => {
     elements: elements.value.map(el => ({ ...el })),
     selectedElementIds: [...selectedElementIds.value],
     layers: layers.value.map(layer => ({ ...layer })),
+    booleanResults: booleanResults.value.map(r => ({ ...r })),
   }
 }
 
@@ -55,6 +83,42 @@ const applySnapshot = (snapshot: HistoryItem['snapshot']) => {
   elements.value = snapshot.elements.map(el => ({ ...el }))
   selectedElementIds.value = [...snapshot.selectedElementIds]
   layers.value = snapshot.layers.map(layer => ({ ...layer }))
+
+  // 应用布尔结果到画布（仅对差异进行增删，保留既有结果的变换/位置）
+  const nextResults = snapshot.booleanResults || []
+  const prevResults = booleanResults.value
+
+  const prevIdSet = new Set(prevResults.map(r => r.id))
+  const nextIdSet = new Set(nextResults.map(r => r.id))
+
+  // 需要移除的结果（在当前有但目标没有）
+  const toRemove = prevResults.filter(r => !nextIdSet.has(r.id))
+  toRemove.forEach(r => {
+    const removeEvent = new CustomEvent('remove-boolean-result', { detail: { id: r.id } })
+    document.dispatchEvent(removeEvent)
+  })
+
+  // 需要新增的结果（在目标有但当前没有）
+  const toAdd = nextResults.filter(r => !prevIdSet.has(r.id))
+  toAdd.forEach(r => {
+    const addEvent = new CustomEvent('boolean-operation-result', {
+      detail: {
+        resultShape: {
+          id: r.id,
+          type: 'path',
+          x: 0,
+          y: 0,
+          width: 0,
+          height: 0,
+          pathData: r.pathData,
+        },
+      },
+    })
+    document.dispatchEvent(addEvent)
+  })
+
+  // 同步信号为目标结果列表
+  booleanResults.value = nextResults.map(r => ({ ...r }))
 
   // 延迟重置标志，确保状态更新完成
   setTimeout(() => {
@@ -97,6 +161,7 @@ export const addHistoryItem = (description: string) => {
 
 // 撤销操作
 export const undo = (): boolean => {
+  if (currentHistoryIndex.value <= -1) return false
   currentHistoryIndex.value--
 
   // 如果索引为-1，恢复到初始状态
@@ -125,6 +190,7 @@ export const undo = (): boolean => {
 
 // 重做操作
 export const redo = (): boolean => {
+  if (currentHistoryIndex.value >= historyItems.value.length - 1) return false
   currentHistoryIndex.value++
   const historyItem = historyItems.value[currentHistoryIndex.value]
   applySnapshot(historyItem.snapshot)

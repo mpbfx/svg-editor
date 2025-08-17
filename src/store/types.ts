@@ -87,6 +87,11 @@ export interface HistoryItem {
     elements: ElementData[]
     selectedElementIds: string[]
     layers: LayerData[]
+    // 画布中的布尔运算结果（用于撤销/重做）
+    booleanResults?: Array<{
+      id: string
+      pathData: string
+    }>
   }
 }
 
