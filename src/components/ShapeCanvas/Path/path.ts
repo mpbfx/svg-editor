@@ -104,7 +104,6 @@ export class Path {
 
     // ✅ 新增：绑定舞台点击事件，实现点击选中图形
     this.stage.on('click', e => {
-      console.log('click target:', e.target) // 调试：看看点击时 target 是什么
       // 如果当前是绘制模式，不响应选择
       if (this.currentTool === 'draw') return
 
@@ -118,6 +117,7 @@ export class Path {
         // 选中自定义路径
         this.transformer?.nodes([target])
         this.selectedShape = target // ✅ 保存选中图形引用
+
         this.emitSelectionChange()
       }
     })
@@ -129,12 +129,6 @@ export class Path {
    */
   static startDrawing(shape: Shape) {
     if (!this.layer || !this.stage) return
-
-    // // ✅ 只有未选中任何图形时，才允许进入绘制模式
-    // if (this.selectedShape) {
-    //   // 已有选中图形，不能进入绘制
-    //   return
-    // }
 
     // ✅ 1. 如果已经在绘制模式，先退出，防止重复进入
     if (this.currentTool === 'draw') {
@@ -151,15 +145,11 @@ export class Path {
     // ✅ 2. 定义事件处理器
     const handleMouseDown = (e: Konva.KonvaEventObject<MouseEvent>) => {
       if (e.evt.button !== 0) return
-      // 只有当用户在舞台空白区域按下时才开始绘制
-      // 如果按在已有图形上（例如点击已有路径），让其它选中逻辑处理，不启动绘制
-      if (e.target !== this.stage) {
-        return
-      }
 
       const pos = this.stage!.getPointerPosition()!
       const startX = pos.x
       const startY = pos.y
+
       const previewPath = new Konva.Path({
         id: shape.id,
         x: startX,
@@ -204,7 +194,7 @@ export class Path {
           // 再次确保最终图形笔画不随缩放改变
           .strokeScaleEnabled(false)
           .name('custom-path') // ✅ 命名，便于选择
-        // .off('mousedown mousemove mouseup')
+          .off('mousedown mousemove mouseup')
 
         this.bindEvents(previewPath)
         this.transformer?.nodes([previewPath])
@@ -222,11 +212,6 @@ export class Path {
         this.stage!.container().style.cursor = 'default'
         document.body.style.cursor = 'default'
         this.currentTool = 'select'
-
-        // // 新增：自动清空选中，允许再次绘制
-        // this.transformer?.nodes([])
-        // this.selectedShape = null
-        // this.emitSelectionChange()
       }
 
       this.stage!.on('mousemove', handleMouseMove)
