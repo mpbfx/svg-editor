@@ -2,7 +2,7 @@ import type { ElementData, Transform } from '@/store/types'
 
 import { elements } from '@/store'
 
-// 将ElementData.type转换为SVG元素类型
+// 将ElementData.type转换为SVG标签
 function mapElementTypeToSVG(type: ElementData['type']): string {
   switch (type) {
     case 'rectangle':
@@ -18,21 +18,77 @@ function mapElementTypeToSVG(type: ElementData['type']): string {
   }
 }
 
+// 工具：解析 path d 并计算 bbox
+function getPathBBox(d: string): { minX: number; minY: number; maxX: number; maxY: number } {
+  const cmds = d.match(/[MmLlHhVvCcSsQqTtAaZz][^MmLlHhVvCcSsQqTtAaZz]*/g)
+  if (!cmds) return { minX: 0, minY: 0, maxX: 0, maxY: 0 }
+
+  let x = 0,
+    y = 0
+  let minX = Infinity,
+    minY = Infinity,
+    maxX = -Infinity,
+    maxY = -Infinity
+
+  cmds.forEach(cmd => {
+    const type = cmd[0]
+    const args = cmd
+      .slice(1)
+      .trim()
+      .split(/[\s,]+/)
+      .map(Number)
+      .filter(n => !isNaN(n))
+    switch (type) {
+      case 'M':
+      case 'L':
+        x = args[0] || 0
+        y = args[1] || 0
+        break
+      case 'H':
+        x = args[0] || 0
+        break
+      case 'V':
+        y = args[0] || 0
+        break
+      // 对于复杂曲线可扩展
+    }
+    minX = Math.min(minX, x)
+    minY = Math.min(minY, y)
+    maxX = Math.max(maxX, x)
+    maxY = Math.max(maxY, y)
+  })
+
+  return { minX, minY, maxX, maxY }
+}
+
 // 将Transform转换为SVG transform字符串
-function transformToSVGString(transform: Transform): string {
+function transformToSVGString(transform: Transform, element?: ElementData): string {
   const parts: string[] = []
 
-  // 平移
   if (transform.x !== 0 || transform.y !== 0) {
     parts.push(`translate(${transform.x}, ${transform.y})`)
   }
 
-  // 旋转
-  if (transform.rotation !== 0) {
-    parts.push(`rotate(${transform.rotation})`)
+  if (transform.rotation !== 0 && element) {
+    let cx = 0,
+      cy = 0
+    if (element.type === 'rectangle') {
+      const w = Number(element.attrs.width) || 0
+      const h = Number(element.attrs.height) || 0
+      cx = w / 2
+      cy = h / 2
+    } else if (element.type === 'circle') {
+      cx = Number(element.attrs.cx) || 0
+      cy = Number(element.attrs.cy) || 0
+    } else if (element.type === 'path') {
+      const dStr = typeof element.attrs.d === 'string' ? element.attrs.d : ''
+      const bbox = getPathBBox(dStr)
+      cx = (bbox.minX + bbox.maxX) / 2
+      cy = (bbox.minY + bbox.maxY) / 2
+    }
+    parts.push(`rotate(${transform.rotation}, ${cx}, ${cy})`)
   }
 
-  // 缩放
   if (transform.scaleX !== 1 || transform.scaleY !== 1) {
     if (transform.scaleX === transform.scaleY) {
       parts.push(`scale(${transform.scaleX})`)
@@ -44,33 +100,39 @@ function transformToSVGString(transform: Transform): string {
   return parts.join(' ')
 }
 
-// 将ElementData转换为SVG元素字符串
+// 调试辅助
+function debugTransform(element: ElementData) {
+  const transformStr = transformToSVGString(element.transform, element)
+  console.log(
+    `[SVG Export] Element ID=${element.id}, type=${element.type}, transform=`,
+    element.transform,
+    '=>',
+    transformStr
+  )
+}
+
+// 转换成SVG元素
 function elementToSVGString(element: ElementData): string {
   if (!element.visible) return ''
 
   const tagName = mapElementTypeToSVG(element.type)
   const attrs: string[] = []
-
-  // 添加id
   attrs.push(`id="${element.id}"`)
 
-  // 添加基础属性
   switch (element.type) {
     case 'rectangle':
-      attrs.push(`x="${element.transform.x}"`)
-      attrs.push(`y="${element.transform.y}"`)
+      attrs.push(`x="0"`)
+      attrs.push(`y="0"`)
       attrs.push(`width="${element.attrs.width || 0}"`)
       attrs.push(`height="${element.attrs.height || 0}"`)
       if (element.attrs.rx) attrs.push(`rx="${element.attrs.rx}"`)
       if (element.attrs.ry) attrs.push(`ry="${element.attrs.ry}"`)
       break
-
     case 'circle':
-      attrs.push(`cx="${element.transform.x}"`)
-      attrs.push(`cy="${element.transform.y}"`)
+      attrs.push(`cx="0"`)
+      attrs.push(`cy="0"`)
       attrs.push(`r="${element.attrs.radius || 0}"`)
       break
-
     case 'line':
       if (Array.isArray(element.attrs.points) && element.attrs.points.length >= 4) {
         attrs.push(`x1="${element.attrs.points[0]}"`)
@@ -79,59 +141,29 @@ function elementToSVGString(element: ElementData): string {
         attrs.push(`y2="${element.attrs.points[3]}"`)
       }
       break
-
     case 'path':
       attrs.push(`d="${element.attrs.d || ''}"`)
       break
   }
 
-  // 添加样式属性
-  if (element.style.fill !== undefined) {
-    attrs.push(`fill="${element.style.fill}"`)
-  }
-  if (element.style.stroke !== undefined) {
-    attrs.push(`stroke="${element.style.stroke}"`)
-  }
-  if (element.style.strokeWidth !== undefined) {
-    attrs.push(`stroke-width="${element.style.strokeWidth}"`)
-  }
-  if (element.style.opacity !== undefined) {
-    attrs.push(`opacity="${element.style.opacity}"`)
+  debugTransform(element)
+  const transformStr = transformToSVGString(element.transform, element)
+  if (transformStr) {
+    attrs.push(`transform="${transformStr}"`)
   }
 
-  // 添加变换（除了已经应用到坐标的平移）
-  const transform = { ...element.transform }
-  if (element.type !== 'rectangle' && element.type !== 'circle') {
-    // 对于非矩形和圆形，需要添加变换
-    const transformStr = transformToSVGString(transform)
-    if (transformStr) {
-      attrs.push(`transform="${transformStr}"`)
-    }
-  } else {
-    // 对于矩形和圆形，只添加旋转和缩放
-    const transformStr = transformToSVGString({
-      x: 0,
-      y: 0,
-      rotation: transform.rotation,
-      scaleX: transform.scaleX,
-      scaleY: transform.scaleY,
-    })
-    if (transformStr) {
-      attrs.push(`transform="${transformStr}"`)
-    }
-  }
+  if (element.style.fill !== undefined) attrs.push(`fill="${element.style.fill}"`)
+  if (element.style.stroke !== undefined) attrs.push(`stroke="${element.style.stroke}"`)
+  if (element.style.strokeWidth !== undefined)
+    attrs.push(`stroke-width="${element.style.strokeWidth}"`)
+  if (element.style.opacity !== undefined) attrs.push(`opacity="${element.style.opacity}"`)
 
   return `<${tagName} ${attrs.join(' ')} />`
 }
 
-// 导出当前画布为SVG字符串
+// 导出SVG
 export function exportCanvasToSVG(
-  options: {
-    width?: number
-    height?: number
-    viewBox?: string
-    includeInvisible?: boolean
-  } = {}
+  options: { width?: number; height?: number; viewBox?: string; includeInvisible?: boolean } = {}
 ): string {
   const {
     width = 800,
@@ -140,27 +172,23 @@ export function exportCanvasToSVG(
     includeInvisible = false,
   } = options
 
-  // 获取所有可见元素
   const visibleElements = elements.value.filter(el => includeInvisible || el.visible)
+  const elementStrings = visibleElements.map(elementToSVGString).filter(s => s.length > 0)
 
-  // 生成SVG元素字符串
-  const elementStrings = visibleElements.map(elementToSVGString).filter(str => str.length > 0)
-
-  // 构建完整的SVG
   const svgContent = [
     `<?xml version="1.0" encoding="UTF-8"?>`,
     `<svg xmlns="http://www.w3.org/2000/svg"`,
     `     width="${width}"`,
     `     height="${height}"`,
     `     viewBox="${viewBox}">`,
-    ...elementStrings.map(str => `  ${str}`),
+    ...elementStrings.map(s => `  ${s}`),
     `</svg>`,
   ].join('\n')
 
   return svgContent
 }
 
-// 下载SVG文件
+// 下载
 export function downloadSVG(
   filename: string = 'canvas.svg',
   options?: Parameters<typeof exportCanvasToSVG>[0]
@@ -168,18 +196,16 @@ export function downloadSVG(
   const svgContent = exportCanvasToSVG(options)
   const blob = new Blob([svgContent], { type: 'image/svg+xml;charset=utf-8' })
   const url = URL.createObjectURL(blob)
-
   const link = document.createElement('a')
   link.href = url
   link.download = filename
   document.body.appendChild(link)
   link.click()
   document.body.removeChild(link)
-
   URL.revokeObjectURL(url)
 }
 
-// 复制SVG到剪贴板
+// 复制
 export async function copySVGToClipboard(
   options?: Parameters<typeof exportCanvasToSVG>[0]
 ): Promise<boolean> {
