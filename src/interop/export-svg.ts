@@ -5,16 +5,11 @@ import { elements } from '@/store'
 // 将ElementData.type转换为SVG标签
 function mapElementTypeToSVG(type: ElementData['type']): string {
   switch (type) {
-    case 'rectangle':
-      return 'rect'
-    case 'circle':
-      return 'circle'
-    case 'line':
-      return 'line'
-    case 'path':
-      return 'path'
-    default:
-      return 'g'
+    case 'rectangle': return 'rect'
+    case 'circle': return 'circle'
+    case 'line': return 'line'
+    case 'path': return 'path'
+    default: return 'g'
   }
 }
 
@@ -140,7 +135,7 @@ function debugTransform(element: ElementData) {
 function elementToSVGString(element: ElementData): string {
   if (!element.visible) return ''
 
-  const tagName = mapElementTypeToSVG(element.type)
+  const tag = mapElementTypeToSVG(el.type)
   const attrs: string[] = []
   attrs.push(`id="${element.id}"`)
 
@@ -167,7 +162,7 @@ function elementToSVGString(element: ElementData): string {
       }
       break
     case 'path':
-      attrs.push(`d="${element.attrs.d || ''}"`)
+      attrs.push(`d="${(el as any).attrs?.d||''}"`)
       break
   }
 
@@ -183,7 +178,7 @@ function elementToSVGString(element: ElementData): string {
     attrs.push(`stroke-width="${element.style.strokeWidth}"`)
   if (element.style.opacity !== undefined) attrs.push(`opacity="${element.style.opacity}"`)
 
-  return `<${tagName} ${attrs.join(' ')} />`
+  return `<${tag} ${attrs.join(' ')} />`
 }
 
 // 导出SVG
@@ -209,8 +204,6 @@ export function exportCanvasToSVG(
     ...elementStrings.map(s => `  ${s}`),
     `</svg>`,
   ].join('\n')
-
-  return svgContent
 }
 
 // 下载
