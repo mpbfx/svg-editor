@@ -222,7 +222,18 @@ export class Path {
   }
 
   private static bindEvents(path: Konva.Path) {
-    path.off('dragmove transform')
+    path.off('dragstart dragmove transform')
+
+    // 开始拖拽时，若未被选中，则通知 Canvas 进行选择并附加 Transformer
+    path.on('dragstart', () => {
+      if (!this.transformer) return
+      const nodes = this.transformer.nodes()
+      const alreadySelected = nodes.includes(path)
+      if (!alreadySelected) {
+        const evt = new CustomEvent('external-select', { detail: { nodeId: path.id() } })
+        document.dispatchEvent(evt)
+      }
+    })
 
     path.on('dragmove', () => {
       // console.log(`📍 ${path.id()} 移动到:`, path.x().toFixed(2), path.y().toFixed(2))
