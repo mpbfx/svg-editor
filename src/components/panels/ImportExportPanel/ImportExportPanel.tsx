@@ -18,7 +18,10 @@ interface ImportExportPanelState {
 }
 
 @tag('import-export-panel')
-export default class ImportExportPanel extends Component<Record<string, never>, ImportExportState> {
+export default class ImportExportPanel extends Component<
+  Record<string, never>,
+  ImportExportPanelState
+> {
   static css = cssString
   state: ImportExportPanelState = {
     importText: '',
@@ -71,6 +74,8 @@ export default class ImportExportPanel extends Component<Record<string, never>, 
         })
       }
     } catch (error) {
+      console.error('SVG 导入失败 ->', error)
+      if (error instanceof Error) console.error(error.stack)
       this.setState({
         importResult: `导入失败: ${error instanceof Error ? error.message : '未知错误'}`,
       })
