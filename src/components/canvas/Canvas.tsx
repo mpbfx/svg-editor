@@ -156,10 +156,14 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
   private resizeHandler: (() => void) | null = null
   private addTestShapesHandler: ((e: CustomEvent) => void) | null = null
   private booleanResultHandler: ((e: CustomEvent) => void) | null = null
+  private applyBooleanResultsHandler: ((e: CustomEvent) => void) | null = null
+  private toggleSnapHandler: ((e: CustomEvent) => void) | null = null
+  private toggleGuidesHandler: ((e: CustomEvent) => void) | null = null
   private clearSelectionHandler: ((e: CustomEvent) => void) | null = null
   private clearResultHandler: ((e: CustomEvent) => void) | null = null
   private resetSceneHandler: ((e: CustomEvent) => void) | null = null
   private addRandomShapeHandler: ((e: CustomEvent) => void) | null = null
+  private removeBooleanResultHandler: ((e: CustomEvent) => void) | null = null
   private nodeMap: Map<string, Konva.Shape> = new Map()
   // 节流控制相关
   private throttleTimeouts: Map<string, number> = new Map()
@@ -487,6 +491,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     const id = node.id()
 
     // 提取图形信息
+    console.log(node)
     if (id.includes('diamond')) {
       console.log('� 菱形节点详细调试:', {
         className: className,
@@ -512,6 +517,10 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       radius: (node as KonvaNodeWithProps).radius ? (node as KonvaNodeWithProps).radius() : 0,
       radiusX: (node as KonvaNodeWithProps).radiusX ? (node as KonvaNodeWithProps).radiusX() : 0,
       radiusY: (node as KonvaNodeWithProps).radiusY ? (node as KonvaNodeWithProps).radiusY() : 0,
+      // 提取变换属性
+      rotation: node.rotation(),
+      scaleX: node.scaleX(),
+      scaleY: node.scaleY(),
     }
 
     // 根据ID和className推断实际的图形类型
@@ -2556,7 +2565,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
         // 对于 path 类型，x, y 应该设为 0，因为 pathData 已经包含了绝对坐标
         resultNode = new Konva.Path({
-          id: `boolean-result-${Date.now()}`,
+          id: resultShape.id || `boolean-result-${Date.now()}`,
           x: 0, // 设为 0，因为 pathData 包含绝对坐标
           y: 0, // 设为 0，因为 pathData 包含绝对坐标
           data: resultShape.pathData, // 使用原始的 pathData
@@ -2564,7 +2573,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
           strokeWidth: 3,
           fill: 'rgba(16, 185, 129, 0.2)',
           draggable: true,
-          name: 'shape', // 添加 'shape' 名称使其能被选择和变换
+          name: 'shape boolean-result', // 结果用于选择/清除
           shapeType: 'boolean-result', // 标识为布尔运算结果
           // 存储原始路径数据以支持变换
           originalPathData: resultShape.pathData,
@@ -2582,7 +2591,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         // 对于其他类型，使用矩形作为后备
         console.log('🎨 创建矩形结果图形')
         resultNode = new Konva.Rect({
-          id: `boolean-result-${Date.now()}`,
+          id: resultShape.id || `boolean-result-${Date.now()}`,
           x: resultShape.x,
           y: resultShape.y,
           width: resultShape.width,
@@ -2591,7 +2600,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
           strokeWidth: 3,
           fill: 'rgba(16, 185, 129, 0.2)',
           draggable: true,
-          name: 'shape', // 添加 'shape' 名称使其能被选择和变换
+          name: 'shape boolean-result', // 结果用于选择/清除
           shapeType: 'boolean-result', // 标识为布尔运算结果
         })
 
@@ -2612,7 +2621,53 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       this.layer!.draw()
       console.log('✅ 布尔运算结果已显示在画布上')
     }
-    document.addEventListener('boolean-operation-result', this.booleanResultHandler)
+    document.addEventListener(
+      'boolean-operation-result',
+      this.booleanResultHandler as EventListener
+    )
+
+    // 监听历史应用：批量应用布尔结果
+    this.applyBooleanResultsHandler = (e: CustomEvent) => {
+      const { results } = e.detail as { results: Array<{ id: string; pathData: string }> }
+      if (!this.layer) return
+      results.forEach(r => {
+        const node = new Konva.Path({
+          id: r.id,
+          x: 0,
+          y: 0,
+          data: r.pathData,
+          stroke: '#10b981',
+          strokeWidth: 3,
+          fill: 'rgba(16, 185, 129, 0.2)',
+          draggable: true,
+          name: 'shape boolean-result',
+          shapeType: 'boolean-result',
+          originalPathData: r.pathData,
+        })
+        this.bindDragEvents(node)
+        this.layer!.add(node)
+      })
+      this.layer.draw()
+    }
+    document.addEventListener(
+      'apply-boolean-results',
+      this.applyBooleanResultsHandler as EventListener
+    )
+
+    // 监听移除单个布尔结果事件（用于只撤销最后一个）
+    this.removeBooleanResultHandler = (e: CustomEvent) => {
+      const { id } = e.detail as { id: string }
+      if (!this.layer || !id) return
+      const node = this.layer.findOne(`#${id}`)
+      if (node) {
+        node.destroy()
+        this.layer.draw()
+      }
+    }
+    document.addEventListener(
+      'remove-boolean-result',
+      this.removeBooleanResultHandler as EventListener
+    )
 
     // 监听清除选择事件
     this.clearSelectionHandler = () => {
@@ -2625,7 +2680,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         console.log('✅ 已清除所有选择')
       }
     }
-    document.addEventListener('clear-selection', this.clearSelectionHandler)
+    document.addEventListener('clear-selection', this.clearSelectionHandler as EventListener)
 
     // 监听清除结果事件
     this.clearResultHandler = () => {
@@ -2637,7 +2692,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         console.log('✅ 已清除所有布尔运算结果')
       }
     }
-    document.addEventListener('clear-result', this.clearResultHandler)
+    document.addEventListener('clear-result', this.clearResultHandler as EventListener)
 
     // 监听重置场景事件
     this.resetSceneHandler = () => {
@@ -2670,7 +2725,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         console.log('✅ 场景已重置')
       }
     }
-    document.addEventListener('reset-scene', this.resetSceneHandler)
+    document.addEventListener('reset-scene', this.resetSceneHandler as EventListener)
 
     // 监听添加随机图形事件
     this.addRandomShapeHandler = (e: CustomEvent) => {
@@ -2716,7 +2771,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       this.layer.draw()
       console.log('✅ 随机图形已添加到画布')
     }
-    document.addEventListener('add-random-shape', this.addRandomShapeHandler)
+    document.addEventListener('add-random-shape', this.addRandomShapeHandler as EventListener)
 
     // 监听吸附功能切换事件
     this.toggleSnapHandler = (e: CustomEvent) => {
@@ -2783,6 +2838,12 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     }
     if (this.toggleGuidesHandler) {
       document.removeEventListener('toggle-guides', this.toggleGuidesHandler)
+    }
+    if (this.removeBooleanResultHandler) {
+      document.removeEventListener(
+        'remove-boolean-result',
+        this.removeBooleanResultHandler as EventListener
+      )
     }
     if (this.resizeHandler) {
       window.removeEventListener('resize', this.resizeHandler)
