@@ -234,15 +234,15 @@ export class AdvancedBooleanUtils {
       case 'rect':
         return (shape.width || 0) * (shape.height || 0)
 
-      case 'circle':
+      case 'circle': {
         const radius = shape.radius || 0
         return Math.PI * radius * radius
-
-      case 'ellipse':
+      }
+      case 'ellipse': {
         const rx = shape.radiusX || shape.width! / 2 || 0
         const ry = shape.radiusY || shape.height! / 2 || 0
         return Math.PI * rx * ry
-
+      }
       case 'polygon':
         return this.calculatePolygonArea(shape.points || [])
 
@@ -250,11 +250,11 @@ export class AdvancedBooleanUtils {
         // 线段面积估算为长度乘以假设线宽
         return this.calculateLineLength(shape.points || []) * 2
 
-      case 'path':
+      case 'path': {
         // 路径面积估算
         const bbox = UniversalBooleanUtils.calculateBoundingBox(shape)
         return bbox.width * bbox.height * 0.7 // 假设路径填充70%的边界框
-
+      }
       default:
         return 0
     }
@@ -409,21 +409,21 @@ export class AdvancedBooleanUtils {
       case 'ellipse':
         return 'medium'
 
-      case 'polygon':
+      case 'polygon': {
         const pointCount = (shape.points?.length || 0) / 2
         if (pointCount <= 6) return 'medium'
         return 'complex'
-
+      }
       case 'line':
         return 'simple'
 
-      case 'path':
+      case 'path': {
         // 分析路径复杂度
         const pathData = shape.pathData || ''
         const commandCount = (pathData.match(/[MLHVCSQTAZ]/gi) || []).length
         if (commandCount <= 5) return 'medium'
         return 'complex'
-
+      }
       default:
         return 'complex'
     }
