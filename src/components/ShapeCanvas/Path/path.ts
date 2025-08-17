@@ -102,23 +102,21 @@ export class Path {
     this.transformer = transformer
     this.stage = stage
 
-    // ✅ 新增：绑定舞台点击事件，实现点击选中图形
-    this.stage.on('click', e => {
-      // 如果当前是绘制模式，不响应选择
-      if (this.currentTool === 'draw') return
+    // 不再处理点击选择，让 Canvas 统一处理多选逻辑
+    // Path 模块只负责同步状态和属性面板更新
 
-      const target = e.target
-      // 如果点击的是舞台空白区域，target 是 stage 本身
-      if (target === this.stage) {
-        this.transformer?.nodes([])
-        this.selectedShape = null // ✅ 清空选中引用
+    // ✅ 兼容外部（如钢笔/Canvas）触发的选择事件
+    document.addEventListener('external-select', (ev: Event) => {
+      const ce = ev as CustomEvent<{ nodeId: string }>
+      const nodeId = ce?.detail?.nodeId
+      if (!nodeId || !this.layer || !this.transformer) return
+      const node = this.layer.findOne(`#${nodeId}`)
+      if (node && node instanceof Konva.Path) {
+        this.transformer.nodes([node])
+        this.selectedShape = node
+        this.bindEvents(node)
         this.emitSelectionChange()
-      } else if (target instanceof Konva.Path && target.name() === 'custom-path') {
-        // 选中自定义路径
-        this.transformer?.nodes([target])
-        this.selectedShape = target // ✅ 保存选中图形引用
-
-        this.emitSelectionChange()
+        this.layer.draw()
       }
     })
   }

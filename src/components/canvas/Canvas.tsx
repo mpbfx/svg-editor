@@ -696,6 +696,19 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       }
     })
 
+    // 支持外部请求选择某个节点
+    document.addEventListener('external-select', (ev: Event) => {
+      const ce = ev as CustomEvent<{ nodeId: string }>
+      const nodeId = ce?.detail?.nodeId
+      if (!nodeId || !this.layer || !this.transformer) return
+      const node = this.layer.findOne(`#${nodeId}`)
+      if (node) {
+        this.transformer.nodes([node])
+        this.layer.draw()
+        this.updateSelectionStatus([node])
+      }
+    })
+
     // 初始化 Path 模块
     Path.setup(this.layer, this.transformer, this.stage)
 
@@ -709,6 +722,12 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     this.setupNavigationShortcuts()
 
     this.layer.draw()
+    // 通知如钢笔画布已就绪
+    const readyEvent = new CustomEvent('canvas-ready', {
+      detail: { stage: this.stage, layer: this.layer },
+    })
+    document.dispatchEvent(readyEvent)
+    console.log('✅ Konva 初始化完成')
   }
 
   // 设置无限画布事件监听器
