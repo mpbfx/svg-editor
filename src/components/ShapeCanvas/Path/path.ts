@@ -191,7 +191,7 @@ export class Path {
           .draggable(true)
           // 再次确保最终图形笔画不随缩放改变
           .strokeScaleEnabled(false)
-          .name('custom-path') // ✅ 命名，便于选择
+          .name('shape') // ✅ 使用shape名称，让Canvas统一处理选择
           .off('mousedown mousemove mouseup')
 
         this.bindEvents(previewPath)
@@ -310,6 +310,14 @@ export class Path {
     // console.log('✅ 图形已更新:', updates)
     this.emitDataChange()
     return true
+  }
+
+  /**
+   * 设置选中的图形（供Canvas调用）
+   */
+  static setSelectedShape(shape: Konva.Path | null) {
+    this.selectedShape = shape
+    this.emitSelectionChange()
   }
 }
 

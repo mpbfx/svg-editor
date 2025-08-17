@@ -474,6 +474,9 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     document.dispatchEvent(event)
 
     // 选择状态更新
+    // 通知Path模块选择状态变化（供属性面板使用）
+    const selectedShape = selectedNodes.length === 1 ? (selectedNodes[0] as Konva.Path) : null
+    Path.setSelectedShape(selectedShape)
   }
 
   /**
