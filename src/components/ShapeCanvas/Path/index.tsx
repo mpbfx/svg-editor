@@ -113,6 +113,58 @@ export default class App extends Component<AppState> {
     }
   }
 
+  public hand() {
+    const children = this.stage.children[0].children
+
+    const realNodes = children
+      .filter(child => child.id() !== 'selection-rectangle') // 排除 selectionRect
+      .filter((child, index) => index !== 0) // 排除第一个元素
+
+    console.log('图中的节点：', realNodes)
+
+    // ✅ 提取所有叶子节点（包括嵌套在 Group 中的）
+    const allShapes = this.flattenNodes(realNodes)
+    console.log('所有可编辑图形节点：', allShapes)
+  }
+
+  /**
+   * 递归遍历节点树，提取所有符合条件的子节点
+   * @param nodes Konva.Node 数组
+   * @returns 扁平化的 Konva.Node 数组
+   */
+  private flattenNodes(nodes: Konva.Node[]): Konva.Node[] {
+    const result: Konva.Node[] = []
+
+    nodes.forEach(node => {
+      // 如果是 Group，递归处理其子节点
+      if (node instanceof Konva.Group) {
+        const groupChildren = node.getChildren()
+
+        // 递归提取子节点
+        const nestedShapes = this.flattenNodes(groupChildren)
+        result.push(...nestedShapes)
+      }
+      // 如果是普通图形（Path, Rect, Circle 等），直接加入
+      else if (node instanceof Konva.Shape) {
+        // ✅ 可选：过滤 locked 或 name
+        if (node.getAttr('locked') === true) return
+        if (node.getAttr('name') !== 'custom-path') return
+
+        result.push(node)
+      }
+      // 其他类型如 Text、Label 等也可按需处理
+      else {
+        // 非 Shape 非 Group 的节点，比如透明 Rect 遮罩
+        // 可根据需要过滤
+        if (node.getAttr('locked') !== true) {
+          result.push(node)
+        }
+      }
+    })
+
+    return result
+  }
+
   override render() {
     return (
       <div className="min-h-screen bg-gray-50">
@@ -207,9 +259,7 @@ export default class App extends Component<AppState> {
               </button>
               <button
                 onClick={() => {
-                  console.log(this.transformer.nodes())
-                  const allElements = [...this.stage.find('.*')]
-                  console.log('画布上所有元素：', allElements, this.stage)
+                  this.hand()
                 }}
                 className="bg-blue-500 text-white px-4 py-2 rounded hover:bg-blue-600 transition"
               >
