@@ -1,13 +1,12 @@
-import { BooleanOpType, BooleanResult, ShapeObject } from '@/types'
 import { UniversalBooleanUtils } from './universalBooleanUtils'
-import { PrecisionBooleanUtils } from './precisionBooleanUtils'
+
+import { BooleanOpType, BooleanResult, ShapeObject } from '@/types'
 
 /**
  * 高级布尔运算工具类
  * 提供批量处理、优化策略和复杂运算支持
  */
 export class AdvancedBooleanUtils {
-
   /**
    * 批量布尔运算 - 一次处理多个图形
    */
@@ -17,14 +16,16 @@ export class AdvancedBooleanUtils {
     strategy: 'sequential' | 'hierarchical' | 'optimized' = 'optimized'
   ): Promise<BooleanResult[]> {
     if (shapes.length < 2) {
-      return [{
-        success: false,
-        pathData: '',
-        error: '批量操作需要至少2个图形',
-        operationType: opType,
-        inputShapes: shapes,
-        timestamp: Date.now(),
-      }]
+      return [
+        {
+          success: false,
+          pathData: '',
+          error: '批量操作需要至少2个图形',
+          operationType: opType,
+          inputShapes: shapes,
+          timestamp: Date.now(),
+        },
+      ]
     }
 
     console.log(`🔄 开始批量布尔运算: ${strategy} 策略, ${shapes.length} 个图形, 操作: ${opType}`)
@@ -42,14 +43,16 @@ export class AdvancedBooleanUtils {
       }
     } catch (error) {
       console.error('❌ 批量布尔运算失败:', error)
-      return [{
-        success: false,
-        pathData: '',
-        error: error instanceof Error ? error.message : '批量运算失败',
-        operationType: opType,
-        inputShapes: shapes,
-        timestamp: Date.now(),
-      }]
+      return [
+        {
+          success: false,
+          pathData: '',
+          error: error instanceof Error ? error.message : '批量运算失败',
+          operationType: opType,
+          inputShapes: shapes,
+          timestamp: Date.now(),
+        },
+      ]
     }
   }
 
@@ -65,13 +68,13 @@ export class AdvancedBooleanUtils {
 
     for (let i = 1; i < shapes.length; i++) {
       console.log(`🔄 顺序处理第 ${i} 步: ${currentShape.id} ${opType} ${shapes[i].id}`)
-      
+
       const result = await UniversalBooleanUtils.performUniversalBooleanOperation(
         currentShape,
         shapes[i],
         opType
       )
-      
+
       results.push(result)
 
       if (result.success && result.resultShape) {
@@ -98,7 +101,7 @@ export class AdvancedBooleanUtils {
     let level = 1
     while (currentShapes.length > 1) {
       console.log(`🔄 分层处理第 ${level} 层: ${currentShapes.length} 个图形`)
-      
+
       const nextLevelShapes: ShapeObject[] = []
       const levelResults: BooleanResult[] = []
 
@@ -110,9 +113,9 @@ export class AdvancedBooleanUtils {
             currentShapes[i + 1],
             opType
           )
-          
+
           levelResults.push(result)
-          
+
           if (result.success && result.resultShape) {
             nextLevelShapes.push(result.resultShape)
           } else {
@@ -148,7 +151,7 @@ export class AdvancedBooleanUtils {
   ): Promise<BooleanResult[]> {
     // 分析图形特征选择最佳策略
     const analysis = this.analyzeShapes(shapes)
-    
+
     console.log('🧮 图形分析结果:', analysis)
 
     // 根据分析结果选择策略
@@ -173,12 +176,15 @@ export class AdvancedBooleanUtils {
   ): Promise<BooleanResult[]> {
     // 预处理：按面积排序，大图形优先
     const sortedShapes = this.sortShapesByArea(shapes)
-    
-    console.log('🔄 预处理完成，按面积排序:', sortedShapes.map(s => ({ 
-      id: s.id, 
-      type: s.type, 
-      area: this.calculateShapeArea(s).toFixed(1) 
-    })))
+
+    console.log(
+      '🔄 预处理完成，按面积排序:',
+      sortedShapes.map(s => ({
+        id: s.id,
+        type: s.type,
+        area: this.calculateShapeArea(s).toFixed(1),
+      }))
+    )
 
     return await this.performSequentialBooleanOperation(sortedShapes, opType)
   }
@@ -187,16 +193,16 @@ export class AdvancedBooleanUtils {
    * 分析图形特征
    */
   private static analyzeShapes(shapes: ShapeObject[]): {
-    hasComplexShapes: boolean,
-    totalArea: number,
-    averageArea: number,
-    shapeTypes: string[],
+    hasComplexShapes: boolean
+    totalArea: number
+    averageArea: number
+    shapeTypes: string[]
     overlapCount: number
   } {
     const shapeTypes = [...new Set(shapes.map(s => s.type))]
     const complexTypes = ['path', 'polygon']
     const hasComplexShapes = shapeTypes.some(type => complexTypes.includes(type))
-    
+
     const areas = shapes.map(s => this.calculateShapeArea(s))
     const totalArea = areas.reduce((sum, area) => sum + area, 0)
     const averageArea = totalArea / shapes.length
@@ -216,7 +222,7 @@ export class AdvancedBooleanUtils {
       totalArea,
       averageArea,
       shapeTypes,
-      overlapCount
+      overlapCount,
     }
   }
 
@@ -227,28 +233,28 @@ export class AdvancedBooleanUtils {
     switch (shape.type) {
       case 'rect':
         return (shape.width || 0) * (shape.height || 0)
-      
-      case 'circle':
+
+      case 'circle': {
         const radius = shape.radius || 0
         return Math.PI * radius * radius
-      
-      case 'ellipse':
+      }
+      case 'ellipse': {
         const rx = shape.radiusX || shape.width! / 2 || 0
         const ry = shape.radiusY || shape.height! / 2 || 0
         return Math.PI * rx * ry
-      
+      }
       case 'polygon':
         return this.calculatePolygonArea(shape.points || [])
-      
+
       case 'line':
         // 线段面积估算为长度乘以假设线宽
         return this.calculateLineLength(shape.points || []) * 2
-      
-      case 'path':
+
+      case 'path': {
         // 路径面积估算
         const bbox = UniversalBooleanUtils.calculateBoundingBox(shape)
         return bbox.width * bbox.height * 0.7 // 假设路径填充70%的边界框
-      
+      }
       default:
         return 0
     }
@@ -259,7 +265,7 @@ export class AdvancedBooleanUtils {
    */
   private static calculatePolygonArea(points: number[]): number {
     if (points.length < 6) return 0
-    
+
     let area = 0
     const n = points.length / 2
 
@@ -269,7 +275,7 @@ export class AdvancedBooleanUtils {
       const y1 = points[i * 2 + 1]
       const x2 = points[j * 2]
       const y2 = points[j * 2 + 1]
-      
+
       area += x1 * y2 - x2 * y1
     }
 
@@ -281,15 +287,15 @@ export class AdvancedBooleanUtils {
    */
   private static calculateLineLength(points: number[]): number {
     if (points.length < 4) return 0
-    
+
     let totalLength = 0
-    
+
     for (let i = 2; i < points.length; i += 2) {
       const dx = points[i] - points[i - 2]
       const dy = points[i + 1] - points[i - 1]
       totalLength += Math.sqrt(dx * dx + dy * dy)
     }
-    
+
     return totalLength
   }
 
@@ -309,13 +315,13 @@ export class AdvancedBooleanUtils {
    */
   static async performChainedBooleanOperations(
     operations: Array<{
-      shapes: [ShapeObject, ShapeObject],
-      operation: BooleanOpType,
+      shapes: [ShapeObject, ShapeObject]
+      operation: BooleanOpType
       name?: string
     }>
   ): Promise<{
-    results: BooleanResult[],
-    finalShape?: ShapeObject,
+    results: BooleanResult[]
+    finalShape?: ShapeObject
     chainReport: string
   }> {
     const results: BooleanResult[] = []
@@ -325,7 +331,7 @@ export class AdvancedBooleanUtils {
     for (let i = 0; i < operations.length; i++) {
       const { shapes, operation, name } = operations[i]
       const stepName = name || `步骤 ${i + 1}`
-      
+
       console.log(`🔗 执行链式运算 ${stepName}: ${operation}`)
       chainReport += `\n${stepName}: ${UniversalBooleanUtils.getOperationTypeName(operation)}\n`
 
@@ -358,7 +364,7 @@ export class AdvancedBooleanUtils {
     return {
       results,
       finalShape: currentShape || undefined,
-      chainReport
+      chainReport,
     }
   }
 
@@ -375,10 +381,10 @@ export class AdvancedBooleanUtils {
     // 分析图形复杂度
     const complexity1 = this.analyzeShapeComplexity(shape1)
     const complexity2 = this.analyzeShapeComplexity(shape2)
-    
-    console.log('📊 图形复杂度分析:', { 
+
+    console.log('📊 图形复杂度分析:', {
       shape1: { type: shape1.type, complexity: complexity1 },
-      shape2: { type: shape2.type, complexity: complexity2 }
+      shape2: { type: shape2.type, complexity: complexity2 },
     })
 
     // 根据复杂度选择算法
@@ -399,25 +405,25 @@ export class AdvancedBooleanUtils {
       case 'rect':
       case 'circle':
         return 'simple'
-      
+
       case 'ellipse':
         return 'medium'
-      
-      case 'polygon':
+
+      case 'polygon': {
         const pointCount = (shape.points?.length || 0) / 2
         if (pointCount <= 6) return 'medium'
         return 'complex'
-      
+      }
       case 'line':
         return 'simple'
-      
-      case 'path':
+
+      case 'path': {
         // 分析路径复杂度
         const pathData = shape.pathData || ''
         const commandCount = (pathData.match(/[MLHVCSQTAZ]/gi) || []).length
         if (commandCount <= 5) return 'medium'
         return 'complex'
-      
+      }
       default:
         return 'complex'
     }
@@ -444,9 +450,9 @@ export class AdvancedBooleanUtils {
    */
   static async performParallelBooleanOperations(
     operations: Array<{
-      shape1: ShapeObject,
-      shape2: ShapeObject,
-      operation: BooleanOpType,
+      shape1: ShapeObject
+      shape2: ShapeObject
+      operation: BooleanOpType
       name?: string
     }>
   ): Promise<BooleanResult[]> {
@@ -455,14 +461,14 @@ export class AdvancedBooleanUtils {
     const promises = operations.map(async (op, index) => {
       const name = op.name || `操作 ${index + 1}`
       console.log(`🚀 启动 ${name}: ${op.operation}`)
-      
+
       try {
         const result = await UniversalBooleanUtils.performUniversalBooleanOperation(
           op.shape1,
           op.shape2,
           op.operation
         )
-        
+
         console.log(`✅ ${name} 完成:`, result.success ? '成功' : '失败')
         return result
       } catch (error) {
@@ -480,7 +486,7 @@ export class AdvancedBooleanUtils {
 
     const results = await Promise.all(promises)
     console.log(`✅ 并行运算完成: ${results.filter(r => r.success).length}/${results.length} 成功`)
-    
+
     return results
   }
 
@@ -490,23 +496,23 @@ export class AdvancedBooleanUtils {
   static generatePerformanceReport(results: BooleanResult[]): string {
     const successCount = results.filter(r => r.success).length
     const failCount = results.length - successCount
-    
+
     let report = '布尔运算性能报告\n'
     report += '='.repeat(30) + '\n'
     report += `总运算次数: ${results.length}\n`
     report += `成功次数: ${successCount}\n`
     report += `失败次数: ${failCount}\n`
     report += `成功率: ${((successCount / results.length) * 100).toFixed(1)}%\n`
-    
+
     if (results.length > 1) {
       const timestamps = results.map(r => r.timestamp)
       const totalTime = Math.max(...timestamps) - Math.min(...timestamps)
       report += `总耗时: ${totalTime}ms\n`
       report += `平均耗时: ${(totalTime / results.length).toFixed(1)}ms\n`
     }
-    
+
     // 按操作类型统计
-    const opStats: Record<string, { total: number, success: number }> = {}
+    const opStats: Record<string, { total: number; success: number }> = {}
     results.forEach(r => {
       const op = r.operationType
       if (!opStats[op]) {
@@ -515,13 +521,15 @@ export class AdvancedBooleanUtils {
       opStats[op].total++
       if (r.success) opStats[op].success++
     })
-    
+
     report += '\n操作类型统计:\n'
     Object.entries(opStats).forEach(([op, stats]) => {
       const rate = ((stats.success / stats.total) * 100).toFixed(1)
-      report += `  ${UniversalBooleanUtils.getOperationTypeName(op as BooleanOpType)}: ${stats.success}/${stats.total} (${rate}%)\n`
+      report += `  ${UniversalBooleanUtils.getOperationTypeName(op as BooleanOpType)}: ${
+        stats.success
+      }/${stats.total} (${rate}%)\n`
     })
-    
+
     return report
   }
 
@@ -529,44 +537,44 @@ export class AdvancedBooleanUtils {
    * 创建复杂测试场景
    */
   static createComplexTestScenario(): {
-    shapes: ShapeObject[],
+    shapes: ShapeObject[]
     operations: Array<{
-      shapes: [ShapeObject, ShapeObject],
-      operation: BooleanOpType,
+      shapes: [ShapeObject, ShapeObject]
+      operation: BooleanOpType
       name: string
-    }>,
+    }>
     description: string
   } {
     const shapes = UniversalBooleanUtils.createTestShapes()
     const allShapes = [...shapes.basicShapes, ...shapes.complexShapes, ...shapes.pathShapes]
-    
+
     const operations = [
       {
         shapes: [allShapes[0], allShapes[1]] as [ShapeObject, ShapeObject],
         operation: 'union' as BooleanOpType,
-        name: '矩形与圆形合并'
+        name: '矩形与圆形合并',
       },
       {
         shapes: [allShapes[2], allShapes[3]] as [ShapeObject, ShapeObject],
         operation: 'intersect' as BooleanOpType,
-        name: '椭圆与五边形交集'
+        name: '椭圆与五边形交集',
       },
       {
         shapes: [allShapes[6], allShapes[7]] as [ShapeObject, ShapeObject],
         operation: 'subtract' as BooleanOpType,
-        name: '星形减去心形'
+        name: '星形减去心形',
       },
       {
         shapes: [allShapes[4], allShapes[5]] as [ShapeObject, ShapeObject],
         operation: 'xor' as BooleanOpType,
-        name: '六边形与八边形异或'
-      }
+        name: '六边形与八边形异或',
+      },
     ]
 
     return {
       shapes: allShapes,
       operations,
-      description: '复杂图形组合测试场景，包含基础图形、多边形和路径图形的各种布尔运算'
+      description: '复杂图形组合测试场景，包含基础图形、多边形和路径图形的各种布尔运算',
     }
   }
 }

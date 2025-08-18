@@ -1,16 +1,23 @@
-// types.ts —— SVG 导入解析相关类型（不重复定义 Shape）
-
 interface Shape {
   id: string
-  type: 'rect' | 'circle' | 'line' | 'path'
+  type: 'rect' | 'circle' | 'line' | 'path' | 'text'
   attrs: {
     x: number
     y: number
+    rx?: number
+    ry?: number
     width?: number
     height?: number
     radius?: number
     points?: number[] // 折线
     d?: string // path
+    text?: string // 文本内容（textContent 合并 <tspan>）
+    fontSize?: number // 解析 font-size
+    fontFamily?: string // 解析 font-family
+    fontWeight?: string // 解析 font-weight
+    textAnchor?: 'start' | 'middle' | 'end' // 解析 text-anchor
+    fill?: string // 文本填充色（与图形保持一致命名）
+    // 可继续扩展：letterSpacing/opacity/dx/dy/dominantBaseline 等
     [key: string]: string | number | number[] | undefined
   }
 }

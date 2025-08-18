@@ -1,4 +1,5 @@
 import { Component } from 'omi'
+
 import { BooleanOpType } from '../../types'
 
 interface BooleanToolbarProps {
