@@ -2,7 +2,7 @@
 import Konva from 'konva'
 import { Component, tag } from 'omi'
 
-import Path from './path'
+import Path from '../Path/path'
 
 // 三角形定义（宽60，高52）
 const TRIANGLE_SHAPE = {
@@ -32,6 +32,34 @@ const RECTANGLE_SHAPE = {
   },
 }
 
+// 圆形（使用椭圆近似，基准宽60高52）
+const CIRCLE_SHAPE = {
+  id: 'circle-1',
+  type: 'path',
+  attrs: {
+    d: 'M30 0 A30 26 0 1 0 29.99 0 Z',
+    fill: 'lightgreen',
+    stroke: 'green',
+    strokeWidth: 3,
+    shadowColor: 'rgba(0,0,0,0.2)',
+    shadowBlur: 4,
+  },
+}
+
+// 线段（基准对角线，从原点到 60x52）
+const LINE_SHAPE = {
+  id: 'line-1',
+  type: 'path',
+  attrs: {
+    d: 'M0 0 L60 52',
+    fill: 'transparent',
+    stroke: '#333',
+    strokeWidth: 3,
+    shadowColor: 'rgba(0,0,0,0.2)',
+    shadowBlur: 0,
+  },
+}
+
 type AppState = Record<never, never>
 
 @tag('svg-layout')
@@ -39,7 +67,7 @@ export default class App extends Component<AppState> {
   stage: Konva.Stage | null = null
   layer: Konva.Layer | null = null
   transformer: Konva.Transformer | null = null
-
+  private unsubscribeSelection: (() => void) | null = null
   /**
    * 初始化 Konva 画布
    */
@@ -86,6 +114,15 @@ export default class App extends Component<AppState> {
             <div className="flex gap-2 mb-4">
               <button
                 onClick={() => {
+                  if (!Path.startDrawing) return
+                  Path.startDrawing(RECTANGLE_SHAPE)
+                }}
+                className="bg-gray-700 text-white px-4 py-2 rounded hover:bg-gray-800 transition"
+              >
+                画矩形（拖拽创建）
+              </button>
+              <button
+                onClick={() => {
                   if (!Path.startDrawing) {
                     return
                   }
@@ -94,6 +131,24 @@ export default class App extends Component<AppState> {
                 className="bg-red-500 text-white px-4 py-2 rounded hover:bg-red-600 transition"
               >
                 画三角形（拖拽创建）
+              </button>
+              <button
+                onClick={() => {
+                  if (!Path.startDrawing) return
+                  Path.startDrawing(CIRCLE_SHAPE)
+                }}
+                className="bg-emerald-500 text-white px-4 py-2 rounded hover:bg-emerald-600 transition"
+              >
+                画圆（拖拽创建）
+              </button>
+              <button
+                onClick={() => {
+                  if (!Path.startDrawing) return
+                  Path.startDrawing(LINE_SHAPE)
+                }}
+                className="bg-slate-500 text-white px-4 py-2 rounded hover:bg-slate-600 transition"
+              >
+                画线段（拖拽创建）
               </button>
               <button
                 onClick={() => {
@@ -141,6 +196,22 @@ export default class App extends Component<AppState> {
    * 组件卸载时清理资源
    */
   override uninstall() {
+    // 取消订阅
+    if (this.unsubscribeSelection) {
+      this.unsubscribeSelection()
+      this.unsubscribeSelection = null
+    }
     this.destroyKonva()
+  }
+
+  /**
+   * 组件安装时订阅选中变化（示例）
+   */
+  override install() {
+    // 订阅 Path 的选中变化，实际项目可在此同步到侧边栏状态
+    this.unsubscribeSelection = Path.onSelectionChange(data => {
+      // 这里仅示例打印。侧边栏可通过事件或全局状态接收并展示。
+      // console.log('选中变化', data)
+    })
   }
 }

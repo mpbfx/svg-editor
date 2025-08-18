@@ -23,8 +23,8 @@ const event = new CustomEvent('selection-changed', {
   detail: {
     selectedShapes: shapes,
     canPerformBoolean: shapes.length === 2,
-    selectedShapeCount: shapes.length
-  }
+    selectedShapeCount: shapes.length,
+  },
 })
 document.dispatchEvent(event)
 
@@ -51,6 +51,7 @@ const shapes = selectedShapes.value
 ```
 
 **实现步骤**:
+
 1. 只添加状态管理的导入
 2. 在现有方法中读取状态管理的值
 3. 保持DOM事件作为备用机制
@@ -67,7 +68,7 @@ import {
   canPerformBoolean,
   toggleShapeSelection,
   startBooleanOperation,
-  completeBooleanOperation
+  completeBooleanOperation,
 } from '@/store'
 
 // 所有操作都通过状态管理
@@ -76,7 +77,8 @@ startBooleanOperation('union')
 completeBooleanOperation(result)
 ```
 
-**优点**: 
+**优点**:
+
 - 实时响应
 - 类型安全
 - 性能优化
@@ -92,17 +94,16 @@ completeBooleanOperation(result)
 import { booleanOpsManager } from '@/components/BooleanOps/BooleanOpsInterface'
 
 // 使用标准化方法
-const result = await booleanOpsManager.performBooleanOperation(
-  shape1, shape2, 'union'
-)
+const result = await booleanOpsManager.performBooleanOperation(shape1, shape2, 'union')
 
 // 监听事件
-booleanOpsManager.onBooleanOperationComplete((result) => {
+booleanOpsManager.onBooleanOperationComplete(result => {
   console.log('运算完成:', result)
 })
 ```
 
 **优点**:
+
 - 标准化API
 - 封装完整
 - 易于测试
@@ -115,14 +116,16 @@ booleanOpsManager.onBooleanOperationComplete((result) => {
 ### Step 1: 选择集成方式
 
 **选择建议**:
+
 - 🟢 **快速测试**: 保持现有Panel系统
-- 🟡 **逐步升级**: 渐进式集成状态管理  
+- 🟡 **逐步升级**: 渐进式集成状态管理
 - 🔵 **长期项目**: 完全使用状态管理
 - 🟣 **企业应用**: 使用标准化接口
 
 ### Step 2: 修改您的组件
 
 **最小改动示例** (渐进式):
+
 ```typescript
 // 在现有Panel中添加
 import { selectedShapes, canPerformBoolean } from '@/store'
@@ -131,10 +134,8 @@ import { selectedShapes, canPerformBoolean } from '@/store'
 performBooleanOp = async (operationType: string) => {
   // 优先使用状态管理的值
   const canPerform = canPerformBoolean.value || this.state.canPerformBoolean
-  const shapes = selectedShapes.value.length > 0 
-    ? selectedShapes.value 
-    : this.state.selectedShapes
-    
+  const shapes = selectedShapes.value.length > 0 ? selectedShapes.value : this.state.selectedShapes
+
   // 继续现有逻辑...
 }
 ```
@@ -143,18 +144,18 @@ performBooleanOp = async (operationType: string) => {
 
 ```typescript
 // Canvas点击处理
-this.stage.on('click', (e) => {
+this.stage.on('click', e => {
   const target = e.target as Konva.Shape
-  
+
   if (target.hasName('shape')) {
     const shapeObject = this.konvaShapeToShapeObject(target)
-    
+
     // 方式A: 状态管理
     toggleShapeSelection(shapeObject)
-    
+
     // 方式B: DOM事件 (向后兼容)
     const event = new CustomEvent('selection-changed', {
-      detail: { selectedShapes: [shapeObject] }
+      detail: { selectedShapes: [shapeObject] },
     })
     document.dispatchEvent(event)
   }
@@ -166,6 +167,7 @@ this.stage.on('click', (e) => {
 ## 🔧 调试和测试
 
 ### 状态管理调试
+
 ```typescript
 // 在控制台查看当前状态
 console.log('选中的图形:', selectedShapes.value)
@@ -173,6 +175,7 @@ console.log('可以执行布尔运算:', canPerformBoolean.value)
 ```
 
 ### 接口调试
+
 ```typescript
 // 获取接口状态
 const state = booleanOpsManager.getBooleanOpsState()
@@ -180,6 +183,7 @@ console.log('接口状态:', state)
 ```
 
 ### DOM事件调试
+
 ```typescript
 // 监听所有布尔运算相关事件
 document.addEventListener('selection-changed', console.log)
@@ -217,7 +221,7 @@ A: 它是完整演示，您可以只提取需要的部分，如选择逻辑或�
 ## 🎉 开始使用
 
 1. 查看示例文件了解不同方式
-2. 选择适合您项目的集成方式  
+2. 选择适合您项目的集成方式
 3. 从小的改动开始，逐步集成
 4. 使用调试工具验证功能
 
