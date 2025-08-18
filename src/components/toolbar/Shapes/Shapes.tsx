@@ -1,6 +1,6 @@
 import { tag, Component } from 'omi'
 
-import Path from '../../ShapeCanvas/Group03Path/path'
+import Path from '../../ShapeCanvas/Path/path'
 
 import cssString from '@/components/toolbar/Shapes/Shapes.css?raw'
 import { toolbarState, LocalToolType } from '@/components/toolbar/ToolbarState'
@@ -9,7 +9,40 @@ interface ShapesState {
   showDropdown: boolean
   selectedShape: string
 }
+const RECTANGLE_SHAPE = {
+  id: 'rectangle-1',
+  type: 'path',
+  attrs: {
+    d: 'M0 0 H60 V52 H0 Z',
+    fill: 'lightblue',
+    stroke: 'blue',
+    strokeWidth: 3,
+  },
+}
 
+const CIRCLE_SHAPE = {
+  id: 'circle-1',
+  type: 'path',
+  // 使用椭圆近似，基准宽60高52，方便与 Path 模块的缩放计算对齐
+  attrs: {
+    d: 'M30 0 A30 26 0 1 0 29.99 0 Z',
+    fill: 'lightgreen',
+    stroke: 'green',
+    strokeWidth: 3,
+  },
+}
+
+const LINE_SHAPE = {
+  id: 'line-1',
+  type: 'path',
+  // 基准对角线，从原点到(60,52)，方便按 dx/dy 缩放成任意角度
+  attrs: {
+    d: 'M0 0 L60 52',
+    fill: 'transparent',
+    stroke: '#333',
+    strokeWidth: 3,
+  },
+}
 const TRIANGLE_SHAPE = {
   id: 'triangle-1',
   type: 'path',
@@ -96,7 +129,16 @@ export default class Shapes extends Component<Record<string, never>, ShapesState
       bubbles: true,
     })
     document.dispatchEvent(event)
-    Path.startDrawing(TRIANGLE_SHAPE)
+    const shape =
+      shapeType === 'rectangle'
+        ? RECTANGLE_SHAPE
+        : shapeType === 'circle'
+        ? CIRCLE_SHAPE
+        : shapeType === 'line'
+        ? LINE_SHAPE
+        : TRIANGLE_SHAPE
+    Path.startDrawing(shape)
+
     // 更新选中的形状并关闭下拉列表
     this.setState({
       showDropdown: false,

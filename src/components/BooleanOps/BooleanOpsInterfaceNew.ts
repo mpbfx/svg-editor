@@ -1,7 +1,7 @@
 import { ShapeObject, BooleanResult } from '@/types'
-import { UniversalBooleanUtils } from '@/utils/boolean-ops/universalBooleanUtils'
 import { AdvancedBooleanUtils } from '@/utils/boolean-ops/advancedBooleanUtils'
 import { StableBooleanUtils } from '@/utils/boolean-ops/stableBooleanUtils'
+import { UniversalBooleanUtils } from '@/utils/boolean-ops/universalBooleanUtils'
 
 /**
  * 布尔运算组对外暴露的标准化接口
@@ -29,8 +29,8 @@ export interface BooleanOpsInterface {
     shape2: ShapeObject,
     opType: 'union' | 'intersect' | 'subtract' | 'xor',
     options?: {
-      maxRetries?: number,
-      toleranceLevel?: 'strict' | 'normal' | 'loose',
+      maxRetries?: number
+      toleranceLevel?: 'strict' | 'normal' | 'loose'
       fallbackStrategy?: 'approximate' | 'simplified' | 'abort'
     }
   ): Promise<BooleanResult>
@@ -108,7 +108,7 @@ export class BooleanOpsManager implements BooleanOpsInterface {
     opType: 'union' | 'intersect' | 'subtract' | 'xor'
   ): Promise<BooleanResult> {
     console.log('🎯 执行核心布尔运算 - 自动选择最佳算法')
-    
+
     // 自动选择最适合的算法
     if (this.shouldUseStableAlgorithm(shape1, shape2)) {
       console.log('🔒 使用稳定算法')
@@ -130,8 +130,12 @@ export class BooleanOpsManager implements BooleanOpsInterface {
 
     try {
       console.log('🌟 调用通用布尔运算')
-      const result = await UniversalBooleanUtils.performUniversalBooleanOperation(shape1, shape2, opType)
-      
+      const result = await UniversalBooleanUtils.performUniversalBooleanOperation(
+        shape1,
+        shape2,
+        opType
+      )
+
       this.state.lastOperation = {
         type: opType,
         result,
@@ -162,8 +166,8 @@ export class BooleanOpsManager implements BooleanOpsInterface {
     shape2: ShapeObject,
     opType: 'union' | 'intersect' | 'subtract' | 'xor',
     options?: {
-      maxRetries?: number,
-      toleranceLevel?: 'strict' | 'normal' | 'loose',
+      maxRetries?: number
+      toleranceLevel?: 'strict' | 'normal' | 'loose'
       fallbackStrategy?: 'approximate' | 'simplified' | 'abort'
     }
   ): Promise<BooleanResult> {
@@ -172,8 +176,13 @@ export class BooleanOpsManager implements BooleanOpsInterface {
 
     try {
       console.log('🔒 调用稳定布尔运算')
-      const result = await StableBooleanUtils.performStableBooleanOperation(shape1, shape2, opType, options)
-      
+      const result = await StableBooleanUtils.performStableBooleanOperation(
+        shape1,
+        shape2,
+        opType,
+        options
+      )
+
       this.state.lastOperation = {
         type: opType,
         result,
@@ -209,8 +218,12 @@ export class BooleanOpsManager implements BooleanOpsInterface {
 
     try {
       console.log('📦 调用批量布尔运算')
-      const results = await AdvancedBooleanUtils.performBatchBooleanOperation(shapes, opType, strategy)
-      
+      const results = await AdvancedBooleanUtils.performBatchBooleanOperation(
+        shapes,
+        opType,
+        strategy
+      )
+
       // 更新最后一个成功的操作
       const successResults = results.filter(r => r.success)
       const lastSuccessResult = successResults[successResults.length - 1]
@@ -224,7 +237,7 @@ export class BooleanOpsManager implements BooleanOpsInterface {
 
       // 通知每个完成的操作
       results.forEach(result => this.notifyOperationComplete(result))
-      
+
       return results
     } catch (error) {
       const errorResult: BooleanResult = {
@@ -257,12 +270,13 @@ export class BooleanOpsManager implements BooleanOpsInterface {
     // 复杂图形或精度要求高的情况使用稳定算法
     const complexTypes = ['path', 'polygon']
     const hasComplexShape = complexTypes.includes(shape1.type) || complexTypes.includes(shape2.type)
-    
+
     // 检查图形尺寸是否很小（需要高精度）
     const bbox1 = UniversalBooleanUtils.calculateBoundingBox(shape1)
     const bbox2 = UniversalBooleanUtils.calculateBoundingBox(shape2)
-    const hasSmallShape = (bbox1.width < 10 || bbox1.height < 10) || (bbox2.width < 10 || bbox2.height < 10)
-    
+    const hasSmallShape =
+      bbox1.width < 10 || bbox1.height < 10 || bbox2.width < 10 || bbox2.height < 10
+
     return hasComplexShape || hasSmallShape
   }
 
@@ -355,9 +369,9 @@ export class BooleanOpsManager implements BooleanOpsInterface {
   }
 
   public generateOperationReport(
-    shape1: ShapeObject, 
-    shape2: ShapeObject, 
-    opType: 'union' | 'intersect' | 'subtract' | 'xor', 
+    shape1: ShapeObject,
+    shape2: ShapeObject,
+    opType: 'union' | 'intersect' | 'subtract' | 'xor',
     result: BooleanResult
   ): string {
     return UniversalBooleanUtils.generateOperationReport(shape1, shape2, opType, result)
