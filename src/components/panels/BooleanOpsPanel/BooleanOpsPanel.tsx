@@ -15,6 +15,8 @@ import { BooleanOpType, BooleanResult } from '@/types'
 import { booleanOps } from '../../../core/algorithms'
 import { BooleanOperationType, ProcessingMode, BooleanResult as NewBooleanResult } from '../../../core/algorithms/types'
 import { KonvaBridge } from '../../../core/canvas/konva-bridge'
+// 引入 Worker 管理器
+import { workerManager } from '../../../core/worker-manager'
 
 interface TransformData {
   position: { x: number; y: number }
@@ -197,6 +199,82 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
       errorRate: metrics.errorRate
     }
     this.update()
+  }
+
+  /**
+   * 新增：使用 Worker 执行布尔运算（演示 UI→Worker→Store→Canvas 链路）
+   */
+  performWorkerBooleanOp = async (operation: BooleanOperationType) => {
+    const { selectedShapes } = this.state
+    if (selectedShapes.length < 2) {
+      this.state.message = '请至少选择两个图形进行布尔运算'
+      this.update()
+      return
+    }
+
+    if (!this.konvaBridge) {
+      this.state.message = 'Konva 桥接器未初始化'
+      this.update()
+      return
+    }
+
+    this.state.isOperating = true
+    this.state.operationStartTime = performance.now()
+    this.state.message = `正在使用 Worker 执行${operation}运算...`
+    this.update()
+
+    try {
+      // 提取路径数据
+      const pathA = this.konvaBridge.extractPathFromShape(selectedShapes[0])
+      const pathB = this.konvaBridge.extractPathFromShape(selectedShapes[1])
+
+      // 🔥 关键：使用 Worker 进行计算
+      const result = await workerManager.computeBoolean({
+        pathA,
+        pathB, 
+        operation,
+        mode: this.state.processingMode || 'realtime'
+      })
+
+      console.log('🎯 Worker 计算结果:', result)
+
+      if (result && result.success) {
+        // 更新 Store（模拟）
+        this.state.lastBooleanResult = {
+          success: true,
+          pathData: result.paths?.[0] || '',
+          operationType: operation,
+          inputShapes: selectedShapes,
+          timestamp: Date.now()
+        }
+
+        // 渲染到 Canvas
+        if (result.paths && result.paths.length > 0) {
+          this.konvaBridge.renderPreview({
+            success: true,
+            paths: result.paths,
+            polygons: result.polygons || [],
+            metadata: result.metadata || {}
+          }, {
+            fill: 'rgba(50, 205, 50, 0.4)',
+            stroke: '#32cd32',
+            strokeWidth: 3,
+            opacity: 0.9
+          })
+        }
+
+        this.state.message = `✅ Worker 布尔运算完成: ${operation} (${(performance.now() - this.state.operationStartTime).toFixed(2)}ms)`
+      } else {
+        throw new Error(result?.error || '未知错误')
+      }
+
+    } catch (error) {
+      console.error('❌ Worker 布尔运算失败:', error)
+      this.state.message = `❌ Worker 运算失败: ${error instanceof Error ? error.message : '未知错误'}`
+    } finally {
+      this.state.isOperating = false
+      this.update()
+    }
   }
 
   /**
@@ -940,6 +1018,16 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
             }}
           >
             🧪 测试按钮
+          </button>
+
+          {/* Worker 演示按钮 */}
+          <button
+            style="padding: 10px; border-radius: 6px; border: none; font-size: 14px; font-weight: 500; cursor: pointer; transition: all 0.2s; background: #10b981; color: white; margin-top: 8px; width: 100%;"
+            onClick={() => {
+              this.performWorkerBooleanOp('union')
+            }}
+          >
+            🔥 Worker 演示 (UI→Worker→Canvas)
           </button>
         </div>
 
