@@ -123,6 +123,8 @@ interface SnapInfo {
     distance: number
     offsetY: number
     axis: string
+    isGoldenRatio?: boolean
+    goldenRatio?: number
   }
   vertical?: {
     dragPoint: { x: number; y: number; type: string }
@@ -130,9 +132,12 @@ interface SnapInfo {
     distance: number
     offsetX: number
     axis: string
+    isGoldenRatio?: boolean
+    goldenRatio?: number
   }
   hasHorizontal: boolean
   hasVertical: boolean
+  hasGoldenRatio?: boolean
 }
 
 // 吸附点类型
@@ -156,11 +161,16 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
   private resizeHandler: (() => void) | null = null
   private addTestShapesHandler: ((e: CustomEvent) => void) | null = null
   private booleanResultHandler: ((e: CustomEvent) => void) | null = null
+  private applyBooleanResultsHandler: ((e: CustomEvent) => void) | null = null
+  private toggleSnapHandler: ((e: CustomEvent) => void) | null = null
+  private toggleGuidesHandler: ((e: CustomEvent) => void) | null = null
   private clearSelectionHandler: ((e: CustomEvent) => void) | null = null
   private clearResultHandler: ((e: CustomEvent) => void) | null = null
   private resetSceneHandler: ((e: CustomEvent) => void) | null = null
   private addRandomShapeHandler: ((e: CustomEvent) => void) | null = null
   private nodeMap: Map<string, Konva.Shape> = new Map()
+  private removeBooleanResultHandler: ((e: CustomEvent) => void) | null = null
+  private toggleGoldenRatioHandler: ((e: CustomEvent) => void) | null = null
   // 节流控制相关
   private throttleTimeouts: Map<string, number> = new Map()
   private readonly THROTTLE_DELAY = 16 // 约60fps的更新频率
@@ -173,11 +183,18 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     0, 30, 45, 60, 90, 120, 135, 150, 180, 210, 225, 240, 270, 300, 315, 330,
   ] // 特殊角度
 
+  // 黄金比例常量
+  private readonly GOLDEN_RATIOS = [0.382, 0.5, 0.618] // 黄金比例点
+  private readonly GOLDEN_RATIO_PRIMARY = 0.618 // 黄金比例主要值
+  private readonly GOLDEN_RATIO_SECONDARY = 0.382 // 黄金比例次要值
+  private readonly GOLDEN_RATIO_CENTER = 0.5 // 中心点
+
   // 辅助线和吸附图层
   private guidesLayer: Konva.Layer | null = null
   private guideLines: Konva.Group | null = null
   private keyboardEventsBound = false
   private snapEnabled = true // 是否启用吸附
+  private goldenRatioEnabled = true // 是否启用黄金比例吸附
 
   state: CanvasState = {
     currentTool: 'move',
@@ -512,6 +529,10 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       radius: (node as KonvaNodeWithProps).radius ? (node as KonvaNodeWithProps).radius() : 0,
       radiusX: (node as KonvaNodeWithProps).radiusX ? (node as KonvaNodeWithProps).radiusX() : 0,
       radiusY: (node as KonvaNodeWithProps).radiusY ? (node as KonvaNodeWithProps).radiusY() : 0,
+      // 提取变换属性
+      rotation: node.rotation(),
+      scaleX: node.scaleX(),
+      scaleY: node.scaleY(),
     }
 
     // 根据ID和className推断实际的图形类型
@@ -1231,6 +1252,176 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
   }
 
   /**
+   * 获取黄金比例位置
+   */
+  private getGoldenRatioPositions(bbox: { x: number; y: number; width: number; height: number }) {
+    return {
+      horizontal: {
+        primary: bbox.x + bbox.width * this.GOLDEN_RATIO_PRIMARY,
+        secondary: bbox.x + bbox.width * this.GOLDEN_RATIO_SECONDARY,
+        center: bbox.x + bbox.width * this.GOLDEN_RATIO_CENTER,
+      },
+      vertical: {
+        primary: bbox.y + bbox.height * this.GOLDEN_RATIO_PRIMARY,
+        secondary: bbox.y + bbox.height * this.GOLDEN_RATIO_SECONDARY,
+        center: bbox.y + bbox.height * this.GOLDEN_RATIO_CENTER,
+      },
+      // 添加相对比例信息，便于计算
+      ratios: {
+        primary: this.GOLDEN_RATIO_PRIMARY,
+        secondary: this.GOLDEN_RATIO_SECONDARY,
+        center: this.GOLDEN_RATIO_CENTER,
+      },
+    }
+  }
+
+  /**
+   * 检查黄金比例吸附
+   */
+  private checkGoldenRatioSnap(
+    movingBBox: { x: number; y: number; width: number; height: number },
+    targetBBox: { x: number; y: number; width: number; height: number },
+    snapThreshold: number = this.SNAP_THRESHOLD
+  ) {
+    const movingGolden = this.getGoldenRatioPositions(movingBBox)
+    const targetGolden = this.getGoldenRatioPositions(targetBBox)
+    const snapPoints: Array<{
+      point: SnapPoint
+      type: 'golden-ratio'
+      ratio: number
+      axis: 'horizontal' | 'vertical'
+    }> = []
+
+    // 检查水平方向的黄金比例吸附
+    this.GOLDEN_RATIOS.forEach(ratio => {
+      const ratioKey = ratio === 0.618 ? 'primary' : ratio === 0.382 ? 'secondary' : 'center'
+
+      // 移动元素的黄金比例点与目标元素边界的吸附
+      const movingRatioX = movingBBox.x + movingBBox.width * ratio
+      if (Math.abs(movingRatioX - targetBBox.x) < snapThreshold) {
+        snapPoints.push({
+          point: {
+            x: targetBBox.x,
+            y: targetBBox.y,
+            type: `golden-${ratioKey}`,
+            shapeId: 'target',
+          },
+          type: 'golden-ratio',
+          ratio,
+          axis: 'vertical',
+        })
+      }
+      if (Math.abs(movingRatioX - (targetBBox.x + targetBBox.width)) < snapThreshold) {
+        snapPoints.push({
+          point: {
+            x: targetBBox.x + targetBBox.width,
+            y: targetBBox.y,
+            type: `golden-${ratioKey}`,
+            shapeId: 'target',
+          },
+          type: 'golden-ratio',
+          ratio,
+          axis: 'vertical',
+        })
+      }
+
+      // 移动元素边界与目标元素黄金比例点的吸附
+      const targetRatioX = targetBBox.x + targetBBox.width * ratio
+      if (Math.abs(movingBBox.x - targetRatioX) < snapThreshold) {
+        snapPoints.push({
+          point: {
+            x: targetRatioX,
+            y: targetBBox.y,
+            type: `golden-${ratioKey}`,
+            shapeId: 'target',
+          },
+          type: 'golden-ratio',
+          ratio,
+          axis: 'vertical',
+        })
+      }
+      if (Math.abs(movingBBox.x + movingBBox.width - targetRatioX) < snapThreshold) {
+        snapPoints.push({
+          point: {
+            x: targetRatioX,
+            y: targetBBox.y,
+            type: `golden-${ratioKey}`,
+            shapeId: 'target',
+          },
+          type: 'golden-ratio',
+          ratio,
+          axis: 'vertical',
+        })
+      }
+    })
+
+    // 检查垂直方向的黄金比例吸附
+    this.GOLDEN_RATIOS.forEach(ratio => {
+      const ratioKey = ratio === 0.618 ? 'primary' : ratio === 0.382 ? 'secondary' : 'center'
+
+      // 移动元素的黄金比例点与目标元素边界的吸附
+      const movingRatioY = movingBBox.y + movingBBox.height * ratio
+      if (Math.abs(movingRatioY - targetBBox.y) < snapThreshold) {
+        snapPoints.push({
+          point: {
+            x: targetBBox.x,
+            y: targetBBox.y,
+            type: `golden-${ratioKey}`,
+            shapeId: 'target',
+          },
+          type: 'golden-ratio',
+          ratio,
+          axis: 'horizontal',
+        })
+      }
+      if (Math.abs(movingRatioY - (targetBBox.y + targetBBox.height)) < snapThreshold) {
+        snapPoints.push({
+          point: {
+            x: targetBBox.x,
+            y: targetBBox.y + targetBBox.height,
+            type: `golden-${ratioKey}`,
+            shapeId: 'target',
+          },
+          type: 'golden-ratio',
+          ratio,
+          axis: 'horizontal',
+        })
+      }
+
+      // 移动元素边界与目标元素黄金比例点的吸附
+      const targetRatioY = targetBBox.y + targetBBox.height * ratio
+      if (Math.abs(movingBBox.y - targetRatioY) < snapThreshold) {
+        snapPoints.push({
+          point: {
+            x: targetBBox.x,
+            y: targetRatioY,
+            type: `golden-${ratioKey}`,
+            shapeId: 'target',
+          },
+          type: 'golden-ratio',
+          ratio,
+          axis: 'horizontal',
+        })
+      }
+      if (Math.abs(movingBBox.y + movingBBox.height - targetRatioY) < snapThreshold) {
+        snapPoints.push({
+          point: {
+            x: targetBBox.x,
+            y: targetRatioY,
+            type: `golden-${ratioKey}`,
+            shapeId: 'target',
+          },
+          type: 'golden-ratio',
+          ratio,
+          axis: 'horizontal',
+        })
+      }
+    })
+
+    return snapPoints
+  }
+
+  /**
    * 获取所有图形的吸附点信息
    */
   private getSnapPoints(): SnapPoint[] {
@@ -1261,6 +1452,37 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
           { x: rect.x + rect.width, y: rect.y + rect.height / 2, type: 'edge-right', shapeId }
         )
 
+        // 添加黄金比例吸附点（如果启用）
+        if (this.goldenRatioEnabled) {
+          const goldenPositions = this.getGoldenRatioPositions(rect)
+
+          // 水平黄金比例点
+          this.GOLDEN_RATIOS.forEach(ratio => {
+            const ratioKey = ratio === 0.618 ? 'primary' : ratio === 0.382 ? 'secondary' : 'center'
+            const x = rect.x + rect.width * ratio
+
+            snapPoints.push(
+              // 垂直线上的黄金比例点
+              { x, y: rect.y, type: `golden-${ratioKey}-top`, shapeId },
+              { x, y: rect.y + rect.height, type: `golden-${ratioKey}-bottom`, shapeId },
+              { x, y: rect.y + rect.height / 2, type: `golden-${ratioKey}-center`, shapeId }
+            )
+          })
+
+          // 垂直黄金比例点
+          this.GOLDEN_RATIOS.forEach(ratio => {
+            const ratioKey = ratio === 0.618 ? 'primary' : ratio === 0.382 ? 'secondary' : 'center'
+            const y = rect.y + rect.height * ratio
+
+            snapPoints.push(
+              // 水平线上的黄金比例点
+              { x: rect.x, y, type: `golden-${ratioKey}-left`, shapeId },
+              { x: rect.x + rect.width, y, type: `golden-${ratioKey}-right`, shapeId },
+              { x: rect.x + rect.width / 2, y, type: `golden-${ratioKey}-center`, shapeId }
+            )
+          })
+        }
+
         // 对于特定图形类型，添加额外的吸附点
         if (shape instanceof Konva.Circle) {
           const centerX = shape.x()
@@ -1274,6 +1496,42 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
             { x: centerX - radius, y: centerY, type: 'circle-left', shapeId },
             { x: centerX + radius, y: centerY, type: 'circle-right', shapeId }
           )
+
+          // 添加圆形的黄金比例点
+          if (this.goldenRatioEnabled) {
+            this.GOLDEN_RATIOS.forEach(ratio => {
+              const ratioKey =
+                ratio === 0.618 ? 'primary' : ratio === 0.382 ? 'secondary' : 'center'
+              const radiusRatio = radius * ratio
+
+              snapPoints.push(
+                {
+                  x: centerX,
+                  y: centerY - radiusRatio,
+                  type: `golden-circle-${ratioKey}-top`,
+                  shapeId,
+                },
+                {
+                  x: centerX,
+                  y: centerY + radiusRatio,
+                  type: `golden-circle-${ratioKey}-bottom`,
+                  shapeId,
+                },
+                {
+                  x: centerX - radiusRatio,
+                  y: centerY,
+                  type: `golden-circle-${ratioKey}-left`,
+                  shapeId,
+                },
+                {
+                  x: centerX + radiusRatio,
+                  y: centerY,
+                  type: `golden-circle-${ratioKey}-right`,
+                  shapeId,
+                }
+              )
+            })
+          }
         } else if (shape instanceof Konva.Ellipse) {
           const centerX = shape.x()
           const centerY = shape.y()
@@ -1287,6 +1545,43 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
             { x: centerX - radiusX, y: centerY, type: 'ellipse-left', shapeId },
             { x: centerX + radiusX, y: centerY, type: 'ellipse-right', shapeId }
           )
+
+          // 添加椭圆的黄金比例点
+          if (this.goldenRatioEnabled) {
+            this.GOLDEN_RATIOS.forEach(ratio => {
+              const ratioKey =
+                ratio === 0.618 ? 'primary' : ratio === 0.382 ? 'secondary' : 'center'
+              const radiusXRatio = radiusX * ratio
+              const radiusYRatio = radiusY * ratio
+
+              snapPoints.push(
+                {
+                  x: centerX,
+                  y: centerY - radiusYRatio,
+                  type: `golden-ellipse-${ratioKey}-top`,
+                  shapeId,
+                },
+                {
+                  x: centerX,
+                  y: centerY + radiusYRatio,
+                  type: `golden-ellipse-${ratioKey}-bottom`,
+                  shapeId,
+                },
+                {
+                  x: centerX - radiusXRatio,
+                  y: centerY,
+                  type: `golden-ellipse-${ratioKey}-left`,
+                  shapeId,
+                },
+                {
+                  x: centerX + radiusXRatio,
+                  y: centerY,
+                  type: `golden-ellipse-${ratioKey}-right`,
+                  shapeId,
+                }
+              )
+            })
+          }
         }
       }
     })
@@ -1367,12 +1662,23 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
         if (horizontalDistance < minHorizontalDistance) {
           minHorizontalDistance = horizontalDistance
+          const isGoldenPoint = snapPoint.type.includes('golden-')
+          let goldenRatio: number | undefined
+
+          if (isGoldenPoint) {
+            if (snapPoint.type.includes('primary')) goldenRatio = this.GOLDEN_RATIO_PRIMARY
+            else if (snapPoint.type.includes('secondary')) goldenRatio = this.GOLDEN_RATIO_SECONDARY
+            else if (snapPoint.type.includes('center')) goldenRatio = this.GOLDEN_RATIO_CENTER
+          }
+
           bestHorizontalSnap = {
             dragPoint,
             snapPoint,
             distance: horizontalDistance,
             offsetY: snapPoint.y - dragPoint.y,
             axis: 'horizontal',
+            isGoldenRatio: isGoldenPoint,
+            goldenRatio,
           }
         }
       }
@@ -1385,12 +1691,23 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
         if (verticalDistance < minVerticalDistance) {
           minVerticalDistance = verticalDistance
+          const isGoldenPoint = snapPoint.type.includes('golden-')
+          let goldenRatio: number | undefined
+
+          if (isGoldenPoint) {
+            if (snapPoint.type.includes('primary')) goldenRatio = this.GOLDEN_RATIO_PRIMARY
+            else if (snapPoint.type.includes('secondary')) goldenRatio = this.GOLDEN_RATIO_SECONDARY
+            else if (snapPoint.type.includes('center')) goldenRatio = this.GOLDEN_RATIO_CENTER
+          }
+
           bestVerticalSnap = {
             dragPoint,
             snapPoint,
             distance: verticalDistance,
             offsetX: snapPoint.x - dragPoint.x,
             axis: 'vertical',
+            isGoldenRatio: isGoldenPoint,
+            goldenRatio,
           }
         }
       }
@@ -1398,11 +1715,16 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
     // 返回对齐信息
     if (bestHorizontalSnap || bestVerticalSnap) {
+      const hasGoldenRatio = !!(
+        bestHorizontalSnap?.isGoldenRatio || bestVerticalSnap?.isGoldenRatio
+      )
+
       return {
         horizontal: bestHorizontalSnap,
         vertical: bestVerticalSnap,
         hasHorizontal: !!bestHorizontalSnap,
         hasVertical: !!bestVerticalSnap,
+        hasGoldenRatio,
       }
     }
 
@@ -1490,13 +1812,18 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
     // 显示水平辅助线（当有水平吸附时）
     if (snapInfo.hasHorizontal && snapInfo.horizontal) {
+      const isGolden = snapInfo.horizontal.isGoldenRatio
+      const lineColor = isGolden ? '#FFD700' : '#3b82f6' // 金色 vs 蓝色
+      const lineWidth = isGolden ? 2 : 1
+      const opacity = isGolden ? 0.9 : 0.8
+
       const horizontalLine = new Konva.Line({
         points: [0, snapInfo.horizontal.snapPoint.y, stageWidth, snapInfo.horizontal.snapPoint.y],
-        stroke: '#ff6b6b',
-        strokeWidth: 1,
-        dash: [5, 5],
-        opacity: 0.8,
-        name: 'horizontal-guide',
+        stroke: lineColor,
+        strokeWidth: lineWidth,
+        dash: isGolden ? [8, 3] : [5, 5], // 黄金比例用更显著的虚线
+        opacity,
+        name: isGolden ? 'golden-horizontal-guide' : 'horizontal-guide',
       })
       this.guideLines.add(horizontalLine)
 
@@ -1504,23 +1831,42 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       const snapIndicator = new Konva.Circle({
         x: snapInfo.horizontal.snapPoint.x,
         y: snapInfo.horizontal.snapPoint.y,
-        radius: 3,
-        fill: '#ff6b6b',
-        opacity: 0.8,
+        radius: isGolden ? 4 : 3, // 黄金比例用更大的指示器
+        fill: lineColor,
+        opacity,
         name: 'snap-indicator',
       })
       this.guideLines.add(snapIndicator)
+
+      // 对于黄金比例，添加比例标识
+      if (isGolden && snapInfo.horizontal.goldenRatio) {
+        const ratioText = new Konva.Text({
+          x: snapInfo.horizontal.snapPoint.x + 10,
+          y: snapInfo.horizontal.snapPoint.y - 15,
+          text: `φ ${(snapInfo.horizontal.goldenRatio * 100).toFixed(1)}%`,
+          fontSize: 12,
+          fill: lineColor,
+          opacity: opacity,
+          name: 'golden-ratio-label',
+        })
+        this.guideLines.add(ratioText)
+      }
     }
 
     // 显示垂直辅助线（当有垂直吸附时）
     if (snapInfo.hasVertical && snapInfo.vertical) {
+      const isGolden = snapInfo.vertical.isGoldenRatio
+      const lineColor = isGolden ? '#FFD700' : '#3b82f6' // 金色 vs 蓝色
+      const lineWidth = isGolden ? 2 : 1
+      const opacity = isGolden ? 0.9 : 0.8
+
       const verticalLine = new Konva.Line({
         points: [snapInfo.vertical.snapPoint.x, 0, snapInfo.vertical.snapPoint.x, stageHeight],
-        stroke: '#ff6b6b',
-        strokeWidth: 1,
-        dash: [5, 5],
-        opacity: 0.8,
-        name: 'vertical-guide',
+        stroke: lineColor,
+        strokeWidth: lineWidth,
+        dash: isGolden ? [8, 3] : [5, 5], // 黄金比例用更显著的虚线
+        opacity,
+        name: isGolden ? 'golden-vertical-guide' : 'vertical-guide',
       })
       this.guideLines.add(verticalLine)
 
@@ -1528,12 +1874,31 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       const snapIndicator = new Konva.Circle({
         x: snapInfo.vertical.snapPoint.x,
         y: snapInfo.vertical.snapPoint.y,
-        radius: 3,
-        fill: '#ff6b6b',
-        opacity: 0.8,
+        radius: isGolden ? 4 : 3, // 黄金比例用更大的指示器
+        fill: lineColor,
+        opacity,
         name: 'snap-indicator',
       })
       this.guideLines.add(snapIndicator)
+
+      // 对于黄金比例，添加比例标识
+      if (isGolden && snapInfo.vertical.goldenRatio) {
+        const ratioText = new Konva.Text({
+          x: snapInfo.vertical.snapPoint.x + 10,
+          y: snapInfo.vertical.snapPoint.y + 5,
+          text: `φ ${(snapInfo.vertical.goldenRatio * 100).toFixed(1)}%`,
+          fontSize: 12,
+          fill: lineColor,
+          opacity: opacity,
+          name: 'golden-ratio-label',
+        })
+        this.guideLines.add(ratioText)
+      }
+    }
+
+    // 如果是黄金比例吸附，添加额外的视觉效果
+    if (snapInfo.hasGoldenRatio) {
+      console.log('🌟 黄金比例吸附已激活')
     }
 
     this.guidesLayer?.draw()
@@ -1576,6 +1941,24 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
     // 吸附功能切换
     return this.snapEnabled
+  }
+
+  /**
+   * 切换黄金比例吸附功能开关
+   */
+  public toggleGoldenRatio(enabled?: boolean) {
+    this.goldenRatioEnabled = enabled !== undefined ? enabled : !this.goldenRatioEnabled
+
+    // 如果禁用黄金比例功能，清除所有黄金比例相关的辅助线
+    if (!this.goldenRatioEnabled && this.guideLines) {
+      this.guideLines.find('.golden-horizontal-guide').forEach(line => line.destroy())
+      this.guideLines.find('.golden-vertical-guide').forEach(line => line.destroy())
+      this.guideLines.find('.golden-ratio-label').forEach(label => label.destroy())
+      this.guidesLayer?.draw()
+    }
+
+    console.log(`🌟 黄金比例吸附功能已${this.goldenRatioEnabled ? '启用' : '禁用'}`)
+    return this.goldenRatioEnabled
   }
 
   /**
@@ -2556,7 +2939,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
         // 对于 path 类型，x, y 应该设为 0，因为 pathData 已经包含了绝对坐标
         resultNode = new Konva.Path({
-          id: `boolean-result-${Date.now()}`,
+          id: resultShape.id || `boolean-result-${Date.now()}`,
           x: 0, // 设为 0，因为 pathData 包含绝对坐标
           y: 0, // 设为 0，因为 pathData 包含绝对坐标
           data: resultShape.pathData, // 使用原始的 pathData
@@ -2564,7 +2947,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
           strokeWidth: 3,
           fill: 'rgba(16, 185, 129, 0.2)',
           draggable: true,
-          name: 'shape', // 添加 'shape' 名称使其能被选择和变换
+          name: 'shape boolean-result', // 结果用于选择/清除
           shapeType: 'boolean-result', // 标识为布尔运算结果
           // 存储原始路径数据以支持变换
           originalPathData: resultShape.pathData,
@@ -2582,7 +2965,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         // 对于其他类型，使用矩形作为后备
         console.log('🎨 创建矩形结果图形')
         resultNode = new Konva.Rect({
-          id: `boolean-result-${Date.now()}`,
+          id: resultShape.id || `boolean-result-${Date.now()}`,
           x: resultShape.x,
           y: resultShape.y,
           width: resultShape.width,
@@ -2591,7 +2974,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
           strokeWidth: 3,
           fill: 'rgba(16, 185, 129, 0.2)',
           draggable: true,
-          name: 'shape', // 添加 'shape' 名称使其能被选择和变换
+          name: 'shape boolean-result', // 结果用于选择/清除
           shapeType: 'boolean-result', // 标识为布尔运算结果
         })
 
@@ -2612,7 +2995,53 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       this.layer!.draw()
       console.log('✅ 布尔运算结果已显示在画布上')
     }
-    document.addEventListener('boolean-operation-result', this.booleanResultHandler)
+    document.addEventListener(
+      'boolean-operation-result',
+      this.booleanResultHandler as EventListener
+    )
+
+    // 监听历史应用：批量应用布尔结果
+    this.applyBooleanResultsHandler = (e: CustomEvent) => {
+      const { results } = e.detail as { results: Array<{ id: string; pathData: string }> }
+      if (!this.layer) return
+      results.forEach(r => {
+        const node = new Konva.Path({
+          id: r.id,
+          x: 0,
+          y: 0,
+          data: r.pathData,
+          stroke: '#10b981',
+          strokeWidth: 3,
+          fill: 'rgba(16, 185, 129, 0.2)',
+          draggable: true,
+          name: 'shape boolean-result',
+          shapeType: 'boolean-result',
+          originalPathData: r.pathData,
+        })
+        this.bindDragEvents(node)
+        this.layer!.add(node)
+      })
+      this.layer.draw()
+    }
+    document.addEventListener(
+      'apply-boolean-results',
+      this.applyBooleanResultsHandler as EventListener
+    )
+
+    // 监听移除单个布尔结果事件（用于只撤销最后一个）
+    this.removeBooleanResultHandler = (e: CustomEvent) => {
+      const { id } = e.detail as { id: string }
+      if (!this.layer || !id) return
+      const node = this.layer.findOne(`#${id}`)
+      if (node) {
+        node.destroy()
+        this.layer.draw()
+      }
+    }
+    document.addEventListener(
+      'remove-boolean-result',
+      this.removeBooleanResultHandler as EventListener
+    )
 
     // 监听清除选择事件
     this.clearSelectionHandler = () => {
@@ -2625,7 +3054,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         console.log('✅ 已清除所有选择')
       }
     }
-    document.addEventListener('clear-selection', this.clearSelectionHandler)
+    document.addEventListener('clear-selection', this.clearSelectionHandler as EventListener)
 
     // 监听清除结果事件
     this.clearResultHandler = () => {
@@ -2637,7 +3066,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         console.log('✅ 已清除所有布尔运算结果')
       }
     }
-    document.addEventListener('clear-result', this.clearResultHandler)
+    document.addEventListener('clear-result', this.clearResultHandler as EventListener)
 
     // 监听重置场景事件
     this.resetSceneHandler = () => {
@@ -2670,7 +3099,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         console.log('✅ 场景已重置')
       }
     }
-    document.addEventListener('reset-scene', this.resetSceneHandler)
+    document.addEventListener('reset-scene', this.resetSceneHandler as EventListener)
 
     // 监听添加随机图形事件
     this.addRandomShapeHandler = (e: CustomEvent) => {
@@ -2716,7 +3145,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       this.layer.draw()
       console.log('✅ 随机图形已添加到画布')
     }
-    document.addEventListener('add-random-shape', this.addRandomShapeHandler)
+    document.addEventListener('add-random-shape', this.addRandomShapeHandler as EventListener)
 
     // 监听吸附功能切换事件
     this.toggleSnapHandler = (e: CustomEvent) => {
@@ -2743,6 +3172,16 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       console.log(`✅ 辅助线显示已${enabled ? '启用' : '禁用'}`)
     }
     document.addEventListener('toggle-guides', this.toggleGuidesHandler)
+
+    // 监听黄金比例切换事件
+    this.toggleGoldenRatioHandler = (e: CustomEvent) => {
+      const { enabled } = e.detail
+      console.log('🌟 Canvas接收到黄金比例切换事件:', enabled)
+
+      const result = this.toggleGoldenRatio(enabled)
+      console.log(`✅ 黄金比例功能已${result ? '启用' : '禁用'}`)
+    }
+    document.addEventListener('toggle-golden-ratio', this.toggleGoldenRatioHandler)
 
     // 监听窗口resize事件，使用防抖
     let resizeTimeout: number
@@ -2783,6 +3222,15 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     }
     if (this.toggleGuidesHandler) {
       document.removeEventListener('toggle-guides', this.toggleGuidesHandler)
+    }
+    if (this.toggleGoldenRatioHandler) {
+      document.removeEventListener('toggle-golden-ratio', this.toggleGoldenRatioHandler)
+    }
+    if (this.removeBooleanResultHandler) {
+      document.removeEventListener(
+        'remove-boolean-result',
+        this.removeBooleanResultHandler as EventListener
+      )
     }
     if (this.resizeHandler) {
       window.removeEventListener('resize', this.resizeHandler)
