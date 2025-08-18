@@ -1,4 +1,6 @@
 import { tag, Component } from 'omi'
+
+import { setRightPanel } from '@/store'
 import '../canvas/Canvas'
 
 interface LayoutState {
@@ -41,7 +43,10 @@ export default class Layout extends Component<Record<string, never>, LayoutState
                 }; font-size: 13px; font-weight: 500; cursor: pointer; border-bottom: 2px solid ${
                   this.state.activePanel === 'properties' ? '#3b82f6' : 'transparent'
                 }; transition: all 0.15s ease;`}
-                onClick={() => this.setState({ activePanel: 'properties' })}
+                onClick={() => {
+                  this.setState({ activePanel: 'properties' })
+                  setRightPanel('properties')
+                }}
               >
                 ⚙️ 属性
               </button>
@@ -53,7 +58,10 @@ export default class Layout extends Component<Record<string, never>, LayoutState
                 }; font-size: 13px; font-weight: 500; cursor: pointer; border-bottom: 2px solid ${
                   this.state.activePanel === 'import-export' ? '#3b82f6' : 'transparent'
                 }; transition: all 0.15s ease;`}
-                onClick={() => this.setState({ activePanel: 'import-export' })}
+                onClick={() => {
+                  this.setState({ activePanel: 'import-export' })
+                  setRightPanel('import-export')
+                }}
               >
                 📁 导入导出
               </button>
@@ -65,7 +73,10 @@ export default class Layout extends Component<Record<string, never>, LayoutState
                 }; font-size: 13px; font-weight: 500; cursor: pointer; border-bottom: 2px solid ${
                   this.state.activePanel === 'boolean-ops' ? '#3b82f6' : 'transparent'
                 }; transition: all 0.15s ease;`}
-                onClick={() => this.setState({ activePanel: 'boolean-ops' })}
+                onClick={() => {
+                  this.setState({ activePanel: 'boolean-ops' })
+                  setRightPanel('boolean-ops')
+                }}
               >
                 🔧 布尔运算
               </button>
