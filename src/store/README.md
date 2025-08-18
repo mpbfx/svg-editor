@@ -237,6 +237,7 @@ executeWithHistory('添加矩形', () => {
 - `redo(): boolean` - 重做操作
 - `addHistoryItem(description: string)` - 添加历史记录
 - `executeWithHistory<T>(description: string, operation: () => T): T` - 执行操作
+- `jumpToHistory(index: number): boolean` - 跳转到指定历史记录
 
 **使用示例**
 
