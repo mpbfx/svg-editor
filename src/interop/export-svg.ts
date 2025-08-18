@@ -1,4 +1,4 @@
-import type { ElementData, Transform } from '@/store'
+import type { ElementData, Transform } from '@/store/types'
 
 import { elements } from '@/store'
 
@@ -188,7 +188,6 @@ export async function copySVGToClipboard(
     await navigator.clipboard.writeText(svgContent)
     return true
   } catch (error) {
-    // eslint-disable-next-line no-console
     console.error('Failed to copy SVG to clipboard:', error)
     return false
   }
