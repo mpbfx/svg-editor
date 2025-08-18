@@ -40,7 +40,7 @@ const CIRCLE_SHAPE = {
   id: 'circle-1',
   type: 'path',
   attrs: {
-    d: 'M30 0 A30 26 0 1 0 29.99 0 Z',
+    d: 'M30,26 m-30,0 a30,26 0 1,0 60,0 a30,26 0 1,0 -60,0',
     fill: 'lightgreen',
     stroke: 'green',
     strokeWidth: 3,
@@ -165,6 +165,130 @@ export default class App extends Component<AppState> {
     return result
   }
 
+  private alignSelected(type: 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom') {
+    if (!this.transformer || !this.layer) return
+    const nodes = this.transformer.nodes()
+    if (nodes.length < 2) {
+      alert('请至少选中两个图形进行对齐')
+      return
+    }
+
+    // 获取每个节点的包围盒（相对于 layer）
+    const rects = nodes.map(n => n.getClientRect({ relativeTo: this.layer! }))
+
+    const minLeft = Math.min(...rects.map(r => r.x))
+    const maxRight = Math.max(...rects.map(r => r.x + r.width))
+    const minTop = Math.min(...rects.map(r => r.y))
+    const maxBottom = Math.max(...rects.map(r => r.y + r.height))
+
+    const centerX = (minLeft + maxRight) / 2
+    const centerY = (minTop + maxBottom) / 2
+
+    const horizontalTypes = ['left', 'center', 'right']
+    const verticalTypes = ['top', 'middle', 'bottom']
+
+    nodes.forEach((node, idx) => {
+      const rect = rects[idx]
+
+      // 目标位置默认为当前 rect 的位置（保证未改变的轴不会被移动）
+      let desiredRectX = rect.x
+      let desiredRectY = rect.y
+
+      // 仅在水平对齐类型时计算目标 X
+      if (type === 'left') {
+        desiredRectX = minLeft
+      } else if (type === 'center') {
+        desiredRectX = centerX - rect.width / 2
+      } else if (type === 'right') {
+        desiredRectX = maxRight - rect.width
+      }
+
+      // 仅在垂直对齐类型时计算目标 Y
+      if (type === 'top') {
+        desiredRectY = minTop
+      } else if (type === 'middle') {
+        desiredRectY = centerY - rect.height / 2
+      } else if (type === 'bottom') {
+        desiredRectY = maxBottom - rect.height
+      }
+
+      // 只在对应轴需要对齐时应用位移
+      const deltaX = horizontalTypes.includes(type) ? desiredRectX - rect.x : 0
+      const deltaY = verticalTypes.includes(type) ? desiredRectY - rect.y : 0
+
+      if (deltaX !== 0) node.x(node.x() + deltaX)
+      if (deltaY !== 0) node.y(node.y() + deltaY)
+    })
+
+    // 重新绘制并通知数据变化
+    this.layer.draw()
+    // 如果 Path 有向外同步数据的方法，可在此调用（例如 Path.emitDataChange 或类似）
+  }
+
+  // 新增：等间距水平分布（在第一个与最后一个之间均分间隙，只改 X）
+  private distributeHorizontalSpacing() {
+    if (!this.transformer || !this.layer) return
+    const nodes = this.transformer.nodes()
+    if (nodes.length < 3) {
+      alert('至少需要 3 个图形才能等间距分布')
+      return
+    }
+
+    const rects = nodes.map(n => n.getClientRect({ relativeTo: this.layer! }))
+    // 关联并按左边界排序
+    const pairs = nodes
+      .map((n, i) => ({ node: n, rect: rects[i] }))
+      .sort((a, b) => a.rect.x - b.rect.x)
+
+    const totalWidth = pairs.reduce((s, p) => s + p.rect.width, 0)
+    const startX = pairs[0].rect.x
+    const endX = pairs[pairs.length - 1].rect.x + pairs[pairs.length - 1].rect.width
+    const available = endX - startX - totalWidth
+    const gap = available / (pairs.length - 1)
+
+    let cursor = startX
+    pairs.forEach(p => {
+      const desiredRectX = cursor
+      const deltaX = desiredRectX - p.rect.x
+      p.node.x(p.node.x() + deltaX)
+      cursor += p.rect.width + gap
+    })
+
+    this.layer.draw()
+  }
+
+  // 新增：等间距垂直分布（在第一个与最后一个之间均分间隙，只改 Y）
+  private distributeVerticalSpacing() {
+    if (!this.transformer || !this.layer) return
+    const nodes = this.transformer.nodes()
+    if (nodes.length < 3) {
+      alert('至少需要 3 个图形才能等间距分布')
+      return
+    }
+
+    const rects = nodes.map(n => n.getClientRect({ relativeTo: this.layer! }))
+    // 关联并按上边界排序
+    const pairs = nodes
+      .map((n, i) => ({ node: n, rect: rects[i] }))
+      .sort((a, b) => a.rect.y - b.rect.y)
+
+    const totalHeight = pairs.reduce((s, p) => s + p.rect.height, 0)
+    const startY = pairs[0].rect.y
+    const endY = pairs[pairs.length - 1].rect.y + pairs[pairs.length - 1].rect.height
+    const available = endY - startY - totalHeight
+    const gap = available / (pairs.length - 1)
+
+    let cursor = startY
+    pairs.forEach(p => {
+      const desiredRectY = cursor
+      const deltaY = desiredRectY - p.rect.y
+      p.node.y(p.node.y() + deltaY)
+      cursor += p.rect.height + gap
+    })
+
+    this.layer.draw()
+  }
+
   override render() {
     return (
       <div className="min-h-screen bg-gray-50">
@@ -264,6 +388,64 @@ export default class App extends Component<AppState> {
                 className="bg-blue-500 text-white px-4 py-2 rounded hover:bg-blue-600 transition"
               >
                 测试
+              </button>
+
+              <button
+                onClick={() => this.alignSelected('left')}
+                className="bg-yellow-500 text-white px-4 py-2 rounded hover:bg-yellow-600 transition"
+              >
+                左对齐
+              </button>
+              <button
+                onClick={() => this.alignSelected('center')}
+                className="bg-yellow-500 text-white px-4 py-2 rounded hover:bg-yellow-600 transition"
+              >
+                水平居中
+              </button>
+              <button
+                onClick={() => this.alignSelected('right')}
+                className="bg-yellow-500 text-white px-4 py-2 rounded hover:bg-yellow-600 transition"
+              >
+                右对齐
+              </button>
+              <button
+                onClick={() => this.alignSelected('top')}
+                className="bg-yellow-500 text-white px-4 py-2 rounded hover:bg-yellow-600 transition"
+              >
+                顶部对齐
+              </button>
+              <button
+                onClick={() => this.alignSelected('middle')}
+                className="bg-yellow-500 text-white px-4 py-2 rounded hover:bg-yellow-600 transition"
+              >
+                垂直居中
+              </button>
+              <button
+                onClick={() => this.alignSelected('bottom')}
+                className="bg-yellow-500 text-white px-4 py-2 rounded hover:bg-yellow-600 transition"
+              >
+                底部对齐
+              </button>
+
+              <button
+                onClick={() => this.alignSelected('bottom')}
+                className="bg-yellow-500 text-white px-4 py-2 rounded hover:bg-yellow-600 transition"
+              >
+                底部对齐
+              </button>
+
+              {/* 等间距分布按钮 */}
+              <button
+                onClick={() => this.distributeHorizontalSpacing()}
+                className="bg-indigo-500 text-white px-4 py-2 rounded hover:bg-indigo-600 transition"
+              >
+                等间距水平
+              </button>
+              <button
+                onClick={() => this.distributeVerticalSpacing()}
+                className="bg-indigo-500 text-white px-4 py-2 rounded hover:bg-indigo-600 transition"
+              >
+                等间距垂直
               </button>
             </div>
 
