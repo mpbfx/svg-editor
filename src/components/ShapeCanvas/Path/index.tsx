@@ -82,7 +82,7 @@ export default class App extends Component<AppState> {
     if (this.stage) return
 
     this.stage = new Konva.Stage({
-      container,
+      container: container as HTMLDivElement,
       width: 1000,
       height: 1000,
     })
@@ -114,11 +114,14 @@ export default class App extends Component<AppState> {
   }
 
   public hand() {
-    const children = this.stage.children[0].children
+    if (!this.stage) return
+    const layer0 = this.stage.children[0] as any
+    if (!layer0) return
+    const children = layer0.children as Konva.Node[]
 
     const realNodes = children
       .filter(child => child.id() !== 'selection-rectangle') // 排除 selectionRect
-      .filter((child, index) => index !== 0) // 排除第一个元素
+      .filter((_, index) => index !== 0) // 排除第一个元素
 
     console.log('图中的节点：', realNodes)
 
@@ -173,6 +176,11 @@ export default class App extends Component<AppState> {
       return
     }
 
+    const pathNodes = nodes.filter(
+      n => n instanceof Konva.Path && n.name() === 'custom-path'
+    ) as Konva.Path[]
+    const beforeList = Path.capturePathData(pathNodes)
+
     // 获取每个节点的包围盒（相对于 layer）
     const rects = nodes.map(n => n.getClientRect({ relativeTo: this.layer! }))
 
@@ -222,6 +230,8 @@ export default class App extends Component<AppState> {
 
     // 重新绘制并通知数据变化
     this.layer.draw()
+    const afterList = Path.capturePathData(pathNodes)
+    Path.recordBatchUpdate(beforeList, afterList)
     // 如果 Path 有向外同步数据的方法，可在此调用（例如 Path.emitDataChange 或类似）
   }
 
@@ -233,6 +243,11 @@ export default class App extends Component<AppState> {
       alert('至少需要 3 个图形才能等间距分布')
       return
     }
+
+    const pathNodes = nodes.filter(
+      n => n instanceof Konva.Path && n.name() === 'custom-path'
+    ) as Konva.Path[]
+    const beforeList = Path.capturePathData(pathNodes)
 
     const rects = nodes.map(n => n.getClientRect({ relativeTo: this.layer! }))
     // 关联并按左边界排序
@@ -255,6 +270,8 @@ export default class App extends Component<AppState> {
     })
 
     this.layer.draw()
+    const afterList = Path.capturePathData(pathNodes)
+    Path.recordBatchUpdate(beforeList, afterList)
   }
 
   // 新增：等间距垂直分布（在第一个与最后一个之间均分间隙，只改 Y）
@@ -265,6 +282,11 @@ export default class App extends Component<AppState> {
       alert('至少需要 3 个图形才能等间距分布')
       return
     }
+
+    const pathNodes = nodes.filter(
+      n => n instanceof Konva.Path && n.name() === 'custom-path'
+    ) as Konva.Path[]
+    const beforeList = Path.capturePathData(pathNodes)
 
     const rects = nodes.map(n => n.getClientRect({ relativeTo: this.layer! }))
     // 关联并按上边界排序
@@ -287,6 +309,8 @@ export default class App extends Component<AppState> {
     })
 
     this.layer.draw()
+    const afterList = Path.capturePathData(pathNodes)
+    Path.recordBatchUpdate(beforeList, afterList)
   }
 
   override render() {
@@ -365,8 +389,11 @@ export default class App extends Component<AppState> {
               </button>
               <button
                 onClick={() => {
-                  console.log('当前选中的节点：', this.transformer.nodes())
-                  this.group.groupSelected(this.transformer.nodes())
+                  if (this.transformer && this.group) {
+                    const nodes = this.transformer.nodes()
+                    console.log('当前选中的节点：', nodes)
+                    this.group.groupSelected(nodes)
+                  }
                 }}
                 className="bg-blue-500 text-white px-4 py-2 rounded hover:bg-blue-600 transition"
               >
@@ -374,8 +401,11 @@ export default class App extends Component<AppState> {
               </button>
               <button
                 onClick={() => {
-                  console.log('当前选中的节点：', this.transformer.nodes())
-                  this.group.ungroup(this.transformer.nodes())
+                  if (this.transformer && this.group) {
+                    const nodes = this.transformer.nodes()
+                    console.log('当前选中的节点：', nodes)
+                    this.group.ungroup(nodes)
+                  }
                 }}
                 className="bg-blue-500 text-white px-4 py-2 rounded hover:bg-blue-600 transition"
               >
@@ -447,6 +477,24 @@ export default class App extends Component<AppState> {
               >
                 等间距垂直
               </button>
+              <button
+                onClick={() => Path.undo()}
+                className="bg-gray-500 text-white px-4 py-2 rounded hover:bg-gray-600 transition"
+              >
+                撤销 (Ctrl+Z)
+              </button>
+              <button
+                onClick={() => Path.redo()}
+                className="bg-gray-500 text-white px-4 py-2 rounded hover:bg-gray-600 transition"
+              >
+                重做 (Ctrl+Y)
+              </button>
+              <button
+                onClick={() => Path.deleteSelected()}
+                className="bg-rose-500 text-white px-4 py-2 rounded hover:bg-rose-600 transition"
+              >
+                删除 (Del)
+              </button>
             </div>
 
             <div
@@ -482,9 +530,8 @@ export default class App extends Component<AppState> {
    */
   override install() {
     // 订阅 Path 的选中变化，实际项目可在此同步到侧边栏状态
-    this.unsubscribeSelection = Path.onSelectionChange(data => {
-      // 这里仅示例打印。侧边栏可通过事件或全局状态接收并展示。
-      // console.log('选中变化', data)
+    this.unsubscribeSelection = Path.onSelectionChange(() => {
+      // 可在此同步侧边栏
     })
   }
 }
