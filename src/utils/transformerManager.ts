@@ -1,4 +1,5 @@
 import Konva from 'konva'
+
 import { ShapeObject, TransformerState } from '../types'
 
 export class TransformerManager {
@@ -138,7 +139,7 @@ export class TransformerManager {
       console.log('🔄 路径图形变换:', {
         scaleX: scaleX.toFixed(3),
         scaleY: scaleY.toFixed(3),
-        rotation: node.rotation().toFixed(1) + '°'
+        rotation: node.rotation().toFixed(1) + '°',
       })
     } else {
       // 重置缩放，更新尺寸
@@ -174,7 +175,7 @@ export class TransformerManager {
       y: node.y().toFixed(1),
       scaleX: node.scaleX().toFixed(3),
       scaleY: node.scaleY().toFixed(3),
-      rotation: node.rotation().toFixed(1) + '°'
+      rotation: node.rotation().toFixed(1) + '°',
     })
   }
 
