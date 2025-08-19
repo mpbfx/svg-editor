@@ -609,7 +609,18 @@ export default class PenTool extends Component<PenToolProps> {
     if (pathIndex === -1) {
       // 在当前编辑路径中添加点
       const currentPoints = [...this.pathPoints.value]
-      const { newPoints } = splitCurveSegment(currentPoints, segmentIndex, x, y, t)
+      const isClosingSegment =
+        segmentIndex === currentPoints.length - 1 &&
+        this.pathClosed.value &&
+        currentPoints.length > 2
+      const { newPoints } = splitCurveSegment(
+        currentPoints,
+        segmentIndex,
+        x,
+        y,
+        t,
+        isClosingSegment
+      )
 
       this.pathPoints.value = newPoints
 
@@ -619,7 +630,18 @@ export default class PenTool extends Component<PenToolProps> {
       // 在已完成路径中添加点
       const completedPaths = [...this.completedPaths.value]
       const targetPath = completedPaths[pathIndex]
-      const { newPoints } = splitCurveSegment(targetPath.points, segmentIndex, x, y, t)
+      const isClosingSegment =
+        segmentIndex === targetPath.points.length - 1 &&
+        targetPath.closed &&
+        targetPath.points.length > 2
+      const { newPoints } = splitCurveSegment(
+        targetPath.points,
+        segmentIndex,
+        x,
+        y,
+        t,
+        isClosingSegment
+      )
 
       completedPaths[pathIndex] = {
         ...targetPath,
