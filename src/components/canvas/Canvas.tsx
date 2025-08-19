@@ -1,9 +1,11 @@
 import Konva from 'konva'
 import { tag, Component } from 'omi'
 
+import Group from '../ShapeCanvas/Group/group'
 import Path from '../ShapeCanvas/Path/path'
 
 import cssString from '@/components/canvas/Canvas.css?raw'
+import { allElements } from '@/store/shapesState'
 import { createBooleanResultTransformer } from '@/utils/boolean-ops/booleanResultTransformer'
 
 interface Shape {
@@ -457,11 +459,20 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
     // 初始化 Path 模块
     Path.setup(this.layer, this.transformer, this.stage)
-
+    this.group = new Group(this.stage, this.layer, this.transformer)
+    // this.on('group-selected', this.group.groupSelected(this.transformer.nodes()))
+    // this.on('ungroup', this.group.ungroup(this.transformer.nodes()))
     this.layer.draw()
     // console.log('✅ Konva 初始化完成')
   }
-
+  groupSelected() {
+    this.group.groupSelected(this.transformer.nodes())
+    allElements.value = this.stage.children[0].children.filter((child, index, array) => index !== 0)
+  }
+  ungroup() {
+    this.group.ungroup(this.transformer.nodes())
+    allElements.value = this.stage.children[0].children.filter((child, index, array) => index !== 0)
+  }
   /**
    * 约束变换：最小尺寸限制和Shift键保持比例
    */
@@ -1433,6 +1444,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       const container = (this as ComponentWithShadowRoot).shadowRoot?.querySelector('#container')
       if (container) {
         this.initKonva(container)
+        // this.on('group-selected', (nodes: Konva.Node[]) => this.group.groupSelected(nodes))
       }
       this.setupEventListeners()
     }, 100)
