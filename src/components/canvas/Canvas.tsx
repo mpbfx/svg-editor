@@ -743,6 +743,13 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       anchorSize: 8,
     })
     this.layer.add(this.transformer)
+    this.layer.draw()
+
+    // ✅ 添加 transform 事件监听
+    this.transformer.on('transform', e => {
+      const node = e.target as Konva.Node
+      this.syncKonvaToGlobalState(node)
+    })
 
     // 绑定Transformer事件监听
     this.bindTransformerEvents()
@@ -981,8 +988,25 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       // 添加到全局状态（addElement会自动选中新元素）
       addElement(elementData)
     } else {
-      // 如果元素已存在，只需要选中它
+      // 元素已存在时（这里要加更新逻辑）
+      const index = elements.value.findIndex(el => el.id === elementId)
+      if (index !== -1) {
+        const el = elements.value[index]
+        el.transform = {
+          ...el.transform, // 保留已有属性，避免响应式丢失
+          x: konvaNode.x(),
+          y: konvaNode.y(),
+          scaleX: konvaNode.scaleX(),
+          scaleY: konvaNode.scaleY(),
+          rotation: konvaNode.rotation(), // ✅ rotation 始终取最新
+          skewX: konvaNode.skewX() || 0,
+          skewY: konvaNode.skewY() || 0,
+        }
+      }
       setSelectedElements([elementId])
+      // 🟢 调试：打印 rotation
+      console.log('Node rotation():', konvaNode.rotation())
+      console.log('Attrs.rotation:', konvaNode.attrs.rotation)
     }
   }
 

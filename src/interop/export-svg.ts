@@ -65,36 +65,61 @@ function getPathBBox(d: string): { minX: number; minY: number; maxX: number; max
 function transformToSVGString(transform: Transform, element?: ElementData): string {
   const parts: string[] = []
 
+  if (!element) {
+    // 如果没有元素信息，直接返回平移+缩放+旋转的基础 transform
+    if (transform.x !== 0 || transform.y !== 0) {
+      parts.push(`translate(${transform.x}, ${transform.y})`)
+    }
+    if (transform.rotation !== 0) {
+      parts.push(`rotate(${transform.rotation})`)
+    }
+    if (transform.scaleX !== 1 || transform.scaleY !== 1) {
+      parts.push(`scale(${transform.scaleX}, ${transform.scaleY})`)
+    }
+    return parts.join(' ')
+  }
+
+  // 计算元素中心点
+  let cx = 0,
+    cy = 0
+  if (element.type === 'rectangle') {
+    const w = Number(element.attrs.width) || 0
+    const h = Number(element.attrs.height) || 0
+    cx = w / 2
+    cy = h / 2
+  } else if (element.type === 'circle') {
+    const r = Number(element.attrs.radius) || 0
+    cx = r
+    cy = r
+  } else if (element.type === 'path') {
+    const dStr = typeof element.attrs.d === 'string' ? element.attrs.d : ''
+    const bbox = getPathBBox(dStr)
+    cx = (bbox.minX + bbox.maxX) / 2
+    cy = (bbox.minY + bbox.maxY) / 2
+  }
+
+  // 先平移到最终位置
   if (transform.x !== 0 || transform.y !== 0) {
     parts.push(`translate(${transform.x}, ${transform.y})`)
   }
 
-  if (transform.rotation !== 0 && element) {
-    let cx = 0,
-      cy = 0
-    if (element.type === 'rectangle') {
-      const w = Number(element.attrs.width) || 0
-      const h = Number(element.attrs.height) || 0
-      cx = w / 2
-      cy = h / 2
-    } else if (element.type === 'circle') {
-      cx = Number(element.attrs.cx) || 0
-      cy = Number(element.attrs.cy) || 0
-    } else if (element.type === 'path') {
-      const dStr = typeof element.attrs.d === 'string' ? element.attrs.d : ''
-      const bbox = getPathBBox(dStr)
-      cx = (bbox.minX + bbox.maxX) / 2
-      cy = (bbox.minY + bbox.maxY) / 2
-    }
-    parts.push(`rotate(${transform.rotation}, ${cx}, ${cy})`)
-  }
+  // 如果有旋转或缩放，就围绕中心点
+  if (transform.rotation !== 0 || transform.scaleX !== 1 || transform.scaleY !== 1) {
+    // 平移到中心点
+    parts.push(`translate(${cx}, ${cy})`)
 
-  if (transform.scaleX !== 1 || transform.scaleY !== 1) {
-    if (transform.scaleX === transform.scaleY) {
-      parts.push(`scale(${transform.scaleX})`)
-    } else {
+    // 旋转
+    if (transform.rotation !== 0) {
+      parts.push(`rotate(${transform.rotation})`)
+    }
+
+    // 缩放
+    if (transform.scaleX !== 1 || transform.scaleY !== 1) {
       parts.push(`scale(${transform.scaleX}, ${transform.scaleY})`)
     }
+
+    // 平移回原点
+    parts.push(`translate(${-cx}, ${-cy})`)
   }
 
   return parts.join(' ')
