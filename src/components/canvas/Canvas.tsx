@@ -169,6 +169,8 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
   private resetSceneHandler: ((e: CustomEvent) => void) | null = null
   private addRandomShapeHandler: ((e: CustomEvent) => void) | null = null
   private removeBooleanResultHandler: ((e: CustomEvent) => void) | null = null
+  private booleanGroupResultHandler: ((e: CustomEvent) => void) | null = null
+  private booleanGroupResultHideHandler: ((e: CustomEvent) => void) | null = null
   private nodeMap: Map<string, Konva.Shape> = new Map()
   private toggleGoldenRatioHandler: ((e: CustomEvent) => void) | null = null
 
@@ -1139,6 +1141,8 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         // 更新辅助线
         this.updateAlignmentGuides(shape)
 
+        // 🔥 修复：获取完整的变换数据，包括边界框信息
+        const clientRect = shape.getClientRect()
         const transformData = {
           x: shape.x(),
           y: shape.y(),
@@ -1147,6 +1151,13 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
           rotation: this.normalizeAngle(shape.rotation()),
           width: shape.width ? shape.width() * Math.abs(shape.scaleX()) : undefined,
           height: shape.height ? shape.height() * Math.abs(shape.scaleY()) : undefined,
+          // 🔥 添加实际边界框数据，用于复杂形状的精确转换
+          bounds: {
+            x: clientRect.x,
+            y: clientRect.y,
+            width: clientRect.width,
+            height: clientRect.height,
+          },
         }
 
         console.log('🔄 Transformer: 变换中', {
@@ -1164,6 +1175,8 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       const nodes = this.transformer!.nodes()
       if (nodes.length > 0) {
         const shape = nodes[0] as Konva.Shape
+        // 🔥 修复：获取最终变换数据，包括边界框信息
+        const finalClientRect = shape.getClientRect()
         const finalTransform = {
           x: shape.x(),
           y: shape.y(),
@@ -1172,6 +1185,13 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
           rotation: this.normalizeAngle(shape.rotation()),
           width: shape.width ? shape.width() * Math.abs(shape.scaleX()) : undefined,
           height: shape.height ? shape.height() * Math.abs(shape.scaleY()) : undefined,
+          // 🔥 添加最终边界框数据
+          bounds: {
+            x: finalClientRect.x,
+            y: finalClientRect.y,
+            width: finalClientRect.width,
+            height: finalClientRect.height,
+          },
         }
 
         console.log('✅ Transformer: 变换结束', {
@@ -3185,6 +3205,33 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     }
     document.addEventListener('toggle-golden-ratio', this.toggleGoldenRatioHandler)
 
+    // 监听布尔组结果事件
+    this.booleanGroupResultHandler = (e: CustomEvent) => {
+      const { groupId, groupName, pathData, operation, visible, enabled } = e.detail
+      console.log('🖼️ Canvas接收到布尔组结果:', { groupId, groupName, operation })
+
+      if (visible && enabled) {
+        this.displayBooleanGroupResult(groupId, groupName, pathData, operation)
+      } else {
+        this.hideBooleanGroupResult(groupId)
+      }
+    }
+    document.addEventListener('boolean-group-result', this.booleanGroupResultHandler)
+
+    // 🔥 新增：监听布尔组结果隐藏/删除事件
+    this.booleanGroupResultHideHandler = (e: CustomEvent) => {
+      const { groupId, action } = e.detail
+      console.log(`🧹 Canvas接收到布尔组清理请求:`, { groupId, action })
+
+      // 清理画布上的布尔组结果显示
+      this.hideBooleanGroupResult(groupId)
+
+      if (action === 'delete') {
+        console.log(`✅ 布尔组 ${groupId} 的画布结果已清理（删除操作）`)
+      }
+    }
+    document.addEventListener('boolean-group-result-hide', this.booleanGroupResultHideHandler)
+
     // 监听窗口resize事件，使用防抖
     let resizeTimeout: number
     this.resizeHandler = () => {
@@ -3194,6 +3241,63 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       }, 100)
     }
     window.addEventListener('resize', this.resizeHandler)
+  }
+
+  // ===== 布尔组结果显示方法 =====
+
+  private displayBooleanGroupResult(
+    groupId: string,
+    groupName: string,
+    pathData: string,
+    operation: string
+  ) {
+    try {
+      if (!this.layer || !pathData) {
+        console.warn('无法显示布尔组结果：layer或pathData为空')
+        return
+      }
+
+      // 移除现有的布尔组结果（如果存在）
+      this.hideBooleanGroupResult(groupId)
+
+      // 创建新的路径形状来显示布尔组结果
+      const path = new Konva.Path({
+        id: `boolean-group-${groupId}`,
+        data: pathData,
+        fill: 'rgba(59, 130, 246, 0.3)', // 半透明蓝色填充
+        stroke: '#3b82f6', // 蓝色边框
+        strokeWidth: 2,
+        name: 'boolean-group-result',
+        draggable: false,
+        listening: false, // 不响应鼠标事件，避免与源图形交互冲突
+      })
+
+      // 添加到图层
+      this.layer.add(path)
+      this.layer.draw()
+
+      console.log(`✅ 布尔组结果已显示: ${groupName}`)
+    } catch (error) {
+      console.error('显示布尔组结果失败:', error)
+    }
+  }
+
+  private hideBooleanGroupResult(groupId: string) {
+    try {
+      if (!this.layer) {
+        console.warn('无法隐藏布尔组结果：layer为空')
+        return
+      }
+
+      const existingResult = this.layer.findOne(`#boolean-group-${groupId}`)
+      if (existingResult) {
+        existingResult.destroy()
+        this.layer.draw()
+        console.log(`🙈 布尔组结果已隐藏: ${groupId}`)
+      }
+    } catch (error) {
+      console.error('隐藏布尔组结果失败:', error)
+    }
   }
 
   uninstall() {
@@ -3233,6 +3337,12 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         'remove-boolean-result',
         this.removeBooleanResultHandler as EventListener
       )
+    }
+    if (this.booleanGroupResultHandler) {
+      document.removeEventListener('boolean-group-result', this.booleanGroupResultHandler)
+    }
+    if (this.booleanGroupResultHideHandler) {
+      document.removeEventListener('boolean-group-result-hide', this.booleanGroupResultHideHandler)
     }
     if (this.resizeHandler) {
       window.removeEventListener('resize', this.resizeHandler)

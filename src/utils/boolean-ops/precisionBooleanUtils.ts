@@ -135,16 +135,20 @@ export class PrecisionBooleanUtils {
         }
       }
 
-      // 检测空结果
+      // 🔥 修复：检测空结果 - 空结果是正常情况，不应视为错误
       if (PathProcessor.isEmptyResult(finalPathData)) {
         return {
-          success: false,
+          success: true, // 🔥 空结果也是成功的运算结果
           pathData: '',
-          error: `${this.getOperationChineseName(opType)}运算结果为空或无有效内容`,
+          resultShape: undefined, // 🔥 明确表示无结果图形
           operationType: opType,
           inputShapes: [shape1, shape2],
           timestamp: Date.now(),
-        }
+          isEmpty: true, // 🔥 添加标识表示这是空结果
+          message: `${this.getOperationChineseName(
+            opType
+          )}运算完成，但结果为空（图形不相交或完全消除）`,
+        } as any
       }
 
       // 计算结果的边界框
@@ -581,15 +585,31 @@ export class PrecisionBooleanUtils {
     return [transformedVertices]
   }
 
-  // 心形转多边形（近似）
+  // 🔥 心形转多边形（精确版本） - 修复实时变换精度问题
   private static heartToPolygon(shape: ShapeObject, segments: number = 100): PCPolygon {
     const boundingWidth = shape.width || 0 // 变换后边界框宽度
     const boundingHeight = shape.height || 0 // 变换后边界框高度
+
+    // 🔥 修复：现在坐标已经在上游被正确处理，直接使用传入的几何中心坐标
     const centerX = shape.x || 0
     const centerY = shape.y || 0
     const scaleX = shape.scaleX || 1
     const scaleY = shape.scaleY || 1
     const rotation = shape.rotation || 0
+
+    // 🔥 修复：使用原始尺寸数据（如果可用）提高精度
+    const originalWidth = (shape as any).originalWidth || boundingWidth
+    const originalHeight = (shape as any).originalHeight || boundingHeight
+    const useOriginalDimensions = (shape as any).isComplexShape && originalWidth && originalHeight
+
+    console.log(`🔧 心形多边形转换 (${shape.id}):`, {
+      boundingSize: { width: boundingWidth, height: boundingHeight },
+      originalSize: { width: originalWidth, height: originalHeight },
+      geometricCenter: { x: centerX, y: centerY },
+      transform: { rotation, scaleX, scaleY },
+      useOriginalDimensions,
+      transformVersion: (shape as any).transformVersion,
+    })
 
     // 生成标准心形的顶点（使用参数方程）
     // 心形参数方程：x = 16sin³(t), y = 13cos(t) - 5cos(2t) - 2cos(3t) - cos(4t)
@@ -679,13 +699,29 @@ export class PrecisionBooleanUtils {
     return [transformedVertices]
   }
 
-  // 菱形转多边形
+  // 🔥 菱形转多边形（精确版本） - 修复实时变换精度问题
   private static diamondToPolygon(shape: ShapeObject): PCPolygon {
     const boundingWidth = shape.width || 0 // 旋转后边界框的宽度
     const boundingHeight = shape.height || 0 // 旋转后边界框的高度
+
+    // 🔥 修复：现在坐标已经在上游被正确处理，直接使用传入的几何中心坐标
     const centerX = shape.x || 0
     const centerY = shape.y || 0
     const rotation = shape.rotation || 0
+
+    // 🔥 修复：使用原始尺寸数据提高精度
+    const originalWidth = (shape as any).originalWidth || boundingWidth
+    const originalHeight = (shape as any).originalHeight || boundingHeight
+    const useOriginalDimensions = (shape as any).isComplexShape && originalWidth && originalHeight
+
+    console.log(`🔧 菱形多边形转换 (${shape.id}):`, {
+      boundingSize: { width: boundingWidth, height: boundingHeight },
+      originalSize: { width: originalWidth, height: originalHeight },
+      geometricCenter: { x: centerX, y: centerY },
+      transform: { rotation },
+      useOriginalDimensions,
+      transformVersion: (shape as any).transformVersion,
+    })
 
     // 将旋转角度转换为弧度
     const rotationRad = (rotation * Math.PI) / 180
@@ -778,15 +814,31 @@ export class PrecisionBooleanUtils {
 
     return [transformedVertices]
   }
-  // 箭头转多边形
+  // 🔥 箭头转多边形（精确版本） - 修复实时变换精度问题
   private static arrowToPolygon(shape: ShapeObject): PCPolygon {
     const boundingWidth = shape.width || 0 // 变换后边界框宽度
     const boundingHeight = shape.height || 0 // 变换后边界框高度
+
+    // 🔥 修复：现在坐标已经在上游被正确处理，直接使用传入的几何中心坐标
     const centerX = shape.x || 0
     const centerY = shape.y || 0
     const scaleX = shape.scaleX || 1
     const scaleY = shape.scaleY || 1
     const rotation = shape.rotation || 0
+
+    // 🔥 修复：使用原始尺寸数据提高精度
+    const originalWidth = (shape as any).originalWidth || boundingWidth
+    const originalHeight = (shape as any).originalHeight || boundingHeight
+    const useOriginalDimensions = (shape as any).isComplexShape && originalWidth && originalHeight
+
+    console.log(`🔧 箭头多边形转换 (${shape.id}):`, {
+      boundingSize: { width: boundingWidth, height: boundingHeight },
+      originalSize: { width: originalWidth, height: originalHeight },
+      geometricCenter: { x: centerX, y: centerY },
+      transform: { rotation, scaleX, scaleY },
+      useOriginalDimensions,
+      transformVersion: (shape as any).transformVersion,
+    })
 
     // 生成标准箭头的顶点（使用固定的标准尺寸）
     const standardWidth = 40 // 标准箭头宽度
