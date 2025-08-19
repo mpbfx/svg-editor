@@ -1,12 +1,101 @@
 import { tag, Component } from 'omi'
 
+import './LayerPanel'
 import cssString from './PropertyPanel.css?raw'
 
+import group from '@/components/ShapeCanvas/Group/group'
 import Path, { PathData } from '@/components/ShapeCanvas/Path/path'
+import { allElements } from '@/store/shapesState'
+import { transformerSelectedShape } from '@/store/transformerState'
 
 interface PropertyPanelState {
   selectedShape: PathData | null
 }
+
+const mockLayers = [
+  {
+    attrs: {
+      id: 'rectangle-1',
+      x: 4.199999999999989,
+      y: 2.942307692307679,
+      data: 'M0 0 H60 V52 H0 Z',
+      fill: '#add8e6',
+      stroke: '#0000ff',
+      strokeWidth: 3,
+      strokeScaleEnabled: false,
+      dash: [],
+      scaleX: 2.8,
+      scaleY: 1.9615384615384615,
+      name: 'custom-path',
+      locked: false,
+      draggable: true,
+      visible: true,
+    },
+    className: 'Path',
+  },
+  {
+    attrs: {
+      x: 276.8,
+      y: 235.474364060622,
+      draggable: true,
+      name: 'group-item',
+      id: 'group-1755451336603',
+    },
+    className: 'Group',
+    children: [
+      {
+        attrs: {
+          id: 'rectangle-1',
+          x: 4.199999999999989,
+          y: 2.942307692307679,
+          data: 'M0 0 H60 V52 H0 Z',
+          fill: '#add8e6',
+          stroke: '#0000ff',
+          strokeWidth: 3,
+          strokeScaleEnabled: false,
+          dash: [],
+          scaleX: 2.8,
+          scaleY: 1.9615384615384615,
+          name: 'custom-path',
+          locked: false,
+          draggable: true,
+          visible: true,
+        },
+        className: 'Path',
+      },
+      {
+        attrs: {
+          id: 'rectangle-1',
+          x: 260.2,
+          y: 10.94230769230768,
+          data: 'M0 0 H60 V52 H0 Z',
+          fill: '#add8e6',
+          stroke: '#0000ff',
+          strokeWidth: 3,
+          strokeScaleEnabled: false,
+          dash: [],
+          scaleX: 2.05,
+          scaleY: 1.7692307692307692,
+          name: 'custom-path',
+          locked: false,
+          draggable: true,
+          visible: true,
+        },
+        className: 'Path',
+      },
+      {
+        attrs: {
+          width: 386.27500000000003,
+          height: 107.88461538461536,
+          fill: 'black',
+          opacity: 0,
+          locked: false,
+        },
+        className: 'Rect',
+      },
+    ],
+  },
+]
 
 @tag('property-panel')
 export default class PropertyPanel extends Component<Record<string, never>, PropertyPanelState> {
@@ -78,6 +167,12 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
     this.setState({ selectedShape: next })
     Path.updateSelectedData({ [key]: value } as Partial<PathData>)
   }
+  private handleGroup = () => {
+    group.groupSelected(transformerSelectedShape.value)
+  }
+  private handleUnGroup = () => {
+    group.ungroup(this.transformer.nodes())
+  }
 
   private isLineShape(data: PathData | null): boolean {
     if (!data) return false
@@ -117,9 +212,17 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
           <div class="properties-section border-b border-gray-100 pb-4">
             {this.state.selectedShape ? this.renderShapeProperties() : this.renderCanvasSettings()}
           </div>
-
+          {/* 测试按钮 */}
+          {this.renderTextButton()}
           {/* 图层面板（始终显示在下方） */}
-          <div class="layers-section mt-2 pt-2">{this.renderLayerPanel()}</div>
+          <div class="layers-section mt-2 pt-2">
+            <layer-panel
+              layers={allElements.value}
+              onLayerSelect={this.handleLayerSelect}
+              onLayerToggleVisibility={this.handleLayerToggleVisibility}
+              onLayerToggleLock={this.handleLayerToggleLock}
+            />
+          </div>
         </div>
       </div>
     )
@@ -307,75 +410,14 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
       </div>
     )
   }
-  private renderLayerPanel() {
-    // 模拟图层数据（替换为你的实际图层状态）
-    const mockLayers = [
-      { id: 'layer-1', name: '背景', visible: true, locked: false, opacity: 1, order: 0 },
-      { id: 'layer-2', name: '文字', visible: true, locked: false, opacity: 0.8, order: 1 },
-      { id: 'layer-3', name: '装饰', visible: false, locked: true, order: 2 },
-    ]
-
-    const activeId = 'layer-2' // 模拟当前激活图层
-
+  private renderTextButton() {
     return (
       <div>
         <div class="layers-header">
-          <h3 class="layers-title">图层</h3>
-          <button class="btn btn-small" onClick={() => console.log('新建图层')}>
-            新建
-          </button>
+          <h3 class="layers-title">测试按钮</h3>
         </div>
-
-        <ul class="layers-list">
-          {mockLayers
-            .sort((a, b) => b.order - a.order)
-            .map(layer => (
-              <li key={layer.id}>
-                <div
-                  class={`layer-item ${layer.id === activeId ? 'active' : ''}`}
-                  onClick={() => console.log('激活图层', layer.id)}
-                >
-                  {/* 可见性 */}
-                  <button
-                    class="layer-toggle"
-                    onClick={e => {
-                      e.stopPropagation()
-                      console.log('切换可见性', layer.id)
-                    }}
-                  >
-                    {layer.visible ? '👁️' : '🚫'}
-                  </button>
-
-                  {/* 名称 */}
-                  <span class="layer-name">{layer.name}</span>
-
-                  {/* 锁定 */}
-                  <button
-                    class="layer-lock"
-                    onClick={e => {
-                      e.stopPropagation()
-                      console.log('切换锁定', layer.id)
-                    }}
-                  >
-                    {layer.locked ? '🔒' : '🔓'}
-                  </button>
-
-                  {/* 删除 */}
-                  <button
-                    class="layer-delete"
-                    onClick={e => {
-                      e.stopPropagation()
-                      if (layer.id !== 'layer-1') {
-                        console.log('删除图层', layer.id)
-                      }
-                    }}
-                  >
-                    🗑️
-                  </button>
-                </div>
-              </li>
-            ))}
-        </ul>
+        <button onClick={() => this.fire('group-selected')}>组合为group</button>
+        <button onClick={() => this.fire('ungroup')}>解组</button>
       </div>
     )
   }
