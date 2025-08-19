@@ -1,6 +1,7 @@
 import { tag, Component } from 'omi'
 
 import '../canvas/Canvas'
+import { setRightPanel } from '@/store'  // 保留 feature 的 import，如果未使用可移除
 
 interface LayoutState {
   activePanel: 'properties' | 'import-export' | 'boolean-ops'
@@ -15,6 +16,7 @@ export default class Layout extends (Component as any) {
   handlePanelChange = (panel: LayoutState['activePanel']) => {
     this.state.activePanel = panel
     this.update()
+    setRightPanel(panel)  // 合并 feature 的全局 store 调用
   }
 
   render() {
