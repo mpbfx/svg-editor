@@ -25,6 +25,7 @@
     ]
   },
   "dependencies": {
+    "@sentry/browser": "^10.5.0",
     "konva": "^9.3.6",
     "omi": "7.7.3",
     "polygon-clipping": "^0.15.7",
