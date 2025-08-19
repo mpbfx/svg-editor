@@ -4,9 +4,15 @@ import { tag, Component, effect } from 'omi'
 import Path from '../ShapeCanvas/Path/path'
 
 import type { ElementData } from '@/store/types'
+import type { ShapeObject } from '@/types'
 
 import cssString from '@/components/canvas/Canvas.css?raw'
-import { elements, updateElement } from '@/store'
+import {
+  elements,
+  updateElement,
+  setSelectedShapes as setBooleanSelectedShapes,
+  clearBooleanSelection,
+} from '@/store'
 import { setSelectedElements } from '@/store/shapesState'
 import { createBooleanResultTransformer } from '@/utils/boolean-ops/booleanResultTransformer'
 
@@ -467,15 +473,25 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
    * 更新选择状态并通知布尔运算面板
    */
   private updateSelectionStatus(selectedNodes: Konva.Node[]) {
+    // 先组装当前选中的图形信息
+    const shapeObjs = selectedNodes.map(node => this.extractShapeInfo(node))
+
     // 创建自定义事件，通知布尔运算面板选择状态变化
     const event = new CustomEvent('selection-changed', {
       detail: {
-        selectedShapes: selectedNodes.map(node => this.extractShapeInfo(node)),
+        selectedShapes: shapeObjs,
         canPerformBoolean: selectedNodes.length === 2,
         selectedShapeCount: selectedNodes.length,
       },
     })
     document.dispatchEvent(event)
+
+    // 同步到布尔运算全局状态（用于在切换到布尔面板时保留选择）
+    if (shapeObjs.length > 0) {
+      setBooleanSelectedShapes(shapeObjs as unknown as ShapeObject[])
+    } else {
+      clearBooleanSelection()
+    }
 
     // 选择状态更新
     // 通知Path模块选择状态变化（供属性面板使用）

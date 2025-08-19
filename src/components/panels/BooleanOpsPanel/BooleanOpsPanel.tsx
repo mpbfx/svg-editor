@@ -15,8 +15,26 @@ import {
   redo as storeRedo,
   historyInfo,
 } from '@/store'
+import { selectedShapes as booleanSelectedShapes } from '@/store/booleanState'
 import { isSimplificationEnabled, simplificationTolerance } from '@/store/uiState'
 import { BooleanOpType, BooleanResult } from '@/types'
+
+// 与 service/booleanOps.ts 中 ExtractedShapeInfo 对齐的轻量类型声明
+type ExtractedShapeInfo = {
+  id: string
+  type: string
+  x: number
+  y: number
+  width?: number
+  height?: number
+  radius?: number
+  radiusX?: number
+  radiusY?: number
+  rotation?: number
+  scaleX?: number
+  scaleY?: number
+  pathData?: string
+}
 
 interface TransformData {
   position: { x: number; y: number }
@@ -42,7 +60,7 @@ interface BooleanOpsPanelState {
   selectedShapeCount: number
   initialized: boolean
   konvaShapes: Map<string, Konva.Shape>
-  selectedShapes: Konva.Shape[] // 添加选中的图形数组
+  selectedShapes: any[] // 保存从Canvas提取的选中图形信息（结构化数据）
   lastBooleanResult: BooleanResult | null
   // 变换数据
   currentTransformData: TransformData | null
@@ -1090,6 +1108,16 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
   }
 
   override installed() {
+    // 面板安装时，先用全局布尔选择状态初始化一次，避免从其他面板切换进来显示为0
+    const shapes = (booleanSelectedShapes.value as unknown as ExtractedShapeInfo[]) || []
+    this.state.selectedShapes = shapes
+    this.state.selectedShapeCount = shapes.length
+    this.state.canPerformBoolean = shapes.length >= 2
+    if (shapes.length >= 2) {
+      this.state.message = `已选择 ${shapes.length} 个图形，可以进行布尔运算！`
+    }
+    this.update()
+
     // 监听选择状态变化
     this.selectionChangeHandler = (e: CustomEvent) => {
       const { selectedShapes, selectedShapeCount } = e.detail
