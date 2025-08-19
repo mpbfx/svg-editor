@@ -275,7 +275,7 @@ export class Path {
       stroke: (shape.stroke() as unknown as string | CanvasGradient) || '',
       strokeWidth: shape.strokeWidth(),
       opacity: shape.opacity(),
-      data: shape.data(), // 返回 SVG path d 属性
+      data: shape.data, // 返回 SVG path d 属性
     }
   }
   static updateSelectedData(updates: Partial<PathData>): boolean {
