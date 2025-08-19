@@ -11,6 +11,7 @@ export * from './booleanState'
 // 3. 业务组实现的其他模块
 export * from './shapesState' // 图形状态管理
 export * from './historyState' // 历史记录管理
+export * from './penState' // 钢笔工具状态
 // export * from './panelState'       // 面板状态管理
 // export * from './toolState'        // 工具状态管理
 // export * from './canvasState'      // 画布状态管理

@@ -1,4 +1,4 @@
-import type { ElementData, Transform } from '@/store'
+import type { ElementData, Transform } from '@/store/types'
 
 import { elements } from '@/store'
 
