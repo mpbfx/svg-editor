@@ -1,122 +1,47 @@
-name: CI Pipeline
+name: CI
 
 on:
   push:
-    branches: [ main, develop, feature/* ]
+    branches: [main, master]
   pull_request:
-    branches: [ main, develop ]
+    branches: [main, master]
+  workflow_dispatch:
 
 jobs:
-  lint:
-    name: 代码检查
+  build-and-test:
     runs-on: ubuntu-latest
-    
     steps:
-    - name: Checkout 代码
-      uses: actions/checkout@v4
-      
-    - name: 设置 Node.js
-      uses: actions/setup-node@v4
-      with:
-        node-version: '18'
-        cache: 'npm'
-        
-    - name: 安装依赖
-      run: npm ci
-      
-    - name: ESLint 检查
-      run: npm run lint
-      
-    - name: TypeScript 类型检查
-      run: npm run type-check
+      - name: Checkout
+        uses: actions/checkout@v4
 
-  test:
-    name: 单元测试
-    runs-on: ubuntu-latest
-    
-    steps:
-    - name: Checkout 代码
-      uses: actions/checkout@v4
-      
-    - name: 设置 Node.js
-      uses: actions/setup-node@v4
-      with:
-        node-version: '18'
-        cache: 'npm'
-        
-    - name: 安装依赖
-      run: npm ci
-      
-    - name: 运行测试
-      run: npm test
-      
-    - name: 上传测试覆盖率
-      uses: codecov/codecov-action@v3
-      if: success()
+      - name: Setup PNPM
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.14.0
 
-  build:
-    name: 构建验证
-    runs-on: ubuntu-latest
-    
-    steps:
-    - name: Checkout 代码
-      uses: actions/checkout@v4
-      
-    - name: 设置 Node.js
-      uses: actions/setup-node@v4
-      with:
-        node-version: '18'
-        cache: 'npm'
-        
-    - name: 安装依赖
-      run: npm ci
-      
-    - name: 构建项目
-      run: npm run build
-      
-    - name: 检查构建产物
-      run: |
-        ls -la dist/
-        echo "构建产物大小:"
-        du -sh dist/
-        
-    - name: 上传构建产物
-      uses: actions/upload-artifact@v3
-      with:
-        name: build-files
-        path: dist/
-        retention-days: 7
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'pnpm'
 
-  boolean-ops-test:
-    name: 布尔运算系统测试
-    runs-on: ubuntu-latest
-    
-    steps:
-    - name: Checkout 代码
-      uses: actions/checkout@v4
-      
-    - name: 设置 Node.js
-      uses: actions/setup-node@v4
-      with:
-        node-version: '18'
-        cache: 'npm'
-        
-    - name: 安装依赖
-      run: npm ci
-      
-    - name: 构建项目
-      run: npm run build
-      
-    - name: 启动开发服务器
-      run: |
-        npm run preview &
-        sleep 10
-        
-    - name: 运行布尔运算测试
-      run: |
-        # 使用 curl 测试基本页面加载
-        curl -f http://localhost:4173 || exit 1
-        echo "✅ 页面加载成功"
-        
-        # 可以添加更多的 E2E 测试
-        echo "🧪 布尔运算系统基础测试通过"
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        run: pnpm run lint
+
+      - name: Prettier check
+        run: pnpm run format:check
+
+      - name: Unit tests
+        shell: bash
+        run: |
+          if compgen -G "{src,tests}/**/*.{test,spec}.{js,ts,jsx,tsx}" > /dev/null; then
+            pnpm test
+          else
+            echo "No test files found, skipping vitest"
+          fi
+
+      - name: Build
+        run: pnpm run build

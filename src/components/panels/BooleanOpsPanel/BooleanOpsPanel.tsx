@@ -6,17 +6,35 @@ import PathProcessPanel from '../PathProcessPanel'
 import {
   performBatchBooleanOperation,
   performPrecisionBooleanOperation,
-} from '@/service/boolean-ops'
+} from '@/service/booleanOps.ts'
 import { booleanOpShortcutManager } from '@/service/shortcuts'
+import {
+  addBooleanResult,
+  clearBooleanResults,
+  undo as storeUndo,
+  redo as storeRedo,
+  historyInfo,
+} from '@/store'
+import { selectedShapes as booleanSelectedShapes } from '@/store/booleanState'
 import { isSimplificationEnabled, simplificationTolerance } from '@/store/uiState'
 import { BooleanOpType, BooleanResult } from '@/types'
 
-// 引入新的单引擎双模式系统
-import { booleanOps } from '../../../core/algorithms'
-import { BooleanOperationType, ProcessingMode, BooleanResult as NewBooleanResult } from '../../../core/algorithms/types'
-import { KonvaBridge } from '../../../core/canvas/konva-bridge'
-// 引入 Worker 管理器
-import { workerManager } from '../../../core/worker-manager'
+// 与 service/booleanOps.ts 中 ExtractedShapeInfo 对齐的轻量类型声明
+type ExtractedShapeInfo = {
+  id: string
+  type: string
+  x: number
+  y: number
+  width?: number
+  height?: number
+  radius?: number
+  radiusX?: number
+  radiusY?: number
+  rotation?: number
+  scaleX?: number
+  scaleY?: number
+  pathData?: string
+}
 
 interface TransformData {
   position: { x: number; y: number }
@@ -26,18 +44,7 @@ interface TransformData {
   pathData?: string
 }
 
-interface ResultShapeData {
-  id?: string
-  type?: string
-  x?: number
-  y?: number
-  width?: number
-  height?: number
-  pathData?: string
-  operationType?: string
-  inputShapes?: unknown[]
-  timestamp?: number
-}
+// 布尔结果图形数据由 historyState 管理
 
 type RandomShape = {
   id: string
@@ -53,9 +60,7 @@ interface BooleanOpsPanelState {
   selectedShapeCount: number
   initialized: boolean
   konvaShapes: Map<string, Konva.Shape>
-  selectedShapes: Konva.Shape[] // 添加选中的图形数组
-  history: string[]
-  historyIndex: number
+  selectedShapes: any[] // 保存从Canvas提取的选中图形信息（结构化数据）
   lastBooleanResult: BooleanResult | null
   // 变换数据
   currentTransformData: TransformData | null
@@ -64,6 +69,7 @@ interface BooleanOpsPanelState {
   // 吸附和辅助线控制
   snapEnabled: boolean
   guidesEnabled: boolean
+  goldenRatioEnabled: boolean
   // 性能监控数据
   isOperating: boolean
   operationStartTime: number | null
@@ -75,16 +81,6 @@ interface BooleanOpsPanelState {
     complexityScore?: number
     timeout?: boolean
   }>
-  // 新增：单引擎双模式支持
-  processingMode: ProcessingMode
-  showPreview: boolean
-  newBooleanResult: NewBooleanResult | null
-  performanceStats: {
-    realtimeAvgTime: number
-    precisionAvgTime: number
-    cacheHitRate: number
-    errorRate: number
-  }
 }
 
 @tag('boolean-ops-panel')
@@ -146,8 +142,6 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
     initialized: false,
     konvaShapes: new Map(),
     selectedShapes: [], // 初始化选中的图形数组
-    history: [],
-    historyIndex: -1,
     lastBooleanResult: null,
     // 初始化变换数据
     currentTransformData: null,
@@ -156,299 +150,19 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
     // 初始化吸附和辅助线状态
     snapEnabled: true,
     guidesEnabled: true,
+    goldenRatioEnabled: true,
     // 初始化性能监控数据
     isOperating: false,
     operationStartTime: null,
     lastOperationDuration: null,
     operationHistory: [],
-    // 新增：单引擎双模式状态
-    processingMode: 'realtime',
-    showPreview: true,
-    newBooleanResult: null,
-    performanceStats: {
-      realtimeAvgTime: 0,
-      precisionAvgTime: 0,
-      cacheHitRate: 0,
-      errorRate: 0
-    }
   }
 
   private keydownHandler?: (e: KeyboardEvent) => void
-  private konvaBridge?: KonvaBridge
 
   // 事件监听器
   private selectionChangeHandler: ((e: CustomEvent) => void) | null = null
   private transformEventListener: ((e: CustomEvent) => void) | null = null
-
-  /**
-   * 新增：初始化 Konva 桥接器
-   */
-  initializeKonvaBridge(layer: Konva.Layer) {
-    this.konvaBridge = new KonvaBridge(layer)
-  }
-
-  /**
-   * 新增：更新性能统计
-   */
-  updatePerformanceStats = () => {
-    const metrics = booleanOps.getMetrics()
-    this.state.performanceStats = {
-      realtimeAvgTime: metrics.modeStats.realtime.averageTime,
-      precisionAvgTime: metrics.modeStats.precision.averageTime,
-      cacheHitRate: metrics.cacheHitRate,
-      errorRate: metrics.errorRate
-    }
-    this.update()
-  }
-
-  /**
-   * 新增：使用 Worker 执行布尔运算（演示 UI→Worker→Store→Canvas 链路）
-   */
-  performWorkerBooleanOp = async (operation: BooleanOperationType) => {
-    const { selectedShapes } = this.state
-    if (selectedShapes.length < 2) {
-      this.state.message = '请至少选择两个图形进行布尔运算'
-      this.update()
-      return
-    }
-
-    if (!this.konvaBridge) {
-      this.state.message = 'Konva 桥接器未初始化'
-      this.update()
-      return
-    }
-
-    this.state.isOperating = true
-    this.state.operationStartTime = performance.now()
-    this.state.message = `正在使用 Worker 执行${operation}运算...`
-    this.update()
-
-    try {
-      // 提取路径数据
-      const pathA = this.konvaBridge.extractPathFromShape(selectedShapes[0])
-      const pathB = this.konvaBridge.extractPathFromShape(selectedShapes[1])
-
-      // 🔥 关键：使用 Worker 进行计算
-      const result = await workerManager.computeBoolean({
-        pathA,
-        pathB, 
-        operation,
-        mode: this.state.processingMode || 'realtime'
-      })
-
-      console.log('🎯 Worker 计算结果:', result)
-
-      if (result && result.success) {
-        // 更新 Store（模拟）
-        this.state.lastBooleanResult = {
-          success: true,
-          pathData: result.paths?.[0] || '',
-          operationType: operation,
-          inputShapes: selectedShapes,
-          timestamp: Date.now()
-        }
-
-        // 渲染到 Canvas
-        if (result.paths && result.paths.length > 0) {
-          this.konvaBridge.renderPreview({
-            success: true,
-            paths: result.paths,
-            polygons: result.polygons || [],
-            metadata: result.metadata || {}
-          }, {
-            fill: 'rgba(50, 205, 50, 0.4)',
-            stroke: '#32cd32',
-            strokeWidth: 3,
-            opacity: 0.9
-          })
-        }
-
-        this.state.message = `✅ Worker 布尔运算完成: ${operation} (${(performance.now() - this.state.operationStartTime).toFixed(2)}ms)`
-      } else {
-        throw new Error(result?.error || '未知错误')
-      }
-
-    } catch (error) {
-      console.error('❌ Worker 布尔运算失败:', error)
-      this.state.message = `❌ Worker 运算失败: ${error instanceof Error ? error.message : '未知错误'}`
-    } finally {
-      this.state.isOperating = false
-      this.update()
-    }
-  }
-
-  /**
-   * 新增：执行单引擎双模式布尔运算
-   */
-  performNewBooleanOp = async (operation: BooleanOperationType) => {
-    const { selectedShapes } = this.state
-    if (selectedShapes.length < 2) {
-      this.state.message = '请至少选择两个图形进行布尔运算'
-      this.update()
-      return
-    }
-
-    if (!this.konvaBridge) {
-      this.state.message = 'Konva 桥接器未初始化'
-      this.update()
-      return
-    }
-
-    this.state.isOperating = true
-    this.state.operationStartTime = performance.now()
-    this.state.message = `正在执行${operation}运算...`
-    this.update()
-
-    try {
-      // 提取路径数据
-      const pathA = this.konvaBridge.extractPathFromShape(selectedShapes[0])
-      const pathB = this.konvaBridge.extractPathFromShape(selectedShapes[1])
-
-      let result: NewBooleanResult
-
-      if (this.state.processingMode === 'realtime') {
-        // 实时预览模式
-        result = await booleanOps.previewOperation(pathA, pathB, operation)
-        
-        if (this.state.showPreview && result.success) {
-          this.konvaBridge.renderPreview(result, {
-            fill: 'rgba(0, 150, 255, 0.3)',
-            stroke: '#0096ff',
-            strokeWidth: 2,
-            opacity: 0.8
-          })
-        }
-      } else {
-        // 精确确认模式
-        result = await booleanOps.confirmOperation(pathA, pathB, operation)
-        
-        if (result.success) {
-          // 应用到画布
-          this.konvaBridge.applyResult(result, selectedShapes)
-        }
-      }
-
-      // 记录操作完成时间
-      const endTime = performance.now()
-      const duration = this.state.operationStartTime ? endTime - this.state.operationStartTime : 0
-      
-      this.state.lastOperationDuration = duration
-      this.state.isOperating = false
-      this.state.operationStartTime = null
-      this.state.newBooleanResult = result
-
-      // 更新性能统计
-      this.updatePerformanceStats()
-
-      if (result.success) {
-        let message = `${operation}运算完成！`
-        message += ` (${duration.toFixed(0)}ms)`
-        if (result.metadata.cacheHit) {
-          message += ' [缓存命中]'
-        }
-        
-        this.state.message = message
-        
-        if (this.state.processingMode === 'precision') {
-          // 精确模式完成后自动清除选择
-          this.clearSelection()
-        }
-      } else {
-        this.state.message = `${operation}运算失败: ${result.error?.message || '未知错误'}`
-      }
-
-      this.update()
-
-    } catch (error) {
-      this.state.isOperating = false
-      this.state.operationStartTime = null
-      
-      const errorMsg = error instanceof Error ? error.message : '未知错误'
-      this.state.message = `运算失败: ${errorMsg}`
-      this.update()
-    }
-  }
-
-  /**
-   * 新增：确认预览结果
-   */
-  confirmPreview = async () => {
-    if (!this.konvaBridge || !this.state.newBooleanResult || this.state.selectedShapes.length < 2) {
-      return
-    }
-
-    this.state.isOperating = true
-    this.state.message = '正在确认预览结果...'
-    this.update()
-
-    try {
-      // 提取路径数据
-      const pathA = this.konvaBridge.extractPathFromShape(this.state.selectedShapes[0])
-      const pathB = this.konvaBridge.extractPathFromShape(this.state.selectedShapes[1])
-
-      // 执行精确运算
-      const operation = this.state.newBooleanResult.metadata.operation
-      const result = await booleanOps.confirmOperation(pathA, pathB, operation)
-
-      if (result.success) {
-        // 应用到画布
-        this.konvaBridge.applyResult(result, this.state.selectedShapes)
-        this.state.message = '预览结果已确认并应用'
-        this.clearSelection()
-      } else {
-        this.state.message = `确认失败: ${result.error?.message || '未知错误'}`
-      }
-
-    } catch (error) {
-      this.state.message = `确认失败: ${error instanceof Error ? error.message : '未知错误'}`
-    }
-
-    this.state.isOperating = false
-    this.state.processingMode = 'realtime' // 重置为实时模式
-    this.update()
-  }
-
-  /**
-   * 新增：取消预览
-   */
-  cancelPreview = () => {
-    if (this.konvaBridge) {
-      this.konvaBridge.clearPreview()
-    }
-    this.state.newBooleanResult = null
-    this.state.message = '预览已取消'
-    this.update()
-  }
-
-  /**
-   * 新增：切换处理模式
-   */
-  toggleProcessingMode = () => {
-    const newMode: ProcessingMode = this.state.processingMode === 'realtime' ? 'precision' : 'realtime'
-    this.state.processingMode = newMode
-    this.state.message = `切换到${newMode === 'realtime' ? '实时预览' : '精确'}模式`
-    
-    if (newMode === 'precision' && this.konvaBridge) {
-      // 切换到精确模式时清除预览
-      this.konvaBridge.clearPreview()
-    }
-    
-    this.update()
-  }
-
-  /**
-   * 新增：切换预览显示
-   */
-  togglePreview = () => {
-    this.state.showPreview = !this.state.showPreview
-    this.state.message = `预览显示已${this.state.showPreview ? '开启' : '关闭'}`
-    
-    if (!this.state.showPreview && this.konvaBridge) {
-      this.konvaBridge.clearPreview()
-    }
-    
-    this.update()
-  }
 
   // 布尔运算操作
   performBooleanOp = async (operationType: BooleanOpType) => {
@@ -505,7 +219,8 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
       }
 
       if (result.success && result.resultShape) {
-        this.createResultShape(result.resultShape)
+        // 交由 historyState 管理布尔结果与历史
+        addBooleanResult(result.pathData)
 
         let message = `${this.getOperationName(operationType)}运算完成！`
         if (result.timeout) {
@@ -522,7 +237,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
         this.update()
         this.clearSelection()
       } else {
-        console.error('❌ 布尔运算失败:', result.error)
+        // console.error('❌ 布尔运算失败:', result.error)
         let errorMessage = `${this.getOperationName(operationType)}运算失败: ${result.error}`
         if (result.timeout) {
           errorMessage += ` (${duration.toFixed(0)}ms - 超时)`
@@ -539,6 +254,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
       this.state.message = `运算失败: ${errorMsg}`
       this.state.lastBooleanResult = {
         success: false,
+        pathData: '',
         error: errorMsg,
         operationType: operationType,
         inputShapes: [],
@@ -548,30 +264,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
     }
   }
 
-  // 创建结果图形
-  private createResultShape = (resultShape: ResultShapeData) => {
-    // 直接使用原始的布尔运算结果，保持精确性
-    const preciseResultShape = {
-      id: resultShape.id || `result-${Date.now()}`,
-      type: 'path', // 布尔运算结果应该是路径类型
-      x: resultShape.x || 0,
-      y: resultShape.y || 0,
-      width: resultShape.width || 100,
-      height: resultShape.height || 100,
-      pathData: resultShape.pathData || '', // 保持原始的 pathData
-      selected: false,
-      // 添加更多精确属性
-      operationType: resultShape.operationType,
-      inputShapes: resultShape.inputShapes,
-      timestamp: resultShape.timestamp,
-    }
-
-    // 触发画布更新，显示结果图形
-    const event = new CustomEvent('boolean-operation-result', {
-      detail: { resultShape: preciseResultShape },
-    })
-    document.dispatchEvent(event)
-  }
+  // 结果图形创建逻辑由 historyState 管理
 
   // 生成测试图形
   generateTestShapes = () => {
@@ -699,12 +392,9 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
 
   // 清除结果
   clearResult = () => {
+    clearBooleanResults()
     this.state.message = '已清除结果'
     this.update()
-
-    // 触发自定义事件，通知画布清除结果
-    const event = new CustomEvent('clear-result')
-    document.dispatchEvent(event)
   }
 
   // 重置场景
@@ -769,8 +459,8 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
 
   // 撤销
   undo = () => {
-    if (this.state.historyIndex > 0) {
-      this.state.historyIndex = this.state.historyIndex - 1
+    const ok = storeUndo()
+    if (ok) {
       this.state.message = '已撤销'
       this.update()
     }
@@ -778,8 +468,8 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
 
   // 重做
   redo = () => {
-    if (this.state.historyIndex < this.state.history.length - 1) {
-      this.state.historyIndex = this.state.historyIndex + 1
+    const ok = storeRedo()
+    if (ok) {
       this.state.message = '已重做'
       this.update()
     }
@@ -813,6 +503,20 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
     document.dispatchEvent(event)
   }
 
+  // 切换黄金比例功能
+  toggleGoldenRatio = () => {
+    const newGoldenRatioState = !this.state.goldenRatioEnabled
+    this.state.goldenRatioEnabled = newGoldenRatioState
+    this.state.message = `黄金比例吸附已${newGoldenRatioState ? '开启' : '关闭'}`
+    this.update()
+
+    // 通知Canvas组件切换黄金比例功能
+    const event = new CustomEvent('toggle-golden-ratio', {
+      detail: { enabled: newGoldenRatioState },
+    })
+    document.dispatchEvent(event)
+  }
+
   // 获取操作名称
   private getOperationName(opType: string): string {
     const names: Record<string, string> = {
@@ -842,9 +546,87 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
             已选择: {this.state.selectedShapeCount} 个图形
           </div>
           <div style="font-size: 12px; color: #6b7280; margin-top: 2px;">
-            历史记录: {this.state.history.length} 个快照 | 位置: {this.state.historyIndex + 1} /{' '}
-            {this.state.history.length}
+            历史记录: {historyInfo.value.total} 个快照 | 位置: {historyInfo.value.current} /{' '}
+            {historyInfo.value.total}
           </div>
+        </div>
+
+        {/* 性能监控显示 */}
+        <div style="background: #fef3c7; border: 1px solid #f59e0b; padding: 12px; border-radius: 8px; margin-bottom: 16px;">
+          <div style="display: flex; align-items: center; margin-bottom: 8px;">
+            <h3 style="font-size: 16px; font-weight: 600; color: #92400e; margin: 0; flex-grow: 1;">
+              ⚡ 性能监控
+            </h3>
+            {this.state.isOperating && (
+              <span style="font-size: 12px; color: #f59e0b; animation: pulse 2s infinite;">
+                🔄 运算中...
+              </span>
+            )}
+          </div>
+
+          {/* 当前操作状态 */}
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px;">
+            <div style="background: white; padding: 6px 8px; border-radius: 4px; border: 1px solid #fbbf24;">
+              <div style="font-size: 11px; color: #92400e; font-weight: 600;">当前状态</div>
+              <div style="font-size: 14px; color: #92400e;">
+                {this.state.isOperating ? '运算中' : '空闲'}
+              </div>
+            </div>
+            <div style="background: white; padding: 6px 8px; border-radius: 4px; border: 1px solid #fbbf24;">
+              <div style="font-size: 11px; color: #92400e; font-weight: 600;">上次耗时</div>
+              <div style="font-size: 14px; color: #92400e;">
+                {this.state.lastOperationDuration !== null
+                  ? `${this.state.lastOperationDuration.toFixed(0)}ms`
+                  : '无数据'}
+              </div>
+            </div>
+          </div>
+
+          {/* 最近操作历史 */}
+          {this.state.operationHistory.length > 0 && (
+            <div style="margin-top: 8px;">
+              <div style="font-size: 12px; color: #92400e; font-weight: 600; margin-bottom: 4px;">
+                最近操作记录:
+              </div>
+              <div style="max-height: 120px; overflow-y: auto; background: white; border-radius: 4px; padding: 6px;">
+                {this.state.operationHistory.slice(0, 5).map((record, index) => {
+                  const timeColor = record.timeout
+                    ? '#dc2626'
+                    : record.duration > 300
+                    ? '#f59e0b'
+                    : '#059669'
+                  const complexityColor =
+                    record.complexityScore && record.complexityScore > 70
+                      ? '#dc2626'
+                      : record.complexityScore && record.complexityScore > 40
+                      ? '#f59e0b'
+                      : '#059669'
+
+                  return (
+                    <div
+                      key={index}
+                      style="display: flex; justify-content: space-between; align-items: center; padding: 2px 0; border-bottom: 1px solid #f3f4f6;"
+                    >
+                      <span style="font-size: 11px; color: #6b7280; flex: 1;">
+                        {record.operation}
+                      </span>
+                      <div style="display: flex; align-items: center; gap: 4px;">
+                        <span style={`font-size: 11px; color: ${timeColor}; font-weight: 500;`}>
+                          {record.duration.toFixed(0)}ms
+                          {record.timeout && ' (超时)'}
+                        </span>
+                        {record.complexityScore !== undefined && (
+                          <span style={`font-size: 10px; color: ${complexityColor};`}>
+                            复杂度: {record.complexityScore.toFixed(0)}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* 性能监控显示 */}
@@ -1019,16 +801,6 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
           >
             🧪 测试按钮
           </button>
-
-          {/* Worker 演示按钮 */}
-          <button
-            style="padding: 10px; border-radius: 6px; border: none; font-size: 14px; font-weight: 500; cursor: pointer; transition: all 0.2s; background: #10b981; color: white; margin-top: 8px; width: 100%;"
-            onClick={() => {
-              this.performWorkerBooleanOp('union')
-            }}
-          >
-            🔥 Worker 演示 (UI→Worker→Canvas)
-          </button>
         </div>
 
         {/* 布尔运算按钮 */}
@@ -1135,7 +907,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
           <h3 style="font-size: 16px; font-weight: 600; margin-bottom: 12px; color: #374151;">
             🎯 辅助功能
           </h3>
-          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px;">
+          <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 12px;">
             <button
               style={`padding: 10px 12px; border-radius: 6px; border: 1px solid ${
                 this.state.snapEnabled ? '#10b981' : '#d1d5db'
@@ -1171,6 +943,25 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
                 </span>
               </div>
             </button>
+
+            <button
+              style={`padding: 10px 12px; border-radius: 6px; border: 1px solid ${
+                this.state.goldenRatioEnabled ? '#fbbf24' : '#d1d5db'
+              }; font-size: 14px; font-weight: 500; cursor: pointer; transition: all 0.2s; ${
+                this.state.goldenRatioEnabled
+                  ? 'background: #fbbf24; color: white; box-shadow: 0 2px 4px rgba(251, 191, 36, 0.2);'
+                  : 'background: white; color: #6b7280;'
+              }`}
+              onClick={this.toggleGoldenRatio}
+              title="黄金比例吸附 (0.382, 0.618)"
+            >
+              <div style="display: flex; align-items: center; justify-content: center; gap: 4px;">
+                <span>🌟</span>
+                <span style="font-size: 13px;">
+                  {this.state.goldenRatioEnabled ? '黄金: 开' : '黄金: 关'}
+                </span>
+              </div>
+            </button>
           </div>
 
           {/* 功能说明 */}
@@ -1185,13 +976,21 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
                 <span style="font-weight: 500;">移动吸附:</span>{' '}
                 拖拽时自动吸附到其他图形的边界、中心点
               </div>
-              <div style="display: flex; align-items: center; gap: 4px;">
+              <div style="display: flex; align-items: center; gap: 4px; margin-bottom: 4px;">
                 <span
                   style={`width: 6px; height: 6px; border-radius: 50%; background: ${
                     this.state.guidesEnabled ? '#3b82f6' : '#9ca3af'
                   };`}
                 ></span>
                 <span style="font-weight: 500;">辅助线:</span> 显示对齐辅助线和吸附点指示器
+              </div>
+              <div style="display: flex; align-items: center; gap: 4px;">
+                <span
+                  style={`width: 6px; height: 6px; border-radius: 50%; background: ${
+                    this.state.goldenRatioEnabled ? '#fbbf24' : '#9ca3af'
+                  };`}
+                ></span>
+                <span style="font-weight: 500;">黄金比例:</span> 按黄金比例 (38.2%, 61.8%) 智能吸附
               </div>
             </div>
           </div>
@@ -1263,11 +1062,11 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
           <div style="display: flex; gap: 8px;">
             <button
               style={`padding: 8px 12px; border-radius: 6px; border: none; font-size: 12px; font-weight: 500; cursor: pointer; transition: all 0.2s; ${
-                this.state.historyIndex > 0
+                historyInfo.value.current > 0
                   ? 'background: #3b82f6; color: white; hover:background: #2563eb'
                   : 'background: #e5e7eb; color: #9ca3af; cursor: not-allowed'
               }`}
-              disabled={this.state.historyIndex <= 0}
+              disabled={historyInfo.value.current < 1}
               onClick={this.undo}
             >
               ↩️ 撤销
@@ -1275,11 +1074,11 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
 
             <button
               style={`padding: 8px 12px; border-radius: 6px; border: none; font-size: 12px; font-weight: 500; cursor: pointer; transition: all 0.2s; ${
-                this.state.historyIndex < this.state.history.length - 1
+                historyInfo.value.current < historyInfo.value.total
                   ? 'background: #3b82f6; color: white; hover:background: #2563eb'
                   : 'background: #e5e7eb; color: #9ca3af; cursor: not-allowed'
               }`}
-              disabled={this.state.historyIndex >= this.state.history.length - 1}
+              disabled={historyInfo.value.current >= historyInfo.value.total}
               onClick={this.redo}
             >
               ↪️ 重做
@@ -1430,6 +1229,16 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
   }
 
   override installed() {
+    // 面板安装时，先用全局布尔选择状态初始化一次，避免从其他面板切换进来显示为0
+    const shapes = (booleanSelectedShapes.value as unknown as ExtractedShapeInfo[]) || []
+    this.state.selectedShapes = shapes
+    this.state.selectedShapeCount = shapes.length
+    this.state.canPerformBoolean = shapes.length >= 2
+    if (shapes.length >= 2) {
+      this.state.message = `已选择 ${shapes.length} 个图形，可以进行布尔运算！`
+    }
+    this.update()
+
     // 监听选择状态变化
     this.selectionChangeHandler = (e: CustomEvent) => {
       const { selectedShapes, selectedShapeCount } = e.detail
