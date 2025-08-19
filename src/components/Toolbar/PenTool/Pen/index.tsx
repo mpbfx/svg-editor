@@ -74,6 +74,7 @@ import {
   setPenToolInstance,
   rightPanel,
 } from '@/store'
+import { recordPerf } from '@/utils/localPerf'
 
 interface PenToolState {
   isActive: boolean
@@ -537,16 +538,24 @@ export default class PenTool extends Component<PenToolProps> {
 
   /** 处理来自画布的鼠标按下事件 */
   handleCanvasMouseDown = (_pos: { x: number; y: number }, evt: MouseEvent) => {
+    this.drawStartTime = performance.now()
+    this.moveCount = 0
     handleCanvasMouseDown(this.createContext(), _pos, evt)
   }
 
   /** 处理来自画布的鼠标移动事件 */
   handleCanvasMouseMove = (_pos: { x: number; y: number }, evt: MouseEvent) => {
+    this.moveCount++
     handleCanvasMouseMove(this.createContext(), _pos, evt)
   }
 
   /** 处理来自画布的鼠标释放事件 */
   handleCanvasMouseUp = (_pos: { x: number; y: number }, evt: MouseEvent) => {
+    if (this.drawStartTime) {
+      const duration = performance.now() - this.drawStartTime
+      recordPerf('interaction.draw', duration, { tool: 'pen', moved_points: this.moveCount })
+      this.drawStartTime = undefined
+    }
     handleCanvasMouseUp(this.createContext(), _pos, evt)
   }
 
