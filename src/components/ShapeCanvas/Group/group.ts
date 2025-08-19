@@ -1,6 +1,7 @@
 // Group.ts
 
 import Konva from 'konva'
+// import { allElements } from '@/store/shapesState'
 
 export default class Group {
   private stage: Konva.Stage
@@ -168,6 +169,7 @@ export default class Group {
       opacity: 0, // 完全透明
       listening: true, // 但它能接收事件
       locked: false,
+      id: 'hit-rect',
     })
 
     group.add(hitRect)
@@ -231,11 +233,7 @@ export default class Group {
       const attrs = child.getAttrs()
 
       // 判断是否是“幽灵背景矩形”
-      const isGhostRect =
-        attrs.fill === 'black' &&
-        (attrs.opacity === 0 || attrs.opacity === 0.0) &&
-        !attrs.name && // 无 name
-        !attrs.id // 无 id
+      const isGhostRect = attrs.id === 'hit-rect'
       return !isGhostRect // 过滤掉它
     })
 

@@ -1,6 +1,10 @@
 // components/Path.ts
 import Konva from 'konva'
 
+
+import { allElements } from '@/store'
+// 定义图形结构
+
 interface Shape {
   id: string
   type: string
@@ -11,9 +15,12 @@ interface Shape {
     strokeWidth?: number
     [key: string]: unknown
   }
+
+  locked?: boolean // 是否锁定
+  visible?: boolean
 }
 
-// ✅ 新增：定义导出的数据结构
+
 export interface PathData {
   id: string
   x: number
@@ -29,6 +36,8 @@ export interface PathData {
   strokeWidth: number
   opacity: number
   data: string // SVG path data
+  locked?: boolean // ✅ 新增字段
+  visible?: boolean
 }
 
 // ===== 历史记录相关类型（直接使用 PathData）=====
@@ -438,8 +447,11 @@ export class Path {
           .draggable(true)
           // 再次确保最终图形笔画不随缩放改变
           .strokeScaleEnabled(false)
-          .name('custom-path') // ✅ 命名，便于选择
-          .off('mousedown mousemove mouseup')
+
+          .name('custom-path')
+          .setAttr('locked', shape.locked === true) // ✅ 确保属性保留
+          .setAttr('visible', shape.visible)
+
 
         this.bindEvents(previewPath)
         this.transformer?.nodes([previewPath])
@@ -459,6 +471,9 @@ export class Path {
         this.stage!.container().style.cursor = 'default'
         document.body.style.cursor = 'default'
         this.currentTool = 'select'
+        allElements.value = this.stage.children[0].children.filter(
+          (child, index, array) => index !== 0
+        )
       }
 
       this.stage!.on('mousemove', handleMouseMove)
@@ -573,16 +588,71 @@ export class Path {
     if (updates.data !== undefined) {
       shape.data(updates.data)
     }
+    if (updates.locked !== undefined) {
+      // 调用已有方法设置锁定状态
+      this.setLocked(updates.locked)
+    }
+    if (updates.visible !== undefined) {
+      shape.visible(updates.visible)
+    }
 
     // 触发重绘
     shape.getLayer()?.batchDraw()
 
-    // console.log('✅ 图形已更新:', updates)
     this.emitDataChange()
-    const after = this.snapshot(shape)
-    this.recordUpdate(before, after)
     return true
   }
+  static setLocked(locked: boolean, shape: Konva.Path): void {
+    shape.setAttr('locked', locked)
+    shape.draggable(!locked)
+    shape.getLayer()?.batchDraw()
+    this.emitDataChange()
+  }
+  static setVisible(visible: boolean, shape: Konva.Path): void {
+    shape.visible(visible)
+    shape.getLayer()?.batchDraw()
+    this.emitDataChange()
+  }
+
+  /**
+   * 设置鼠标样式
+   */
+  private static setCursor(cursor: string) {
+    if (this.stage) {
+      this.stage.container().style.cursor = cursor
+    }
+    document.body.style.cursor = cursor
+  }
+
+  /**
+   * 设置锁定状态（外部调用）
+   */
+  // static setLocked(locked: boolean): boolean {
+  //   if (!this.selectedShape) return false
+
+  //   this.selectedShape.setAttr('locked', locked)
+  //   this.selectedShape.draggable(!locked)
+  //   this.selectedShape.opacity(locked ? 0.6 : 1)
+
+  //   // 视觉反馈：可加边框或滤镜
+  //   if (locked) {
+  //     this.selectedShape.stroke('#999')
+  //   } else {
+  //     // 恢复原 stroke，这里可扩展保存原值
+  //   }
+
+  //   this.selectedShape.getLayer()?.batchDraw()
+  //   this.emitDataChange()
+  //   return true
+  // }
+
+  /**
+   * 判断当前选中是否锁定
+   */
+  static isLocked(): boolean {
+    return this.selectedShape?.getAttr('locked') === true
+  }
+
 }
 
 export default Path

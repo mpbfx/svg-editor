@@ -18,6 +18,7 @@ const TRIANGLE_SHAPE = {
     shadowBlur: 4,
   },
   locked: false,
+  visible: true,
 }
 
 // 矩形定义（宽60，高52）
@@ -31,8 +32,10 @@ const RECTANGLE_SHAPE = {
     strokeWidth: 3,
     shadowColor: 'rgba(0,0,0,0.2)',
     shadowBlur: 4,
+    visible: true,
   },
   locked: false,
+  visible: true,
 }
 
 // 圆形（使用椭圆近似，基准宽60高52）
@@ -48,6 +51,7 @@ const CIRCLE_SHAPE = {
     shadowBlur: 4,
   },
   locked: false,
+  visible: true,
 }
 
 // 线段（基准对角线，从原点到 60x52）
@@ -63,6 +67,7 @@ const LINE_SHAPE = {
     shadowBlur: 0,
   },
   locked: false,
+  visible: true,
 }
 
 type AppState = Record<never, never>
@@ -401,11 +406,10 @@ export default class App extends Component<AppState> {
               </button>
               <button
                 onClick={() => {
-                  if (this.transformer && this.group) {
-                    const nodes = this.transformer.nodes()
-                    console.log('当前选中的节点：', nodes)
-                    this.group.ungroup(nodes)
-                  }
+                  console.log('当前选中的节点：', this.transformer.nodes())
+                  this.group.ungroup(
+                    this.transformer.nodes().filter(node => node.attrs?.id !== 'hit-rect')
+                  )
                 }}
                 className="bg-blue-500 text-white px-4 py-2 rounded hover:bg-blue-600 transition"
               >
@@ -417,7 +421,33 @@ export default class App extends Component<AppState> {
                 }}
                 className="bg-blue-500 text-white px-4 py-2 rounded hover:bg-blue-600 transition"
               >
-                测试
+                查看全局
+              </button>
+              <button
+                onClick={() => {
+                  const success = Path.updateSelectedData({
+                    locked: true,
+                  })
+                  console.log(success)
+
+                  if (!success) alert('请先选中一个图形')
+                }}
+                className="bg-blue-500 text-white px-4 py-2 rounded hover:bg-blue-600 transition"
+              >
+                锁定
+              </button>
+              <button
+                onClick={() => {
+                  const success = Path.updateSelectedData({
+                    visible: false,
+                  })
+                  console.log(success)
+
+                  if (!success) alert('请先选中一个图形')
+                }}
+                className="bg-blue-500 text-white px-4 py-2 rounded hover:bg-blue-600 transition"
+              >
+                隐藏
               </button>
 
               <button

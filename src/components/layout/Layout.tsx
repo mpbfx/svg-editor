@@ -1,4 +1,4 @@
-import { tag, Component } from 'omi'
+import { tag, Component, createRef } from 'omi'
 import '../canvas/Canvas'
 
 interface LayoutState {
@@ -10,6 +10,7 @@ export default class Layout extends Component<Record<string, never>, LayoutState
   state: LayoutState = {
     activePanel: 'properties',
   }
+  canvasRef = createRef()
   override render() {
     return (
       <div style="display: flex; flex-direction: column; min-height: 100vh;">
@@ -27,7 +28,7 @@ export default class Layout extends Component<Record<string, never>, LayoutState
           </aside>
           {/* 中间画布 */}
           <section style="flex: 1; background-color: #ffffff; position: relative;">
-            <svg-canvas></svg-canvas>
+            <svg-canvas ref={this.canvasRef}></svg-canvas>
           </section>
           {/* 右侧面板 */}
           <aside style="width: 16rem; background-color: #ffffff; border-left: 1px solid #e5e7eb; display: flex; flex-direction: column;">
@@ -72,7 +73,12 @@ export default class Layout extends Component<Record<string, never>, LayoutState
             </div>
             {/* 面板内容 */}
             <div style="flex: 1; overflow: hidden;">
-              {this.state.activePanel === 'properties' && <property-panel></property-panel>}
+              {this.state.activePanel === 'properties' && (
+                <property-panel
+                  onGroup-selected={() => this.canvasRef.current?.groupSelected()}
+                  onUngroup={() => this.canvasRef.current?.ungroup()}
+                ></property-panel>
+              )}
               {this.state.activePanel === 'import-export' && (
                 <import-export-panel></import-export-panel>
               )}
