@@ -376,7 +376,7 @@ export function rebuildSegmentHitShapes(args: {
       const isClosing = segmentIndex === points.length - 1 && closed && points.length > 2
       const start = points[segmentIndex]
       const end = isClosing ? points[0] : points[segmentIndex + 1]
-      const mid = calculateSegmentMidPoint(start, end)
+      const mid = calculateSegmentMidPoint(start, end, isClosing)
 
       onSegmentHover({
         pathIndex,
@@ -397,7 +397,7 @@ export function rebuildSegmentHitShapes(args: {
       const isClosing = segmentIndex === points.length - 1 && closed && points.length > 2
       const start = points[segmentIndex]
       const end = isClosing ? points[0] : points[segmentIndex + 1]
-      const mid = calculateSegmentMidPoint(start, end)
+      const mid = calculateSegmentMidPoint(start, end, isClosing)
 
       onSegmentClick({
         pathIndex,
