@@ -9,7 +9,7 @@ import type {
   HoveredPathIndex,
   DashPreset,
   HandlesSymmetryMode,
-} from '@/components/Toolbar/PenTool/Pen/types'
+} from '@/components/toolbar/PenTool/Pen/types'
 
 export const penPathPoints = signal<PathPoint[]>([])
 export const penCompletedPaths = signal<CompletedPath[]>([])
