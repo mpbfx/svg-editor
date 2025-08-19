@@ -8,12 +8,6 @@ interface Point {
   y: number
 }
 
-// 移除未使用的接口
-// interface PathCommand {
-//   command: string
-//   coords: number[]
-// }
-
 export class PathOffsetUtils {
   /**
    * 生成路径的偏移轮廓
@@ -23,68 +17,34 @@ export class PathOffsetUtils {
    * @returns 偏移后的路径数据
    */
   static offsetPath(pathData: string, offset: number, strokeWidth: number = 0): string {
-    // 边界检查
     if (!pathData || typeof pathData !== 'string') {
-      console.warn('无效的路径数据')
       return pathData || ''
     }
 
     if (offset === 0) return pathData
 
     try {
-      // 解析路径为点序列
       const points = this.parsePathToPoints(pathData)
       if (points.length < 2) {
-        console.warn('路径点数不足，无法生成偏移')
         return pathData
       }
 
-      // 计算图形的内偏移极限值
       const maxInnerOffset = this.calculateMaxInnerOffset(points, strokeWidth)
-
-      // 限制偏移量范围，防止过大的偏移导致问题
-      const minOffset = Math.max(-100, -maxInnerOffset) // 内偏移不能超过图形的最小尺寸
+      const minOffset = Math.max(-100, -maxInnerOffset)
       const clampedOffset = Math.max(minOffset, Math.min(100, offset))
 
-      if (clampedOffset !== offset) {
-        console.warn(`偏移量被限制: ${offset} -> ${clampedOffset} (内偏移极限: ${-maxInnerOffset})`)
-      }
-
-      // 计算基于边框的实际偏移量
-      // 对于外偏移，需要从描边外边界开始偏移
-      // 对于内偏移，需要从描边内边界开始偏移
       const halfStroke = strokeWidth / 2
       const actualOffset =
-        clampedOffset > 0
-          ? clampedOffset + halfStroke // 外偏移：从描边外边界开始
-          : clampedOffset - halfStroke // 内偏移：从描边内边界开始
+        clampedOffset > 0 ? clampedOffset + halfStroke : clampedOffset - halfStroke
 
-      console.log(`📊 偏移计算: 点数=${points.length}, 实际偏移=${actualOffset.toFixed(1)}px`)
-      console.log(`📊 原始路径前50字符: ${pathData.slice(0, 50)}`)
-      console.log(`📊 解析出的前3个点:`, points.slice(0, 3))
-
-      // 生成偏移路径
       const offsetPoints = this.generateOffsetPoints(points, actualOffset)
       if (offsetPoints.length < 3) {
-        console.warn('偏移后点数不足')
         return pathData
       }
 
-      // 转换为SVG路径
       const result = this.pointsToPath(offsetPoints)
-
-      // 简单验证：确保结果不为空
-      if (result && result.length > 10) {
-        console.log(
-          `✅ 偏移成功: ${clampedOffset > 0 ? '外扩' : '内缩'}${Math.abs(clampedOffset)}px`
-        )
-        return result
-      } else {
-        console.warn('偏移结果为空，返回原始路径')
-        return pathData
-      }
-    } catch (error) {
-      console.warn('路径偏移失败:', error)
+      return result && result.length > 10 ? result : pathData
+    } catch {
       return pathData
     }
   }
@@ -494,10 +454,6 @@ export class PathOffsetUtils {
         const y = centerY + ry * Math.sin(angle - Math.PI / 2)
         points.push({ x, y })
       }
-
-      console.log(
-        `🔄 封闭弧线处理: 起点(${start.x}, ${start.y}), rx=${rx}, ry=${ry}, 生成${denseSegments}个点`
-      )
     } else {
       // 普通弧线，使用贝塞尔曲线近似
       // 计算弧线高度（基于半径的比例）
@@ -523,20 +479,10 @@ export class PathOffsetUtils {
         const y = Math.pow(1 - t, 2) * start.y + 2 * (1 - t) * t * controlY + Math.pow(t, 2) * end.y
         points.push({ x, y })
       }
-
-      console.log(
-        `🔄 普通弧线处理: 起点(${start.x}, ${start.y}), 终点(${end.x}, ${end.y}), 生成${segments}个点`
-      )
     }
 
     return points
   }
-
-  // 移除未使用的验证方法，简化逻辑
-  // /**
-  //  * 验证偏移结果是否合理
-  //  */
-  // private static isValidOffsetResult(...)
 
   /**
    * 计算图形的最大内偏移量
@@ -554,9 +500,7 @@ export class PathOffsetUtils {
       // 我们限制为一个合理的值，避免轮廓过宽
       const pathLength = this.calculatePathLength(points)
       const reasonableLimit = Math.min(50, pathLength / 4) // 不超过路径长度的1/4
-      console.log(
-        `📏 开放路径偏移极限: 路径长度=${pathLength.toFixed(2)}, 极限=${reasonableLimit.toFixed(2)}`
-      )
+
       return reasonableLimit
     }
 
@@ -580,12 +524,6 @@ export class PathOffsetUtils {
 
     // 保留一定安全边距，防止完全消失
     const safeLimit = Math.max(5, availableSpace * 0.9)
-
-    console.log(
-      `📏 闭合路径偏移极限: 最小距离=${minDistanceToEdge.toFixed(
-        2
-      )}, 可用空间=${availableSpace.toFixed(2)}, 安全极限=${safeLimit.toFixed(2)}`
-    )
 
     return safeLimit
   }
@@ -653,7 +591,6 @@ export class PathOffsetUtils {
 
     // 对于开放路径，只支持外扩（正值），负值返回原始路径
     if (offset <= 0) {
-      console.log(`🟡 开放路径不支持内缩，offset=${offset}，返回原始路径`)
       return points
     }
 
@@ -661,7 +598,6 @@ export class PathOffsetUtils {
 
     // 对于简单直线（两点），生成标准胶囊形状
     if (points.length === 2) {
-      console.log('🟡 开放路径生成胶囊形状简单直线')
       return this.generateCapsuleShape(points[0], points[1], radius)
     }
 
@@ -732,14 +668,6 @@ export class PathOffsetUtils {
 
     // 4. 连接右侧起点到左侧起点（闭合）
     resultPoints.push(extendedLeftStart)
-
-    console.log(
-      `🔴 直线胶囊轮廓: 原始起点(${start.x.toFixed(1)}, ${start.y.toFixed(
-        1
-      )}), 原始终点(${end.x.toFixed(1)}, ${end.y.toFixed(1)}), 生成${
-        resultPoints.length
-      }个轮廓点, 半径=${radius}`
-    )
 
     return resultPoints
   }
@@ -846,10 +774,6 @@ export class PathOffsetUtils {
     if (leftParallelPoints.length > 0) {
       resultPoints.push(leftParallelPoints[0])
     }
-
-    console.log(
-      `🔗 多段线胶囊轮廓: ${points.length}个原始点 -> ${resultPoints.length}个轮廓点, offset=${radius}`
-    )
 
     return resultPoints
   }
@@ -969,8 +893,7 @@ export class PathOffsetUtils {
 
       // 只有包含弧线命令才可能是圆形
       return hasArcCommand
-    } catch (error) {
-      console.warn('判断圆形路径时出错:', error)
+    } catch {
       return false
     }
   }

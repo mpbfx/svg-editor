@@ -30,7 +30,6 @@ export default class OffsetTool extends Component<Record<string, never>, OffsetT
   }
 
   override install() {
-    console.log('🔧 偏移工具组件已安装')
     // 检查当前工具状态
     const currentTool = toolbarState.getActiveTool()
     this.setState({
@@ -39,7 +38,6 @@ export default class OffsetTool extends Component<Record<string, never>, OffsetT
 
     // 订阅工具状态变化
     this.unsubscribe = toolbarState.subscribe((activeTool: LocalToolType) => {
-      console.log('🔧 工具状态变化', { activeTool, isOffset: activeTool === 'offset' })
       const isOffsetActive = activeTool === 'offset'
       this.setState({
         isActive: isOffsetActive,
@@ -91,12 +89,6 @@ export default class OffsetTool extends Component<Record<string, never>, OffsetT
     e.preventDefault()
     e.stopPropagation()
 
-    console.log('🔧 偏移工具按钮被点击', {
-      selectedShape: this.state.selectedShape,
-      isActive: this.state.isActive,
-      showControls: this.state.showControls,
-    })
-
     if (!this.state.selectedShape) {
       alert('请先选中一个图形')
       return
@@ -109,7 +101,7 @@ export default class OffsetTool extends Component<Record<string, never>, OffsetT
 
       if (hasPreview) {
         // 如果已经有偏移图形，直接显示控制器
-        console.log('🔧 检测到偏移图形，显示控制器')
+
         this.setState({
           showControls: true,
           isActive: true,
@@ -118,7 +110,6 @@ export default class OffsetTool extends Component<Record<string, never>, OffsetT
         })
       } else {
         // 首次点击：创建外扩10px的新图形并显示控制器
-        console.log('🔧 首次点击，创建外扩10px图形')
 
         const success = Path.updateSelectedData({ offset: 10 })
         if (success) {
@@ -130,12 +121,8 @@ export default class OffsetTool extends Component<Record<string, never>, OffsetT
               offsetValue: 10,
               hasPreview: true,
             },
-            () => {
-              console.log('🔧 创建图形完成，控制器已显示')
-            }
+            () => {}
           )
-        } else {
-          console.warn('🔧 创建偏移图形失败')
         }
       }
 
@@ -143,7 +130,7 @@ export default class OffsetTool extends Component<Record<string, never>, OffsetT
       toolbarState.setActiveTool('offset')
     } else {
       // 再次点击：隐藏控制器
-      console.log('🔧 再次点击，隐藏控制器')
+
       this.setState({
         showControls: false,
         isActive: false,
@@ -196,9 +183,7 @@ export default class OffsetTool extends Component<Record<string, never>, OffsetT
 
     if (this.state.selectedShape) {
       const success = Path.updateSelectedData({ offset: value })
-      if (!success) {
-        console.warn('更新偏移失败')
-      } else {
+      if (success) {
         // 更新预览状态
         this.setState({ hasPreview: Path.hasOffsetPreview() })
       }
@@ -208,13 +193,11 @@ export default class OffsetTool extends Component<Record<string, never>, OffsetT
   // 提交偏移：保留偏移后的图形，删除原图形
   handleCommit = () => {
     if (!this.state.hasPreview) {
-      console.warn('没有偏移预览，无法提交')
       return
     }
 
     const success = Path.commitOffset()
     if (success) {
-      console.log('✅ 偏移已提交')
       this.setState({
         hasPreview: false,
         offsetValue: 0,
@@ -223,21 +206,17 @@ export default class OffsetTool extends Component<Record<string, never>, OffsetT
       })
       // 关闭偏移工具
       toolbarState.setActiveTool(null)
-    } else {
-      console.warn('❌ 提交偏移失败')
     }
   }
 
   // 撤销偏移：保留原图形，删除偏移预览
   handleCancel = () => {
     if (!this.state.hasPreview) {
-      console.warn('没有偏移预览，无法撤销')
       return
     }
 
     const success = Path.cancelOffset()
     if (success) {
-      console.log('✅ 偏移已撤销')
       this.setState({
         hasPreview: false,
         offsetValue: 0,
@@ -246,8 +225,6 @@ export default class OffsetTool extends Component<Record<string, never>, OffsetT
       })
       // 关闭偏移工具
       toolbarState.setActiveTool(null)
-    } else {
-      console.warn('❌ 撤销偏移失败')
     }
   }
 
@@ -257,21 +234,11 @@ export default class OffsetTool extends Component<Record<string, never>, OffsetT
     // 如果没有选中图形，工具显示为禁用状态
     const isDisabled = !selectedShape
 
-    console.log('🔧 OffsetTool render()', {
-      isActive,
-      showControls,
-      selectedShape: !!selectedShape,
-      offsetValue,
-      hasPreview,
-    })
-
     return (
       <div className="offset-tool-container">
         <div
           className={`offset-tool ${isActive ? 'active' : ''} ${isDisabled ? 'disabled' : ''}`}
           onClick={this.handleClick}
-          onMouseDown={() => console.log('🔧 鼠标按下')}
-          onMouseUp={() => console.log('🔧 鼠标抬起')}
           title={isDisabled ? '请先选中一个图形' : '偏移工具'}
         >
           <svg className="icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
