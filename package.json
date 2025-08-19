@@ -13,6 +13,9 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "vitest run",
+    "test:watch": "vitest",
+    "type-check": "tsc --noEmit",
+    "stage0-demo": "vite --host --open demo-stage0.html",
     "prepare": "husky"
   },
   "lint-staged": {
