@@ -1,4 +1,3 @@
-// 调整导入顺序
 import { render, define } from 'omi'
 
 import '@/styles/index.css'
@@ -6,7 +5,7 @@ import App from '@/components/App'
 import BooleanOpsPanel from '@/components/panels/BooleanOpsPanel/BooleanOpsPanel'
 import ImportExportPanel from '@/components/panels/ImportExportPanel/ImportExportPanel'
 import PropertyPanel from '@/components/panels/PropertyPanel/PropertyPanel'
-import PerfPanel from '@/components/PerfPanel' // 移到前面
+import PerfPanel from '@/components/PerfPanel'
 import MoveTool from '@/components/toolbar/MoveTool/MoveTool'
 import PenTool from '@/components/toolbar/PenTool/Pen'
 import Shapes from '@/components/toolbar/Shapes/Shapes'
