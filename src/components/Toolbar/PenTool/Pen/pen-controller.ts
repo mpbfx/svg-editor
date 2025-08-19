@@ -765,7 +765,9 @@ function addPointAtPosition(ctx: PenContext, previewPoint: HoverPreviewPoint) {
   if (pathIndex === -1) {
     // 在当前编辑路径中添加点
     const currentPoints = [...ctx.pathPoints.value]
-    const { newPoints } = splitCurveSegment(currentPoints, segmentIndex, x, y, t)
+    const isClosingSegment =
+      segmentIndex === currentPoints.length - 1 && ctx.pathClosed.value && currentPoints.length > 2
+    const { newPoints } = splitCurveSegment(currentPoints, segmentIndex, x, y, t, isClosingSegment)
 
     ctx.pathPoints.value = newPoints
 
@@ -775,7 +777,18 @@ function addPointAtPosition(ctx: PenContext, previewPoint: HoverPreviewPoint) {
     // 在已完成路径中添加点
     const completedPaths = [...ctx.completedPaths.value]
     const targetPath = completedPaths[pathIndex]
-    const { newPoints } = splitCurveSegment(targetPath.points, segmentIndex, x, y, t)
+    const isClosingSegment =
+      segmentIndex === targetPath.points.length - 1 &&
+      targetPath.closed &&
+      targetPath.points.length > 2
+    const { newPoints } = splitCurveSegment(
+      targetPath.points,
+      segmentIndex,
+      x,
+      y,
+      t,
+      isClosingSegment
+    )
 
     completedPaths[pathIndex] = {
       ...targetPath,
@@ -1194,20 +1207,4 @@ function selectNextPoint(ctx: PenContext, reverse: boolean = false) {
   }
 
   selectPoint(ctx, nextIndex)
-}
-
-/** 进入编辑模式；若无当前路径，载入最后一条已完成路径 */
-function _enterEditMode(ctx: PenContext) {
-  // 若当前没有可编辑的路径，尝试从已完成路径中载入最后一条
-  if (ctx.pathPoints.value.length === 0 && ctx.completedPaths.value.length > 0) {
-    loadCompletedPathForEditing(ctx, ctx.completedPaths.value.length - 1)
-  }
-
-  ctx.mode.value = 'edit'
-  ctx.isDrawing.value = false
-  if (ctx.shapes?.previewLine) {
-    ctx.shapes.previewLine.visible(false)
-  }
-  ctx.updateHighlightPath()
-  ctx.updateVisualization()
 }

@@ -165,31 +165,35 @@ export function getSelectedPointSegments(
  * 计算路径段的中点
  * @param startPoint 起始点
  * @param endPoint 结束点
+ * @param isClosingSegment 是否为闭合段（可选参数）
  * @returns 中点坐标和参数 t
  */
 export function calculateSegmentMidPoint(
   startPoint: PathPoint,
-  endPoint: PathPoint
+  endPoint: PathPoint,
+  isClosingSegment?: boolean
 ): { x: number; y: number; t?: number } {
-  if (endPoint.type === 'L') {
-    // 直线段：简单的中点
-    return {
-      x: (startPoint.x + endPoint.x) / 2,
-      y: (startPoint.y + endPoint.y) / 2,
-      t: 0.5,
-    }
-  } else if (endPoint.type === 'C' && endPoint.cp1) {
+  // 检查是否应该使用贝塞尔曲线
+  const shouldUseBezier = isClosingSegment
+    ? !!(startPoint.cp2 || endPoint.cp1) // 闭合段：检查起点的cp2和终点的cp1
+    : endPoint.type === 'C' && endPoint.cp1 // 普通段：检查终点类型和cp1
+
+  if (shouldUseBezier) {
     // 贝塞尔曲线段：找到真正的几何中点（弧长中点）
     const firstControl = computeFirstControl(startPoint, endPoint)
+    const endControl = endPoint.cp1
+      ? { x: endPoint.cp1.x, y: endPoint.cp1.y }
+      : { x: endPoint.x, y: endPoint.y }
+
     const { point, t } = findBezierGeometricMidpointWithParameter(
       startPoint,
       firstControl,
-      endPoint.cp1,
+      endControl,
       endPoint
     )
     return { x: point.x, y: point.y, t }
   } else {
-    // 退化为直线
+    // 直线段：简单的中点
     return {
       x: (startPoint.x + endPoint.x) / 2,
       y: (startPoint.y + endPoint.y) / 2,
@@ -213,6 +217,7 @@ export function generatePointId(): string {
  * @param newX 新点 X 坐标
  * @param newY 新点 Y 坐标
  * @param t 分割参数（可选）
+ * @param isClosingSegment 是否为闭合段（可选）
  * @returns 新的路径点数组
  */
 export function splitCurveSegment(
@@ -220,11 +225,14 @@ export function splitCurveSegment(
   segmentIndex: number,
   newX: number,
   newY: number,
-  t?: number
+  t?: number,
+  isClosingSegment?: boolean
 ): { newPoints: PathPoint[] } {
   const newPoints = [...points]
   const startPoint = points[segmentIndex]
-  const endPoint = points[segmentIndex + 1]
+
+  // 对于闭合段，endPoint 是第一个点；否则是下一个点
+  const endPoint = isClosingSegment ? points[0] : points[segmentIndex + 1]
 
   if (!endPoint) {
     // 如果没有下一个点，简单添加直线点
@@ -239,9 +247,15 @@ export function splitCurveSegment(
     return { newPoints }
   }
 
-  if (endPoint.type === 'L') {
-    // 原来是直线段，添加直线点
-    newPoints.splice(segmentIndex + 1, 0, {
+  // 检查是否应该使用贝塞尔曲线分割
+  const shouldUseBezier = isClosingSegment
+    ? !!(startPoint.cp2 || endPoint.cp1) // 闭合段：检查起点的cp2和终点的cp1
+    : endPoint.type === 'C' && endPoint.cp1 // 普通段：检查终点类型和cp1
+
+  if (!shouldUseBezier) {
+    // 直线段，添加直线点
+    const insertIndex = isClosingSegment ? points.length : segmentIndex + 1
+    newPoints.splice(insertIndex, 0, {
       x: newX,
       y: newY,
       type: 'L',
@@ -249,17 +263,20 @@ export function splitCurveSegment(
       cp2: undefined,
       id: generatePointId(),
     })
-  } else if (endPoint.type === 'C' && endPoint.cp1) {
-    // 原来是曲线段，需要分割成两个曲线段
+  } else {
+    // 曲线段，需要分割成两个曲线段
     const firstControl = computeFirstControl(startPoint, endPoint)
+    const endControl = endPoint.cp1
+      ? { x: endPoint.cp1.x, y: endPoint.cp1.y }
+      : { x: endPoint.x, y: endPoint.y }
 
     // 使用传入的t参数，或者根据点位置计算t
     const splitT =
       t !== undefined
         ? t
-        : findBezierParameterForPoint(newX, newY, startPoint, firstControl, endPoint.cp1, endPoint)
+        : findBezierParameterForPoint(newX, newY, startPoint, firstControl, endControl, endPoint)
 
-    const splitResult = splitBezierCurve(splitT, startPoint, firstControl, endPoint.cp1, endPoint)
+    const splitResult = splitBezierCurve(splitT, startPoint, firstControl, endControl, endPoint)
 
     // 创建新的中间点（曲线类型）：沿用左侧控制柄并镜像生成另一侧
     const anchor = splitResult.splitPoint
@@ -275,21 +292,40 @@ export function splitCurveSegment(
       id: generatePointId(),
     }
 
-    // 更新结束点的第一个控制点
-    const updatedEndPoint: PathPoint = {
-      ...endPoint,
-      cp1: splitResult.rightCp2, // 右侧曲线的出射控制点
-    }
+    if (isClosingSegment) {
+      // 闭合段：在末尾插入新点，并更新第一个点的cp1
+      newPoints.push(newPoint)
 
-    // 插入新点并更新结束点
-    newPoints.splice(segmentIndex + 1, 0, newPoint)
-    newPoints[segmentIndex + 2] = updatedEndPoint
+      // 更新第一个点的入射控制点
+      newPoints[0] = {
+        ...endPoint,
+        cp1: splitResult.rightCp2,
+      }
 
-    // 如果起始点有cp2，需要更新它
-    if (startPoint.cp2) {
-      newPoints[segmentIndex] = {
-        ...startPoint,
-        cp2: splitResult.leftCp1,
+      // 更新起始点的出射控制点
+      if (startPoint.cp2) {
+        newPoints[segmentIndex] = {
+          ...startPoint,
+          cp2: splitResult.leftCp1,
+        }
+      }
+    } else {
+      // 普通段：插入新点并更新相关控制点
+      const updatedEndPoint: PathPoint = {
+        ...endPoint,
+        cp1: splitResult.rightCp2,
+      }
+
+      // 插入新点并更新结束点
+      newPoints.splice(segmentIndex + 1, 0, newPoint)
+      newPoints[segmentIndex + 2] = updatedEndPoint
+
+      // 如果起始点有cp2，需要更新它
+      if (startPoint.cp2) {
+        newPoints[segmentIndex] = {
+          ...startPoint,
+          cp2: splitResult.leftCp1,
+        }
       }
     }
   }
