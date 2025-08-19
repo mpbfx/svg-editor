@@ -54,6 +54,8 @@ export class Path {
   private static transformer: Konva.Transformer | null = null
   private static stage: Konva.Stage | null = null
   private static currentTool: 'draw' | 'select' | null = 'select' // 默认选择模式
+  // 记录是否处于钢笔模式（通过全局 tool-changed 事件同步）
+  private static isPenMode: boolean = false
 
   // ✅ 新增：保存当前选中的图形实例
   private static selectedShape: Konva.Path | null = null
@@ -336,23 +338,38 @@ export class Path {
     this.transformer = transformer
     this.stage = stage
 
-    // ✅ 新增：绑定舞台点击事件，实现点击选中图形
-    this.stage.on('click', e => {
-      // 如果当前是绘制模式，不响应选择
-      if (this.currentTool === 'draw') return
+    // 不再处理点击选择，让 Canvas 统一处理多选逻辑
+    // Path 模块只负责同步状态和属性面板更新
 
-      const target = e.target
-      // 如果点击的是舞台空白区域，target 是 stage 本身
-      if (target === this.stage) {
-        this.transformer?.nodes([])
-        this.selectedShape = null // ✅ 清空选中引用
-        this.emitSelectionChange()
-      } else if (target instanceof Konva.Path && target.name() === 'custom-path') {
-        // 选中自定义路径
-        this.transformer?.nodes([target])
-        this.selectedShape = target // ✅ 保存选中图形引用
+    // 同步当前工具，钢笔模式下不应展示 Transformer
+    document.addEventListener('tool-changed', (e: Event) => {
+      const ce = e as CustomEvent<{ tool: string }>
+      const tool = ce?.detail?.tool
+      this.isPenMode = tool === 'pen'
+      if (this.isPenMode && this.transformer) {
+        this.transformer.nodes([])
+        this.transformer.visible(false)
+        this.layer?.batchDraw()
+      } else if (!this.isPenMode && this.transformer) {
+        this.transformer.visible(true)
+        this.layer?.batchDraw()
+      }
+    })
 
+    // ✅ 兼容外部（如钢笔/Canvas）触发的选择事件
+    document.addEventListener('external-select', (ev: Event) => {
+      // 钢笔模式下忽略外部选择，避免显示选中框
+      if (this.isPenMode) return
+      const ce = ev as CustomEvent<{ nodeId: string }>
+      const nodeId = ce?.detail?.nodeId
+      if (!nodeId || !this.layer || !this.transformer) return
+      const node = this.layer.findOne(`#${nodeId}`)
+      if (node && node instanceof Konva.Path) {
+        this.transformer.nodes([node])
+        this.selectedShape = node
+        this.bindEvents(node)
         this.emitSelectionChange()
+        this.layer.draw()
       }
     })
 
@@ -453,6 +470,7 @@ export class Path {
           .setAttr('visible', shape.visible)
 
 
+
         this.bindEvents(previewPath)
         this.transformer?.nodes([previewPath])
         this.selectedShape = previewPath // ✅ 创建后自动设为选中
@@ -486,7 +504,20 @@ export class Path {
   }
 
   private static bindEvents(path: Konva.Path) {
-    path.off('dragstart dragmove dragend transformstart transform transformend')
+
+    path.off('dragstart dragmove transform')
+
+    // 开始拖拽时，若未被选中，则通知 Canvas 进行选择并附加 Transformer
+    path.on('dragstart', () => {
+      if (!this.transformer) return
+      const nodes = this.transformer.nodes()
+      const alreadySelected = nodes.includes(path)
+      if (!alreadySelected) {
+        const evt = new CustomEvent('external-select', { detail: { nodeId: path.id() } })
+        document.dispatchEvent(evt)
+      }
+    })
+
 
     // 拖拽更新历史：start 记录 before，end 记录 after
     path.on('dragstart', () => {
@@ -602,6 +633,7 @@ export class Path {
     this.emitDataChange()
     return true
   }
+
   static setLocked(locked: boolean, shape: Konva.Path): void {
     shape.setAttr('locked', locked)
     shape.draggable(!locked)
@@ -651,6 +683,14 @@ export class Path {
    */
   static isLocked(): boolean {
     return this.selectedShape?.getAttr('locked') === true
+  }
+
+  /**
+   * 设置选中的图形（供Canvas调用）
+   */
+  static setSelectedShape(shape: Konva.Path | null) {
+    this.selectedShape = shape
+    this.emitSelectionChange()
   }
 
 }

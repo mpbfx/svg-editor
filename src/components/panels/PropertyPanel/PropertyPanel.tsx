@@ -1,15 +1,56 @@
-import { tag, Component } from 'omi'
+import { tag, Component, effect } from 'omi'
 
 import './LayerPanel'
 import cssString from './PropertyPanel.css?raw'
 
 import group from '@/components/ShapeCanvas/Group/group'
 import Path, { PathData } from '@/components/ShapeCanvas/Path/path'
+
 import { allElements } from '@/store/shapesState'
 import { transformerSelectedShape } from '@/store/transformerState'
 
+import {
+  penPathPoints,
+  penCompletedPaths,
+  penPathClosed,
+  penMode,
+  penSelectedPointIndex,
+  penIsDrawing,
+  penStrokeWidth,
+  penDashPreset,
+  penHandlesSymmetryMode,
+  setPenStrokeWidth,
+  setPenDashPreset,
+  setPenHandlesSymmetryMode,
+  penDeleteSelectedNode,
+  penTogglePointType,
+  penCloseOpenPath,
+  penClearPath,
+  penNewPath,
+  penToggleMode,
+  activeTool as globalActiveTool,
+} from '@/store'
+
+interface Shape {
+  id: string | number
+  type: string
+  [key: string]: string | number | boolean | undefined
+}
+
+
 interface PropertyPanelState {
-  selectedShape: PathData | null
+  selectedShape: Shape | PathData | null
+  penState: {
+    points: any[]
+    completedPaths: any[]
+    closed: boolean
+    mode: 'create' | 'edit'
+    selectedPointIndex: number | null
+    isDrawing: boolean
+    strokeWidth: number
+    dashPreset: 'solid' | 'dashed' | 'dotted'
+    handlesSymmetryMode: 'full' | 'angle' | 'length' | 'independent'
+  } | null
 }
 
 const mockLayers = [
@@ -100,12 +141,31 @@ const mockLayers = [
 @tag('property-panel')
 export default class PropertyPanel extends Component<Record<string, never>, PropertyPanelState> {
   static css = cssString
+  private disposePenEffect?: () => void
   private unsubscribeSelection?: () => void
   private unsubscribeData?: () => void
   state: PropertyPanelState = {
     selectedShape: null,
+    penState: null,
   }
+
   override install() {
+    // 通过 store 信号实时同步钢笔状态
+    this.disposePenEffect = effect(() => {
+      this.state.penState = {
+        points: penPathPoints.value,
+        completedPaths: penCompletedPaths.value,
+        closed: penPathClosed.value,
+        mode: penMode.value,
+        selectedPointIndex: penSelectedPointIndex.value,
+        isDrawing: penIsDrawing.value,
+        strokeWidth: penStrokeWidth.value,
+        dashPreset: penDashPreset.value,
+        handlesSymmetryMode: penHandlesSymmetryMode.value,
+      }
+      this.update()
+    })
+
     // 初始化时读取一次
     this.setState({ selectedShape: this.normalizeData(Path.getSelectedData()) })
 
@@ -121,6 +181,7 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
   }
 
   override uninstall() {
+    this.disposePenEffect?.()
     this.unsubscribeSelection?.()
     this.unsubscribeSelection = undefined
     this.unsubscribeData?.()
@@ -204,8 +265,115 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
     Path.updateSelectedData({ width: newWidth, height: newHeight })
   }
 
-  override render() {
+  private renderPenProperties() {
+    const s = this.state.penState
     return (
+      <div class="properties-container">
+        <div class="property-group">
+          <div class="group-title">钢笔工具</div>
+          <div class="property-row">
+            <button class="action-button" onclick={() => penNewPath()}>
+              新建路径
+            </button>
+            <button class="action-button" onclick={() => penToggleMode()}>
+              {s?.mode === 'create' ? '编辑模式' : '创建模式'}
+            </button>
+          </div>
+        </div>
+
+        <div class="property-group">
+          <div class="group-title">线条样式</div>
+          <div class="property-row">
+            <div class="property-item">
+              <label class="property-label">宽度</label>
+              <input
+                type="number"
+                class="property-input"
+                style="width: 90px;"
+                min="1"
+                max="24"
+                value={s?.strokeWidth ?? 1}
+                oninput={(e: Event) => setPenStrokeWidth((e.target as HTMLInputElement).value)}
+              />
+            </div>
+            <div class="property-item">
+              <label class="property-label">样式</label>
+              <select
+                class="property-input"
+                value={s?.dashPreset ?? 'solid'}
+                onchange={(e: Event) => setPenDashPreset((e.target as HTMLSelectElement).value)}
+              >
+                <option value="solid">实线</option>
+                <option value="dashed">虚线</option>
+                <option value="dotted">点线</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="property-group">
+          <div class="group-title">控制柄</div>
+          <div class="property-row">
+            <div class="property-item full-width">
+              <label class="property-label">对称模式</label>
+              <select
+                class="property-input"
+                value={s?.handlesSymmetryMode ?? 'full'}
+                onchange={(e: Event) =>
+                  setPenHandlesSymmetryMode((e.target as HTMLSelectElement).value)
+                }
+              >
+                <option value="full">完全对称</option>
+                <option value="angle">角度对称</option>
+                <option value="length">长度对称</option>
+                <option value="independent">完全独立</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="property-group">
+          <div class="group-title">编辑</div>
+          <div class="property-row">
+            <button
+              class="action-button"
+              onclick={() => penDeleteSelectedNode()}
+              disabled={s?.selectedPointIndex == null}
+            >
+              删除节点
+            </button>
+            <button
+              class="action-button"
+              onclick={() => penTogglePointType()}
+              disabled={s?.selectedPointIndex == null}
+            >
+              {s?.selectedPointIndex != null && s?.points?.[s.selectedPointIndex]?.type === 'C'
+                ? '转为直线'
+                : '转为曲线'}
+            </button>
+          </div>
+          <div class="property-row">
+            <button
+              class="action-button"
+              onclick={() => penCloseOpenPath()}
+              disabled={(s?.points?.length || 0) < 3}
+            >
+              {s?.closed ? '打开路径' : '关闭路径'}
+            </button>
+            <button class="action-button" onclick={() => penClearPath()}>
+              清除
+            </button>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  override render() {
+    const isPenActive = globalActiveTool.value === 'pen'
+    return (
+
+     <div>
       <div class="property-panel border-l border-gray-200 bg-white w-80 flex flex-col h-full">
         <div class="flex-1 overflow-y-auto">
           {/* 图形属性 */}
@@ -224,7 +392,18 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
             />
           </div>
         </div>
+
+      <div class="property-panel">
+        <div class="panel-content">
+          {isPenActive
+            ? this.renderPenProperties()
+            : this.state.selectedShape
+            ? this.renderShapeProperties()
+            : this.renderCanvasSettings()}
+
+        </div>
       </div>
+     </div>
     )
   }
 
@@ -295,7 +474,6 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
             </div>
           )}
         </div>
-
         <div class="property-group">
           <div class="group-title">外观</div>
           <div class="property-row">
@@ -339,7 +517,6 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
           <div class="property-row">
             <div class="property-item">
               <label class="property-label">边框粗细</label>
-
               <input
                 type="number"
                 class="property-input"

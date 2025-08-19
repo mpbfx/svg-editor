@@ -1,11 +1,18 @@
 import Konva from 'konva'
-import { tag, Component } from 'omi'
+import { tag, Component, effect } from 'omi'
 
 import Group from '../ShapeCanvas/Group/group'
 import Path from '../ShapeCanvas/Path/path'
 
+import type { ElementData } from '@/store/types'
+
 import cssString from '@/components/canvas/Canvas.css?raw'
+
 import { allElements } from '@/store/shapesState'
+=======
+import { elements, updateElement } from '@/store'
+import { setSelectedElements, allElements } from '@/store/shapesState'
+
 import { createBooleanResultTransformer } from '@/utils/boolean-ops/booleanResultTransformer'
 
 interface Shape {
@@ -121,6 +128,8 @@ interface SnapInfo {
     distance: number
     offsetY: number
     axis: string
+    isGoldenRatio?: boolean
+    goldenRatio?: number
   }
   vertical?: {
     dragPoint: { x: number; y: number; type: string }
@@ -128,9 +137,12 @@ interface SnapInfo {
     distance: number
     offsetX: number
     axis: string
+    isGoldenRatio?: boolean
+    goldenRatio?: number
   }
   hasHorizontal: boolean
   hasVertical: boolean
+  hasGoldenRatio?: boolean
 }
 
 // 吸附点类型
@@ -154,11 +166,16 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
   private resizeHandler: (() => void) | null = null
   private addTestShapesHandler: ((e: CustomEvent) => void) | null = null
   private booleanResultHandler: ((e: CustomEvent) => void) | null = null
+  private applyBooleanResultsHandler: ((e: CustomEvent) => void) | null = null
+  private toggleSnapHandler: ((e: CustomEvent) => void) | null = null
+  private toggleGuidesHandler: ((e: CustomEvent) => void) | null = null
   private clearSelectionHandler: ((e: CustomEvent) => void) | null = null
   private clearResultHandler: ((e: CustomEvent) => void) | null = null
   private resetSceneHandler: ((e: CustomEvent) => void) | null = null
   private addRandomShapeHandler: ((e: CustomEvent) => void) | null = null
-
+  private nodeMap: Map<string, Konva.Shape> = new Map()
+  private removeBooleanResultHandler: ((e: CustomEvent) => void) | null = null
+  private toggleGoldenRatioHandler: ((e: CustomEvent) => void) | null = null
   // 节流控制相关
   private throttleTimeouts: Map<string, number> = new Map()
   private readonly THROTTLE_DELAY = 16 // 约60fps的更新频率
@@ -171,11 +188,18 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     0, 30, 45, 60, 90, 120, 135, 150, 180, 210, 225, 240, 270, 300, 315, 330,
   ] // 特殊角度
 
+  // 黄金比例常量
+  private readonly GOLDEN_RATIOS = [0.382, 0.5, 0.618] // 黄金比例点
+  private readonly GOLDEN_RATIO_PRIMARY = 0.618 // 黄金比例主要值
+  private readonly GOLDEN_RATIO_SECONDARY = 0.382 // 黄金比例次要值
+  private readonly GOLDEN_RATIO_CENTER = 0.5 // 中心点
+
   // 辅助线和吸附图层
   private guidesLayer: Konva.Layer | null = null
   private guideLines: Konva.Group | null = null
   private keyboardEventsBound = false
   private snapEnabled = true // 是否启用吸附
+  private goldenRatioEnabled = true // 是否启用黄金比例吸附
 
   state: CanvasState = {
     currentTool: 'move',
@@ -184,8 +208,12 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     selectedShapeId: null,
     isDragging: false,
     dragOffset: { x: 0, y: 0 },
-    isEditingText: false,
-    textInput: null,
+    // 无限画布初始状态
+    scale: 1,
+    panX: 0,
+    panY: 0,
+    isPanning: false,
+    lastPanPoint: null,
     // 键盘状态
     isShiftPressed: false,
     isCtrlPressed: false,
@@ -199,6 +227,220 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
   stage: Konva.Stage | null = null
   layer: Konva.Layer | null = null
   transformer: Konva.Transformer | null = null
+
+  private reconcile(next: ElementData[]) {
+    if (!this.layer) return
+
+    const nextIds = new Set(next.map(e => e.id))
+
+    // 1) 删除：Konva 上有但 store 里没有的
+    for (const [id, node] of this.nodeMap) {
+      if (!nextIds.has(id)) {
+        node.destroy()
+        this.nodeMap.delete(id)
+      }
+    }
+
+    // 2) 新增 / 更新
+    for (const el of next) {
+      const node = this.nodeMap.get(el.id)
+      if (!node) {
+        const created = this.createNode(el)
+        if (created) {
+          this.layer!.add(created)
+          this.nodeMap.set(el.id, created)
+        }
+      } else {
+        this.applyElementToNode(node, el) // 属性/样式/变换的更新
+      }
+    }
+
+    this.layer.draw()
+  }
+
+  private createNode(el: ElementData): Konva.Shape | null {
+    let node: Konva.Shape | null = null
+
+    switch (el.type) {
+      case 'rectangle': {
+        node = new Konva.Rect({
+          id: el.id,
+          name: 'shape',
+          x: el.transform.x,
+          y: el.transform.y,
+          rotation: el.transform.rotation,
+          scaleX: el.transform.scaleX, // 注意：Konva 的 scale 是在 shape 上
+          scaleY: el.transform.scaleY,
+          width: Number(el.attrs.width ?? 0),
+          height: Number(el.attrs.height ?? 0),
+          cornerRadius: Math.max(Number(el.attrs.rx ?? 0), Number(el.attrs.ry ?? 0)),
+          ...this.styleToKonva(el.style),
+          draggable: true,
+          visible: el.visible !== false,
+          listening: el.locked ? false : true,
+        })
+        break
+      }
+      case 'circle': {
+        node = new Konva.Circle({
+          id: el.id,
+          name: 'shape',
+          x: el.transform.x,
+          y: el.transform.y,
+          rotation: el.transform.rotation,
+          scaleX: el.transform.scaleX,
+          scaleY: el.transform.scaleY,
+          radius: Number(el.attrs.radius ?? 0),
+          ...this.styleToKonva(el.style),
+          draggable: true,
+          visible: el.visible !== false,
+          listening: el.locked ? false : true,
+        })
+        break
+      }
+      case 'line': {
+        node = new Konva.Line({
+          id: el.id,
+          name: 'shape',
+          x: el.transform.x,
+          y: el.transform.y,
+          rotation: el.transform.rotation,
+          scaleX: el.transform.scaleX,
+          scaleY: el.transform.scaleY,
+          points: (el.attrs.points ?? []) as number[],
+          ...this.styleToKonva(el.style),
+          draggable: true,
+          visible: el.visible !== false,
+          listening: el.locked ? false : true,
+        })
+        break
+      }
+      case 'path': {
+        const t = el.transform ?? {}
+        const a = el.attrs ?? {}
+        const pathNode = new Konva.Path({
+          id: el.id,
+          name: 'shape',
+          draggable: true,
+          x: Number(t.x ?? 0),
+          y: Number(t.y ?? 0),
+          scaleX: Number(t.scaleX ?? 1),
+          scaleY: Number(t.scaleY ?? 1),
+          rotation: Number(t.rotation ?? 0),
+          data: String(a.data ?? a.d ?? ''), // 确保传入字符串
+          stroke: a.stroke ?? '#3b82f6',
+          strokeWidth: Number(a.strokeWidth ?? 2),
+          fill: a.fill ?? 'rgba(59,130,246,0.1)',
+          visible: el.visible !== false,
+          listening: el.locked ? false : true,
+        })
+        this.bindDragEvents(pathNode)
+        return pathNode // 注意这里直接 return，下面的通用绑定不会再执行
+      }
+      case 'text': {
+        node = new Konva.Text({
+          id: el.id,
+          name: 'shape',
+          x: el.transform.x,
+          y: el.transform.y,
+          rotation: el.transform.rotation,
+          scaleX: el.transform.scaleX,
+          scaleY: el.transform.scaleY,
+          text: String(el.attrs.text ?? ''),
+          fontSize: Number(el.attrs.fontSize ?? 16),
+          fontFamily: String(el.attrs.fontFamily ?? 'Arial'),
+          fontStyle: String(el.attrs.fontWeight ?? 'normal'),
+          ...this.styleToKonva(el.style),
+          draggable: true,
+          visible: el.visible !== false,
+          listening: el.locked ? false : true,
+        })
+        break
+      }
+      default:
+        return null
+    }
+
+    // ……switch 之后通用绑定：避免 Path 被重复写回
+    if (!(node instanceof Konva.Path)) {
+      node.on('dragend transformend', () => {
+        const updated = this.readNodeTransform(node!)
+        updateElement(el.id, { transform: updated })
+      })
+    }
+
+    this.bindDragEvents(node)
+
+    return node
+  }
+
+  private styleToKonva(style?: ElementData['style']) {
+    const s = style ?? {}
+    const out: Record<string, unknown> = {}
+    if (s.fill != null) out.fill = s.fill
+    if (s.stroke != null) out.stroke = s.stroke
+    if (s.strokeWidth != null) out.strokeWidth = Number(s.strokeWidth)
+    if (s.opacity != null) out.opacity = Number(s.opacity)
+    return out
+  }
+
+  private readNodeTransform(node: Konva.Shape) {
+    return {
+      x: node.x(),
+      y: node.y(),
+      rotation: node.rotation(),
+      scaleX: node.scaleX(),
+      scaleY: node.scaleY(),
+    }
+  }
+
+  private applyElementToNode(node: Konva.Shape, el: ElementData) {
+    node.position({ x: el.transform.x, y: el.transform.y })
+    node.rotation(el.transform.rotation)
+    node.scale({ x: el.transform.scaleX, y: el.transform.scaleY })
+    node.visible(el.visible !== false)
+    node.listening(el.locked ? false : true)
+
+    // 几何与文本
+    if (node instanceof Konva.Rect) {
+      node.width(Number(el.attrs.width ?? node.width()))
+      node.height(Number(el.attrs.height ?? node.height()))
+      const r = Math.max(Number(el.attrs.rx ?? 0), Number(el.attrs.ry ?? 0))
+      ;(node as any).cornerRadius(r)
+    } else if (node instanceof Konva.Circle) {
+      node.radius(Number(el.attrs.radius ?? node.radius()))
+    } else if (node instanceof Konva.Line) {
+      node.points((el.attrs.points ?? (node as Konva.Line).points()) as number[])
+    } else if (node instanceof Konva.Path) {
+      node.data(String(el.attrs.d ?? (node as Konva.Path).data()))
+    } else if (node instanceof Konva.Text) {
+      node.text(String(el.attrs.text ?? (node as Konva.Text).text()))
+      node.fontSize(Number(el.attrs.fontSize ?? (node as Konva.Text).fontSize()))
+      node.fontFamily(String(el.attrs.fontFamily ?? (node as Konva.Text).fontFamily()))
+      node.fontStyle(String(el.attrs.fontWeight ?? (node as Konva.Text).fontStyle()))
+    }
+
+    // 样式
+    const s = this.styleToKonva(el.style)
+    node.fill(s.fill as any)
+    node.stroke(s.stroke as any)
+    node.strokeWidth(Number(s.strokeWidth ?? 1))
+    node.opacity(Number(s.opacity ?? 1))
+  }
+
+  private handleStageResize = () => {
+    if (!this.stage) return
+    const container = this.stage.container() as HTMLDivElement
+    const rect = container.getBoundingClientRect()
+
+    // 只有变化才更新，避免多余重绘
+    if (rect.width !== this.stage.width() || rect.height !== this.stage.height()) {
+      this.stage.width(Math.floor(rect.width))
+      this.stage.height(Math.floor(rect.height))
+      this.layer?.batchDraw()
+      this.guidesLayer?.batchDraw()
+    }
+  }
 
   /**
    * 创建心形路径
@@ -253,7 +495,10 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     })
     document.dispatchEvent(event)
 
-    console.log('🎯 选择状态更新:', selectedNodes.length, '个图形被选中')
+    // 选择状态更新
+    // 通知Path模块选择状态变化（供属性面板使用）
+    const selectedShape = selectedNodes.length === 1 ? (selectedNodes[0] as Konva.Path) : null
+    Path.setSelectedShape(selectedShape)
   }
 
   /**
@@ -263,7 +508,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     const className = node.getClassName()
     const id = node.id()
 
-    console.log('🔍 提取图形信息:', { className, id })
+    // 提取图形信息
     if (id.includes('diamond')) {
       console.log('� 菱形节点详细调试:', {
         className: className,
@@ -289,6 +534,10 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       radius: (node as KonvaNodeWithProps).radius ? (node as KonvaNodeWithProps).radius() : 0,
       radiusX: (node as KonvaNodeWithProps).radiusX ? (node as KonvaNodeWithProps).radiusX() : 0,
       radiusY: (node as KonvaNodeWithProps).radiusY ? (node as KonvaNodeWithProps).radiusY() : 0,
+      // 提取变换属性
+      rotation: node.rotation(),
+      scaleX: node.scaleX(),
+      scaleY: node.scaleY(),
     }
 
     // 根据ID和className推断实际的图形类型
@@ -317,10 +566,10 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         // 尝试从路径边界框计算几何信息
         const bbox = node.getClientRect()
 
-        console.log('🎯 Path类型图形调试:', { shapeType, id, bbox, baseInfo })
+        // Path类型图形调试
 
         // 强制使用边界框信息计算坐标
-        console.log('🎯 强制使用边界框计算坐标 - bbox:', bbox)
+        // 强制使用边界框计算坐标
         originalInfo = {
           ...baseInfo,
           x: bbox.x + bbox.width / 2, // 中心点坐标
@@ -328,9 +577,9 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
           width: bbox.width,
           height: bbox.height,
         }
-        console.log('🎯 边界框计算结果:', originalInfo)
+        // 边界框计算结果
 
-        console.log('✅ 识别的图形类型:', shapeType)
+        // 识别的图形类型
 
         return { ...originalInfo, type: shapeType, pathData }
       } else {
@@ -361,11 +610,19 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       else shapeType = 'polygon'
     }
 
-    console.log('✅ 识别的图形类型:', shapeType)
+    // 识别的图形类型
 
     return { ...baseInfo, type: shapeType }
   }
 
+  backgroundLayer: Konva.Layer | null = null
+
+  // 虚拟化渲染相关
+  private visibilityUpdateTimer: number | null = null
+  private readonly VISIBILITY_UPDATE_DELAY = 16 // 约60fps
+
+  // 导航相关
+  private navigationKeyHandler: ((e: KeyboardEvent) => void) | null = null
   /**
    * 初始化 Konva 画布
    */
@@ -373,11 +630,22 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     // 防止重复初始化
     if (this.stage) return
 
+    // 获取容器尺寸，支持自适应
+    const containerRect = container.getBoundingClientRect()
+    const width = containerRect.width || window.innerWidth - 100
+    const height = containerRect.height || window.innerHeight - 200
+
     this.stage = new Konva.Stage({
       container: container as HTMLDivElement,
-      width: 1000,
-      height: 500,
+      width,
+      height,
+      draggable: false, // 禁用stage默认拖拽，我们自己实现
     })
+
+    // 创建背景层（网格）
+    this.backgroundLayer = new Konva.Layer()
+    this.stage.add(this.backgroundLayer)
+    this.createGridBackground()
 
     this.layer = new Konva.Layer()
     this.stage.add(this.layer)
@@ -457,13 +725,235 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       }
     })
 
+    // 支持外部请求选择某个节点
+    document.addEventListener('external-select', (ev: Event) => {
+      const ce = ev as CustomEvent<{ nodeId: string }>
+      const nodeId = ce?.detail?.nodeId
+      if (!nodeId || !this.layer || !this.transformer) return
+      const node = this.layer.findOne(`#${nodeId}`)
+      if (node) {
+        this.transformer.nodes([node])
+        this.layer.draw()
+        this.updateSelectionStatus([node])
+      }
+    })
+
     // 初始化 Path 模块
     Path.setup(this.layer, this.transformer, this.stage)
+
     this.group = new Group(this.stage, this.layer, this.transformer)
     // this.on('group-selected', this.group.groupSelected(this.transformer.nodes()))
     // this.on('ungroup', this.group.ungroup(this.transformer.nodes()))
+
+
+    // 添加鼠标事件监听器
+    this.stage.on('mousedown', this.handleKonvaMouseDown)
+
+    // 添加无限画布相关事件监听器
+    this.setupInfiniteCanvasEvents()
+
+    // 添加导航快捷键
+    this.setupNavigationShortcuts()
+
+
     this.layer.draw()
-    // console.log('✅ Konva 初始化完成')
+    // 通知如钢笔画布已就绪
+    const readyEvent = new CustomEvent('canvas-ready', {
+      detail: { stage: this.stage, layer: this.layer },
+    })
+    document.dispatchEvent(readyEvent)
+    console.log('✅ Konva 初始化完成')
+  }
+
+  // 设置无限画布事件监听器
+  private setupInfiniteCanvasEvents() {
+    if (!this.stage) return
+
+    // 鼠标滚轮缩放
+    this.stage.on('wheel', e => {
+      e.evt.preventDefault()
+
+      const oldScale = this.stage!.scaleX()
+      const pointer = this.stage!.getPointerPosition()!
+
+      const mousePointTo = {
+        x: (pointer.x - this.stage!.x()) / oldScale,
+        y: (pointer.y - this.stage!.y()) / oldScale,
+      }
+
+      // 缩放因子
+      const scaleBy = 1.1
+      const direction = e.evt.deltaY > 0 ? -1 : 1
+      const newScale = direction > 0 ? oldScale * scaleBy : oldScale / scaleBy
+
+      // 限制缩放范围
+      const clampedScale = Math.max(0.1, Math.min(5, newScale))
+
+      this.stage!.scale({ x: clampedScale, y: clampedScale })
+
+      const newPos = {
+        x: pointer.x - mousePointTo.x * clampedScale,
+        y: pointer.y - mousePointTo.y * clampedScale,
+      }
+
+      this.stage!.position(newPos)
+      this.updateState({ scale: clampedScale, panX: newPos.x, panY: newPos.y })
+
+      // 触发虚拟化渲染更新
+      this.throttledUpdateVisibility()
+      // 更新网格背景
+      this.createGridBackground()
+    })
+
+    // 空格键 + 鼠标拖拽平移
+    let spacePressed = false
+
+    window.addEventListener('keydown', e => {
+      if (e.code === 'Space' && !spacePressed) {
+        spacePressed = true
+        this.stage!.container().style.cursor = 'grab'
+      }
+    })
+
+    window.addEventListener('keyup', e => {
+      if (e.code === 'Space') {
+        spacePressed = false
+        this.stage!.container().style.cursor = 'default'
+        this.updateState({ isPanning: false, lastPanPoint: null })
+      }
+    })
+
+    // 鼠标拖拽平移（当按住空格键时）
+    this.stage.on('mousedown', _e => {
+      if (spacePressed) {
+        this.updateState({
+          isPanning: true,
+          lastPanPoint: this.stage!.getPointerPosition(),
+        })
+        this.stage!.container().style.cursor = 'grabbing'
+      }
+    })
+
+    this.stage.on('mousemove', _e => {
+      if (this.state.isPanning && this.state.lastPanPoint) {
+        const currentPoint = this.stage!.getPointerPosition()!
+        const dx = currentPoint.x - this.state.lastPanPoint.x
+        const dy = currentPoint.y - this.state.lastPanPoint.y
+
+        const newPos = {
+          x: this.stage!.x() + dx,
+          y: this.stage!.y() + dy,
+        }
+
+        this.stage!.position(newPos)
+        this.updateState({
+          panX: newPos.x,
+          panY: newPos.y,
+          lastPanPoint: currentPoint,
+        })
+
+        // 触发虚拟化渲染更新
+        this.throttledUpdateVisibility()
+        // 更新网格背景
+        this.createGridBackground()
+      }
+    })
+
+    this.stage.on('mouseup', () => {
+      if (this.state.isPanning) {
+        this.updateState({ isPanning: false, lastPanPoint: null })
+        this.stage!.container().style.cursor = spacePressed ? 'grab' : 'default'
+      }
+    })
+  }
+
+  // 将Konva图形同步到全局状态
+  private syncKonvaToGlobalState(konvaNode: Konva.Node) {
+    const attrs = konvaNode.attrs
+    const elementId = attrs.id || `konva-${Date.now()}`
+
+    // 检查元素是否已存在于全局状态中
+    const existingElement = elements.value.find(el => el.id === elementId)
+
+    if (!existingElement) {
+      // 如果元素不存在，创建新元素并添加到全局状态
+      const elementData: ElementData = {
+        id: elementId,
+        type: konvaNode.className,
+        name: attrs.name || konvaNode.className,
+        attrs: {
+          fill: attrs.fill || '#3b82f6',
+          stroke: attrs.stroke || '#000000',
+          strokeWidth: attrs.strokeWidth || 2,
+          width: attrs.width || 60,
+          height: attrs.height || 52,
+        },
+        style: {
+          opacity: (attrs.opacity || 1).toString(),
+        },
+        transform: {
+          x: attrs.x || 0,
+          y: attrs.y || 0,
+          scaleX: attrs.scaleX || 1,
+          scaleY: attrs.scaleY || 1,
+          rotation: attrs.rotation || 0,
+          skewX: 0,
+          skewY: 0,
+        },
+        children: [],
+        parentId: null,
+        layerId: 'default-layer',
+        locked: false,
+        visible: true,
+        metadata: {},
+      }
+
+      // 确保Konva节点有正确的ID
+      konvaNode.id(elementId)
+
+      // 添加到全局状态（addElement会自动选中新元素）
+      addElement(elementData)
+    } else {
+      // 如果元素已存在，只需要选中它
+      setSelectedElements([elementId])
+    }
+  }
+
+  handleKonvaMouseDown = (e: Konva.KonvaEventObject<MouseEvent>) => {
+    if (!this.stage) return
+
+    // 如果是文本工具，创建文本
+    if (this.state.currentTool === 'text') {
+      const pos = this.stage.getPointerPosition()
+      if (pos) {
+        this.createTextAtPosition(pos.x, pos.y)
+      }
+      return
+    }
+
+    // 如果是移动工具，处理选择逻辑
+    if (this.state.currentTool === 'move') {
+      const target = e.target
+      if (target === this.stage) {
+        // 点击空白区域，取消选择
+        this.transformer?.nodes([])
+        this.layer?.draw()
+        // 同步更新全局状态
+        setSelectedElements([])
+      } else if (
+        target.name() === 'editable-text' ||
+        target.name() === 'custom-path' ||
+        target.name() === 'text-element' ||
+        target.className === 'Text'
+      ) {
+        // 选中文本或路径
+        this.transformer?.nodes([target])
+        this.layer?.draw()
+        // 同步更新全局状态
+        this.syncKonvaToGlobalState(target)
+      }
+      return
+    }
   }
   groupSelected() {
     this.group.groupSelected(this.transformer.nodes())
@@ -558,7 +1048,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
   private bindTransformerEvents() {
     if (!this.transformer) return
 
-    console.log('🔧 绑定Transformer事件监听器')
+    // 绑定Transformer事件监听器
 
     // 变换开始事件
     this.transformer.on('transformstart', () => {
@@ -780,6 +1270,176 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
   }
 
   /**
+   * 获取黄金比例位置
+   */
+  private getGoldenRatioPositions(bbox: { x: number; y: number; width: number; height: number }) {
+    return {
+      horizontal: {
+        primary: bbox.x + bbox.width * this.GOLDEN_RATIO_PRIMARY,
+        secondary: bbox.x + bbox.width * this.GOLDEN_RATIO_SECONDARY,
+        center: bbox.x + bbox.width * this.GOLDEN_RATIO_CENTER,
+      },
+      vertical: {
+        primary: bbox.y + bbox.height * this.GOLDEN_RATIO_PRIMARY,
+        secondary: bbox.y + bbox.height * this.GOLDEN_RATIO_SECONDARY,
+        center: bbox.y + bbox.height * this.GOLDEN_RATIO_CENTER,
+      },
+      // 添加相对比例信息，便于计算
+      ratios: {
+        primary: this.GOLDEN_RATIO_PRIMARY,
+        secondary: this.GOLDEN_RATIO_SECONDARY,
+        center: this.GOLDEN_RATIO_CENTER,
+      },
+    }
+  }
+
+  /**
+   * 检查黄金比例吸附
+   */
+  private checkGoldenRatioSnap(
+    movingBBox: { x: number; y: number; width: number; height: number },
+    targetBBox: { x: number; y: number; width: number; height: number },
+    snapThreshold: number = this.SNAP_THRESHOLD
+  ) {
+    const movingGolden = this.getGoldenRatioPositions(movingBBox)
+    const targetGolden = this.getGoldenRatioPositions(targetBBox)
+    const snapPoints: Array<{
+      point: SnapPoint
+      type: 'golden-ratio'
+      ratio: number
+      axis: 'horizontal' | 'vertical'
+    }> = []
+
+    // 检查水平方向的黄金比例吸附
+    this.GOLDEN_RATIOS.forEach(ratio => {
+      const ratioKey = ratio === 0.618 ? 'primary' : ratio === 0.382 ? 'secondary' : 'center'
+
+      // 移动元素的黄金比例点与目标元素边界的吸附
+      const movingRatioX = movingBBox.x + movingBBox.width * ratio
+      if (Math.abs(movingRatioX - targetBBox.x) < snapThreshold) {
+        snapPoints.push({
+          point: {
+            x: targetBBox.x,
+            y: targetBBox.y,
+            type: `golden-${ratioKey}`,
+            shapeId: 'target',
+          },
+          type: 'golden-ratio',
+          ratio,
+          axis: 'vertical',
+        })
+      }
+      if (Math.abs(movingRatioX - (targetBBox.x + targetBBox.width)) < snapThreshold) {
+        snapPoints.push({
+          point: {
+            x: targetBBox.x + targetBBox.width,
+            y: targetBBox.y,
+            type: `golden-${ratioKey}`,
+            shapeId: 'target',
+          },
+          type: 'golden-ratio',
+          ratio,
+          axis: 'vertical',
+        })
+      }
+
+      // 移动元素边界与目标元素黄金比例点的吸附
+      const targetRatioX = targetBBox.x + targetBBox.width * ratio
+      if (Math.abs(movingBBox.x - targetRatioX) < snapThreshold) {
+        snapPoints.push({
+          point: {
+            x: targetRatioX,
+            y: targetBBox.y,
+            type: `golden-${ratioKey}`,
+            shapeId: 'target',
+          },
+          type: 'golden-ratio',
+          ratio,
+          axis: 'vertical',
+        })
+      }
+      if (Math.abs(movingBBox.x + movingBBox.width - targetRatioX) < snapThreshold) {
+        snapPoints.push({
+          point: {
+            x: targetRatioX,
+            y: targetBBox.y,
+            type: `golden-${ratioKey}`,
+            shapeId: 'target',
+          },
+          type: 'golden-ratio',
+          ratio,
+          axis: 'vertical',
+        })
+      }
+    })
+
+    // 检查垂直方向的黄金比例吸附
+    this.GOLDEN_RATIOS.forEach(ratio => {
+      const ratioKey = ratio === 0.618 ? 'primary' : ratio === 0.382 ? 'secondary' : 'center'
+
+      // 移动元素的黄金比例点与目标元素边界的吸附
+      const movingRatioY = movingBBox.y + movingBBox.height * ratio
+      if (Math.abs(movingRatioY - targetBBox.y) < snapThreshold) {
+        snapPoints.push({
+          point: {
+            x: targetBBox.x,
+            y: targetBBox.y,
+            type: `golden-${ratioKey}`,
+            shapeId: 'target',
+          },
+          type: 'golden-ratio',
+          ratio,
+          axis: 'horizontal',
+        })
+      }
+      if (Math.abs(movingRatioY - (targetBBox.y + targetBBox.height)) < snapThreshold) {
+        snapPoints.push({
+          point: {
+            x: targetBBox.x,
+            y: targetBBox.y + targetBBox.height,
+            type: `golden-${ratioKey}`,
+            shapeId: 'target',
+          },
+          type: 'golden-ratio',
+          ratio,
+          axis: 'horizontal',
+        })
+      }
+
+      // 移动元素边界与目标元素黄金比例点的吸附
+      const targetRatioY = targetBBox.y + targetBBox.height * ratio
+      if (Math.abs(movingBBox.y - targetRatioY) < snapThreshold) {
+        snapPoints.push({
+          point: {
+            x: targetBBox.x,
+            y: targetRatioY,
+            type: `golden-${ratioKey}`,
+            shapeId: 'target',
+          },
+          type: 'golden-ratio',
+          ratio,
+          axis: 'horizontal',
+        })
+      }
+      if (Math.abs(movingBBox.y + movingBBox.height - targetRatioY) < snapThreshold) {
+        snapPoints.push({
+          point: {
+            x: targetBBox.x,
+            y: targetRatioY,
+            type: `golden-${ratioKey}`,
+            shapeId: 'target',
+          },
+          type: 'golden-ratio',
+          ratio,
+          axis: 'horizontal',
+        })
+      }
+    })
+
+    return snapPoints
+  }
+
+  /**
    * 获取所有图形的吸附点信息
    */
   private getSnapPoints(): SnapPoint[] {
@@ -810,6 +1470,37 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
           { x: rect.x + rect.width, y: rect.y + rect.height / 2, type: 'edge-right', shapeId }
         )
 
+        // 添加黄金比例吸附点（如果启用）
+        if (this.goldenRatioEnabled) {
+          const goldenPositions = this.getGoldenRatioPositions(rect)
+
+          // 水平黄金比例点
+          this.GOLDEN_RATIOS.forEach(ratio => {
+            const ratioKey = ratio === 0.618 ? 'primary' : ratio === 0.382 ? 'secondary' : 'center'
+            const x = rect.x + rect.width * ratio
+
+            snapPoints.push(
+              // 垂直线上的黄金比例点
+              { x, y: rect.y, type: `golden-${ratioKey}-top`, shapeId },
+              { x, y: rect.y + rect.height, type: `golden-${ratioKey}-bottom`, shapeId },
+              { x, y: rect.y + rect.height / 2, type: `golden-${ratioKey}-center`, shapeId }
+            )
+          })
+
+          // 垂直黄金比例点
+          this.GOLDEN_RATIOS.forEach(ratio => {
+            const ratioKey = ratio === 0.618 ? 'primary' : ratio === 0.382 ? 'secondary' : 'center'
+            const y = rect.y + rect.height * ratio
+
+            snapPoints.push(
+              // 水平线上的黄金比例点
+              { x: rect.x, y, type: `golden-${ratioKey}-left`, shapeId },
+              { x: rect.x + rect.width, y, type: `golden-${ratioKey}-right`, shapeId },
+              { x: rect.x + rect.width / 2, y, type: `golden-${ratioKey}-center`, shapeId }
+            )
+          })
+        }
+
         // 对于特定图形类型，添加额外的吸附点
         if (shape instanceof Konva.Circle) {
           const centerX = shape.x()
@@ -823,6 +1514,42 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
             { x: centerX - radius, y: centerY, type: 'circle-left', shapeId },
             { x: centerX + radius, y: centerY, type: 'circle-right', shapeId }
           )
+
+          // 添加圆形的黄金比例点
+          if (this.goldenRatioEnabled) {
+            this.GOLDEN_RATIOS.forEach(ratio => {
+              const ratioKey =
+                ratio === 0.618 ? 'primary' : ratio === 0.382 ? 'secondary' : 'center'
+              const radiusRatio = radius * ratio
+
+              snapPoints.push(
+                {
+                  x: centerX,
+                  y: centerY - radiusRatio,
+                  type: `golden-circle-${ratioKey}-top`,
+                  shapeId,
+                },
+                {
+                  x: centerX,
+                  y: centerY + radiusRatio,
+                  type: `golden-circle-${ratioKey}-bottom`,
+                  shapeId,
+                },
+                {
+                  x: centerX - radiusRatio,
+                  y: centerY,
+                  type: `golden-circle-${ratioKey}-left`,
+                  shapeId,
+                },
+                {
+                  x: centerX + radiusRatio,
+                  y: centerY,
+                  type: `golden-circle-${ratioKey}-right`,
+                  shapeId,
+                }
+              )
+            })
+          }
         } else if (shape instanceof Konva.Ellipse) {
           const centerX = shape.x()
           const centerY = shape.y()
@@ -836,6 +1563,43 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
             { x: centerX - radiusX, y: centerY, type: 'ellipse-left', shapeId },
             { x: centerX + radiusX, y: centerY, type: 'ellipse-right', shapeId }
           )
+
+          // 添加椭圆的黄金比例点
+          if (this.goldenRatioEnabled) {
+            this.GOLDEN_RATIOS.forEach(ratio => {
+              const ratioKey =
+                ratio === 0.618 ? 'primary' : ratio === 0.382 ? 'secondary' : 'center'
+              const radiusXRatio = radiusX * ratio
+              const radiusYRatio = radiusY * ratio
+
+              snapPoints.push(
+                {
+                  x: centerX,
+                  y: centerY - radiusYRatio,
+                  type: `golden-ellipse-${ratioKey}-top`,
+                  shapeId,
+                },
+                {
+                  x: centerX,
+                  y: centerY + radiusYRatio,
+                  type: `golden-ellipse-${ratioKey}-bottom`,
+                  shapeId,
+                },
+                {
+                  x: centerX - radiusXRatio,
+                  y: centerY,
+                  type: `golden-ellipse-${ratioKey}-left`,
+                  shapeId,
+                },
+                {
+                  x: centerX + radiusXRatio,
+                  y: centerY,
+                  type: `golden-ellipse-${ratioKey}-right`,
+                  shapeId,
+                }
+              )
+            })
+          }
         }
       }
     })
@@ -916,12 +1680,23 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
         if (horizontalDistance < minHorizontalDistance) {
           minHorizontalDistance = horizontalDistance
+          const isGoldenPoint = snapPoint.type.includes('golden-')
+          let goldenRatio: number | undefined
+
+          if (isGoldenPoint) {
+            if (snapPoint.type.includes('primary')) goldenRatio = this.GOLDEN_RATIO_PRIMARY
+            else if (snapPoint.type.includes('secondary')) goldenRatio = this.GOLDEN_RATIO_SECONDARY
+            else if (snapPoint.type.includes('center')) goldenRatio = this.GOLDEN_RATIO_CENTER
+          }
+
           bestHorizontalSnap = {
             dragPoint,
             snapPoint,
             distance: horizontalDistance,
             offsetY: snapPoint.y - dragPoint.y,
             axis: 'horizontal',
+            isGoldenRatio: isGoldenPoint,
+            goldenRatio,
           }
         }
       }
@@ -934,12 +1709,23 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
         if (verticalDistance < minVerticalDistance) {
           minVerticalDistance = verticalDistance
+          const isGoldenPoint = snapPoint.type.includes('golden-')
+          let goldenRatio: number | undefined
+
+          if (isGoldenPoint) {
+            if (snapPoint.type.includes('primary')) goldenRatio = this.GOLDEN_RATIO_PRIMARY
+            else if (snapPoint.type.includes('secondary')) goldenRatio = this.GOLDEN_RATIO_SECONDARY
+            else if (snapPoint.type.includes('center')) goldenRatio = this.GOLDEN_RATIO_CENTER
+          }
+
           bestVerticalSnap = {
             dragPoint,
             snapPoint,
             distance: verticalDistance,
             offsetX: snapPoint.x - dragPoint.x,
             axis: 'vertical',
+            isGoldenRatio: isGoldenPoint,
+            goldenRatio,
           }
         }
       }
@@ -947,11 +1733,16 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
     // 返回对齐信息
     if (bestHorizontalSnap || bestVerticalSnap) {
+      const hasGoldenRatio = !!(
+        bestHorizontalSnap?.isGoldenRatio || bestVerticalSnap?.isGoldenRatio
+      )
+
       return {
         horizontal: bestHorizontalSnap,
         vertical: bestVerticalSnap,
         hasHorizontal: !!bestHorizontalSnap,
         hasVertical: !!bestVerticalSnap,
+        hasGoldenRatio,
       }
     }
 
@@ -1039,13 +1830,18 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
     // 显示水平辅助线（当有水平吸附时）
     if (snapInfo.hasHorizontal && snapInfo.horizontal) {
+      const isGolden = snapInfo.horizontal.isGoldenRatio
+      const lineColor = isGolden ? '#FFD700' : '#3b82f6' // 金色 vs 蓝色
+      const lineWidth = isGolden ? 2 : 1
+      const opacity = isGolden ? 0.9 : 0.8
+
       const horizontalLine = new Konva.Line({
         points: [0, snapInfo.horizontal.snapPoint.y, stageWidth, snapInfo.horizontal.snapPoint.y],
-        stroke: '#ff6b6b',
-        strokeWidth: 1,
-        dash: [5, 5],
-        opacity: 0.8,
-        name: 'horizontal-guide',
+        stroke: lineColor,
+        strokeWidth: lineWidth,
+        dash: isGolden ? [8, 3] : [5, 5], // 黄金比例用更显著的虚线
+        opacity,
+        name: isGolden ? 'golden-horizontal-guide' : 'horizontal-guide',
       })
       this.guideLines.add(horizontalLine)
 
@@ -1053,23 +1849,42 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       const snapIndicator = new Konva.Circle({
         x: snapInfo.horizontal.snapPoint.x,
         y: snapInfo.horizontal.snapPoint.y,
-        radius: 3,
-        fill: '#ff6b6b',
-        opacity: 0.8,
+        radius: isGolden ? 4 : 3, // 黄金比例用更大的指示器
+        fill: lineColor,
+        opacity,
         name: 'snap-indicator',
       })
       this.guideLines.add(snapIndicator)
+
+      // 对于黄金比例，添加比例标识
+      if (isGolden && snapInfo.horizontal.goldenRatio) {
+        const ratioText = new Konva.Text({
+          x: snapInfo.horizontal.snapPoint.x + 10,
+          y: snapInfo.horizontal.snapPoint.y - 15,
+          text: `φ ${(snapInfo.horizontal.goldenRatio * 100).toFixed(1)}%`,
+          fontSize: 12,
+          fill: lineColor,
+          opacity: opacity,
+          name: 'golden-ratio-label',
+        })
+        this.guideLines.add(ratioText)
+      }
     }
 
     // 显示垂直辅助线（当有垂直吸附时）
     if (snapInfo.hasVertical && snapInfo.vertical) {
+      const isGolden = snapInfo.vertical.isGoldenRatio
+      const lineColor = isGolden ? '#FFD700' : '#3b82f6' // 金色 vs 蓝色
+      const lineWidth = isGolden ? 2 : 1
+      const opacity = isGolden ? 0.9 : 0.8
+
       const verticalLine = new Konva.Line({
         points: [snapInfo.vertical.snapPoint.x, 0, snapInfo.vertical.snapPoint.x, stageHeight],
-        stroke: '#ff6b6b',
-        strokeWidth: 1,
-        dash: [5, 5],
-        opacity: 0.8,
-        name: 'vertical-guide',
+        stroke: lineColor,
+        strokeWidth: lineWidth,
+        dash: isGolden ? [8, 3] : [5, 5], // 黄金比例用更显著的虚线
+        opacity,
+        name: isGolden ? 'golden-vertical-guide' : 'vertical-guide',
       })
       this.guideLines.add(verticalLine)
 
@@ -1077,12 +1892,31 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       const snapIndicator = new Konva.Circle({
         x: snapInfo.vertical.snapPoint.x,
         y: snapInfo.vertical.snapPoint.y,
-        radius: 3,
-        fill: '#ff6b6b',
-        opacity: 0.8,
+        radius: isGolden ? 4 : 3, // 黄金比例用更大的指示器
+        fill: lineColor,
+        opacity,
         name: 'snap-indicator',
       })
       this.guideLines.add(snapIndicator)
+
+      // 对于黄金比例，添加比例标识
+      if (isGolden && snapInfo.vertical.goldenRatio) {
+        const ratioText = new Konva.Text({
+          x: snapInfo.vertical.snapPoint.x + 10,
+          y: snapInfo.vertical.snapPoint.y + 5,
+          text: `φ ${(snapInfo.vertical.goldenRatio * 100).toFixed(1)}%`,
+          fontSize: 12,
+          fill: lineColor,
+          opacity: opacity,
+          name: 'golden-ratio-label',
+        })
+        this.guideLines.add(ratioText)
+      }
+    }
+
+    // 如果是黄金比例吸附，添加额外的视觉效果
+    if (snapInfo.hasGoldenRatio) {
+      console.log('🌟 黄金比例吸附已激活')
     }
 
     this.guidesLayer?.draw()
@@ -1123,8 +1957,26 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
     // 注意：不再在这里清除辅助线，辅助线的显示独立于吸附功能
 
-    console.log(`🎯 吸附功能已${this.snapEnabled ? '启用' : '禁用'}`)
+    // 吸附功能切换
     return this.snapEnabled
+  }
+
+  /**
+   * 切换黄金比例吸附功能开关
+   */
+  public toggleGoldenRatio(enabled?: boolean) {
+    this.goldenRatioEnabled = enabled !== undefined ? enabled : !this.goldenRatioEnabled
+
+    // 如果禁用黄金比例功能，清除所有黄金比例相关的辅助线
+    if (!this.goldenRatioEnabled && this.guideLines) {
+      this.guideLines.find('.golden-horizontal-guide').forEach(line => line.destroy())
+      this.guideLines.find('.golden-vertical-guide').forEach(line => line.destroy())
+      this.guideLines.find('.golden-ratio-label').forEach(label => label.destroy())
+      this.guidesLayer?.draw()
+    }
+
+    console.log(`🌟 黄金比例吸附功能已${this.goldenRatioEnabled ? '启用' : '禁用'}`)
+    return this.goldenRatioEnabled
   }
 
   /**
@@ -1232,29 +2084,38 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
   /**
    * 发送Transformer变换事件（增强版）
    */
-  private dispatchTransformEvent(
+  // 原来：private dispatchTransformEvent(eventType: string, shape: Konva.Shape, transformData: TransformData) {
+  private dispatchTransformEvent = (
     eventType: string,
     shape: Konva.Shape,
     transformData: TransformData
-  ) {
+  ) => {
     const shapeId = shape.id()
     const shapeType = shape.getClassName()
 
-    // 获取扩展的变换信息
     const extendedTransformData = {
       ...transformData,
-      // 基本变换信息
       position: { x: shape.x(), y: shape.y() },
       scale: { x: shape.scaleX(), y: shape.scaleY() },
       rotation: this.normalizeAngle(shape.rotation()),
-      // 边界框信息
       bounds: shape.getClientRect(),
-      // Path数据（如果是Path类型）
       pathData: this.getCurrentPathData(shape),
-      // 变换矩阵
       transform: shape.getTransform(),
-      // 绝对变换数据
       absoluteTransform: shape.getAbsoluteTransform(),
+    }
+
+    // —— 写回 store —— //
+    const commit = () => {
+      // 防御：即使将来改动，也避免再崩
+      const fn = (this as any).commitTransformToStore
+      if (typeof fn === 'function') fn(shape)
+    }
+
+    if (eventType === 'transform' || eventType === 'dragmove') {
+      this.throttle(`store-live-${shapeId}`, commit, 60)
+    }
+    if (eventType === 'transformend' || eventType === 'dragend') {
+      commit()
     }
 
     const event = new CustomEvent(`transformer-${eventType}`, {
@@ -1262,25 +2123,21 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         shapeId,
         shapeType,
         transform: extendedTransformData,
-        shape: shape,
+        shape,
         timestamp: Date.now(),
       },
     })
 
-    // 根据事件类型决定是否使用节流
     if (eventType === 'transform') {
-      // 对变换中的事件使用节流
       this.throttle(`transform-${shapeId}`, () => {
         document.dispatchEvent(event)
         this.onTransformChange?.(eventType, shape, extendedTransformData)
       })
     } else {
-      // 开始和结束事件立即发送
       document.dispatchEvent(event)
       this.onTransformChange?.(eventType, shape, extendedTransformData)
     }
 
-    // 控制台日志（节流）
     this.throttle(`log-${eventType}-${shapeId}`, () => {
       console.log(`🔄 Transform ${eventType}:`, {
         id: shapeId,
@@ -1378,7 +2235,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     // 拖拽开始事件
     shape.on('dragstart', e => {
       const target = e.target as Konva.Shape
-      console.log('🎯 开始拖拽:', target.id())
+      // 开始拖拽
 
       // 发送拖拽开始事件
       this.dispatchTransformEvent('dragstart', target, {
@@ -1416,7 +2273,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     // 拖拽结束事件
     shape.on('dragend', e => {
       const target = e.target as Konva.Shape
-      console.log('✅ 拖拽结束:', target.id(), '最终位置:', { x: target.x(), y: target.y() })
+      // 拖拽结束
 
       // 清除辅助线
       this.clearAlignmentGuides()
@@ -1433,7 +2290,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       this.dispatchTransformEvent('dragend', target, finalTransform)
     })
 
-    console.log(`✅ 已为图形 ${shape.id()} 绑定拖拽事件`)
+    // 已绑定拖拽事件
   }
 
   installed() {
@@ -1446,8 +2303,414 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         this.initKonva(container)
         // this.on('group-selected', (nodes: Konva.Node[]) => this.group.groupSelected(nodes))
       }
+
       this.setupEventListeners()
+      this.setupKonvaUpdateListener()
+      this.setupResizeListener()
+
+      effect(() => {
+        this.reconcile(elements.value) // 核心：把 store 与 Konva 同步
+      })
     }, 100)
+  }
+
+  // 设置Konva节点更新监听器
+  private setupKonvaUpdateListener() {
+    this.konvaUpdateHandler = (e: CustomEvent) => {
+      const { elementId, property, value } = e.detail
+      this.updateKonvaNodeProperty(elementId, property, value)
+    }
+    document.addEventListener('update-konva-node', this.konvaUpdateHandler)
+  }
+
+  // 设置窗口大小变化监听器
+  private setupResizeListener() {
+    const resizeHandler = () => {
+      if (this.stage) {
+        const container = this.stage.container()
+        const containerRect = container.getBoundingClientRect()
+        const width = containerRect.width
+        const height = containerRect.height
+
+        this.stage.width(width)
+        this.stage.height(height)
+        this.stage.draw()
+      }
+    }
+
+    window.addEventListener('resize', resizeHandler)
+
+    // 保存引用以便清理
+    this.resizeHandler = resizeHandler
+  }
+
+  // 更新状态的辅助方法
+  private updateState(newState: Partial<CanvasState>) {
+    this.setState({
+      ...this.state,
+      ...newState,
+    })
+  }
+
+  // 虚拟化渲染：获取当前视口范围
+  private getViewportBounds() {
+    if (!this.stage) return null
+
+    const scale = this.stage.scaleX()
+    const stagePos = this.stage.position()
+    const stageWidth = this.stage.width()
+    const stageHeight = this.stage.height()
+
+    return {
+      x: -stagePos.x / scale,
+      y: -stagePos.y / scale,
+      width: stageWidth / scale,
+      height: stageHeight / scale,
+    }
+  }
+
+  // 检查图形是否在视口内
+  private isNodeInViewport(node: Konva.Node) {
+    const viewport = this.getViewportBounds()
+    if (!viewport) return true
+
+    const nodeBox = node.getClientRect()
+
+    // 添加一些边距以提前加载即将进入视口的元素
+    const margin = 100
+
+    return !(
+      nodeBox.x + nodeBox.width < viewport.x - margin ||
+      nodeBox.x > viewport.x + viewport.width + margin ||
+      nodeBox.y + nodeBox.height < viewport.y - margin ||
+      nodeBox.y > viewport.y + viewport.height + margin
+    )
+  }
+
+  // 虚拟化渲染：更新可见性
+  private updateNodeVisibility() {
+    if (!this.layer) return
+
+    const children = this.layer.getChildren()
+    children.forEach(child => {
+      if (child === this.transformer) return // 跳过transformer
+
+      // 若节点被钢笔编辑流程显式隐藏，不参与虚拟化切换
+      const penEditingHidden = child.getAttr('penEditingHidden')
+      if (penEditingHidden === true) {
+        return
+      }
+
+      // 钢笔工具覆盖图形（预览线/点/高亮/控制柄等）不参与虚拟化切换
+      const isPenOverlay = child.getAttr('penOverlay')
+      if (isPenOverlay === true) {
+        return
+      }
+
+      const shouldBeVisible = this.isNodeInViewport(child)
+      if (child.visible() !== shouldBeVisible) {
+        child.visible(shouldBeVisible)
+      }
+    })
+
+    this.layer.batchDraw()
+  }
+
+  // 节流的可见性更新
+  private throttledUpdateVisibility = () => {
+    if (this.visibilityUpdateTimer) {
+      clearTimeout(this.visibilityUpdateTimer)
+    }
+
+    this.visibilityUpdateTimer = window.setTimeout(() => {
+      this.updateNodeVisibility()
+      this.visibilityUpdateTimer = null
+    }, this.VISIBILITY_UPDATE_DELAY)
+  }
+
+  // 设置导航快捷键
+  private setupNavigationShortcuts() {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (!this.stage) return
+
+      // Ctrl/Cmd + 0: 重置视图到原点
+      if ((e.ctrlKey || e.metaKey) && e.key === '0') {
+        e.preventDefault()
+        this.resetView()
+      }
+
+      // Ctrl/Cmd + 1: 适应所有内容
+      if ((e.ctrlKey || e.metaKey) && e.key === '1') {
+        e.preventDefault()
+        this.fitToContent()
+      }
+
+      // Ctrl/Cmd + +: 放大
+      if ((e.ctrlKey || e.metaKey) && (e.key === '+' || e.key === '=')) {
+        e.preventDefault()
+        this.zoomIn()
+      }
+
+      // Ctrl/Cmd + -: 缩小
+      if ((e.ctrlKey || e.metaKey) && e.key === '-') {
+        e.preventDefault()
+        this.zoomOut()
+      }
+    }
+
+    window.addEventListener('keydown', handleKeyDown)
+
+    // 保存引用以便清理
+    this.navigationKeyHandler = handleKeyDown
+  }
+
+  // 重置视图到原点
+  private resetView() {
+    if (!this.stage) return
+
+    this.stage.scale({ x: 1, y: 1 })
+    this.stage.position({ x: 0, y: 0 })
+    this.updateState({ scale: 1, panX: 0, panY: 0 })
+
+    this.throttledUpdateVisibility()
+    this.createGridBackground()
+  }
+
+  // 适应所有内容
+  private fitToContent() {
+    if (!this.stage || !this.layer) return
+
+    const children = this.layer.getChildren().filter(child => child !== this.transformer)
+    if (children.length === 0) {
+      this.resetView()
+      return
+    }
+
+    // 计算所有内容的边界框
+    let minX = Infinity,
+      minY = Infinity,
+      maxX = -Infinity,
+      maxY = -Infinity
+
+    children.forEach(child => {
+      const box = child.getClientRect()
+      minX = Math.min(minX, box.x)
+      minY = Math.min(minY, box.y)
+      maxX = Math.max(maxX, box.x + box.width)
+      maxY = Math.max(maxY, box.y + box.height)
+    })
+
+    const contentWidth = maxX - minX
+    const contentHeight = maxY - minY
+    const contentCenterX = minX + contentWidth / 2
+    const contentCenterY = minY + contentHeight / 2
+
+    const stageWidth = this.stage.width()
+    const stageHeight = this.stage.height()
+
+    // 计算合适的缩放比例，留一些边距
+    const scaleX = (stageWidth * 0.8) / contentWidth
+    const scaleY = (stageHeight * 0.8) / contentHeight
+    const scale = Math.min(scaleX, scaleY, 1) // 不超过100%
+
+    // 计算居中位置
+    const x = stageWidth / 2 - contentCenterX * scale
+    const y = stageHeight / 2 - contentCenterY * scale
+
+    this.stage.scale({ x: scale, y: scale })
+    this.stage.position({ x, y })
+    this.updateState({ scale, panX: x, panY: y })
+
+    this.throttledUpdateVisibility()
+    this.createGridBackground()
+  }
+
+  // 放大
+  private zoomIn() {
+    if (!this.stage) return
+
+    const oldScale = this.stage.scaleX()
+    const newScale = Math.min(oldScale * 1.2, 5)
+
+    const stageWidth = this.stage.width()
+    const stageHeight = this.stage.height()
+    const centerX = stageWidth / 2
+    const centerY = stageHeight / 2
+
+    const mousePointTo = {
+      x: (centerX - this.stage.x()) / oldScale,
+      y: (centerY - this.stage.y()) / oldScale,
+    }
+
+    const newPos = {
+      x: centerX - mousePointTo.x * newScale,
+      y: centerY - mousePointTo.y * newScale,
+    }
+
+    this.stage.scale({ x: newScale, y: newScale })
+    this.stage.position(newPos)
+    this.updateState({ scale: newScale, panX: newPos.x, panY: newPos.y })
+
+    this.throttledUpdateVisibility()
+    this.createGridBackground()
+  }
+
+  // 缩小
+  private zoomOut() {
+    if (!this.stage) return
+
+    const oldScale = this.stage.scaleX()
+    const newScale = Math.max(oldScale / 1.2, 0.1)
+
+    const stageWidth = this.stage.width()
+    const stageHeight = this.stage.height()
+    const centerX = stageWidth / 2
+    const centerY = stageHeight / 2
+
+    const mousePointTo = {
+      x: (centerX - this.stage.x()) / oldScale,
+      y: (centerY - this.stage.y()) / oldScale,
+    }
+
+    const newPos = {
+      x: centerX - mousePointTo.x * newScale,
+      y: centerY - mousePointTo.y * newScale,
+    }
+
+    this.stage.scale({ x: newScale, y: newScale })
+    this.stage.position(newPos)
+    this.updateState({ scale: newScale, panX: newPos.x, panY: newPos.y })
+
+    this.throttledUpdateVisibility()
+    this.createGridBackground()
+  }
+
+  // 创建网格背景
+  private createGridBackground() {
+    if (!this.backgroundLayer || !this.stage) return
+
+    this.backgroundLayer.destroyChildren()
+
+    const gridSize = 20
+    const viewport = this.getViewportBounds()
+    if (!viewport) return
+
+    // 扩展网格范围以覆盖整个视口
+    const startX = Math.floor(viewport.x / gridSize) * gridSize - gridSize
+    const endX = Math.ceil((viewport.x + viewport.width) / gridSize) * gridSize + gridSize
+    const startY = Math.floor(viewport.y / gridSize) * gridSize - gridSize
+    const endY = Math.ceil((viewport.y + viewport.height) / gridSize) * gridSize + gridSize
+
+    // 创建垂直线
+    for (let x = startX; x <= endX; x += gridSize) {
+      const line = new Konva.Line({
+        points: [x, startY, x, endY],
+        stroke: '#e0e0e0',
+        strokeWidth: 0.5,
+        listening: false, // 不响应事件
+      })
+      this.backgroundLayer.add(line)
+    }
+
+    // 创建水平线
+    for (let y = startY; y <= endY; y += gridSize) {
+      const line = new Konva.Line({
+        points: [startX, y, endX, y],
+        stroke: '#e0e0e0',
+        strokeWidth: 0.5,
+        listening: false, // 不响应事件
+      })
+      this.backgroundLayer.add(line)
+    }
+
+    // 添加原点标记
+    const originX = new Konva.Line({
+      points: [-10, 0, 10, 0],
+      stroke: '#ff0000',
+      strokeWidth: 2,
+      listening: false,
+    })
+    const originY = new Konva.Line({
+      points: [0, -10, 0, 10],
+      stroke: '#ff0000',
+      strokeWidth: 2,
+      listening: false,
+    })
+
+    this.backgroundLayer.add(originX)
+    this.backgroundLayer.add(originY)
+    this.backgroundLayer.draw()
+  }
+
+  // 更新Konva节点属性
+  private updateKonvaNodeProperty(elementId: string, property: string, value: string) {
+    if (!this.layer) return
+
+    // 查找对应的Konva节点 - 精确匹配elementId
+    const nodes = this.layer.find(node => {
+      return node.id() === elementId
+    })
+
+    if (nodes.length === 0) {
+      // 未找到ID为 ${elementId} 的Konva节点
+      return
+    }
+
+    const node = nodes[0]
+    const numValue = parseFloat(value) || 0
+
+    switch (property) {
+      case 'x':
+        node.x(numValue)
+        break
+      case 'y':
+        node.y(numValue)
+        break
+      case 'width':
+        if (node.className === 'Text') {
+          // 文本节点通过fontSize控制大小
+          node.fontSize(numValue)
+        } else if (node.className === 'Path' && node.name() === 'custom-path') {
+          // Path图形通过scaleX控制宽度（原始宽度为60）
+          const originalWidth = 60
+          const currentScaleX = node.scaleX()
+          const newScaleX = (currentScaleX < 0 ? -1 : 1) * (numValue / originalWidth)
+          node.scaleX(newScaleX)
+        } else {
+          node.width(numValue)
+        }
+        break
+      case 'height':
+        if (node.className === 'Text') {
+          // 文本节点不处理height
+        } else if (node.className === 'Path' && node.name() === 'custom-path') {
+          // Path图形通过scaleY控制高度（原始高度为52）
+          const originalHeight = 52
+          const currentScaleY = node.scaleY()
+          const newScaleY = (currentScaleY < 0 ? -1 : 1) * (numValue / originalHeight)
+          node.scaleY(newScaleY)
+        } else {
+          node.height(numValue)
+        }
+        break
+      case 'fill':
+        node.fill(value)
+        break
+      case 'stroke':
+        node.stroke(value)
+        break
+      case 'strokeWidth':
+        node.strokeWidth(numValue)
+        break
+      case 'opacity':
+        node.opacity(numValue / 100)
+        break
+      case 'rotation':
+        node.rotation(numValue)
+        break
+    }
+
+    this.layer.draw()
   }
 
   initCanvas = () => {
@@ -1493,6 +2756,16 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
   setupEventListeners = () => {
     // 监听工具栏变化
     this.toolChangeHandler = (e: ToolChangeEvent) => {
+      // 在切换工具时停止绘制模式
+      if (
+        e.detail.tool !== 'shapes' &&
+        e.detail.tool !== 'rectangle' &&
+        e.detail.tool !== 'circle' &&
+        e.detail.tool !== 'triangle' &&
+        e.detail.tool !== 'line'
+      ) {
+        Path.stopDrawing()
+      }
       this.state.currentTool = e.detail.tool
     }
     document.addEventListener('tool-changed', this.toolChangeHandler as EventListener)
@@ -1500,7 +2773,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     // 监听添加测试图形事件
     this.addTestShapesHandler = (e: CustomEvent<{ shapes: TestShape[] }>) => {
       const testShapes = e.detail.shapes
-      console.log('🎯 Canvas接收到添加图形事件:', testShapes)
+      // Canvas接收到添加图形事件
 
       if (!this.layer) {
         console.error('❌ Konva layer 未初始化')
@@ -1673,14 +2946,14 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
       // 重绘 Konva 层
       this.layer!.draw()
-      console.log('✅ 测试图形已在 Konva 上创建')
+      // 测试图形已创建
     }
     document.addEventListener('add-test-shapes', this.addTestShapesHandler)
 
     // 监听布尔运算结果事件
     this.booleanResultHandler = (e: CustomEvent) => {
       const resultShape = e.detail.resultShape
-      console.log('🎯 Canvas接收到布尔运算结果:', resultShape)
+      // Canvas接收到布尔运算结果
 
       if (!this.layer) {
         console.error('❌ Konva layer 未初始化')
@@ -1697,7 +2970,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
         // 对于 path 类型，x, y 应该设为 0，因为 pathData 已经包含了绝对坐标
         resultNode = new Konva.Path({
-          id: `boolean-result-${Date.now()}`,
+          id: resultShape.id || `boolean-result-${Date.now()}`,
           x: 0, // 设为 0，因为 pathData 包含绝对坐标
           y: 0, // 设为 0，因为 pathData 包含绝对坐标
           data: resultShape.pathData, // 使用原始的 pathData
@@ -1705,7 +2978,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
           strokeWidth: 3,
           fill: 'rgba(16, 185, 129, 0.2)',
           draggable: true,
-          name: 'shape', // 添加 'shape' 名称使其能被选择和变换
+          name: 'shape boolean-result', // 结果用于选择/清除
           shapeType: 'boolean-result', // 标识为布尔运算结果
           // 存储原始路径数据以支持变换
           originalPathData: resultShape.pathData,
@@ -1723,7 +2996,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         // 对于其他类型，使用矩形作为后备
         console.log('🎨 创建矩形结果图形')
         resultNode = new Konva.Rect({
-          id: `boolean-result-${Date.now()}`,
+          id: resultShape.id || `boolean-result-${Date.now()}`,
           x: resultShape.x,
           y: resultShape.y,
           width: resultShape.width,
@@ -1732,7 +3005,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
           strokeWidth: 3,
           fill: 'rgba(16, 185, 129, 0.2)',
           draggable: true,
-          name: 'shape', // 添加 'shape' 名称使其能被选择和变换
+          name: 'shape boolean-result', // 结果用于选择/清除
           shapeType: 'boolean-result', // 标识为布尔运算结果
         })
 
@@ -1753,7 +3026,53 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       this.layer!.draw()
       console.log('✅ 布尔运算结果已显示在画布上')
     }
-    document.addEventListener('boolean-operation-result', this.booleanResultHandler)
+    document.addEventListener(
+      'boolean-operation-result',
+      this.booleanResultHandler as EventListener
+    )
+
+    // 监听历史应用：批量应用布尔结果
+    this.applyBooleanResultsHandler = (e: CustomEvent) => {
+      const { results } = e.detail as { results: Array<{ id: string; pathData: string }> }
+      if (!this.layer) return
+      results.forEach(r => {
+        const node = new Konva.Path({
+          id: r.id,
+          x: 0,
+          y: 0,
+          data: r.pathData,
+          stroke: '#10b981',
+          strokeWidth: 3,
+          fill: 'rgba(16, 185, 129, 0.2)',
+          draggable: true,
+          name: 'shape boolean-result',
+          shapeType: 'boolean-result',
+          originalPathData: r.pathData,
+        })
+        this.bindDragEvents(node)
+        this.layer!.add(node)
+      })
+      this.layer.draw()
+    }
+    document.addEventListener(
+      'apply-boolean-results',
+      this.applyBooleanResultsHandler as EventListener
+    )
+
+    // 监听移除单个布尔结果事件（用于只撤销最后一个）
+    this.removeBooleanResultHandler = (e: CustomEvent) => {
+      const { id } = e.detail as { id: string }
+      if (!this.layer || !id) return
+      const node = this.layer.findOne(`#${id}`)
+      if (node) {
+        node.destroy()
+        this.layer.draw()
+      }
+    }
+    document.addEventListener(
+      'remove-boolean-result',
+      this.removeBooleanResultHandler as EventListener
+    )
 
     // 监听清除选择事件
     this.clearSelectionHandler = () => {
@@ -1766,7 +3085,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         console.log('✅ 已清除所有选择')
       }
     }
-    document.addEventListener('clear-selection', this.clearSelectionHandler)
+    document.addEventListener('clear-selection', this.clearSelectionHandler as EventListener)
 
     // 监听清除结果事件
     this.clearResultHandler = () => {
@@ -1778,7 +3097,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         console.log('✅ 已清除所有布尔运算结果')
       }
     }
-    document.addEventListener('clear-result', this.clearResultHandler)
+    document.addEventListener('clear-result', this.clearResultHandler as EventListener)
 
     // 监听重置场景事件
     this.resetSceneHandler = () => {
@@ -1811,7 +3130,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         console.log('✅ 场景已重置')
       }
     }
-    document.addEventListener('reset-scene', this.resetSceneHandler)
+    document.addEventListener('reset-scene', this.resetSceneHandler as EventListener)
 
     // 监听添加随机图形事件
     this.addRandomShapeHandler = (e: CustomEvent) => {
@@ -1857,7 +3176,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       this.layer.draw()
       console.log('✅ 随机图形已添加到画布')
     }
-    document.addEventListener('add-random-shape', this.addRandomShapeHandler)
+    document.addEventListener('add-random-shape', this.addRandomShapeHandler as EventListener)
 
     // 监听吸附功能切换事件
     this.toggleSnapHandler = (e: CustomEvent) => {
@@ -1884,6 +3203,16 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       console.log(`✅ 辅助线显示已${enabled ? '启用' : '禁用'}`)
     }
     document.addEventListener('toggle-guides', this.toggleGuidesHandler)
+
+    // 监听黄金比例切换事件
+    this.toggleGoldenRatioHandler = (e: CustomEvent) => {
+      const { enabled } = e.detail
+      console.log('🌟 Canvas接收到黄金比例切换事件:', enabled)
+
+      const result = this.toggleGoldenRatio(enabled)
+      console.log(`✅ 黄金比例功能已${result ? '启用' : '禁用'}`)
+    }
+    document.addEventListener('toggle-golden-ratio', this.toggleGoldenRatioHandler)
 
     // 监听窗口resize事件，使用防抖
     let resizeTimeout: number
@@ -1925,10 +3254,39 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     if (this.toggleGuidesHandler) {
       document.removeEventListener('toggle-guides', this.toggleGuidesHandler)
     }
+    if (this.toggleGoldenRatioHandler) {
+      document.removeEventListener('toggle-golden-ratio', this.toggleGoldenRatioHandler)
+    }
+    if (this.removeBooleanResultHandler) {
+      document.removeEventListener(
+        'remove-boolean-result',
+        this.removeBooleanResultHandler as EventListener
+      )
+    }
     if (this.resizeHandler) {
       window.removeEventListener('resize', this.resizeHandler)
     }
-    super.uninstall()
+    if (this.konvaUpdateHandler) {
+      document.removeEventListener('update-konva-node', this.konvaUpdateHandler as EventListener)
+    }
+    if (this.navigationKeyHandler) {
+      window.removeEventListener('keydown', this.navigationKeyHandler)
+    }
+
+    // 清理虚拟化渲染定时器
+    if (this.visibilityUpdateTimer) {
+      clearTimeout(this.visibilityUpdateTimer)
+      this.visibilityUpdateTimer = null
+    }
+
+    // 清理Konva相关资源
+    if (this.stage) {
+      this.stage.destroy()
+      this.stage = null
+      this.layer = null
+      this.transformer = null
+      this.backgroundLayer = null
+    }
   }
 
   handleMouseDown = (e: MouseEvent) => {
@@ -1955,12 +3313,6 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         this.state.selectedShapeId = null
         // 状态已更新
       }
-      return
-    }
-
-    // 如果是文本工具，创建文本输入
-    if (this.state.currentTool === 'text') {
-      this.createTextInput(this.startX, this.startY)
       return
     }
 
@@ -2130,6 +3482,10 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     }
   }
 
+  createTextAtPosition = (x: number, y: number) => {
+    this.createTextInput(x, y)
+  }
+
   createTextInput = (x: number, y: number) => {
     // 如果已经在编辑文本，先完成当前编辑
     if (this.state.isEditingText && this.state.textInput) {
@@ -2173,6 +3529,71 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       shapes: [...this.state.shapes, newTextShape],
       isEditingText: false,
       textInput: null,
+    })
+
+    // 创建Konva文本对象
+    const text = new Konva.Text({
+      x: newTextShape.startX,
+      y: newTextShape.startY,
+      text: newTextShape.text,
+      fontSize: newTextShape.fontSize,
+      fontFamily: newTextShape.fontFamily,
+      fill: 'black',
+      id: newTextShape.id.toString(),
+      name: 'text-element',
+      draggable: true,
+    })
+
+    // 添加到图层
+    this.layer.add(text)
+    this.layer.draw()
+
+    // 立即进入编辑模式
+    this.editTextNode(text)
+
+    // 添加双击编辑事件
+    text.on('dblclick', () => {
+      this.editTextNode(text)
+    })
+
+    // 同步到全局状态
+    this.syncKonvaToGlobalState(text)
+
+    // 选中文本
+    if (this.transformer) {
+      this.transformer.nodes([text])
+      this.layer.draw()
+    }
+  }
+
+  editTextNode = (textNode: Konva.Text) => {
+    if (!this.stage) return
+
+    // 获取文本节点的绝对位置
+    const textPosition = textNode.absolutePosition()
+    const stageBox = this.stage.container().getBoundingClientRect()
+    const scale = this.stage.scaleX()
+
+    // 创建输入框
+    const input = document.createElement('input')
+    input.type = 'text'
+    input.value = textNode.text()
+
+    // 设置输入框样式
+    Object.assign(input.style, {
+      position: 'absolute',
+      top: `${stageBox.top + textPosition.y * scale}px`,
+      left: `${stageBox.left + textPosition.x * scale}px`,
+      fontSize: `${textNode.fontSize() * scale}px`,
+      fontFamily: textNode.fontFamily(),
+      color: textNode.fill(),
+      border: '2px solid #007bff',
+      borderRadius: '4px',
+      padding: '4px 8px',
+      background: 'white',
+      outline: 'none',
+      zIndex: '1000',
+      minWidth: '100px',
     })
     // 状态已更新
 
@@ -2424,8 +3845,15 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
               this.initKonva(el)
             }
           }}
-          className="w-[1000px] h-[500px] bg-gray-50 border border-gray-300 mx-auto mt-4 cursor-default"
-          style={{ outline: 'none' }}
+          className="bg-gray-50 border border-gray-300 cursor-default"
+          style={{
+            outline: 'none',
+            position: 'relative',
+            overflow: 'hidden',
+            width: '100%',
+            height: 'calc(100vh - 200px)', // 自适应高度，减去工具栏等空间
+            minHeight: '400px',
+          }}
         ></div>
 
         {/* 右侧刻度尺 */}
