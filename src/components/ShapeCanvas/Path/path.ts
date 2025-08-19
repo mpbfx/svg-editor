@@ -374,7 +374,6 @@ export class Path {
       const originalPath = this.originalPathData.get(pathId)
 
       if (!originalPath) {
-        console.warn('未找到原始路径数据，无法应用偏移')
         return
       }
 
@@ -387,16 +386,8 @@ export class Path {
       // 计算偏移路径数据
       let offsetPathData = PathOffsetUtils.offsetPath(originalPath, offset, strokeWidth)
 
-      console.log(
-        `🔍 偏移计算: offset=${offset}, strokeWidth=${strokeWidth}, 预览模式=${isPreview}, 原始路径=${originalPath.slice(
-          0,
-          50
-        )}...`
-      )
-
       if (offset === 0) {
         // 偏移为0时，移除预览图形并恢复原图形
-        console.log('🗑️ 偏移为0，移除预览图形并恢复原图形')
 
         // 检查当前是否是偏移图形
         const currentOriginalShapeId = (shape as any).originalShapeId
@@ -435,7 +426,6 @@ export class Path {
 
       if (isPreview) {
         // 预览模式：创建可编辑的偏移图形，原图形变为显示状态
-        console.log('👁️ 创建可编辑的偏移图形')
 
         let actualOriginalShape = shape
         let actualOriginalPath = originalPath
@@ -445,7 +435,6 @@ export class Path {
         const currentOriginalShapeId = (shape as any).originalShapeId
         if (currentOriginalShapeId) {
           // 如果当前选中的是偏移图形，需要找到真正的原图形
-          console.log('🔍 当前选中的是偏移图形，寻找真正的原图形')
 
           const realOriginalShape = this.layer?.findOne(`#${currentOriginalShapeId}`)
           if (realOriginalShape && realOriginalShape instanceof Konva.Path) {
@@ -457,8 +446,6 @@ export class Path {
             // 删除当前的偏移图形
             shape.destroy()
             this.removeOffsetPath(currentOriginalShapeId)
-
-            console.log('🗑️ 删除旧的偏移图形，基于原图形重新创建')
           }
         }
 
@@ -534,15 +521,12 @@ export class Path {
         const offsetShapeId = offsetShape.id() || offsetShape._id.toString()
         this.originalPathData.set(offsetShapeId, actualOriginalPath)
 
-        console.log(`✅ 创建可编辑偏移图形: offset=${offset}, 基于真正的原图形`)
-
         // 触发选择变化事件
         this.emitSelectionChange()
 
         return undefined
       } else {
         // 非预览模式：创建实体图形
-        console.log('🆕 创建新的偏移实体图形')
 
         const newShape = new Konva.Path({
           id: `${pathId}_offset_${Date.now()}`,
@@ -574,12 +558,9 @@ export class Path {
         // 添加到图层
         this.layer!.add(newShape)
 
-        console.log(`✅ 创建偏移实体图形: offset=${offset}, 新图形ID=${newPathId}`)
-
         return newShape
       }
-    } catch (error) {
-      console.error('应用路径偏移失败:', error)
+    } catch {
       return undefined
     }
   }
@@ -592,7 +573,6 @@ export class Path {
     if (existingOffsetPath) {
       existingOffsetPath.destroy()
       this.offsetPaths.delete(pathId)
-      console.log(`🗑️ 移除旧的偏移路径: ${pathId}_offset`)
     }
   }
 
@@ -609,7 +589,6 @@ export class Path {
         const currentPath = shape.data()
         if (currentPath) {
           this.originalPathData.set(pathId, currentPath)
-          console.log(`📁 保存原始路径数据: ${pathId}`)
         }
       }
 
@@ -628,7 +607,6 @@ export class Path {
    */
   static commitOffset(): boolean {
     if (!this.selectedShape) {
-      console.warn('❌ 没有选中图形，无法提交偏移')
       return false
     }
 
@@ -636,7 +614,6 @@ export class Path {
     const originalShapeId = (this.selectedShape as any).originalShapeId
 
     if (!originalShapeId) {
-      console.warn('❌ 当前选中的不是偏移图形，无法提交')
       return false
     }
 
@@ -671,10 +648,8 @@ export class Path {
       this.layer?.batchDraw()
       this.emitDataChange()
 
-      console.log(`✅ 偏移已提交: 偏移图形已转换为新的原图形`)
       return true
-    } catch (error) {
-      console.error('提交偏移失败:', error)
+    } catch {
       return false
     }
   }
@@ -684,7 +659,6 @@ export class Path {
    */
   static cancelOffset(): boolean {
     if (!this.selectedShape) {
-      console.warn('❌ 没有选中图形，无法撤销偏移')
       return false
     }
 
@@ -693,7 +667,6 @@ export class Path {
     const originalShapeId = (this.selectedShape as any).originalShapeId
 
     if (!originalShapeId) {
-      console.warn('❌ 当前选中的不是偏移图形，无法撤销')
       return false
     }
 
@@ -738,10 +711,8 @@ export class Path {
       this.layer?.batchDraw()
       this.emitSelectionChange()
 
-      console.log(`✅ 偏移已撤销: 删除偏移图形，恢复原图形`)
       return true
-    } catch (error) {
-      console.error('撤销偏移失败:', error)
+    } catch {
       return false
     }
   }
@@ -776,8 +747,6 @@ export class Path {
 
     // 移除偏移路径
     this.removeOffsetPath(pathId)
-
-    console.log(`🧹 清理图形数据: ${pathId}`)
   }
 }
 
