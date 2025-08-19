@@ -23,6 +23,7 @@
   },
   "dependencies": {
     "konva": "^9.3.6",
+    "localforage": "^1.10.0",
     "omi": "7.7.3",
     "tdesign-web-components": "latest",
     "uuid": "^9.0.1"

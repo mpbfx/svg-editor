@@ -3,10 +3,18 @@
  * 实现undo/redo功能
  */
 
+import localforage from 'localforage'
 import { signal, computed, effect } from 'omi'
 
 import { elements, selectedElementIds, layers } from './shapesState'
 import { HistoryItem } from './types'
+
+// 配置 localForage
+localforage.config({
+  name: 'svgEditor',
+  version: 1.0,
+  storeName: 'history',
+})
 
 // 历史记录列表
 export const historyItems = signal<HistoryItem[]>([])
@@ -189,21 +197,25 @@ effect(() => {
       currentIndex: currentHistoryIndex.value,
       timestamp: Date.now(),
     }
-    localStorage.setItem('svg-editor-history', JSON.stringify(data))
+    localforage.setItem('svg-editor-history', data)
   } catch {
     // 静默处理存储失败
   }
 })
 
 // 从本地存储恢复历史记录
-export const restoreFromStorage = (): boolean => {
+export const restoreFromStorage = async (): Promise<boolean> => {
   try {
-    const data = localStorage.getItem('svg-editor-history')
+    const data = await localforage.getItem<{
+      items: HistoryItem[]
+      currentIndex: number
+      timestamp: number
+    }>('svg-editor-history')
+
     if (data) {
-      const parsed = JSON.parse(data)
-      if (parsed.items && Array.isArray(parsed.items)) {
-        historyItems.value = parsed.items
-        currentHistoryIndex.value = parsed.currentIndex ?? -1
+      if (data.items && Array.isArray(data.items)) {
+        historyItems.value = data.items
+        currentHistoryIndex.value = data.currentIndex ?? -1
         return true
       }
     }
