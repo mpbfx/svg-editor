@@ -54,7 +54,8 @@
 move-tool,
 pen-tool,
 shapes-tool,
-text-tool {
+text-tool,
+offset-tool {
   display: block;
   width: 100%;
   margin: 0;

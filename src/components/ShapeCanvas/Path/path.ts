@@ -1,6 +1,8 @@
 // components/Path.ts
 import Konva from 'konva'
 
+import { PathOffsetUtils } from '@/utils/pathOffset'
+
 interface Shape {
   id: string
   type: string
@@ -23,6 +25,7 @@ export interface PathData {
   rotation: number
   scaleX: number
   scaleY: number
+  offset: number
 
   fill: string | CanvasGradient
   stroke: string | CanvasGradient
@@ -39,6 +42,12 @@ export class Path {
 
   // ✅ 新增：保存当前选中的图形实例
   private static selectedShape: Konva.Path | null = null
+
+  // ✅ 新增：保存原始路径数据（用于offset计算）
+  private static originalPathData = new Map<string, string>()
+
+  // ✅ 新增：保存偏移路径图形实例
+  private static offsetPaths = new Map<string, Konva.Path>()
 
   // ✅ 新增：订阅/通知机制（供侧边栏使用）
   private static selectionListeners: Set<(data: PathData | null) => void> = new Set()
@@ -165,6 +174,13 @@ export class Path {
         name: 'preview-path',
       })
 
+      // 设置offset初始值
+      ;(previewPath as any).offset = 0
+
+      // 保存原始路径数据
+      const pathId = shape.id || previewPath._id.toString()
+      this.originalPathData.set(pathId, shape.attrs.d || '')
+
       this.layer!.add(previewPath)
       this.layer!.draw()
 
@@ -269,6 +285,7 @@ export class Path {
       rotation: shape.rotation(),
       scaleX: scaleX,
       scaleY: scaleY,
+      offset: (shape as any).offset || 0, // 获取offset属性，默认为0
 
       // Konva 的 fill/stroke 可能为 string 或 CanvasGradient
       fill: (shape.fill() as unknown as string | CanvasGradient) || '',
@@ -315,6 +332,23 @@ export class Path {
       shape.data(updates.data)
     }
 
+    // 处理offset属性
+    if (updates.offset !== undefined) {
+      const newOffset = updates.offset
+      const oldOffset = (shape as any).offset || 0
+
+      // 更新offset值
+      ;(shape as any).offset = newOffset
+
+      // 如果offset发生变化，重新计算路径
+      if (newOffset !== oldOffset) {
+        this.applyPathOffset(shape, newOffset)
+      }
+    }
+
+    // 注意：现在不再维护偏移路径预览，因为我们直接创建新的实体图形
+    // 如果用户想要基于当前图形再次生成偏移，需要重新调用偏移功能
+
     // 触发重绘
     shape.getLayer()?.batchDraw()
 
@@ -324,11 +358,395 @@ export class Path {
   }
 
   /**
+   * 应用路径偏移 - 创建偏移预览图形，保留原图形
+   * @param shape 原始图形
+   * @param offset 偏移量
+   * @param isPreview 是否为预览模式（默认true）
+   * @returns 新创建的图形实例（仅在非预览模式下）
+   */
+  private static applyPathOffset(
+    shape: Konva.Path,
+    offset: number,
+    isPreview: boolean = true
+  ): Konva.Path | undefined {
+    try {
+      const pathId = shape.id() || shape._id.toString()
+      const originalPath = this.originalPathData.get(pathId)
+
+      if (!originalPath) {
+        return
+      }
+
+      // 移除旧的偏移路径
+      this.removeOffsetPath(pathId)
+
+      // 获取原始图形的描边宽度
+      const strokeWidth = shape.strokeWidth() || 0
+
+      // 计算偏移路径数据
+      let offsetPathData = PathOffsetUtils.offsetPath(originalPath, offset, strokeWidth)
+
+      if (offset === 0) {
+        // 偏移为0时，移除预览图形并恢复原图形
+
+        // 检查当前是否是偏移图形
+        const currentOriginalShapeId = (shape as any).originalShapeId
+        if (currentOriginalShapeId) {
+          // 当前是偏移图形，需要删除它并恢复原图形
+          const realOriginalShape = this.layer?.findOne(`#${currentOriginalShapeId}`)
+          if (realOriginalShape && realOriginalShape instanceof Konva.Path) {
+            // 恢复原图形状态
+            realOriginalShape.draggable(true)
+            realOriginalShape.listening(true)
+            realOriginalShape.name('shape')
+
+            // 恢复原始填充色
+            const originalFill = (realOriginalShape as any).originalFill
+            if (originalFill !== undefined) {
+              realOriginalShape.fill(originalFill)
+            }
+
+            // 确保原图形在正确的层级
+            realOriginalShape.moveToTop()
+
+            // 选中原图形
+            this.transformer?.nodes([realOriginalShape])
+            this.selectedShape = realOriginalShape
+
+            // 删除偏移图形
+            shape.destroy()
+            this.removeOffsetPath(currentOriginalShapeId)
+
+            // 触发事件
+            this.emitSelectionChange()
+          }
+        }
+        return undefined
+      }
+
+      if (isPreview) {
+        // 预览模式：创建可编辑的偏移图形，原图形变为显示状态
+
+        let actualOriginalShape = shape
+        let actualOriginalPath = originalPath
+        let actualOriginalPathId = pathId
+
+        // 检查当前图形是否已经是偏移图形
+        const currentOriginalShapeId = (shape as any).originalShapeId
+        if (currentOriginalShapeId) {
+          // 如果当前选中的是偏移图形，需要找到真正的原图形
+
+          const realOriginalShape = this.layer?.findOne(`#${currentOriginalShapeId}`)
+          if (realOriginalShape && realOriginalShape instanceof Konva.Path) {
+            actualOriginalShape = realOriginalShape
+            actualOriginalPathId = currentOriginalShapeId
+            actualOriginalPath =
+              this.originalPathData.get(actualOriginalPathId) || actualOriginalPath
+
+            // 删除当前的偏移图形
+            shape.destroy()
+            this.removeOffsetPath(currentOriginalShapeId)
+          }
+        }
+
+        // 重新计算基于真正原图形的偏移路径
+        if (actualOriginalPath !== offsetPathData) {
+          const strokeWidth = actualOriginalShape.strokeWidth() || 0
+          offsetPathData = PathOffsetUtils.offsetPath(actualOriginalPath, offset, strokeWidth)
+        }
+
+        // 1. 保存原图形的原始填充色并设置为透明
+        let originalFill = actualOriginalShape.fill()
+        if (actualOriginalShape.name() !== 'original-shape') {
+          // 保存原始填充色
+          ;(actualOriginalShape as any).originalFill = originalFill
+
+          // 将原图形设置为不可选择状态
+          actualOriginalShape.draggable(false)
+          actualOriginalShape.listening(false)
+          actualOriginalShape.fill('transparent') // 设置填充为透明，只保留边框
+          actualOriginalShape.name('original-shape') // 标记为原图形
+        } else {
+          // 如果已经是原图形状态，从保存的数据中获取原始填充
+          originalFill = (actualOriginalShape as any).originalFill || originalFill
+        }
+
+        // 确保原图形在最上层显示
+        actualOriginalShape.moveToTop()
+
+        // 2. 创建可编辑的偏移图形
+        // 计算原图形的高度值（基于缩放后的实际高度）
+        const originalHeight = 52 * Math.abs(actualOriginalShape.scaleY())
+        // 判断原图形是否是圆形
+        const isCircle = PathOffsetUtils.isCirclePath(actualOriginalPath)
+
+        const offsetShape = new Konva.Path({
+          id: `${actualOriginalPathId}_offset_${Date.now()}`,
+          x: actualOriginalShape.x(),
+          y: actualOriginalShape.y() + (isCircle ? originalHeight : 0), // Y坐标加上原图形的高度值
+          data: offsetPathData,
+          fill: originalFill, // 继承原图形的原始填充色
+          stroke: actualOriginalShape.stroke(), // 继承原图形的描边
+          strokeWidth: actualOriginalShape.strokeWidth(), // 继承原图形的描边宽度
+          opacity: actualOriginalShape.opacity(), // 使用原图形的透明度
+          scaleX: actualOriginalShape.scaleX(),
+          scaleY: actualOriginalShape.scaleY(),
+          rotation: actualOriginalShape.rotation(),
+          name: 'shape', // 正常图形名称，可被选择
+          draggable: true, // 可拖拽
+          listening: true, // 可响应鼠标事件
+        })
+
+        // 设置偏移属性
+        ;(offsetShape as any).offset = offset
+        ;(offsetShape as any).originalShapeId = actualOriginalPathId
+
+        // 为偏移图形绑定事件
+        this.bindEvents(offsetShape)
+
+        // 添加到图层
+        this.layer!.add(offsetShape)
+
+        // 确保原图形始终在偏移图形之上
+        actualOriginalShape.moveToTop()
+
+        // 4. 选中新的偏移图形
+        this.transformer?.nodes([offsetShape])
+        this.selectedShape = offsetShape
+
+        // 保存偏移图形引用
+        this.offsetPaths.set(actualOriginalPathId, offsetShape)
+
+        // 保存偏移图形的原始路径数据
+        const offsetShapeId = offsetShape.id() || offsetShape._id.toString()
+        this.originalPathData.set(offsetShapeId, actualOriginalPath)
+
+        // 触发选择变化事件
+        this.emitSelectionChange()
+
+        return undefined
+      } else {
+        // 非预览模式：创建实体图形
+
+        const newShape = new Konva.Path({
+          id: `${pathId}_offset_${Date.now()}`,
+          x: shape.x(),
+          y: shape.y(),
+          data: offsetPathData,
+          fill: shape.fill(),
+          stroke: shape.stroke(),
+          strokeWidth: shape.strokeWidth(),
+          opacity: shape.opacity(),
+          scaleX: shape.scaleX(),
+          scaleY: shape.scaleY(),
+          rotation: shape.rotation(),
+          name: 'shape',
+          draggable: true,
+          listening: true,
+        })
+
+        // 为新图形绑定事件
+        this.bindEvents(newShape)
+
+        // 保存新图形的原始路径数据
+        const newPathId = newShape.id() || newShape._id.toString()
+        this.originalPathData.set(newPathId, originalPath)
+
+        // 设置新图形的offset属性
+        ;(newShape as any).offset = offset
+
+        // 添加到图层
+        this.layer!.add(newShape)
+
+        return newShape
+      }
+    } catch {
+      return undefined
+    }
+  }
+
+  /**
+   * 移除偏移路径（现在主要用于清理，因为我们创建实体图形而不是预览）
+   */
+  private static removeOffsetPath(pathId: string) {
+    const existingOffsetPath = this.offsetPaths.get(pathId)
+    if (existingOffsetPath) {
+      existingOffsetPath.destroy()
+      this.offsetPaths.delete(pathId)
+    }
+  }
+
+  /**
    * 设置选中的图形（供Canvas调用）
    */
   static setSelectedShape(shape: Konva.Path | null) {
     this.selectedShape = shape
+
+    // 如果选中了图形且没有保存原始路径数据，保存当前路径作为原始路径
+    if (shape) {
+      const pathId = shape.id() || shape._id.toString()
+      if (!this.originalPathData.has(pathId)) {
+        const currentPath = shape.data()
+        if (currentPath) {
+          this.originalPathData.set(pathId, currentPath)
+        }
+      }
+
+      // 确保offset属性存在
+      if ((shape as any).offset === undefined) {
+        ;(shape as any).offset = 0
+      }
+      // 注意：现在不再自动恢复偏移路径预览，因为我们直接创建实体图形
+    }
+
     this.emitSelectionChange()
+  }
+
+  /**
+   * 提交偏移：将偏移图形转换为新的原图形
+   */
+  static commitOffset(): boolean {
+    if (!this.selectedShape) {
+      return false
+    }
+
+    // 当前选中的应该是偏移图形
+    const originalShapeId = (this.selectedShape as any).originalShapeId
+
+    if (!originalShapeId) {
+      return false
+    }
+
+    try {
+      // 查找原图形
+      const originalShape = this.layer?.findOne(`#${originalShapeId}`)
+
+      if (originalShape) {
+        // 删除原图形
+        originalShape.destroy()
+
+        // 清理原图形的数据
+        this.originalPathData.delete(originalShapeId)
+      }
+
+      // 将当前偏移图形转换为新的原图形
+      const currentOffsetShape = this.selectedShape
+
+      // 清理偏移相关的属性，使其成为正常的原图形
+      ;(currentOffsetShape as any).originalShapeId = undefined
+      ;(currentOffsetShape as any).offset = 0
+
+      // 保存新的原图形的路径数据供未来偏移使用
+      const newShapeId = currentOffsetShape.id() || currentOffsetShape._id.toString()
+      const currentPathData = currentOffsetShape.data()
+      this.originalPathData.set(newShapeId, currentPathData)
+
+      // 清理偏移引用
+      this.offsetPaths.delete(originalShapeId)
+
+      // 触发重绘和事件
+      this.layer?.batchDraw()
+      this.emitDataChange()
+
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  /**
+   * 撤销偏移：删除偏移图形，恢复原图形
+   */
+  static cancelOffset(): boolean {
+    if (!this.selectedShape) {
+      return false
+    }
+
+    // 当前选中的应该是偏移图形
+    const offsetShapeId = this.selectedShape.id() || this.selectedShape._id.toString()
+    const originalShapeId = (this.selectedShape as any).originalShapeId
+
+    if (!originalShapeId) {
+      return false
+    }
+
+    try {
+      // 查找原图形
+      const originalShape = this.layer?.findOne(`#${originalShapeId}`)
+
+      if (originalShape) {
+        // 恢复原图形的正常状态
+        originalShape.draggable(true)
+        originalShape.listening(true)
+        originalShape.name('shape') // 恢复正常名称
+
+        // 恢复原始填充色
+        const originalFill = (originalShape as any).originalFill
+        if (originalFill !== undefined) {
+          ;(originalShape as Konva.Path).fill(originalFill)
+        }
+
+        // 确保原图形在正确的层级
+        originalShape.moveToTop()
+
+        // 选中原图形
+        this.transformer?.nodes([originalShape])
+
+        // 删除偏移图形
+        this.selectedShape.destroy()
+
+        // 更新选中的图形引用
+        this.selectedShape = originalShape as Konva.Path
+      } else {
+        // 如果找不到原图形，直接删除偏移图形
+        this.selectedShape.destroy()
+        this.selectedShape = null as any
+      }
+
+      // 清理偏移图形的数据
+      this.originalPathData.delete(offsetShapeId)
+      this.offsetPaths.delete(originalShapeId)
+
+      // 触发重绘和事件
+      this.layer?.batchDraw()
+      this.emitSelectionChange()
+
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  /**
+   * 检查是否有偏移预览
+   */
+  static hasOffsetPreview(): boolean {
+    if (!this.selectedShape) return false
+
+    // 检查当前选中的图形是否是偏移图形
+    const originalShapeId = (this.selectedShape as any).originalShapeId
+    return !!originalShapeId
+  }
+
+  /**
+   * 获取当前偏移值
+   */
+  static getCurrentOffset(): number {
+    if (!this.selectedShape) return 0
+
+    // 如果当前选中的是偏移图形，直接返回其offset属性
+    return (this.selectedShape as any).offset || 0
+  }
+
+  /**
+   * 清理图形相关的所有数据（在图形删除时调用）
+   */
+  static cleanupShape(pathId: string) {
+    // 移除原始路径数据
+    this.originalPathData.delete(pathId)
+
+    // 移除偏移路径
+    this.removeOffsetPath(pathId)
   }
 }
 

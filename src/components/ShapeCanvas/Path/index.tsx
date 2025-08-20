@@ -60,6 +60,20 @@ const LINE_SHAPE = {
   },
 }
 
+// 多段线（折线形状，用于测试新的胶囊轮廓逻辑）
+const POLYLINE_SHAPE = {
+  id: 'polyline-1',
+  type: 'path',
+  attrs: {
+    d: 'M0 26 L30 0 L60 26 L30 52',
+    fill: 'transparent',
+    stroke: '#8b5cf6',
+    strokeWidth: 3,
+    shadowColor: 'rgba(0,0,0,0.2)',
+    shadowBlur: 0,
+  },
+}
+
 type AppState = Record<never, never>
 
 @tag('svg-layout')
@@ -71,7 +85,7 @@ export default class App extends Component<AppState> {
   /**
    * 初始化 Konva 画布
    */
-  private initKonva(container: HTMLElement) {
+  private initKonva(container: HTMLDivElement) {
     // 防止重复初始化
     if (this.stage) return
 
@@ -152,6 +166,15 @@ export default class App extends Component<AppState> {
               </button>
               <button
                 onClick={() => {
+                  if (!Path.startDrawing) return
+                  Path.startDrawing(POLYLINE_SHAPE)
+                }}
+                className="bg-purple-500 text-white px-4 py-2 rounded hover:bg-purple-600 transition"
+              >
+                画多段线（拖拽创建）
+              </button>
+              <button
+                onClick={() => {
                   const data = Path.getSelectedData()
                   if (data) {
                     alert(JSON.stringify(data, null, 2))
@@ -174,11 +197,44 @@ export default class App extends Component<AppState> {
               >
                 使图形旋转角度为 45°
               </button>
+              <button
+                onClick={() => {
+                  const success = Path.updateSelectedData({
+                    offset: 10,
+                  })
+                  if (!success) alert('请先选中一个图形')
+                }}
+                className="bg-orange-500 text-white px-4 py-2 rounded hover:bg-orange-600 transition"
+              >
+                创建外扩图形 +10px
+              </button>
+              <button
+                onClick={() => {
+                  const success = Path.updateSelectedData({
+                    offset: -5,
+                  })
+                  if (!success) alert('请先选中一个图形')
+                }}
+                className="bg-red-500 text-white px-4 py-2 rounded hover:bg-red-600 transition"
+              >
+                创建内缩图形 -5px
+              </button>
+              <button
+                onClick={() => {
+                  const success = Path.updateSelectedData({
+                    offset: 15,
+                  })
+                  if (!success) alert('请先选中一个图形')
+                }}
+                className="bg-purple-500 text-white px-4 py-2 rounded hover:bg-purple-600 transition"
+              >
+                创建外扩图形 +15px
+              </button>
             </div>
 
             <div
               id="container"
-              ref={el => {
+              ref={(el: HTMLDivElement) => {
                 if (el && !this.stage) {
                   this.initKonva(el)
                 }
@@ -209,9 +265,9 @@ export default class App extends Component<AppState> {
    */
   override install() {
     // 订阅 Path 的选中变化，实际项目可在此同步到侧边栏状态
-    this.unsubscribeSelection = Path.onSelectionChange(data => {
+    this.unsubscribeSelection = Path.onSelectionChange(_data => {
       // 这里仅示例打印。侧边栏可通过事件或全局状态接收并展示。
-      // console.log('选中变化', data)
+      // console.log('选中变化', _data)
     })
   }
 }
