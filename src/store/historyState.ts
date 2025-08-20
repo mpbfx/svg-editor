@@ -9,6 +9,8 @@ import { signal, computed, effect } from 'omi'
 import { elements, selectedElementIds, layers } from './shapesState'
 import { HistoryItem } from './types'
 
+import { recordPerf } from '@/utils/localPerf'
+
 // 配置 localForage
 localforage.config({
   name: 'svgEditor',
@@ -169,6 +171,7 @@ export const addHistoryItem = (description: string) => {
 
 // 撤销操作
 export const undo = (): boolean => {
+  const startTime = performance.now()
   if (currentHistoryIndex.value <= -1) return false
   currentHistoryIndex.value--
 
@@ -193,15 +196,20 @@ export const undo = (): boolean => {
     const historyItem = historyItems.value[currentHistoryIndex.value]
     applySnapshot(historyItem.snapshot)
   }
+  const duration = performance.now() - startTime
+  recordPerf('state.undo', duration, { historyIndex: currentHistoryIndex.value })
   return true
 }
 
 // 重做操作
 export const redo = (): boolean => {
+  const startTime = performance.now()
   if (currentHistoryIndex.value >= historyItems.value.length - 1) return false
   currentHistoryIndex.value++
   const historyItem = historyItems.value[currentHistoryIndex.value]
   applySnapshot(historyItem.snapshot)
+  const duration = performance.now() - startTime
+  recordPerf('state.redo', duration, { historyIndex: currentHistoryIndex.value })
   return true
 }
 
