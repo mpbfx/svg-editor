@@ -3,10 +3,18 @@
  * 实现undo/redo功能
  */
 
-import { signal, computed } from 'omi'
+import localforage from 'localforage'
+import { signal, computed, effect } from 'omi'
 
 import { elements, selectedElementIds, layers } from './shapesState'
 import { HistoryItem } from './types'
+
+// 配置 localForage
+localforage.config({
+  name: 'svgEditor',
+  version: 1.0,
+  storeName: 'history',
+})
 
 // 历史记录列表
 export const historyItems = signal<HistoryItem[]>([])
@@ -204,6 +212,37 @@ export const executeWithHistory = <T>(description: string, operation: () => T): 
   return result
 }
 
+// 跳转到指定历史记录
+export const jumpToHistory = (index: number): boolean => {
+  if (index < -1 || index >= historyItems.value.length) {
+    return false
+  }
+
+  currentHistoryIndex.value = index
+
+  if (index === -1) {
+    applySnapshot({
+      elements: [],
+      selectedElementIds: [],
+      layers: [
+        {
+          id: 'default-layer',
+          name: '图层 1',
+          visible: true,
+          locked: false,
+          opacity: 1,
+          order: 0,
+          children: [],
+        },
+      ],
+    })
+  } else {
+    const historyItem = historyItems.value[index]
+    applySnapshot(historyItem.snapshot)
+  }
+  return true
+}
+
 // 设置最大历史记录大小
 export const setMaxHistorySize = (size: number) => {
   maxHistorySize.value = Math.max(10, size)
@@ -213,5 +252,41 @@ export const setMaxHistorySize = (size: number) => {
     const excess = historyItems.value.length - maxHistorySize.value
     historyItems.value = historyItems.value.slice(excess)
     currentHistoryIndex.value = Math.max(-1, currentHistoryIndex.value - excess)
+  }
+}
+
+// 自动保存历史记录到本地存储
+effect(() => {
+  try {
+    const data = {
+      items: historyItems.value,
+      currentIndex: currentHistoryIndex.value,
+      timestamp: Date.now(),
+    }
+    localforage.setItem('svg-editor-history', data)
+  } catch {
+    // 静默处理存储失败
+  }
+})
+
+// 从本地存储恢复历史记录
+export const restoreFromStorage = async (): Promise<boolean> => {
+  try {
+    const data = await localforage.getItem<{
+      items: HistoryItem[]
+      currentIndex: number
+      timestamp: number
+    }>('svg-editor-history')
+
+    if (data) {
+      if (data.items && Array.isArray(data.items)) {
+        historyItems.value = data.items
+        currentHistoryIndex.value = data.currentIndex ?? -1
+        return true
+      }
+    }
+    return false
+  } catch {
+    return false
   }
 }
