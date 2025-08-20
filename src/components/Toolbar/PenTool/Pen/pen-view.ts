@@ -20,7 +20,7 @@ import type {
   ModifierKeys,
   HoverPreviewPoint,
   HoveredPathIndex,
-} from '../types'
+} from './types'
 
 /** Konva 形状集合类型 */
 export interface PenViewShapes {
@@ -510,14 +510,8 @@ export function updateControlGrips(
       const shouldShow =
         point.type === 'C' && (selectedPointIndex === null || selectedPointIndex === index)
       if (shouldShow) {
-        createControlVisualization(
-          shapes,
-          point,
-          index,
-          true,
-          handlesSymmetryMode,
-          onControlDragMove
-        )
+        const effectiveMode = point.handlesSymmetryMode ?? handlesSymmetryMode
+        createControlVisualization(shapes, point, index, true, effectiveMode, onControlDragMove)
       }
     })
   }
@@ -528,12 +522,13 @@ export function updateControlGrips(
     const lastPoint = points[lastIndex]
     // 支持任何有控制柄的点类型（包括M类型的点，因为拖拽时会添加控制柄）
     if (lastPoint.cp1 || lastPoint.cp2) {
+      const effectiveMode = lastPoint.handlesSymmetryMode ?? handlesSymmetryMode
       createControlVisualization(
         shapes,
         lastPoint,
         lastIndex,
         false,
-        handlesSymmetryMode,
+        effectiveMode,
         onControlDragMove
       )
     }

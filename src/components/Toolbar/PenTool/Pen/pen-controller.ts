@@ -337,12 +337,15 @@ function handleEditModeMouseMove(ctx: PenContext, pos: { x: number; y: number },
       cmd: evt?.metaKey || evt?.ctrlKey || false,
     }
 
+    const anchorPoint = ctx.pathPoints.value[dragState.pointIndex]
+    const pointSymmetryMode = anchorPoint?.handlesSymmetryMode ?? ctx.handlesSymmetryMode.value
+
     updateControlPosition(
       ctx,
       dragState.pointIndex,
       dragState.controlType,
       pos,
-      ctx.handlesSymmetryMode.value,
+      pointSymmetryMode,
       modifierKeys
     )
   }

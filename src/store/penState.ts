@@ -63,6 +63,17 @@ export const setPenHandlesSymmetryMode = (mode: HandlesSymmetryMode | string) =>
   }
 }
 
+// 优先设置选中点/指定点的对称模式；如果外部未选中点，请调用 setPenHandlesSymmetryMode 以更新全局默认
+export const penSetPointHandlesSymmetryMode = (
+  mode: HandlesSymmetryMode | string,
+  pointIndex?: number
+) => {
+  const v = mode as HandlesSymmetryMode
+  if (v === 'full' || v === 'angle' || v === 'length' || v === 'independent') {
+    currentPenInstance?.setPointHandlesSymmetryMode?.(v, pointIndex)
+  }
+}
+
 export const penNewPath = () => currentPenInstance?.newPath?.()
 export const penToggleMode = () => currentPenInstance?.toggleMode?.()
 export const penDeleteSelectedNode = () => currentPenInstance?.deleteSelectedNode?.()

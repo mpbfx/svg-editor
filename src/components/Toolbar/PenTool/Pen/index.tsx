@@ -1021,6 +1021,24 @@ export default class PenTool extends Component<PenToolProps> {
     controllerClearPath(this.createContext())
   }
 
+  /** 设置选中点或指定点的控制柄对称模式；无选中则更新全局默认 */
+  private applyPointHandlesSymmetryMode(mode: HandlesSymmetryMode, pointIndex?: number) {
+    const idx = typeof pointIndex === 'number' ? pointIndex : this.selectedPointIndex.value
+    if (idx == null || idx < 0 || idx >= this.pathPoints.value.length) {
+      this.handlesSymmetryMode.value = mode
+      return
+    }
+    const points = this.pathPoints.value
+    const updated = [...points]
+    const anchor = updated[idx]
+    updated[idx] = {
+      ...anchor,
+      handlesSymmetryMode: mode,
+    }
+    this.pathPoints.value = updated
+    this.updateVisualization()
+  }
+
   // 已完成路径载入
 
   // 节点编辑功能
@@ -1059,6 +1077,11 @@ export default class PenTool extends Component<PenToolProps> {
     }
     this.updateHighlightPath()
     this.updateVisualization()
+  }
+
+  /** 公开：设置选中点或指定点的控制柄对称模式（供 store/属性面板调用） */
+  public setPointHandlesSymmetryMode(mode: HandlesSymmetryMode, pointIndex?: number) {
+    this.applyPointHandlesSymmetryMode(mode, pointIndex)
   }
 
   /** 派发更新事件 */
