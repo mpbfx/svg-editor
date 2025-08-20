@@ -177,7 +177,6 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
   private addRandomShapeHandler: ((e: CustomEvent) => void) | null = null
   private removeBooleanResultHandler: ((e: CustomEvent) => void) | null = null
   private nodeMap: Map<string, Konva.Shape> = new Map()
-  private removeBooleanResultHandler: ((e: CustomEvent) => void) | null = null
   private toggleGoldenRatioHandler: ((e: CustomEvent) => void) | null = null
   // 节流控制相关
   private throttleTimeouts: Map<string, number> = new Map()
