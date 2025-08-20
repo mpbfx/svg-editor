@@ -163,6 +163,19 @@ export default class App extends Component<AppState> {
               >
                 获取选中图形数据
               </button>
+                <button
+                  onClick={() => {
+                    const closed = Path.closeOpenPath();
+                    if (closed) {
+                      alert('已自动闭合为多边形！');
+                    } else {
+                      alert('当前图形已闭合或无选中路径');
+                    }
+                  }}
+                  className="bg-yellow-500 text-white px-4 py-2 rounded hover:bg-yellow-600 transition"
+                >
+                  自动闭合为多边形
+                </button>
               <button
                 onClick={() => {
                   const success = Path.updateSelectedData({
@@ -180,7 +193,7 @@ export default class App extends Component<AppState> {
               id="container"
               ref={el => {
                 if (el && !this.stage) {
-                  this.initKonva(el)
+                  this.initKonva(el as HTMLDivElement)
                 }
               }}
               className="w-[1000px] h-[500px] bg-gray-50 border border-gray-300 mx-auto mt-4 cursor-default"
