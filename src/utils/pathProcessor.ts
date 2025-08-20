@@ -3,6 +3,7 @@
  * 负责路径的预处理、验证和优化
  * 基于 Omi 框架规范
  */
+import { recordPerf } from '@/utils/localPerf'
 
 export interface PathCommand {
   command: string
@@ -28,6 +29,7 @@ export class PathProcessor {
    * @returns 处理结果
    */
   static processPath(pathData: string): PathProcessResult {
+    const startTime = performance.now()
     console.log('🔍 开始处理路径数据:', pathData)
 
     const result: PathProcessResult = {
@@ -69,6 +71,14 @@ export class PathProcessor {
       result.errors.push(`路径处理异常: ${error?.message || '未知错误'}`)
       console.error('❌ 路径处理异常:', error)
     }
+
+    const duration = performance.now() - startTime
+    recordPerf('algo.path.process', duration, {
+      path_len: pathData?.length || 0,
+      warnings: result.warnings.length,
+      errors: result.errors.length,
+      processed: result.processed,
+    })
 
     return result
   }
@@ -428,6 +438,7 @@ export class PathProcessor {
     hasUnclosedPath: boolean
     unclosedDistance?: number
   } {
+    const startTime = performance.now()
     const errors: string[] = []
     let hasUnclosedPath = false
     let unclosedDistance: number | undefined
@@ -467,6 +478,14 @@ export class PathProcessor {
     } catch (error: unknown) {
       errors.push(`路径解析异常: ${error?.message || '未知错误'}`)
     }
+
+    const duration = performance.now() - startTime
+    recordPerf('algo.path.validate', duration, {
+      path_len: pathData?.length || 0,
+      errors: errors.length,
+      hasUnclosedPath,
+      unclosedDistance,
+    })
 
     return {
       valid: errors.length === 0,

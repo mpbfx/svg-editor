@@ -2,6 +2,7 @@ import { tag, Component } from 'omi'
 
 import cssString from '@/components/toolbar/MoveTool/MoveTool.css?raw'
 import { toolbarState, LocalToolType } from '@/components/toolbar/ToolbarState'
+import { recordPerf } from '@/utils/localPerf'
 
 interface MoveToolState {
   isActive: boolean
@@ -37,11 +38,19 @@ export default class MoveTool extends Component<Record<string, never>, MoveToolS
   handleClick = () => {
     const newTool = this.state.isActive ? null : 'move'
     toolbarState.setActiveTool(newTool)
+    const startTime = performance.now()
     const event = new CustomEvent('tool-changed', {
       detail: { tool: newTool },
       bubbles: true,
     })
     document.dispatchEvent(event)
+    requestAnimationFrame(() => {
+      const duration = performance.now() - startTime
+      recordPerf('interaction.tool.switch', duration, {
+        from: this.state.isActive ? 'move' : 'other',
+        to: this.state.isActive ? 'other' : 'move',
+      })
+    })
   }
 
   handleDropdownClick = (e: Event) => {
