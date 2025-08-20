@@ -1,13 +1,15 @@
 import Konva from 'konva'
 import { tag, Component, effect } from 'omi'
 
+import Group from '../ShapeCanvas/Group/group'
 import Path from '../ShapeCanvas/Path/path'
 
 import type { ElementData } from '@/store/types'
 
 import cssString from '@/components/canvas/Canvas.css?raw'
 import { elements, updateElement } from '@/store'
-import { setSelectedElements } from '@/store/shapesState'
+import { allElements } from '@/store/shapesState'
+import { setSelectedElements, allElements } from '@/store/shapesState'
 import { createBooleanResultTransformer } from '@/utils/boolean-ops/booleanResultTransformer'
 
 interface Shape {
@@ -736,6 +738,10 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     // 初始化 Path 模块
     Path.setup(this.layer, this.transformer, this.stage)
 
+    this.group = new Group(this.stage, this.layer, this.transformer)
+    // this.on('group-selected', this.group.groupSelected(this.transformer.nodes()))
+    // this.on('ungroup', this.group.ungroup(this.transformer.nodes()))
+
     // 添加鼠标事件监听器
     this.stage.on('mousedown', this.handleKonvaMouseDown)
 
@@ -944,7 +950,14 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       return
     }
   }
-
+  groupSelected() {
+    this.group.groupSelected(this.transformer.nodes())
+    allElements.value = this.stage.children[1].children.filter((child, index) => index >= 8)
+  }
+  ungroup() {
+    this.group.ungroup(this.transformer.nodes())
+    allElements.value = this.stage.children[1].children.filter((child, index) => index >= 8)
+  }
   /**
    * 约束变换：最小尺寸限制和Shift键保持比例
    */
@@ -2283,6 +2296,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       const container = (this as ComponentWithShadowRoot).shadowRoot?.querySelector('#container')
       if (container) {
         this.initKonva(container)
+        // this.on('group-selected', (nodes: Konva.Node[]) => this.group.groupSelected(nodes))
       }
 
       this.setupEventListeners()
