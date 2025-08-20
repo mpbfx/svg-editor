@@ -19,6 +19,7 @@ export interface Transform {
   rotation: number
   scaleX: number
   scaleY: number
+  offset?: number
 }
 
 // 元素类型
