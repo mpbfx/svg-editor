@@ -1,8 +1,8 @@
 import { tag, Component, createRef } from 'omi'
 
+import '../canvas/Canvas'
 import { setRightPanel } from '@/store'
 import { allElements } from '@/store/shapesState'
-import '../canvas/Canvas'
 import '@/components/panels/LayerPanel/LayerPanel'
 
 interface LayoutState {
@@ -10,17 +10,24 @@ interface LayoutState {
 }
 
 @tag('svg-layout')
-export default class Layout extends Component<Record<string, never>, LayoutState> {
+export default class Layout extends (Component as any) {
   state: LayoutState = {
     activePanel: 'properties',
   }
   canvasRef = createRef()
-  override render() {
+
+  handlePanelChange = (panel: LayoutState['activePanel']) => {
+    this.state.activePanel = panel
+    this.update()
+    setRightPanel(panel) // 合并 feature 的全局 store 调用
+  }
+
+  render() {
     return (
       <div style="display: flex; flex-direction: column; min-height: 100vh;">
         {/* 顶部区域 */}
-        <header style="background-color:rgb(52, 88, 129); color: white; padding: 0.8rem; display: flex; align-items: center;">
-          <h1 style="margin: 0; display: flex; align-items: center; font-size: 1.5rem; font-weight: 700; background: linear-gradient(135deg, #ffffff, #e3f2fd); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; text-shadow: 0 2px 4px rgba(0,0,0,0.3); letter-spacing: 0.5px;">
+        <header style="background-color:rgb(52, 88, 129); color: white; padding: 0.8rem; display: flex; align-items: center; justify-content: space-between;">
+          <h1 style="margin: 0; display: flex; align-items: center; font-size: 1.5rem; font-weight: 700; background: linear-gradient(135deg, #ffffff, #e3f2fd); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; text-shadow: 0 1px 2px rgba(0,0,0,0.2); letter-spacing: 0.5px;">
             ✨ SVG 编辑器
           </h1>
         </header>
@@ -46,10 +53,7 @@ export default class Layout extends Component<Record<string, never>, LayoutState
                 }; font-size: 13px; font-weight: 500; cursor: pointer; border-bottom: 2px solid ${
                   this.state.activePanel === 'properties' ? '#3b82f6' : 'transparent'
                 }; transition: all 0.15s ease;`}
-                onClick={() => {
-                  this.setState({ activePanel: 'properties' })
-                  setRightPanel('properties')
-                }}
+                onClick={() => this.handlePanelChange('properties')}
               >
                 ⚙️ 属性
               </button>
@@ -61,10 +65,7 @@ export default class Layout extends Component<Record<string, never>, LayoutState
                 }; font-size: 13px; font-weight: 500; cursor: pointer; border-bottom: 2px solid ${
                   this.state.activePanel === 'import-export' ? '#3b82f6' : 'transparent'
                 }; transition: all 0.15s ease;`}
-                onClick={() => {
-                  this.setState({ activePanel: 'import-export' })
-                  setRightPanel('import-export')
-                }}
+                onClick={() => this.handlePanelChange('import-export')}
               >
                 📁 导入导出
               </button>
@@ -76,10 +77,7 @@ export default class Layout extends Component<Record<string, never>, LayoutState
                 }; font-size: 13px; font-weight: 500; cursor: pointer; border-bottom: 2px solid ${
                   this.state.activePanel === 'boolean-ops' ? '#3b82f6' : 'transparent'
                 }; transition: all 0.15s ease;`}
-                onClick={() => {
-                  this.setState({ activePanel: 'boolean-ops' })
-                  setRightPanel('boolean-ops')
-                }}
+                onClick={() => this.handlePanelChange('boolean-ops')}
               >
                 🔧 布尔运算
               </button>
@@ -119,6 +117,7 @@ export default class Layout extends Component<Record<string, never>, LayoutState
             </div>
           </aside>
         </main>
+        <perf-panel />
       </div>
     )
   }
