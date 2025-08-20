@@ -1,14 +1,9 @@
 import { tag, Component, effect } from 'omi'
 
-import './LayerPanel'
 import cssString from './PropertyPanel.css?raw'
 
 import group from '@/components/ShapeCanvas/Group/group'
 import Path, { PathData } from '@/components/ShapeCanvas/Path/path'
-
-import { allElements } from '@/store/shapesState'
-import { transformerSelectedShape } from '@/store/transformerState'
-
 import {
   penPathPoints,
   penCompletedPaths,
@@ -30,13 +25,13 @@ import {
   penToggleMode,
   activeTool as globalActiveTool,
 } from '@/store'
+import { transformerSelectedShape } from '@/store/transformerState'
 
 interface Shape {
   id: string | number
   type: string
   [key: string]: string | number | boolean | undefined
 }
-
 
 interface PropertyPanelState {
   selectedShape: Shape | PathData | null
@@ -372,38 +367,38 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
   override render() {
     const isPenActive = globalActiveTool.value === 'pen'
     return (
-
-     <div>
-      <div class="property-panel border-l border-gray-200 bg-white w-80 flex flex-col h-full">
-        <div class="flex-1 overflow-y-auto">
-          {/* 图形属性 */}
-          <div class="properties-section border-b border-gray-100 pb-4">
-            {this.state.selectedShape ? this.renderShapeProperties() : this.renderCanvasSettings()}
-          </div>
-          {/* 测试按钮 */}
-          {this.renderTextButton()}
-          {/* 图层面板（始终显示在下方） */}
-          <div class="layers-section mt-2 pt-2">
+      <div>
+        <div class="property-panel border-l border-gray-200 bg-white w-80 flex flex-col h-full">
+          <div class="flex-1 overflow-y-auto">
+            {/* 图形属性 */}
+            {/* <div class="properties-section border-b border-gray-100 pb-4">
+              {this.state.selectedShape
+                ? this.renderShapeProperties()
+                : this.renderCanvasSettings()}
+            </div> */}
+            {/* 测试按钮 */}
+            {this.renderTextButton()}
+            {/* 图层面板（始终显示在下方） */}
+            {/* <div class="layers-section mt-2 pt-2">
             <layer-panel
               layers={allElements.value}
               onLayerSelect={this.handleLayerSelect}
               onLayerToggleVisibility={this.handleLayerToggleVisibility}
               onLayerToggleLock={this.handleLayerToggleLock}
-            />
+            /> */}
           </div>
         </div>
 
-      <div class="property-panel">
-        <div class="panel-content">
-          {isPenActive
-            ? this.renderPenProperties()
-            : this.state.selectedShape
-            ? this.renderShapeProperties()
-            : this.renderCanvasSettings()}
-
+        <div class="property-panel">
+          <div class="panel-content">
+            {isPenActive
+              ? this.renderPenProperties()
+              : this.state.selectedShape
+              ? this.renderShapeProperties()
+              : this.renderCanvasSettings()}
+          </div>
         </div>
       </div>
-     </div>
     )
   }
 

@@ -1,7 +1,6 @@
 // components/Path.ts
 import Konva from 'konva'
 
-
 import { allElements } from '@/store'
 // 定义图形结构
 
@@ -19,7 +18,6 @@ interface Shape {
   locked?: boolean // 是否锁定
   visible?: boolean
 }
-
 
 export interface PathData {
   id: string
@@ -469,8 +467,6 @@ export class Path {
           .setAttr('locked', shape.locked === true) // ✅ 确保属性保留
           .setAttr('visible', shape.visible)
 
-
-
         this.bindEvents(previewPath)
         this.transformer?.nodes([previewPath])
         this.selectedShape = previewPath // ✅ 创建后自动设为选中
@@ -489,9 +485,7 @@ export class Path {
         this.stage!.container().style.cursor = 'default'
         document.body.style.cursor = 'default'
         this.currentTool = 'select'
-        allElements.value = this.stage.children[0].children.filter(
-          (child, index, array) => index !== 0
-        )
+        allElements.value = this.stage.children[1].children.filter((child, index) => index >= 8)
       }
 
       this.stage!.on('mousemove', handleMouseMove)
@@ -504,7 +498,6 @@ export class Path {
   }
 
   private static bindEvents(path: Konva.Path) {
-
     path.off('dragstart dragmove transform')
 
     // 开始拖拽时，若未被选中，则通知 Canvas 进行选择并附加 Transformer
@@ -517,7 +510,6 @@ export class Path {
         document.dispatchEvent(evt)
       }
     })
-
 
     // 拖拽更新历史：start 记录 before，end 记录 after
     path.on('dragstart', () => {
@@ -692,7 +684,6 @@ export class Path {
     this.selectedShape = shape
     this.emitSelectionChange()
   }
-
 }
 
 export default Path
