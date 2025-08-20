@@ -83,15 +83,14 @@ export default class Group {
     const rect = this.selectionRect.getClientRect()
     const nodesToSelect: Konva.Node[] = []
     // console.log(this.stage.children[0].children)
-    const children = this.stage.children[0].children
+    const children = this.stage.children[1].children
     const realNodes = children
       .filter(child => child.id() !== 'selection-rectangle') // 排除 selectionRect
-      .filter((child, index, array) => index !== 0) // 排除数组的第一个元素
+      .filter((child, index) => index >= 9)
     realNodes.forEach(shape => {
       if (shape.getAttr('locked') === true) {
         return
       }
-
       const shapeRect = shape.getClientRect()
       if (Konva.Util.haveIntersection(rect, shapeRect)) {
         nodesToSelect.push(shape)

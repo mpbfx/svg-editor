@@ -7,12 +7,9 @@ import Path from '../ShapeCanvas/Path/path'
 import type { ElementData } from '@/store/types'
 
 import cssString from '@/components/canvas/Canvas.css?raw'
-
-import { allElements } from '@/store/shapesState'
-=======
 import { elements, updateElement } from '@/store'
+import { allElements } from '@/store/shapesState'
 import { setSelectedElements, allElements } from '@/store/shapesState'
-
 import { createBooleanResultTransformer } from '@/utils/boolean-ops/booleanResultTransformer'
 
 interface Shape {
@@ -745,7 +742,6 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     // this.on('group-selected', this.group.groupSelected(this.transformer.nodes()))
     // this.on('ungroup', this.group.ungroup(this.transformer.nodes()))
 
-
     // 添加鼠标事件监听器
     this.stage.on('mousedown', this.handleKonvaMouseDown)
 
@@ -754,7 +750,6 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
     // 添加导航快捷键
     this.setupNavigationShortcuts()
-
 
     this.layer.draw()
     // 通知如钢笔画布已就绪
@@ -957,11 +952,11 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
   }
   groupSelected() {
     this.group.groupSelected(this.transformer.nodes())
-    allElements.value = this.stage.children[0].children.filter((child, index, array) => index !== 0)
+    allElements.value = this.stage.children[1].children.filter((child, index) => index >= 8)
   }
   ungroup() {
     this.group.ungroup(this.transformer.nodes())
-    allElements.value = this.stage.children[0].children.filter((child, index, array) => index !== 0)
+    allElements.value = this.stage.children[1].children.filter((child, index) => index >= 8)
   }
   /**
    * 约束变换：最小尺寸限制和Shift键保持比例
