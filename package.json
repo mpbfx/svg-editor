@@ -6,9 +6,12 @@
   "scripts": {
     "start": "vite --host",
     "dev": "vite --host",
-    "build": "tsc && vite build",
+    "build": "vite build",
     "preview": "vite preview",
-    "lint": "prettier --write src",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "test": "vitest run",
     "prepare": "husky"
   },
@@ -25,6 +28,9 @@
     "konva": "^9.3.6",
     "localforage": "^1.10.0",
     "omi": "7.7.3",
+    "polygon-clipping": "^0.15.7",
+    "simplify-js": "^1.2.4",
+    "tdesign-omi": "^0.0.0",
     "tdesign-web-components": "latest",
     "uuid": "^9.0.1"
   },

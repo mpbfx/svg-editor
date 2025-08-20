@@ -1,7 +1,7 @@
-import tailwindcss from 'tailwindcss'
 import autoprefixer from 'autoprefixer'
+import tailwindcss from 'tailwindcss'
 
-const postcssDarkModeHost = (opts = {}) => {
+const postcssDarkModeHost = (_opts = {}) => {
   // Work with options here
   return {
     postcssPlugin: 'postcssDarkModeHost',

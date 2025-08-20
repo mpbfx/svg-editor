@@ -23,13 +23,15 @@ export interface Transform {
 
 // 元素类型
 export type ElementType = 'rectangle' | 'circle' | 'line' | 'text' | 'path' | 'group' | 'image'
-
+export type Primitive = string | number | boolean
+export type AttrValue = Primitive | Primitive[] // 允许数组（如 points:number[]）
+export type StyleValue = Primitive // 样式依然是标量
 export interface ElementData {
   id: string
   type: ElementType
   name?: string
-  attrs: Record<string, string | number | boolean>
-  style: Record<string, string | number | boolean>
+  attrs: Record<string, AttrValue>
+  style: Record<string, StyleValue>
   transform: Transform
   children?: ElementData[]
   parentId?: string
@@ -85,6 +87,11 @@ export interface HistoryItem {
     elements: ElementData[]
     selectedElementIds: string[]
     layers: LayerData[]
+    // 画布中的布尔运算结果（用于撤销/重做）
+    booleanResults?: Array<{
+      id: string
+      pathData: string
+    }>
   }
 }
 
