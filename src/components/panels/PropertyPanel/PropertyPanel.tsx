@@ -295,6 +295,22 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
     return (
       <div class="properties-container">
         <div class="property-group">
+          <div class="property-row">
+            <button
+              class="action-button"
+              style={{ background: '#facc15', color: '#333', marginBottom: 8 }}
+              onClick={() => {
+                const closed = Path.closeOpenPath?.();
+                if (closed) {
+                  alert('已自动闭合为多边形！');
+                } else {
+                  alert('当前图形已闭合或无选中路径');
+                }
+              }}
+            >
+              自动闭合为多边形
+            </button>
+          </div>
           <div class="group-title">位置和大小</div>
           <div class="property-row">
             <div class="property-item">

@@ -1,5 +1,6 @@
 // components/Path.ts
 import Konva from 'konva'
+import { toInt32ShapeObject } from '@/utils/fixedPoint'
 
 interface Shape {
   id: string
@@ -32,6 +33,25 @@ export interface PathData {
 }
 
 export class Path {
+  /**
+   * 自动将当前选中的开放路径闭合为 polygon
+   * 仅处理 SVG path data 以 M/L/C/Q/A 等开头、结尾不是 Z/z 的情况
+   */
+  static closeOpenPath(): boolean {
+    if (!this.selectedShape) return false;
+    const shape = this.selectedShape;
+    let d = shape.data();
+    if (!d) return false;
+    // 判断是否已闭合（以 Z/z 结尾）
+    const isClosed = /[zZ]\s*$/.test(d);
+    if (isClosed) return false;
+    // 自动闭合：在 path data 末尾加 Z
+    d = d.trim() + ' Z';
+    shape.data(d);
+    shape.getLayer()?.batchDraw();
+    this.emitDataChange();
+    return true;
+  }
   private static layer: Konva.Layer | null = null
   private static transformer: Konva.Transformer | null = null
   private static stage: Konva.Stage | null = null
@@ -260,7 +280,7 @@ export class Path {
     const scaleY = shape.scaleY()
 
     // 根据原始 path 尺寸（宽60，高52）计算实际宽高
-    return {
+    const raw = {
       id: shape.id() || shape._id.toString(), // 防止无id
       x: shape.x(),
       y: shape.y(),
@@ -269,56 +289,41 @@ export class Path {
       rotation: shape.rotation(),
       scaleX: scaleX,
       scaleY: scaleY,
-
-      // Konva 的 fill/stroke 可能为 string 或 CanvasGradient
       fill: (shape.fill() as unknown as string | CanvasGradient) || '',
       stroke: (shape.stroke() as unknown as string | CanvasGradient) || '',
       strokeWidth: shape.strokeWidth(),
       opacity: shape.opacity(),
-      data: shape.data(), // 返回 SVG path d 属性
+      data: shape.data(),
     }
+    return toInt32ShapeObject(raw)
   }
   static updateSelectedData(updates: Partial<PathData>): boolean {
-    if (!this.selectedShape) {
-      // console.warn('❌ 没有选中任何图形，无法更新')
-      return false
-    }
-
+    if (!this.selectedShape) return false
     const shape = this.selectedShape
-
+    // 先整数化
+    const intUpdates = toInt32ShapeObject(updates)
     // 执行更新（只更新传入的字段）
-    if (updates.x !== undefined) shape.x(updates.x)
-    if (updates.y !== undefined) shape.y(updates.y)
-    if (updates.rotation !== undefined) shape.rotation(updates.rotation)
-    if (updates.fill !== undefined) shape.fill(updates.fill)
-    if (updates.stroke !== undefined) shape.stroke(updates.stroke)
-    if (updates.strokeWidth !== undefined) shape.strokeWidth(updates.strokeWidth)
-    if (updates.opacity !== undefined) shape.opacity(updates.opacity)
-
-    // 特别注意：width / height 是通过 scaleX/scaleY 控制的
-    // 原始 path 宽60 高52，所以我们要反推 scale
-    if (updates.width !== undefined && typeof updates.width === 'number') {
+    if (intUpdates.x !== undefined) shape.x(intUpdates.x)
+    if (intUpdates.y !== undefined) shape.y(intUpdates.y)
+    if (intUpdates.rotation !== undefined) shape.rotation(intUpdates.rotation)
+    if (intUpdates.fill !== undefined) shape.fill(intUpdates.fill)
+    if (intUpdates.stroke !== undefined) shape.stroke(intUpdates.stroke)
+    if (intUpdates.strokeWidth !== undefined) shape.strokeWidth(intUpdates.strokeWidth)
+    if (intUpdates.opacity !== undefined) shape.opacity(intUpdates.opacity)
+    if (intUpdates.width !== undefined && typeof intUpdates.width === 'number') {
       const originalWidth = 60
       const currentScaleX = shape.scaleX()
-      const newScaleX = (currentScaleX < 0 ? -1 : 1) * (updates.width / originalWidth)
+      const newScaleX = (currentScaleX < 0 ? -1 : 1) * (intUpdates.width / originalWidth)
       shape.scaleX(newScaleX)
     }
-    if (updates.height !== undefined && typeof updates.height === 'number') {
+    if (intUpdates.height !== undefined && typeof intUpdates.height === 'number') {
       const originalHeight = 52
       const currentScaleY = shape.scaleY()
-      const newScaleY = (currentScaleY < 0 ? -1 : 1) * (updates.height / originalHeight)
+      const newScaleY = (currentScaleY < 0 ? -1 : 1) * (intUpdates.height / originalHeight)
       shape.scaleY(newScaleY)
     }
-
-    // 如果更新了 data（SVG路径），支持动态修改形状
-    if (updates.data !== undefined) {
-      shape.data(updates.data)
-    }
-
-    // 触发重绘
+    if (intUpdates.data !== undefined) shape.data(intUpdates.data)
     shape.getLayer()?.batchDraw()
-
-    // console.log('✅ 图形已更新:', updates)
     this.emitDataChange()
     return true
   }

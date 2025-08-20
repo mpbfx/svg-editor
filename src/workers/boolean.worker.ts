@@ -10,6 +10,7 @@
 
 // 阶段1集成：导入 Clipper Runner
 import { clipperRunner } from '../core/algorithms/engines/clipper-runner.js'
+import { toInt32ShapeObject } from '@/utils/fixedPoint'
 
 // 简化的类型定义，避免复杂的模块导入
 interface PathSegment {
@@ -58,6 +59,9 @@ class MockBooleanOps {
     mode: string
   ) {
     console.log('🔄 Mock 布尔运算开始:', { operation, mode })
+    // 定点整数化输入
+    const intA = toInt32ShapeObject(pathA)
+    const intB = toInt32ShapeObject(pathB)
 
     // 模拟计算时间
     await new Promise(resolve => setTimeout(resolve, 100))
@@ -66,20 +70,22 @@ class MockBooleanOps {
     let result
     switch (operation) {
       case 'union':
-        result = this.createMockUnionResult(pathA, pathB)
+      result = this.createMockUnionResult(intA, intB)
         break
       case 'intersection':
-        result = this.createMockIntersectionResult(pathA, pathB)
+      result = this.createMockIntersectionResult(intA, intB)
         break
       case 'difference':
-        result = this.createMockDifferenceResult(pathA, pathB)
+      result = this.createMockDifferenceResult(intA, intB)
         break
       case 'exclusion':
-        result = this.createMockExclusionResult(pathA, pathB)
+      result = this.createMockExclusionResult(intA, intB)
         break
       default:
-        result = this.createMockUnionResult(pathA, pathB)
+      result = this.createMockUnionResult(intA, intB)
     }
+    // 定点整数化输出
+    return toInt32ShapeObject(result)
 
     console.log('✅ Mock 布尔运算完成')
     return result
