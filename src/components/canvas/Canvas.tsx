@@ -2394,6 +2394,18 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     children.forEach(child => {
       if (child === this.transformer) return // 跳过transformer
 
+      // 若节点被钢笔编辑流程显式隐藏，不参与虚拟化切换
+      const penEditingHidden = child.getAttr('penEditingHidden')
+      if (penEditingHidden === true) {
+        return
+      }
+
+      // 钢笔工具覆盖图形（预览线/点/高亮/控制柄等）不参与虚拟化切换
+      const isPenOverlay = child.getAttr('penOverlay')
+      if (isPenOverlay === true) {
+        return
+      }
+
       const shouldBeVisible = this.isNodeInViewport(child)
       if (child.visible() !== shouldBeVisible) {
         child.visible(shouldBeVisible)
