@@ -42,6 +42,7 @@ export default class Toolbar extends Component<Record<string, never>, ToolbarSta
             <pen-tool></pen-tool>
             <shapes-tool></shapes-tool>
             <text-tool></text-tool>
+            <offset-tool></offset-tool>
           </div>
         </div>
       </div>

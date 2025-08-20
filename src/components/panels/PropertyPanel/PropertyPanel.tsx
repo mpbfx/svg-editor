@@ -41,6 +41,7 @@ interface PropertyPanelState {
     selectedPointIndex: number | null
     isDrawing: boolean
     strokeWidth: number
+    offset: number
     dashPreset: 'solid' | 'dashed' | 'dotted'
     handlesSymmetryMode: 'full' | 'angle' | 'length' | 'independent'
   } | null
@@ -68,6 +69,7 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
         selectedPointIndex: penSelectedPointIndex.value,
         isDrawing: penIsDrawing.value,
         strokeWidth: penStrokeWidth.value,
+        offset: 0, // 添加默认offset值
         dashPreset: penDashPreset.value,
         handlesSymmetryMode: penHandlesSymmetryMode.value,
       }
@@ -104,11 +106,17 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
       stroke: typeof data.stroke === 'string' ? data.stroke : '#000000',
       strokeWidth: Number.isFinite(data.strokeWidth) ? data.strokeWidth : 1,
       opacity: Number.isFinite(data.opacity) ? data.opacity : 1,
+      offset: Number.isFinite(data.offset) ? data.offset : 0,
     }
   }
 
   private handleNumberInput =
-    (key: keyof Pick<PathData, 'x' | 'y' | 'width' | 'height' | 'rotation' | 'strokeWidth'>) =>
+    (
+      key: keyof Pick<
+        PathData,
+        'x' | 'y' | 'width' | 'height' | 'rotation' | 'strokeWidth' | 'offset'
+      >
+    ) =>
     (e: Event) => {
       const target = e.target as HTMLInputElement
       const value = Number(target.value)
