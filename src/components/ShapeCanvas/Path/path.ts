@@ -36,6 +36,8 @@ export class Path {
   private static transformer: Konva.Transformer | null = null
   private static stage: Konva.Stage | null = null
   private static currentTool: 'draw' | 'select' | null = 'select' // 默认选择模式
+  // 记录是否处于钢笔模式（通过全局 tool-changed 事件同步）
+  private static isPenMode: boolean = false
 
   // ✅ 新增：保存当前选中的图形实例
   private static selectedShape: Konva.Path | null = null
@@ -105,8 +107,25 @@ export class Path {
     // 不再处理点击选择，让 Canvas 统一处理多选逻辑
     // Path 模块只负责同步状态和属性面板更新
 
+    // 同步当前工具，钢笔模式下不应展示 Transformer
+    document.addEventListener('tool-changed', (e: Event) => {
+      const ce = e as CustomEvent<{ tool: string }>
+      const tool = ce?.detail?.tool
+      this.isPenMode = tool === 'pen'
+      if (this.isPenMode && this.transformer) {
+        this.transformer.nodes([])
+        this.transformer.visible(false)
+        this.layer?.batchDraw()
+      } else if (!this.isPenMode && this.transformer) {
+        this.transformer.visible(true)
+        this.layer?.batchDraw()
+      }
+    })
+
     // ✅ 兼容外部（如钢笔/Canvas）触发的选择事件
     document.addEventListener('external-select', (ev: Event) => {
+      // 钢笔模式下忽略外部选择，避免显示选中框
+      if (this.isPenMode) return
       const ce = ev as CustomEvent<{ nodeId: string }>
       const nodeId = ce?.detail?.nodeId
       if (!nodeId || !this.layer || !this.transformer) return
