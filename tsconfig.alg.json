@@ -1,0 +1,19 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true
+  },
+  "include": [
+    "src/core/algorithms/**/*.ts",
+    "src/core/algorithms/**/*.tsx",
+    "src/workers/**/*.ts",
+    "src/workers/**/*.tsx"
+  ],
+  "exclude": [
+    "node_modules",
+    "dist",
+    "build"
+  ]
+}
+
+
