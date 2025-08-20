@@ -27,8 +27,13 @@ export function handleCanvasMouseDown(
   evt: MouseEvent
 ) {
   evt.preventDefault()
-  const pos = ctx.stage?.getPointerPosition()
-  if (!pos) return
+  const stagePos = ctx.stage?.getPointerPosition()
+  if (!stagePos) return
+
+  // 将舞台坐标转换为图层局部坐标，保证与 pathPoints 同一坐标系
+  const pos = ctx.layer
+    ? ctx.layer.getAbsoluteTransform().copy().invert().point(stagePos)
+    : stagePos
 
   if (ctx.mode.value === 'create' || ctx.isDrawing.value) {
     handleCreateModeMouseDown(ctx, pos, evt)
@@ -41,15 +46,20 @@ export function handleCanvasMouseDown(
 export function handleCanvasMouseMove(
   ctx: PenContext,
   _pos: { x: number; y: number },
-  _evt: MouseEvent
+  evt: MouseEvent
 ) {
-  const pos = ctx.stage?.getPointerPosition()
-  if (!pos) return
+  const stagePos = ctx.stage?.getPointerPosition()
+  if (!stagePos) return
+
+  // 转换为图层坐标
+  const pos = ctx.layer
+    ? ctx.layer.getAbsoluteTransform().copy().invert().point(stagePos)
+    : stagePos
 
   if (ctx.mode.value === 'create' || ctx.isDrawing.value) {
     handleCreateModeMouseMove(ctx, pos)
   } else {
-    handleEditModeMouseMove(ctx, pos)
+    handleEditModeMouseMove(ctx, pos, evt)
   }
 
   // 非编辑或正在拖拽/绘制时，清除预览点与悬浮段
@@ -68,8 +78,13 @@ export function handleCanvasMouseUp(
   _pos: { x: number; y: number },
   evt: MouseEvent
 ) {
-  const pos = ctx.stage?.getPointerPosition()
-  if (!pos) return
+  const stagePos = ctx.stage?.getPointerPosition()
+  if (!stagePos) return
+
+  // 转换为图层坐标
+  const pos = ctx.layer
+    ? ctx.layer.getAbsoluteTransform().copy().invert().point(stagePos)
+    : stagePos
 
   if (ctx.mode.value === 'create' || ctx.isDrawing.value) {
     handleCreateModeMouseUp(ctx, pos, evt)
@@ -110,41 +125,62 @@ function handleCreateModeMouseDown(
   if (clickedPointIndex !== -1) {
     if (ctx.isDrawing.value) {
       const lastIndex = points.length - 1
+      const subStartIndex = getCurrentSubpathStartIndex(points)
       if (clickedPointIndex === lastIndex) {
-        // 点击当前点：退出创建模式（结束路径，不闭合）
-        finishPath(ctx)
+        // 点击当前点：结束当前子路径（保持创建模式，不移入完成集合）
+        ctx.isDrawing.value = false
+        if (ctx.shapes?.previewLine) ctx.shapes.previewLine.visible(false)
+        ctx.clearPathHover()
+        ctx.selectedPointIndex.value = null
+        if (ctx.subpathBreakPending) ctx.subpathBreakPending.value = true
+        ctx.requestDraw()
+        ctx.emitPathUpdated()
         return
       }
-      if (clickedPointIndex === 0 && points.length >= 3) {
-        // 点击起点：闭合路径
+      const subpathLength = lastIndex - subStartIndex + 1
+      if (clickedPointIndex === subStartIndex && subpathLength >= 3) {
+        // 点击当前子路径的起点：闭合当前整条路径
         closePath(ctx)
         return
       }
-      if (clickedPointIndex > 0 && points.length >= 3) {
-        // 点击中间点：智能连接到起点并闭合
+      if (clickedPointIndex > subStartIndex && subpathLength >= 3) {
+        // 点击当前子路径中的任意中间点：智能连接到起点并闭合
         closePath(ctx)
         return
       }
-      // 其他情况：结束路径绘制
-      finishPath(ctx)
+      // 其他情况：结束当前子路径
+      ctx.isDrawing.value = false
+      if (ctx.shapes?.previewLine) ctx.shapes.previewLine.visible(false)
+      ctx.clearPathHover()
+      ctx.selectedPointIndex.value = null
+      if (ctx.subpathBreakPending) ctx.subpathBreakPending.value = true
+      ctx.requestDraw()
+      ctx.emitPathUpdated()
       return
     }
   }
 
-  // 点击空白：若已有有效路径，则保存并开启新路径
-  if ((ctx.pathClosed.value || ctx.pathPoints.value.length > 1) && !ctx.isDrawing.value) {
-    // 保存当前路径到已完成路径集合
-    if (ctx.pathPoints.value.length > 0) {
-      ctx.completedPaths.value = [
-        ...ctx.completedPaths.value,
-        { points: [...ctx.pathPoints.value], closed: ctx.pathClosed.value },
-      ]
+  // 点击空白：
+  // 1) 若 ESC 触发了子路径断开，则不开启保存，仅标记被消费
+  // 2) 否则如果已有有效路径且未在绘制，则将当前路径保存到完成集合，并清空以开启新路径
+  if (!ctx.isDrawing.value) {
+    if (ctx.subpathBreakPending?.value) {
+      // 消费标记，仅用于下一次点击
+      ctx.subpathBreakPending.value = false
+      // 不保存到完成集合；保留已存在的 pathPoints（将在下方起点逻辑中自动以 M 开启新子路径）
+    } else if (ctx.pathClosed.value || ctx.pathPoints.value.length > 1) {
+      // 保存当前路径到已完成路径集合
+      if (ctx.pathPoints.value.length > 0) {
+        ctx.completedPaths.value = [
+          ...ctx.completedPaths.value,
+          { points: [...ctx.pathPoints.value], closed: ctx.pathClosed.value },
+        ]
+      }
+      // 清空为新路径
+      ctx.pathPoints.value = []
+      ctx.pathClosed.value = false
+      ctx.selectedPointIndex.value = null
     }
-
-    // 开始新路径：重置当前路径状态
-    ctx.pathPoints.value = []
-    ctx.pathClosed.value = false
-    ctx.selectedPointIndex.value = null
   }
 
   // 隐藏预览线：拖拽创建把手时不显示到下一点的预览
@@ -319,29 +355,49 @@ function handleEditModeMouseUp(ctx: PenContext, _pos: { x: number; y: number }, 
 
 // =============== 辅助检测函数 ===============
 
+/**
+ * 根据图层绝对缩放计算屏幕一致的命中容差（返回图层坐标系下的距离阈值）。
+ * 例如：当图层被缩小到 0.5 时，容差翻倍；当放大到 2 时，容差减半。
+ */
+function getEffectiveClickTolerance(ctx: PenContext): number {
+  const base = ctx.CLICK_TOLERANCE
+  const layer = ctx.layer
+  if (!layer) return base
+  const abs = layer.getAbsoluteTransform()
+  const origin = abs.point({ x: 0, y: 0 })
+  const unitX = abs.point({ x: 1, y: 0 })
+  const unitY = abs.point({ x: 0, y: 1 })
+  const scaleX = Math.hypot(unitX.x - origin.x, unitX.y - origin.y)
+  const scaleY = Math.hypot(unitY.x - origin.x, unitY.y - origin.y)
+  const scale = Math.max(scaleX, scaleY) || 1
+  return base / scale
+}
+
 function findClickedPoint(ctx: PenContext, pos: { x: number; y: number }): number {
   const points = ctx.pathPoints.value
+  const tol = getEffectiveClickTolerance(ctx)
   for (let i = 0; i < points.length; i++) {
     const point = points[i]
     const distance = Math.hypot(pos.x - point.x, pos.y - point.y)
-    if (distance <= ctx.CLICK_TOLERANCE) return i
+    if (distance <= tol) return i
   }
   return -1
 }
 
 function findClickedControl(ctx: PenContext, pos: { x: number; y: number }): ControlInfo | null {
   const points = ctx.pathPoints.value
+  const tol = getEffectiveClickTolerance(ctx)
   for (let i = 0; i < points.length; i++) {
     const point = points[i]
     if (point.cp1) {
       const distance = Math.hypot(pos.x - point.cp1.x, pos.y - point.cp1.y)
-      if (distance <= ctx.CLICK_TOLERANCE) {
+      if (distance <= tol) {
         return { pointIndex: i, controlType: 'cp1' }
       }
     }
     if (point.cp2) {
       const distance = Math.hypot(pos.x - point.cp2.x, pos.y - point.cp2.y)
-      if (distance <= ctx.CLICK_TOLERANCE) {
+      if (distance <= tol) {
         return { pointIndex: i, controlType: 'cp2' }
       }
     }
@@ -435,6 +491,15 @@ function createBezierPreviewPoints(
   ]
 }
 
+/** 获取当前子路径的起点索引（最后一个 M 的位置） */
+function getCurrentSubpathStartIndex(points: PathPoint[]): number {
+  if (points.length === 0) return 0
+  for (let i = points.length - 1; i >= 0; i--) {
+    if (points[i].type === 'M') return i
+  }
+  return 0
+}
+
 function updatePreview(ctx: PenContext, pos: { x: number; y: number }) {
   const points = ctx.pathPoints.value
   if (points.length === 0 || !ctx.isDrawing.value) {
@@ -446,20 +511,22 @@ function updatePreview(ctx: PenContext, pos: { x: number; y: number }) {
   }
 
   const lastPoint = points[points.length - 1]
+  const subStartIndex = getCurrentSubpathStartIndex(points)
 
   if (ctx.shapes?.previewLine) {
     // 检查是否接近起点
+    const tol = getEffectiveClickTolerance(ctx)
     const isClosingHover =
       points.length >= 2 &&
-      Math.hypot(pos.x - points[0].x, pos.y - points[0].y) <= ctx.CLICK_TOLERANCE * 1.5
+      Math.hypot(pos.x - points[subStartIndex].x, pos.y - points[subStartIndex].y) <= tol * 1.5
 
     // 智能连接：检查是否接近任何中间点（索引 > 0），如果是则视为要连接到起点
     let shouldConnectToStart = false
     if (points.length >= 3) {
       const lastIndex = points.length - 1 // 排除当前点（最后一个点）
-      for (let i = 1; i < lastIndex; i++) {
+      for (let i = Math.max(subStartIndex + 1, 1); i < lastIndex; i++) {
         const distance = Math.hypot(pos.x - points[i].x, pos.y - points[i].y)
-        if (distance <= ctx.CLICK_TOLERANCE * 1.5) {
+        if (distance <= tol * 1.5) {
           shouldConnectToStart = true
           break
         }
@@ -468,7 +535,7 @@ function updatePreview(ctx: PenContext, pos: { x: number; y: number }) {
 
     if (isClosingHover || shouldConnectToStart) {
       // 连接到起点（无论是悬停在起点还是中间点）
-      const firstPoint = points[0]
+      const firstPoint = points[subStartIndex]
       const firstControl = computeFirstControl(lastPoint, firstPoint)
       const endControl = firstPoint.cp1
         ? { x: firstPoint.cp1.x, y: firstPoint.cp1.y }
@@ -698,7 +765,9 @@ function addPointAtPosition(ctx: PenContext, previewPoint: HoverPreviewPoint) {
   if (pathIndex === -1) {
     // 在当前编辑路径中添加点
     const currentPoints = [...ctx.pathPoints.value]
-    const { newPoints } = splitCurveSegment(currentPoints, segmentIndex, x, y, t)
+    const isClosingSegment =
+      segmentIndex === currentPoints.length - 1 && ctx.pathClosed.value && currentPoints.length > 2
+    const { newPoints } = splitCurveSegment(currentPoints, segmentIndex, x, y, t, isClosingSegment)
 
     ctx.pathPoints.value = newPoints
 
@@ -708,7 +777,18 @@ function addPointAtPosition(ctx: PenContext, previewPoint: HoverPreviewPoint) {
     // 在已完成路径中添加点
     const completedPaths = [...ctx.completedPaths.value]
     const targetPath = completedPaths[pathIndex]
-    const { newPoints } = splitCurveSegment(targetPath.points, segmentIndex, x, y, t)
+    const isClosingSegment =
+      segmentIndex === targetPath.points.length - 1 &&
+      targetPath.closed &&
+      targetPath.points.length > 2
+    const { newPoints } = splitCurveSegment(
+      targetPath.points,
+      segmentIndex,
+      x,
+      y,
+      t,
+      isClosingSegment
+    )
 
     completedPaths[pathIndex] = {
       ...targetPath,
@@ -1046,10 +1126,22 @@ function handleKeyDown_internal(ctx: PenContext, e: KeyboardEvent) {
       break
 
     case 'Escape':
-      // ESC：退出绘制或清除选择
-      if (ctx.isDrawing.value) {
+      // ESC：在创建模式下结束当前子路径，但不将路径移至完成集合；下一次点击自动以 M 开启新子路径
+      if (ctx.mode.value === 'create') {
         e.preventDefault()
-        finishPath(ctx)
+        if (ctx.isDrawing.value) {
+          // 结束当前子路径，不移动到完成集合
+          ctx.isDrawing.value = false
+          // 隐藏预览线
+          if (ctx.shapes?.previewLine) ctx.shapes.previewLine.visible(false)
+          // 清理预览/悬浮/选择
+          ctx.clearPathHover()
+          ctx.selectedPointIndex.value = null
+          // 标记下一次点击开始新子路径
+          if (ctx.subpathBreakPending) ctx.subpathBreakPending.value = true
+          ctx.requestDraw()
+          ctx.emitPathUpdated()
+        }
       } else if (ctx.mode.value === 'edit') {
         e.preventDefault()
         clearSelection(ctx)
@@ -1115,20 +1207,4 @@ function selectNextPoint(ctx: PenContext, reverse: boolean = false) {
   }
 
   selectPoint(ctx, nextIndex)
-}
-
-/** 进入编辑模式；若无当前路径，载入最后一条已完成路径 */
-function _enterEditMode(ctx: PenContext) {
-  // 若当前没有可编辑的路径，尝试从已完成路径中载入最后一条
-  if (ctx.pathPoints.value.length === 0 && ctx.completedPaths.value.length > 0) {
-    loadCompletedPathForEditing(ctx, ctx.completedPaths.value.length - 1)
-  }
-
-  ctx.mode.value = 'edit'
-  ctx.isDrawing.value = false
-  if (ctx.shapes?.previewLine) {
-    ctx.shapes.previewLine.visible(false)
-  }
-  ctx.updateHighlightPath()
-  ctx.updateVisualization()
 }
