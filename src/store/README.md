@@ -116,20 +116,95 @@ const currentZoom = zoomLevel.value
 Omi Signal 对于数组和对象的“原地修改”（如 `push`, `splice`）**不会自动触发更新**。因此，我们有两种选择，**强烈推荐第一种**。
 
 ```typescript
-// ✅ 最佳实践：始终返回一个新数组（不可变更新），这是最安全、最推荐的方式。
-shapes.value = [...shapes.value, newShape]
-
-// 🟡 可行，但不推荐：如果确实需要原地修改，必须手动调用 .update() 来通知Omi更新。
-shapes.value.push(newShape)
-shapes.update() // 如果忘记调用这句，UI将不会变化！
-
-// ❌ 错误：缺少 .update() 的原地修改
-shapes.value.push(newShape) // UI不会有任何反应
+import { setZoom, addElement } from '@/store'
+setZoom(1.5)
+executeWithHistory('添加矩形', () => {
+  addElement({
+    id: 'rect1',
+    type: 'rectangle',
+    attrs: { width: 200, height: 150 },
+    style: { fill: '#ff0000' },
+    transform: { x: 100, y: 100, rotation: 0, scaleX: 1, scaleY: 1 },
+    layerId: 'default-layer',
+  })
+})
 ```
 
-### 3. **副作用处理**
+**API 参考**
 
-使用effect处理需要响应状态变化的副作用，如与localStorage同步。
+### UI状态 (`uiState.ts`)
+
+#### 状态
+
+- `activeTool: Signal<ToolType>` - 当前选择的工具
+- `zoomLevel: Signal<number>` - 缩放级别
+- `panPosition: Signal<Point>` - 平移位置
+- `canvasSize: Signal<Size>` - 画布尺寸
+- `gridSettings: Signal<GridSettings>` - 网格设置
+
+#### 计算属性
+
+- `zoomPercentage: Computed<string>` - 缩放百分比字符串
+- `viewportTransform: Computed<object>` - 视口变换矩阵
+
+#### 操作函数
+
+- `setActiveTool(toolName: ToolType)` - 设置活动工具
+- `setZoom(level: number)` - 设置缩放级别
+- `zoomIn()` - 放大
+- `zoomOut()` - 缩小
+- `setPan(position: Point)` - 设置平移位置
+- `resetView()` - 重置视图
+- `snapToGrid(point: Point): Point` - 网格吸附
+
+### 图形状态 (`shapesState.ts`)
+
+#### 状态
+
+- `elements: Signal<ElementData[]>` - 所有图形元素
+- `selectedElementIds: Signal<string[]>` - 选中的元素ID
+- `layers: Signal<LayerData[]>` - 图层列表
+
+#### 计算属性
+
+- `selectedElements: Computed<ElementData[]>` - 选中的元素对象
+- `selectionInfo: Computed<object>` - 选择状态信息
+- `elementsStats: Computed<object>` - 元素统计信息
+
+#### 操作函数
+
+- `addElement(element: ElementData)` - 添加元素
+- `deleteElement(elementId: string)` - 删除元素
+- `updateElement(elementId: string, updates: Partial<ElementData>)` - 更新元素
+- `moveElement(elementId: string, x: number, y: number)` - 移动元素
+- `moveElements(elementIds: string[], deltaX: number, deltaY: number)` - 批量移动元素
+- `selectElement(elementId: string)` - 选择元素
+- `clearSelection()` - 清空选择
+- `getElementBounds(elementId: string)` - 获取元素边界框
+- `getSelectionBounds()` - 获取选择边界框
+
+### 历史记录 (`historyState.ts`)
+
+#### 状态
+
+- `historyItems: Signal<HistoryItem[]>` - 历史记录列表
+- `currentHistoryIndex: Signal<number>` - 当前历史记录索引
+
+#### 计算属性
+
+- `historyInfo: Computed<object>` - 历史记录信息
+
+#### 操作函数
+
+- `undo(): boolean` - 撤销操作
+- `redo(): boolean` - 重做操作
+- `addHistoryItem(description: string)` - 添加历史记录
+- `executeWithHistory<T>(description: string, operation: () => T): T` - 执行操作
+- `jumpToHistory(index: number): boolean` - 跳转到指定历史记录
+
+**使用示例**
+
+### 创建图形元素
 
 ```typescript
 import { effect } from 'omi'

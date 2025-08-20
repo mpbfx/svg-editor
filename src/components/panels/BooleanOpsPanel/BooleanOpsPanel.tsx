@@ -18,9 +18,27 @@ import {
   historyInfo,
   elements,
 } from '@/store'
+import { selectedShapes as booleanSelectedShapes } from '@/store/booleanState'
 import { PipelineStats, EvaluationResult } from '@/store/types'
 import { isSimplificationEnabled, simplificationTolerance } from '@/store/uiState'
 import { BooleanOpType, BooleanResult } from '@/types'
+
+// 与 service/booleanOps.ts 中 ExtractedShapeInfo 对齐的轻量类型声明
+type ExtractedShapeInfo = {
+  id: string
+  type: string
+  x: number
+  y: number
+  width?: number
+  height?: number
+  radius?: number
+  radiusX?: number
+  radiusY?: number
+  rotation?: number
+  scaleX?: number
+  scaleY?: number
+  pathData?: string
+}
 
 interface TransformData {
   position: { x: number; y: number }
@@ -46,7 +64,7 @@ interface BooleanOpsPanelState {
   selectedShapeCount: number
   initialized: boolean
   konvaShapes: Map<string, Konva.Shape>
-  selectedShapes: any[] // 添加选中的图形数据数组（已经提取过信息的对象）
+  selectedShapes: any[] // 保存从Canvas提取的选中图形信息（结构化数据）
   lastBooleanResult: BooleanResult | null
   // 变换数据
   currentTransformData: TransformData | null
@@ -1007,6 +1025,84 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
             历史记录: {historyInfo.value.total} 个快照 | 位置: {historyInfo.value.current} /{' '}
             {historyInfo.value.total}
           </div>
+        </div>
+
+        {/* 性能监控显示 */}
+        <div style="background: #fef3c7; border: 1px solid #f59e0b; padding: 12px; border-radius: 8px; margin-bottom: 16px;">
+          <div style="display: flex; align-items: center; margin-bottom: 8px;">
+            <h3 style="font-size: 16px; font-weight: 600; color: #92400e; margin: 0; flex-grow: 1;">
+              ⚡ 性能监控
+            </h3>
+            {this.state.isOperating && (
+              <span style="font-size: 12px; color: #f59e0b; animation: pulse 2s infinite;">
+                🔄 运算中...
+              </span>
+            )}
+          </div>
+
+          {/* 当前操作状态 */}
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px;">
+            <div style="background: white; padding: 6px 8px; border-radius: 4px; border: 1px solid #fbbf24;">
+              <div style="font-size: 11px; color: #92400e; font-weight: 600;">当前状态</div>
+              <div style="font-size: 14px; color: #92400e;">
+                {this.state.isOperating ? '运算中' : '空闲'}
+              </div>
+            </div>
+            <div style="background: white; padding: 6px 8px; border-radius: 4px; border: 1px solid #fbbf24;">
+              <div style="font-size: 11px; color: #92400e; font-weight: 600;">上次耗时</div>
+              <div style="font-size: 14px; color: #92400e;">
+                {this.state.lastOperationDuration !== null
+                  ? `${this.state.lastOperationDuration.toFixed(0)}ms`
+                  : '无数据'}
+              </div>
+            </div>
+          </div>
+
+          {/* 最近操作历史 */}
+          {this.state.operationHistory.length > 0 && (
+            <div style="margin-top: 8px;">
+              <div style="font-size: 12px; color: #92400e; font-weight: 600; margin-bottom: 4px;">
+                最近操作记录:
+              </div>
+              <div style="max-height: 120px; overflow-y: auto; background: white; border-radius: 4px; padding: 6px;">
+                {this.state.operationHistory.slice(0, 5).map((record, index) => {
+                  const timeColor = record.timeout
+                    ? '#dc2626'
+                    : record.duration > 300
+                    ? '#f59e0b'
+                    : '#059669'
+                  const complexityColor =
+                    record.complexityScore && record.complexityScore > 70
+                      ? '#dc2626'
+                      : record.complexityScore && record.complexityScore > 40
+                      ? '#f59e0b'
+                      : '#059669'
+
+                  return (
+                    <div
+                      key={index}
+                      style="display: flex; justify-content: space-between; align-items: center; padding: 2px 0; border-bottom: 1px solid #f3f4f6;"
+                    >
+                      <span style="font-size: 11px; color: #6b7280; flex: 1;">
+                        {record.operation}
+                      </span>
+                      <div style="display: flex; align-items: center; gap: 4px;">
+                        <span style={`font-size: 11px; color: ${timeColor}; font-weight: 500;`}>
+                          {record.duration.toFixed(0)}ms
+                          {record.timeout && ' (超时)'}
+                        </span>
+                        {record.complexityScore !== undefined && (
+                          <span style={`font-size: 10px; color: ${complexityColor};`}>
+                            复杂度: {record.complexityScore.toFixed(0)}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* 性能监控显示 */}
@@ -2159,6 +2255,16 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
   }
 
   override installed() {
+    // 面板安装时，先用全局布尔选择状态初始化一次，避免从其他面板切换进来显示为0
+    const shapes = (booleanSelectedShapes.value as unknown as ExtractedShapeInfo[]) || []
+    this.state.selectedShapes = shapes
+    this.state.selectedShapeCount = shapes.length
+    this.state.canPerformBoolean = shapes.length >= 2
+    if (shapes.length >= 2) {
+      this.state.message = `已选择 ${shapes.length} 个图形，可以进行布尔运算！`
+    }
+    this.update()
+
     // 监听选择状态变化
     this.selectionChangeHandler = (e: CustomEvent) => {
       const { selectedShapes, selectedShapeCount } = e.detail

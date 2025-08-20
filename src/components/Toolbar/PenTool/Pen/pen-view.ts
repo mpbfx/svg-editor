@@ -86,6 +86,8 @@ export function initializeShapes(layer: Konva.Layer, style: PenViewStyle): PenVi
     lineJoin: 'round',
     listening: false,
   })
+  // 标记为钢笔覆盖形状，避免被画布虚拟化逻辑错误切换可见性
+  pathShape.setAttr('penOverlay', true)
   layer.add(pathShape)
 
   // 创建高亮路径（Konva.Path）
@@ -99,6 +101,7 @@ export function initializeShapes(layer: Konva.Layer, style: PenViewStyle): PenVi
     visible: false,
     listening: false,
   })
+  highlightShape.setAttr('penOverlay', true)
   layer.add(highlightShape)
 
   // 创建悬浮高亮路径（Konva.Path）
@@ -112,10 +115,12 @@ export function initializeShapes(layer: Konva.Layer, style: PenViewStyle): PenVi
     visible: false,
     listening: false,
   })
+  hoverHighlightShape.setAttr('penOverlay', true)
   layer.add(hoverHighlightShape)
 
   // 段命中分组（用于段级 hover/命中，保持不可见）
   const segmentHitGroup = new Konva.Group({ listening: true })
+  segmentHitGroup.setAttr('penOverlay', true)
   layer.add(segmentHitGroup)
 
   // 创建悬浮预览点形状，用于在路径段中间显示可添加的预览点
@@ -132,6 +137,7 @@ export function initializeShapes(layer: Konva.Layer, style: PenViewStyle): PenVi
     shadowBlur: 8,
     shadowOpacity: 0.3,
   })
+  hoverPreviewPointShape.setAttr('penOverlay', true)
   layer.add(hoverPreviewPointShape)
 
   // 创建预览线（支持贝塞尔）
@@ -142,11 +148,14 @@ export function initializeShapes(layer: Konva.Layer, style: PenViewStyle): PenVi
     visible: false,
     bezier: false, // 动态设置
   })
+  previewLine.setAttr('penOverlay', true)
   layer.add(previewLine)
 
   // 创建Group管理控制点，提高性能
   const pointGripsGroup = new Konva.Group()
+  pointGripsGroup.setAttr('penOverlay', true)
   const controlGripsGroup = new Konva.Group()
+  controlGripsGroup.setAttr('penOverlay', true)
   layer.add(pointGripsGroup)
   layer.add(controlGripsGroup)
 
@@ -367,7 +376,7 @@ export function rebuildSegmentHitShapes(args: {
       const isClosing = segmentIndex === points.length - 1 && closed && points.length > 2
       const start = points[segmentIndex]
       const end = isClosing ? points[0] : points[segmentIndex + 1]
-      const mid = calculateSegmentMidPoint(start, end)
+      const mid = calculateSegmentMidPoint(start, end, isClosing)
 
       onSegmentHover({
         pathIndex,
@@ -388,7 +397,7 @@ export function rebuildSegmentHitShapes(args: {
       const isClosing = segmentIndex === points.length - 1 && closed && points.length > 2
       const start = points[segmentIndex]
       const end = isClosing ? points[0] : points[segmentIndex + 1]
-      const mid = calculateSegmentMidPoint(start, end)
+      const mid = calculateSegmentMidPoint(start, end, isClosing)
 
       onSegmentClick({
         pathIndex,
