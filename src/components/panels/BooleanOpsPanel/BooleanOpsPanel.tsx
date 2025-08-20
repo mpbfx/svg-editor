@@ -92,7 +92,34 @@ interface BooleanOpsPanelState {
   selectedGroupId: string | null
   expandedGroups: Set<string>
   showGroupStats: boolean
-  activeTab: 'operations' | 'groups'
+  activeTab: 'operations' | 'groups' | 'shapeBuilder'
+
+  // Shape Builder 相关状态
+  isShapeBuilderActive: boolean
+  shapeBuilderMode: 'merge' | 'split' | null
+  shapeBuilderShapes: any[] // 形状生成器中的图形
+  shapeBuilderResult: any | null // 形状生成器结果
+  // 悬停探测相关状态
+  hoverDetectionEnabled: boolean
+  hoveredRegion: {
+    id: string
+    type: 'minimal-block'
+    shapes: string[] // 涉及的图形ID
+    pathData: string
+    bounds: { x: number; y: number; width: number; height: number }
+    description: string
+    participatingShapes: number
+  } | null
+  detectedRegions: Array<{
+    id: string
+    type: 'minimal-block'
+    shapes: string[]
+    pathData: string
+    bounds: { x: number; y: number; width: number; height: number }
+    description: string
+    participatingShapes: number
+  }>
+  // tolerance: number // 容差
 }
 
 @tag('boolean-ops-panel')
@@ -131,11 +158,6 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
       background-color: #f0f9ff !important;
     }
 
-    @keyframes pulse {
-      0%, 100% { opacity: 1; }
-      50% { opacity: 0.5; }
-    }
-
     @keyframes shimmer {
       0% { background-position: -200px 0; }
       100% { background-position: 200px 0; }
@@ -145,6 +167,20 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
       background: linear-gradient(90deg, #fef3c7 0%, #fbbf24 50%, #fef3c7 100%);
       background-size: 200px 100%;
       animation: shimmer 2s infinite;
+    }
+
+    .shape-builder-btn {
+      margin: 5px;
+      padding: 8px 12px;
+      background: #4f46e5;
+      color: white;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+
+    .shape-builder-btn.active {
+      background: #7c3aed;
     }
   `
   state: BooleanOpsPanelState = {
@@ -176,6 +212,16 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
     expandedGroups: new Set(),
     showGroupStats: false,
     activeTab: 'operations',
+
+    // 初始化形状生成器相关状态
+    isShapeBuilderActive: false,
+    shapeBuilderMode: null,
+    shapeBuilderShapes: [],
+    shapeBuilderResult: null,
+    // 初始化悬停探测相关状态
+    hoverDetectionEnabled: false,
+    hoveredRegion: null,
+    detectedRegions: [],
   }
 
   private keydownHandler?: (e: KeyboardEvent) => void
@@ -993,12 +1039,30 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
           >
             📁 布尔组
           </button>
+          <button
+            style={`flex: 1; padding: 12px 16px; border: none; background: ${
+              this.state.activeTab === 'shapeBuilder' ? '#ffffff' : 'transparent'
+            }; color: ${
+              this.state.activeTab === 'shapeBuilder' ? '#1f2937' : '#6b7280'
+            }; font-size: 13px; font-weight: 500; cursor: pointer; border-bottom: 2px solid ${
+              this.state.activeTab === 'shapeBuilder' ? '#3b82f6' : 'transparent'
+            }; transition: all 0.15s ease;`}
+            onClick={() => {
+              this.state.activeTab = 'shapeBuilder'
+              // this.setupShapeBuilderListeners()
+              // this.loadShapeBuilder()
+              this.update()
+            }}
+          >
+            ⚙️ 形状生成器
+          </button>
         </div>
 
         {/* 标签页内容 */}
         <div style="flex: 1; overflow: hidden;">
           {this.state.activeTab === 'operations' && this.renderOperationsTab()}
           {this.state.activeTab === 'groups' && this.renderGroupsTab()}
+          {this.state.activeTab === 'shapeBuilder' && this.renderShapeBuilderTab()}
         </div>
       </div>
     )
@@ -2282,12 +2346,48 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
         this.state.isTransforming = false
       }
 
-      this.state.message =
-        selectedShapeCount >= 2
-          ? `已选择 ${selectedShapeCount} 个图形，可以进行布尔运算！`
-          : selectedShapeCount === 1
-          ? '已选择1个图形，请再选择至少1个图形进行布尔运算'
-          : '请选择至少两个图形进行布尔运算'
+      // 🔥 选中图形变化时的处理
+      if (
+        selectedShapeCount >= 2 &&
+        this.state.isShapeBuilderActive &&
+        this.state.hoverDetectionEnabled
+      ) {
+        console.log('🔄 选中图形变化，立即重新计算区域...')
+        this.state.message = `🔄 选中图形已更新，正在重新计算最小闭合块...`
+        this.update()
+
+        // 异步重新计算，避免阻塞UI
+        setTimeout(() => {
+          this.precomputeRegions()
+        }, 100)
+      } else if (selectedShapeCount < 2 && this.state.hoverDetectionEnabled) {
+        // 🔥 当选中图形少于2个时，禁用悬停探测并清除状态
+        console.log('🔄 选中图形少于2个，禁用悬停探测')
+        this.state.hoverDetectionEnabled = false
+        this.state.detectedRegions = []
+        this.state.hoveredRegion = null
+
+        // 通知Canvas清除高亮
+        const event = new CustomEvent('disable-shape-builder-hover', {
+          detail: {
+            enabled: false,
+            clearHighlights: true,
+          },
+        })
+        document.dispatchEvent(event)
+
+        this.state.message =
+          selectedShapeCount === 1
+            ? '已选择1个图形，请再选择至少1个图形进行布尔运算'
+            : '请选择至少两个图形进行布尔运算'
+      } else {
+        this.state.message =
+          selectedShapeCount >= 2
+            ? `已选择 ${selectedShapeCount} 个图形，可以进行布尔运算！`
+            : selectedShapeCount === 1
+            ? '已选择1个图形，请再选择至少1个图形进行布尔运算'
+            : '请选择至少两个图形进行布尔运算'
+      }
       this.update()
     }
 
@@ -2384,6 +2484,15 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
     document.addEventListener('transformer-dragmove', this.transformEventListener as EventListener)
     document.addEventListener('transformer-dragstart', this.transformEventListener as EventListener)
     document.addEventListener('transformer-dragend', this.transformEventListener as EventListener)
+
+    // 监听Shape Builder悬停事件
+    document.addEventListener('shape-builder-hover', this.handleHoverEvent as EventListener)
+
+    // 🔥 监听图形变化事件，用于实时重新计算区域
+    document.addEventListener(
+      'shape-change-detected',
+      this.handleShapeChangeDetected as EventListener
+    )
   }
 
   override uninstall() {
@@ -2441,5 +2550,841 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
       clearInterval(this.updateTimer)
       this.updateTimer = null
     }
+
+    // 清理Shape Builder悬停事件监听器
+    document.removeEventListener('shape-builder-hover', this.handleHoverEvent as EventListener)
+    document.removeEventListener(
+      'shape-change-detected',
+      this.handleShapeChangeDetected as EventListener
+    )
+  }
+
+  // private setupShapeBuilderListeners() {
+  //   // 监听形状生成器事件
+  //   this.shapeBuilderChangeHandler = (e: CustomEvent) => {
+  //     const { shapes, result } = e.detail
+  //     this.state.shapeBuilderShapes = shapes
+  //     this.state.shapeBuilderResult = result
+  //     this.update()
+  //   }
+
+  //   document.addEventListener(
+  //     'shape-builder-change',
+  //     this.shapeBuilderChangeHandler as EventListener
+  //   )
+  // }
+
+  // 初始化形状生成器数据
+  private loadShapeBuilder() {
+    //对选中的图形进行切分成最小块并缓存
+  }
+
+  // 打开/关闭形状生成器
+  private toggleShapeBuilder = () => {
+    this.state.isShapeBuilderActive = !this.state.isShapeBuilderActive
+    // 要切换为激活状态时，必须选择多个图形
+    if (this.state.isShapeBuilderActive) {
+      //初始化形状生成器
+      this.loadShapeBuilder()
+      // 自动启用悬停探测
+      this.enableHoverDetection()
+    } else {
+      // 退出形状生成器时清空状态
+      this.state.shapeBuilderShapes = []
+      this.state.shapeBuilderResult = null
+      // 禁用悬停探测
+      this.disableHoverDetection()
+    }
+    this.update()
+  }
+
+  // 启用悬停探测
+  private enableHoverDetection = () => {
+    this.state.hoverDetectionEnabled = true
+    this.state.detectedRegions = []
+
+    // 🔥 通知画布启用悬停探测，准备在图形上高亮
+    const event = new CustomEvent('enable-shape-builder-hover', {
+      detail: {
+        enabled: true,
+        shapes: this.state.selectedShapes,
+        mode: this.state.shapeBuilderMode,
+        // 传递高亮配置
+        highlightConfig: {
+          fill: 'rgba(239, 68, 68, 0.6)', // 红色半透明填充
+          stroke: '#ef4444', // 红色边框
+          strokeWidth: 3, // 粗边框
+          opacity: 0.8, // 透明度
+          animation: 'pulse', // 脉冲动画效果
+        },
+      },
+    })
+    document.dispatchEvent(event)
+
+    // 预计算所有可能的区域
+    this.precomputeRegions()
+
+    this.state.message = '🔍 悬停探测已启用，在图形上移动鼠标查看高亮的最小区域'
+    this.update()
+  }
+
+  // 禁用悬停探测
+  private disableHoverDetection = () => {
+    this.state.hoverDetectionEnabled = false
+    this.state.hoveredRegion = null
+    this.state.detectedRegions = []
+
+    // 🔥 通知画布禁用悬停探测，清除所有高亮
+    const event = new CustomEvent('disable-shape-builder-hover', {
+      detail: {
+        enabled: false,
+        clearHighlights: true, // 清除所有高亮
+      },
+    })
+    document.dispatchEvent(event)
+
+    this.state.message = '悬停探测已禁用，图形高亮已清除'
+    this.update()
+  }
+
+  // 🔥 性能优化：区域计算缓存
+  private regionComputationCache = new Map<string, any>()
+  private computationStartTime = 0
+
+  // 🔥 性能优化：异步计算队列
+  private computationQueue: Array<() => Promise<void>> = []
+  private isComputing = false
+
+  // 预计算最小闭合块区域（性能优化版）
+  private precomputeRegions = async () => {
+    if (this.state.selectedShapes.length < 2) return
+
+    // 🔥 立即显示加载状态
+    this.state.message = '🔄 正在计算区域...'
+    this.update()
+
+    // 🔥 将计算任务加入队列
+    this.computationQueue.push(async () => {
+      await this.performRegionComputation()
+    })
+
+    // 🔥 如果当前没有在计算，开始处理队列
+    if (!this.isComputing) {
+      this.processComputationQueue()
+    }
+  }
+
+  // 🔥 处理计算队列
+  private async processComputationQueue() {
+    if (this.isComputing || this.computationQueue.length === 0) return
+
+    this.isComputing = true
+
+    while (this.computationQueue.length > 0) {
+      const task = this.computationQueue.shift()
+      if (task) {
+        try {
+          await task()
+        } catch (error) {
+          console.error('计算任务失败:', error)
+        }
+      }
+    }
+
+    this.isComputing = false
+  }
+
+  // 🔥 执行区域计算
+  private async performRegionComputation() {
+    this.computationStartTime = performance.now()
+    const shapes = this.state.selectedShapes
+
+    // 🔥 生成缓存键
+    const cacheKey = shapes
+      .map(s => `${s.id || 'unknown'}_${s.x || 0}_${s.y || 0}_${s.width || 0}_${s.height || 0}`)
+      .join('|')
+
+    // 检查缓存
+    if (this.regionComputationCache.has(cacheKey)) {
+      const cachedResult = this.regionComputationCache.get(cacheKey)
+      this.state.detectedRegions = cachedResult
+
+      // 发送缓存的结果
+      const regionsEvent = new CustomEvent('update-detected-regions', {
+        detail: {
+          regions: cachedResult,
+          enabled: this.state.hoverDetectionEnabled,
+          fromCache: true,
+        },
+      })
+      document.dispatchEvent(regionsEvent)
+
+      console.log('🚀 使用缓存的区域计算结果，耗时: 0ms')
+      this.state.message = '✅ 区域计算完成（缓存）'
+      this.update()
+      return
+    }
+
+    try {
+      console.log('🔍 开始计算最小闭合块，选中图形数量:', shapes.length)
+
+      // 🔥 优化：限制计算复杂度，分批处理
+      const maxShapes = Math.min(shapes.length, 4) // 最多处理4个图形
+      const shapesToProcess = shapes.slice(0, maxShapes)
+
+      // 🔥 第一步：快速计算简单交集（2个图形）
+      const simpleIntersections = await this.computeSimpleIntersections(shapesToProcess)
+
+      // 🔥 立即发送简单结果，提供即时反馈
+      if (simpleIntersections.length > 0) {
+        this.sendPartialResults(simpleIntersections, '简单交集')
+      }
+
+      // 🔥 第二步：计算复杂交集（3个或更多图形）
+      const complexIntersections = await this.computeComplexIntersections(shapesToProcess)
+
+      // 🔥 第三步：计算独有区域
+      const uniqueRegions = await this.computeUniqueRegions(shapesToProcess)
+
+      // 🔥 合并所有结果
+      const allResults = [...simpleIntersections, ...complexIntersections, ...uniqueRegions]
+
+      // 🔥 过滤和排序
+      const filteredResults = this.filterMinimalBlocks(allResults)
+
+      // 缓存结果
+      this.regionComputationCache.set(cacheKey, filteredResults)
+
+      // 限制缓存大小
+      if (this.regionComputationCache.size > 20) {
+        const firstKey = this.regionComputationCache.keys().next().value
+        this.regionComputationCache.delete(firstKey)
+      }
+
+      this.state.detectedRegions = filteredResults
+
+      const computationTime = performance.now() - this.computationStartTime
+      console.log(
+        `🔍 预计算完成: ${filteredResults.length} 个有效区域，耗时: ${computationTime.toFixed(2)}ms`
+      )
+
+      // 🔥 发送最终结果
+      const regionsEvent = new CustomEvent('update-detected-regions', {
+        detail: {
+          regions: filteredResults,
+          enabled: this.state.hoverDetectionEnabled,
+          computationTime: computationTime,
+        },
+      })
+      document.dispatchEvent(regionsEvent)
+
+      this.state.message = `✅ 区域计算完成 (${
+        filteredResults.length
+      }个区域, ${computationTime.toFixed(0)}ms)`
+      this.update()
+    } catch (error) {
+      console.error('预计算区域失败:', error)
+      this.state.message = '❌ 区域计算失败'
+      this.update()
+    }
+  }
+
+  // 🔥 计算简单交集（2个图形）
+  private async computeSimpleIntersections(shapes: any[]) {
+    const intersections: any[] = []
+
+    for (let i = 0; i < shapes.length; i++) {
+      for (let j = i + 1; j < shapes.length; j++) {
+        const shape1 = shapes[i]
+        const shape2 = shapes[j]
+
+        try {
+          const intersectionResult = await this.computeBooleanRegion('intersect', [shape1, shape2])
+          if (intersectionResult && intersectionResult.pathData) {
+            intersections.push({
+              id: `intersection-${shape1.id}-${shape2.id}`,
+              shapes: [shape1.id || 'unknown', shape2.id || 'unknown'],
+              pathData: intersectionResult.pathData,
+              bounds: intersectionResult.bounds,
+              operation: 'intersection',
+              description: `${shape1.id}∩${shape2.id}`,
+            })
+          }
+        } catch (error) {
+          console.warn(`❌ 计算 ${shape1.id} 和 ${shape2.id} 的交集失败:`, error)
+        }
+      }
+    }
+
+    return intersections
+  }
+
+  // 🔥 计算复杂交集（3个或更多图形）
+  private async computeComplexIntersections(shapes: any[]) {
+    if (shapes.length < 3) return []
+
+    const intersections: any[] = []
+
+    // 计算所有图形的交集
+    try {
+      const allIntersectionResult = await this.computeBooleanRegion('intersect', shapes)
+      if (allIntersectionResult && allIntersectionResult.pathData) {
+        intersections.push({
+          id: `all-intersection`,
+          shapes: shapes.map(s => s.id || 'unknown'),
+          pathData: allIntersectionResult.pathData,
+          bounds: allIntersectionResult.bounds,
+          operation: 'all-intersection',
+          description: `所有图形交集`,
+        })
+      }
+    } catch (error) {
+      console.warn(`❌ 计算所有图形交集失败:`, error)
+    }
+
+    return intersections
+  }
+
+  // 🔥 发送部分结果
+  private sendPartialResults(regions: any[], type: string) {
+    const validRegions = regions.filter(
+      region =>
+        region.pathData &&
+        region.pathData.trim() !== '' &&
+        region.bounds &&
+        region.bounds.width > 0 &&
+        region.bounds.height > 0
+    )
+
+    if (validRegions.length > 0) {
+      // 🔥 确保区域数据包含所有必要字段
+      const processedRegions = validRegions.map(region => ({
+        ...region,
+        participatingShapes: region.shapes?.length || 0,
+        type: 'minimal-block',
+      }))
+
+      const regionsEvent = new CustomEvent('update-detected-regions', {
+        detail: {
+          regions: processedRegions,
+          enabled: this.state.hoverDetectionEnabled,
+          isPartial: true,
+          type: type,
+        },
+      })
+      document.dispatchEvent(regionsEvent)
+      console.log(`🚀 发送${type}结果: ${processedRegions.length}个区域`)
+
+      // 🔥 调试：显示区域详情
+      processedRegions.forEach((region, index) => {
+        console.log(`  区域${index + 1}:`, {
+          id: region.id,
+          description: region.description,
+          shapes: region.shapes,
+          participatingShapes: region.participatingShapes,
+          bounds: region.bounds,
+          hasPathData: !!region.pathData,
+        })
+      })
+    }
+  }
+
+  // 计算布尔运算区域
+  private computeBooleanRegion = async (
+    operation: 'intersect' | 'union' | 'xor',
+    shapes: any[]
+  ) => {
+    try {
+      let result: any
+
+      if (shapes.length === 2) {
+        result = await performPrecisionBooleanOperation(shapes[0], shapes[1], operation)
+      } else {
+        result = await performBatchBooleanOperation(shapes, operation)
+      }
+
+      if (result.success && result.pathData) {
+        return {
+          pathData: result.pathData,
+          bounds: result.resultShape
+            ? {
+                x: result.resultShape.x || 0,
+                y: result.resultShape.y || 0,
+                width: result.resultShape.width || 0,
+                height: result.resultShape.height || 0,
+              }
+            : { x: 0, y: 0, width: 0, height: 0 },
+        }
+      }
+      return null
+    } catch (error) {
+      console.error('计算布尔区域失败:', error)
+      return null
+    }
+  }
+
+  // 处理悬停事件
+  private handleHoverEvent = (event: CustomEvent) => {
+    if (!this.state.hoverDetectionEnabled) return
+
+    const { x, y } = event.detail
+    const hoveredRegion = this.findRegionAtPoint(x, y)
+
+    this.state.hoveredRegion = hoveredRegion
+
+    // 🔥 通知画布在图形上高亮显示悬停区域
+    const highlightEvent = new CustomEvent('highlight-shape-builder-region', {
+      detail: {
+        region: hoveredRegion,
+        enabled: !!hoveredRegion,
+        // 传递高亮样式信息
+        highlightStyle: {
+          fill: 'rgba(239, 68, 68, 0.6)', // 红色半透明填充
+          stroke: '#ef4444', // 红色边框
+          strokeWidth: 3, // 粗边框
+          opacity: 0.8, // 透明度
+        },
+      },
+    })
+    document.dispatchEvent(highlightEvent)
+
+    this.update()
+  }
+
+  // 🔥 处理图形变化事件，重新计算区域
+  private handleShapeChangeDetected = (e: CustomEvent) => {
+    const { shapes, timestamp, triggerType = 'unknown' } = e.detail
+    console.log('🔄 面板接收到图形变化事件:', {
+      shapesCount: shapes?.length,
+      timestamp,
+      triggerType,
+    })
+
+    // 如果悬停探测已启用，重新计算区域
+    if (this.state.hoverDetectionEnabled && shapes && shapes.length >= 2) {
+      console.log(`🔄 图形发生变化 (${triggerType})，重新计算最小闭合块...`)
+
+      // 更新选中的图形数据
+      this.state.selectedShapes = shapes
+
+      // 重新预计算区域
+      this.precomputeRegions()
+
+      // 根据触发类型显示不同的消息
+      const triggerMessages: Record<string, string> = {
+        'selection-change': '🔄 选中图形已更新，重新计算最小闭合块完成',
+        'property-change': '🔄 图形属性已更新，重新计算最小闭合块完成',
+        unknown: '🔄 图形已更新，重新计算最小闭合块完成',
+      }
+
+      this.state.message = triggerMessages[triggerType] || triggerMessages['unknown']
+      this.update()
+    }
+  }
+
+  // 在指定点查找区域
+  private findRegionAtPoint = (x: number, y: number) => {
+    for (const region of this.state.detectedRegions) {
+      if (this.isPointInRegion(x, y, region)) {
+        return region
+      }
+    }
+    return null
+  }
+
+  // 检查点是否在区域内
+  private isPointInRegion = (x: number, y: number, region: any) => {
+    // 简单的边界框检查
+    const bounds = region.bounds
+    if (
+      x >= bounds.x &&
+      x <= bounds.x + bounds.width &&
+      y >= bounds.y &&
+      y <= bounds.y + bounds.height
+    ) {
+      // 这里可以添加更精确的路径内点检测
+      return true
+    }
+    return false
+  }
+
+  // 应用悬停区域
+  private applyHoveredRegion = () => {
+    if (!this.state.hoveredRegion) return
+
+    const region = this.state.hoveredRegion
+
+    // 创建结果图形
+    const resultShape = {
+      id: `shape-builder-result-${Date.now()}`,
+      type: 'path' as const,
+      pathData: region.pathData,
+      x: region.bounds.x,
+      y: region.bounds.y,
+      width: region.bounds.width,
+      height: region.bounds.height,
+      selected: false,
+      radius: 0,
+      radiusX: 0,
+      radiusY: 0,
+      rotation: 0,
+      scaleX: 1,
+      scaleY: 1,
+    }
+
+    // 添加到历史记录
+    addBooleanResult(region.pathData)
+
+    this.state.shapeBuilderResult = {
+      pathData: region.pathData,
+      resultShape: resultShape,
+      operationType: region.type,
+      description: region.description,
+    }
+
+    this.state.message = `✅ 已应用区域: ${region.description}`
+    this.update()
+  }
+
+  // private applyShapeBuilderResult = () => {
+  //   if (!this.state.shapeBuilderResult) return
+
+  //   // 通知画布应用形状生成器结果
+  //   const event = new CustomEvent('apply-shape-builder', {
+  //     detail: { result: this.state.shapeBuilderResult },
+  //   })
+  //   document.dispatchEvent(event)
+
+  //   this.state.message = '形状生成器结果已应用'
+  //   this.update()
+  // }
+
+  private renderShapeBuilderTab() {
+    return (
+      <div style="padding: 16px; height: 100%; overflow-y: auto;">
+        {/* 形状生成器控制面板 */}
+        <div style="display: flex; align-items: center; justify-content: space-between; padding: 16px 0; border-bottom: 1px solid #e5e7eb; margin-bottom: 16px;">
+          <h3 style="margin: 0; font-size: 18px; font-weight: 600; color: #1f2937;">
+            ⚙️ 形状生成器
+          </h3>
+          <div style="display: flex; gap: 8px;">
+            <button
+              style={`padding: 8px 12px; border-radius: 6px; border: 1px solid ${
+                this.state.isShapeBuilderActive ? '#3b82f6' : '#d1d5db'
+              }; background: ${this.state.isShapeBuilderActive ? '#3b82f6' : 'white'}; color: ${
+                this.state.isShapeBuilderActive ? 'white' : '#374151'
+              }; font-size: 12px; font-weight: 500;cursor: ${
+                this.state.selectedShapeCount < 2 ? 'not-allowed' : 'pointer'
+              };; transition: all 0.2s ease;`}
+              // 当选择图形数小于 2 时禁用
+              disabled={this.state.selectedShapeCount < 2}
+              onClick={this.toggleShapeBuilder}
+            >
+              {this.state.isShapeBuilderActive ? '退出' : '激活'}
+            </button>
+          </div>
+        </div>
+
+        {this.state.isShapeBuilderActive && (
+          <div>
+            {/* 悬停探测控制 */}
+            <div style="margin-bottom: 16px;">
+              <h4 style="font-size: 14px; font-weight: 600; margin-bottom: 8px; color: #374151;">
+                🔍 画布实时高亮探测
+              </h4>
+              <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 12px;">
+                <button
+                  style={`padding: 8px 12px; border-radius: 6px; border: 1px solid ${
+                    this.state.hoverDetectionEnabled ? '#10b981' : '#d1d5db'
+                  }; background: ${
+                    this.state.hoverDetectionEnabled ? '#10b981' : 'white'
+                  }; color: ${
+                    this.state.hoverDetectionEnabled ? 'white' : '#374151'
+                  }; font-size: 12px; font-weight: 500; cursor: pointer; transition: all 0.2s;`}
+                  onClick={() => {
+                    if (this.state.hoverDetectionEnabled) {
+                      this.disableHoverDetection()
+                    } else {
+                      this.enableHoverDetection()
+                    }
+                  }}
+                >
+                  {this.state.hoverDetectionEnabled ? '🔍 探测中' : '🔍 启用探测'}
+                </button>
+                <span style="font-size: 12px; color: #6b7280;">
+                  已检测到 {this.state.detectedRegions.length} 个最小闭合块
+                </span>
+              </div>
+
+              {/* 当前悬停区域显示 */}
+              {this.state.hoveredRegion && (
+                <div style="background: #f0f9ff; border: 1px solid #0ea5e9; border-radius: 6px; padding: 12px; margin-bottom: 12px;">
+                  <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
+                    <h5 style="font-size: 13px; font-weight: 600; color: #0c4a6e; margin: 0;">
+                      🎯 当前悬停区域
+                    </h5>
+                    <button
+                      style="padding: 4px 8px; border-radius: 4px; border: 1px solid #0ea5e9; background: #0ea5e9; color: white; font-size: 11px; cursor: pointer;"
+                      onClick={this.applyHoveredRegion}
+                    >
+                      应用
+                    </button>
+                  </div>
+                  <div style="font-size: 12px; color: #0369a1;">
+                    <div style="margin-bottom: 4px;">
+                      <strong>类型:</strong>{' '}
+                      {this.state.hoveredRegion.type === 'minimal-block'
+                        ? `最小闭合块 (${this.state.hoveredRegion.participatingShapes}个图形)`
+                        : '未知区域'}
+                    </div>
+                    <div style="margin-bottom: 4px;">
+                      <strong>涉及图形:</strong> {this.state.hoveredRegion.shapes.join(', ')}
+                    </div>
+                    <div>
+                      <strong>位置:</strong> ({this.state.hoveredRegion.bounds.x.toFixed(0)},{' '}
+                      {this.state.hoveredRegion.bounds.y.toFixed(0)})
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* 当前悬停状态显示 */}
+              <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 12px;">
+                <h5 style="font-size: 13px; font-weight: 600; color: #374151; margin: 0 0 8px 0;">
+                  🎯 实时高亮状态
+                </h5>
+                <div style="font-size: 12px; color: #6b7280; line-height: 1.4;">
+                  <p style="margin: 4px 0;">• 在画布上的图形区域移动鼠标</p>
+                  <p style="margin: 4px 0;">• 系统会自动高亮显示最小闭合块</p>
+                  <p style="margin: 4px 0;">• 高亮区域会显示红色边框和半透明填充</p>
+                  <p style="margin: 4px 0;">• 点击"应用"按钮将高亮区域生成为新图形</p>
+                </div>
+              </div>
+            </div>
+
+            {/* 模式选择 */}
+            <div style="margin-bottom: 16px;">
+              <h4 style="font-size: 14px; font-weight: 600; margin-bottom: 8px; color: #374151;">
+                模式选择
+              </h4>
+              <div style="display: flex; gap: 8px;">
+                <button
+                  style={`flex: 1; padding: 10px; border-radius: 6px; border: 1px solid ${
+                    this.state.shapeBuilderMode === 'merge' ? '#3b82f6' : '#d1d5db'
+                  }; background: ${
+                    this.state.shapeBuilderMode === 'merge' ? '#eff6ff' : 'white'
+                  }; color: #374151; font-size: 13px; font-weight: 500; cursor: pointer;`}
+                  onClick={() => {
+                    this.state.shapeBuilderMode = 'merge'
+                    this.update()
+                  }}
+                >
+                  合并模式
+                </button>
+                <button
+                  style={`flex: 1; padding: 10px; border-radius: 6px; border: 1px solid ${
+                    this.state.shapeBuilderMode === 'split' ? '#3b82f6' : '#d1d5db'
+                  }; background: ${
+                    this.state.shapeBuilderMode === 'split' ? '#eff6ff' : 'white'
+                  }; color: #374151; font-size: 13px; font-weight: 500; cursor: pointer;`}
+                  onClick={() => {
+                    this.state.shapeBuilderMode = 'split'
+                    this.update()
+                  }}
+                >
+                  分割模式
+                </button>
+              </div>
+            </div>
+
+            {/* ToDo：容差设置 */}
+            {/* {this.state.shapeBuilderMode && (
+              <div style="margin-bottom: 16px;">
+                <h4 style="font-size: 14px; font-weight: 600; margin-bottom: 8px; color: #374151;">
+                  容差设置
+                <div style="margin-bottom: 12px;">
+                  <label style="display: block; font-size: 12px; color: #6b7280; margin-bottom: 4px;">
+                    容差: {this.state.tolerance.toFixed(1)}
+                  </label>
+                  <input
+                    type="range"
+                    min="0"
+                    max="10"
+                    step="0.1"
+                    value={this.state.shapeBuilderOptions.tolerance}
+                    onInput={e => {
+                      this.state.shapeBuilderOptions.tolerance = parseFloat(e.target.value)
+                      this.update()
+                    }}
+                    style="width: 100%;"
+                  />
+                </div>
+              </div>
+            )} */}
+
+            {/* ToDo:结果预览 */}
+            {this.state.shapeBuilderResult && (
+              <div style="margin-bottom: 16px;">
+                <h4 style="font-size: 14px; font-weight: 600; margin-bottom: 8px; color: #374151;">
+                  结果预览
+                </h4>
+                <div style="background: #f3f4f6; padding: 12px; border-radius: 8px;">
+                  <div style="font-size: 13px; color: #6b7280; margin-bottom: 8px;">
+                    已生成形状，点击下方按钮应用结果
+                  </div>
+                  <button
+                    style="width: 100%; padding: 10px; border-radius: 6px; border: none; background: #10b981; color: white; font-size: 14px; font-weight: 500; cursor: pointer;"
+                    //onClick={this.applyShapeBuilderResult}
+                  >
+                    应用结果
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* 使用说明 */}
+            <div style="padding: 12px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px;">
+              <h4 style="font-size: 14px; font-weight: 600; margin-bottom: 8px; color: #1f2937;">
+                📖 使用说明 - 画布实时高亮
+              </h4>
+              <div style="font-size: 12px; color: #6b7280; line-height: 1.4;">
+                <p style="margin: 4px 0;">
+                  • <strong>选择图形</strong>: 选择多个重叠的图形（如三个相交的圆）
+                </p>
+                <p style="margin: 4px 0;">
+                  • <strong>激活工具</strong>: 切换到"形状生成器"标签页，点击"激活"按钮
+                </p>
+                <p style="margin: 4px 0;">
+                  • <strong>启用探测</strong>: 点击"🔍 启用探测"按钮
+                </p>
+                <p style="margin: 4px 0;">
+                  • <strong>实时高亮</strong>: 在画布上的图形区域移动鼠标，自动高亮显示最小闭合块
+                </p>
+                <p style="margin: 4px 0;">
+                  • <strong>最小闭合块</strong>: 高亮显示A∩B、B∩C、A∩B∩C等最小交集区域
+                </p>
+                <p style="margin: 4px 0;">
+                  • <strong>快速应用</strong>: 点击"应用"按钮将高亮区域生成为新图形
+                </p>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    )
+  }
+
+  // 🔥 生成所有可能的图形组合
+  private generateShapeCombinations(shapes: any[]): any[][] {
+    const combinations: any[][] = []
+
+    // 生成2到shapes.length的所有组合
+    for (let size = 2; size <= shapes.length; size++) {
+      this.generateCombinationsOfSize(shapes, size, [], 0, combinations)
+    }
+
+    return combinations
+  }
+
+  // 🔥 生成指定大小的组合
+  private generateCombinationsOfSize(
+    shapes: any[],
+    size: number,
+    current: any[],
+    start: number,
+    result: any[][]
+  ) {
+    if (current.length === size) {
+      result.push([...current])
+      return
+    }
+
+    for (let i = start; i < shapes.length; i++) {
+      current.push(shapes[i])
+      this.generateCombinationsOfSize(shapes, size, current, i + 1, result)
+      current.pop()
+    }
+  }
+
+  // 🔥 计算每个图形的独有区域
+  private async computeUniqueRegions(shapes: any[]) {
+    const uniqueRegions: any[] = []
+
+    for (let i = 0; i < shapes.length; i++) {
+      const currentShape = shapes[i]
+      const otherShapes = shapes.filter((_, index) => index !== i)
+
+      console.log(`🔍 计算图形 ${currentShape.id} 的独有区域`)
+
+      try {
+        // 🔥 使用差集操作计算独有区域
+        let uniqueRegion = currentShape
+
+        for (const otherShape of otherShapes) {
+          // 先计算交集
+          const intersectionResult = await this.computeBooleanRegion('intersect', [
+            uniqueRegion,
+            otherShape,
+          ])
+          if (intersectionResult && intersectionResult.pathData) {
+            // 如果有交集，使用XOR来模拟差集
+            const xorResult = await this.computeBooleanRegion('xor', [
+              uniqueRegion,
+              intersectionResult,
+            ])
+            if (xorResult && xorResult.pathData) {
+              uniqueRegion = xorResult
+            }
+          }
+        }
+
+        if (uniqueRegion && uniqueRegion.pathData) {
+          uniqueRegions.push({
+            id: `unique-${currentShape.id}`,
+            shapes: [currentShape.id || 'unknown'],
+            pathData: uniqueRegion.pathData,
+            bounds: uniqueRegion.bounds,
+            operation: 'unique',
+            description: `仅${currentShape.id}`,
+          })
+          console.log(`✅ 添加独有区域: 仅${currentShape.id}`)
+        }
+      } catch (error) {
+        console.warn(`❌ 计算独有区域失败: ${currentShape.id}`, error)
+      }
+    }
+
+    return uniqueRegions
+  }
+
+  // 🔥 过滤真正的最小闭合块
+  private filterMinimalBlocks(blocks: any[]) {
+    if (blocks.length === 0) return blocks
+
+    // 按参与图形数量排序（参与图形越少，块越小）
+    const sortedBlocks = [...blocks].sort((a, b) => {
+      const aShapes = a.shapes?.length || 0
+      const bShapes = b.shapes?.length || 0
+      return aShapes - bShapes
+    })
+
+    // 过滤掉空的或无效的块
+    const validBlocks = sortedBlocks.filter(
+      block =>
+        block.pathData &&
+        block.pathData.trim() !== '' &&
+        block.bounds &&
+        block.bounds.width > 0 &&
+        block.bounds.height > 0
+    )
+
+    // 过滤掉重复的块
+    const uniqueBlocks = validBlocks.filter((block, index, self) => {
+      return index === self.findIndex(b => b.id === block.id)
+    })
+
+    console.log(`🔍 最小块过滤: 原始${blocks.length}个 -> 有效${uniqueBlocks.length}个`)
+
+    return uniqueBlocks
   }
 }
