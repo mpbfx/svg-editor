@@ -8,10 +8,11 @@
  * 4. 可中断计算
  */
 
-// 阶段1集成：导入 Clipper Runner
-import { clipperRunner } from '../core/algorithms/engines/clipper-runner.js'
-import { toInt32ShapeObject } from '@/utils/fixedPoint'
 
+// 阶段1集成：导入 Clipper Runner与统一算法入口
+import { clipperRunner } from '../core/algorithms/engines/clipper-runner.js'
+import { booleanOps } from '../core/algorithms/index.js'
+import { toInt32ShapeObject } from '@/utils/fixedPoint'
 // 简化的类型定义，避免复杂的模块导入
 interface PathSegment {
   type: 'M' | 'L' | 'Z'
@@ -26,6 +27,12 @@ interface WorkerMessage {
     pathB?: PathSegment[]
     operation?: 'union' | 'intersection' | 'difference' | 'exclusion'
     mode?: 'realtime' | 'precision'
+    operations?: Array<{
+      pathA: PathSegment[]
+      pathB: PathSegment[]
+      operation: 'union' | 'intersection' | 'difference' | 'exclusion'
+      mode: 'realtime' | 'precision'
+    }>
   }
 }
 
@@ -297,20 +304,21 @@ async function handleCompute(id: string, payload: WorkerMessage['payload']): Pro
     console.log('📊 输入路径A:', payload.pathA.length, '段')
     console.log('📊 输入路径B:', payload.pathB.length, '段')
 
-    // 🚀 阶段1：使用 Clipper Runner 进行真实布尔运算
+    const mode = payload.mode || 'realtime'
     let result
-    try {
-      console.log('🔄 尝试使用 Clipper Runner...')
-      const clipperResult = await clipperRunner.runBooleanOp(
-        payload.pathA,
-        payload.pathB,
-        payload.operation
-      )
-
-      console.log('📊 Clipper Runner 返回结果:', clipperResult)
-
-      if (clipperResult.success) {
-        // 转换为 BooleanResult 格式
+    if (mode === 'realtime') {
+      // Realtime：使用 Clipper2 快速路径
+      try {
+        console.log('🔄 尝试使用 Clipper Runner...')
+        const clipperResult = await clipperRunner.runBooleanOp(
+          payload.pathA,
+          payload.pathB,
+          payload.operation
+        )
+        console.log('📊 Clipper Runner 返回结果:', clipperResult)
+        if (!clipperResult.success) {
+          throw new Error(clipperResult.error || 'Clipper Runner 运算失败')
+        }
         result = {
           success: true,
           paths: clipperResult.paths,
@@ -324,7 +332,7 @@ async function handleCompute(id: string, payload: WorkerMessage['payload']): Pro
           ],
           metadata: {
             operation: payload.operation,
-            mode: payload.mode || 'realtime',
+            mode,
             inputComplexity: payload.pathA.length + payload.pathB.length,
             outputComplexity: clipperResult.paths.length,
             processingTime: 100,
@@ -333,23 +341,23 @@ async function handleCompute(id: string, payload: WorkerMessage['payload']): Pro
           },
         }
         console.log('✅ Clipper Runner 运算成功，结果:', result)
-      } else {
-        console.error('❌ Clipper Runner 返回失败:', clipperResult.error)
-        throw new Error(clipperResult.error || 'Clipper Runner 运算失败')
+      } catch (e) {
+        console.warn('⚠️ Realtime 失败，回退到 Mock:', e)
+        result = await mockBooleanOps.performOperation(
+          payload.pathA,
+          payload.pathB,
+          payload.operation,
+          mode
+        )
       }
-    } catch (clipperError) {
-      console.warn('⚠️ Clipper Runner 失败，回退到 Mock:', clipperError)
-      console.error('❌ Clipper Runner 错误详情:', clipperError)
-
-      // 回退到 Mock 实现
-      console.log('🔄 使用 Mock 实现作为回退...')
-      result = await mockBooleanOps.performOperation(
+    } else {
+      // High-Precision：走统一入口（包含预处理、Vatti、拓扑修复、缓存）
+      result = await booleanOps.performOperation(
         payload.pathA,
         payload.pathB,
         payload.operation,
-        payload.mode || 'realtime'
+        'precision'
       )
-      console.log('✅ Mock 实现完成')
     }
 
     console.log('✅ 布尔运算完成')

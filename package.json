@@ -15,6 +15,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "type-check": "tsc --noEmit",
+    "type-check:alg": "tsc --noEmit -p tsconfig.alg.json",
     "stage0-demo": "vite --host --open demo-stage0.html",
     "test-worker": "vite --host --open test-worker.html",
     "prepare": "husky"
