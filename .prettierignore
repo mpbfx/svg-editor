@@ -1,0 +1,29 @@
+README.md
+
+
+# Dependencies
+node_modules/
+
+# Build outputs
+/dist/
+/build/
+/coverage/
+
+# Package manager lockfiles
+pnpm-lock.yaml
+package-lock.json
+yarn.lock
+
+# Logs and caches
+*.log
+.eslintcache
+
+# VCS metadata
+.git/
+
+# Editor configs
+.vscode/
+.idea/
+
+# Husky internals
+.husky/_/

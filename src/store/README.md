@@ -1,25 +1,38 @@
-# SVG编辑器 Store 状态管理
+# Store 全局状态管理规范
 
-基于 **Omi Signal** 的全局状态管理
+基于 Omi 原生 Signal 的全局响应式状态管理规范，为 SVG 编辑器提供统一的状态管理标准。
 
-**模块结构**
+## 📁 **模块结构参考**
 
 ```
 src/store/
 ├── index.ts          # 统一出口，整合所有模块
-├── types.ts          # 类型定义
-├── uiState.ts        # UI状态管理（缩放、平移、工具等）
-├── shapesState.ts    # 图形状态管理（元素、选择、图层）
-├── historyState.ts   # 历史记录管理（undo/redo）
-└── README.md         # 使用文档
+├── uiState.ts        # 状态管理规范示例（完整实现）
+├── shapesState.ts    # 图形状态管理
+├── historyState.ts   # 历史记录管理
+└── README.md         # 使用规范文档
 ```
 
-**快速开始**
+## 🚀 **快速开始**
 
-### 1. 在组件中使用状态
+### 1. 导入状态
+
+1. 导入状态与操作
+   在任何组件（类组件或函数组件）中，直接从@/store导入所需的signal和action。
 
 ```typescript
+// 导入UI状态（规范示例）
 import { zoomLevel, zoomIn, zoomOut, zoomPercentage } from '@/store'
+```
+
+### 2. 在组件中使用
+
+Omi的响应式系统会自动追踪.value的访问，并在其变化时精准更新UI。
+
+```typescript
+// 函数组件中使用
+// 示例：一个显示和控制缩放的状态栏组件
+import { zoomIn, zoomOut, zoomPercentage } from '@/store'
 
 export function StatusBar() {
   return (
@@ -35,122 +48,72 @@ export function StatusBar() {
 }
 ```
 
-### 2. 执行操作
+## 📋 **规范详解**
+
+### UI 状态管理规范示例 (`uiState.ts`)
+
+**state定义规范**
 
 ```typescript
-import { executeWithHistory, undo, redo } from '@/store'
+// file: src/store/uiState.ts
 
-executeWithHistory('添加矩形', () => {
-  addElement({
-    id: 'rect1',
-    type: 'rectangle',
-    attrs: { width: 200, height: 150 },
-    style: { fill: '#ff0000' },
-    transform: { x: 100, y: 100, rotation: 0, scaleX: 1, scaleY: 1 },
-    layerId: 'default-layer',
-  })
-})
+import { signal, computed } from 'omi'
 
-// 撤销重做
-undo()
-redo()
-```
+// 1. 使用 signal() 创建独立的、响应式的状态单元
+export const activeTool = signal<string>('select')
 
-**核心模块详解**
+// 画布缩放级别，以数字表示（例如 1 代表 100%）
+export const zoomLevel = signal(1)
 
-### 1. UI状态管理 (`uiState.ts`)
-
-管理编辑器的UI相关状态，如缩放、平移、工具选择等。
-
-```typescript
-// 基础状态
-export const activeTool = signal<ToolType>('select')
-export const zoomLevel = signal<number>(1)
-export const panPosition = signal<Point>({ x: 0, y: 0 })
-
-// 计算属性
+// 2. 使用 computed() 基于其他signal创建派生状态 (计算属性)
+// 根据 zoomLevel 派生出用于UI展示的百分比字符串
 export const zoomPercentage = computed(() => {
   return `${Math.round(zoomLevel.value * 100)}%`
 })
+```
 
-// 操作函数
+**Action定义规范**
+
+```typescript
+// file: src/store/uiState.ts (续)
+
+// 1. 基础操作函数
+export const setActiveTool = (toolName: string) => {
+  activeTool.value = toolName
+}
+
 export const setZoom = (level: number) => {
-  const clampedLevel = Math.max(0.1, Math.min(level, 16))
+  // 可以在Action中封装业务逻辑，如边界保护
+  const clampedLevel = Math.max(0.1, Math.min(level, 16)) // 限制在10%到1600%
   zoomLevel.value = clampedLevel
 }
-```
 
-**主要功能：**
+// 2. 复合操作函数 (可以调用其他Action)
+export const zoomIn = () => {
+  setZoom(zoomLevel.value + 0.25)
+}
 
-- 工具选择（select, rectangle, circle, line, text, pen, hand）
-- 缩放控制（10% - 1600%）
-- 平移控制
-- 画布尺寸管理
-- 侧边栏、工具栏显示控制
-- 网格设置和吸附
-- 坐标转换工具
-
-### 2. 图形状态管理 (`shapesState.ts`)
-
-管理图形元素、选择状态、图层等核心数据。
-
-```typescript
-// 基础状态
-export const elements = signal<ElementData[]>([])
-export const selectedElementIds = signal<string[]>([])
-export const layers = signal<LayerData[]>([])
-
-// 计算属性
-export const selectedElements = computed(() => {
-  const elementMap = new Map(elements.value.map(el => [el.id, el]))
-  return selectedElementIds.value.map(id => elementMap.get(id)).filter(Boolean) as ElementData[]
-})
-
-// 操作函数
-export const addElement = (element: ElementData) => {
-  elements.value = [...elements.value, element]
-  setSelectedElements([element.id])
+export const zoomOut = () => {
+  setZoom(zoomLevel.value - 0.25)
 }
 ```
 
-**主要功能：**
-
-- 元素管理（添加、删除、更新、移动、复制）
-- 选择管理（单选、多选、全选、反选）
-- 图层管理（创建、删除、重命名、排序）
-- 剪贴板操作（复制、剪切、粘贴）
-- 边界框计算
-- 元素查询和统计
-
-### 3. 历史记录管理 (`historyState.ts`)
-
-基于状态快照实现的undo/redo功能。
-
-```typescript
-// 基础状态
-export const historyItems = signal<HistoryItem[]>([])
-export const currentHistoryIndex = signal<number>(-1)
-
-// 操作函数
-export const undo = (): boolean => {
-  currentHistoryIndex.value--；
-  // 应用历史快照...
-  return true；
-}
-```
-
-**最佳实践**
+## 🔧 **最佳实践**
 
 ### 1. **状态访问**
 
 ```typescript
-import { zoomLevel, selectedElements } from '@/store'
+// ✅ 正确：在组件中直接导入需要的 signal
+// ✅ 正确：在组件中直接导入需要的 signal
+import { zoomLevel } from '@/store'
 
+// ✅ 正确：在模板或JS逻辑中通过 .value 访问其值
 const currentZoom = zoomLevel.value
-const selected = selectedElements.value
 ```
 
 ### 2. **状态修改**
+
+Omi Signal 对于数组和对象的“原地修改”（如 `push`, `splice`）**不会自动触发更新**。因此，我们有两种选择，**强烈推荐第一种**。
 
 ```typescript
 import { setZoom, addElement } from '@/store'
@@ -244,32 +207,45 @@ executeWithHistory('添加矩形', () => {
 ### 创建图形元素
 
 ```typescript
-import { executeWithHistory, addElement } from '@/store'
+import { effect } from 'omi'
+import { zoomLevel } from '@/store'
 
-// 创建矩形
-executeWithHistory('添加矩形', () => {
-  addElement({
-    id: `rect_${Date.now()}`,
-    type: 'rectangle',
-    attrs: {
-      width: 200,
-      height: 150,
-      rx: 5, // 圆角
-      ry: 5,
-    },
-    style: {
-      fill: '#ff6b6b',
-      stroke: '#333',
-      strokeWidth: 2,
-    },
-    transform: {
-      x: 100,
-      y: 100,
-      rotation: 0,
-      scaleX: 1,
-      scaleY: 1,
-    },
-    layerId: 'default-layer',
-  })
+// effect 会在 zoomLevel.value 变化时，自动重新执行
+const dispose = effect(() => {
+  console.log('Zoom level changed to:', zoomLevel.value)
+  // 示例：将用户偏好的缩放级别存入本地存储
+  localStorage.setItem('user-preferred-zoom', String(zoomLevel.value))
 })
+
+// 注意: 在组件卸载时，应调用 dispose() 函数来清理副作用，防止内存泄漏。
 ```
+
+### 4. **类型安全**
+
+```typescript
+// ✅ 正确：使用类型约束
+export const currentTheme = signal<'light' | 'dark'>('light')
+
+// ✅ 正确：使用接口定义
+export interface Shape {
+  id: string
+  type: string
+  // ...
+}
+```
+
+## 📝 **注意事项**
+
+1. **避免循环依赖**：模块间不要相互导入
+2. **性能优化**：合理使用 `computed` 和 `effect`
+3. **内存管理**：及时清理不需要的 `effect`
+4. **调试友好**：使用有意义的信号名称和描述
+
+## 🚀 **扩展指南**
+
+### 添加新的状态模块
+
+1. 创建新的状态文件：`src/store/newModule.ts`
+2. 参考 `uiState.ts` 的规范实现
+3. 在 `src/store/index.ts` 中导出
+4. 更新此文档
