@@ -8,7 +8,6 @@ import type { ElementData } from '@/store/types'
 
 import cssString from '@/components/canvas/Canvas.css?raw'
 import { elements, updateElement } from '@/store'
-import { allElements } from '@/store/shapesState'
 import { setSelectedElements, allElements } from '@/store/shapesState'
 import { createBooleanResultTransformer } from '@/utils/boolean-ops/booleanResultTransformer'
 
@@ -916,7 +915,6 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
   handleKonvaMouseDown = (e: Konva.KonvaEventObject<MouseEvent>) => {
     if (!this.stage) return
-
     // 如果是文本工具，创建文本
     if (this.state.currentTool === 'text') {
       const pos = this.stage.getPointerPosition()
@@ -952,12 +950,35 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
   }
   groupSelected() {
     this.group.groupSelected(this.transformer.nodes())
-    allElements.value = this.stage.children[1].children.filter((child, index) => index >= 8)
+    this.undateLayer()
   }
   ungroup() {
     this.group.ungroup(this.transformer.nodes())
-    allElements.value = this.stage.children[1].children.filter((child, index) => index >= 8)
+    this.undateLayer()
   }
+  setSelectedPath(shape: Konva.Path | null) {
+    Path.setSelectedPath(shape)
+  }
+  moveUp() {
+    this.transformer?.nodes()[0].moveUp()
+    this.undateLayer()
+  }
+  moveDown() {
+    this.transformer?.nodes()[0].moveDown()
+    this.undateLayer()
+  }
+  moveToBottom() {
+    this.transformer?.nodes()[0].setZIndex(9)
+    this.undateLayer()
+  }
+  moveToTop() {
+    this.transformer?.nodes()[0].moveToTop()
+    this.undateLayer()
+  }
+  undateLayer() {
+    allElements.value = this.stage.children[1].children.filter((child, index) => index >= 9)
+  }
+
   /**
    * 约束变换：最小尺寸限制和Shift键保持比例
    */

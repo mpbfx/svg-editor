@@ -10,7 +10,8 @@ interface ShapesState {
   selectedShape: string
 }
 const RECTANGLE_SHAPE = {
-  id: 'rectangle-1',
+  id: 'rectangle',
+  name: 'rectangle',
   type: 'path',
   attrs: {
     d: 'M0 0 H60 V52 H0 Z',
@@ -21,7 +22,8 @@ const RECTANGLE_SHAPE = {
 }
 
 const CIRCLE_SHAPE = {
-  id: 'circle-1',
+  id: 'circle',
+  name: 'circle',
   type: 'path',
   // 使用椭圆近似，基准宽60高52，方便与 Path 模块的缩放计算对齐
   attrs: {
@@ -33,7 +35,8 @@ const CIRCLE_SHAPE = {
 }
 
 const LINE_SHAPE = {
-  id: 'line-1',
+  id: 'line',
+  name: 'line',
   type: 'path',
   // 基准对角线，从原点到(60,52)，方便按 dx/dy 缩放成任意角度
   attrs: {
@@ -44,7 +47,8 @@ const LINE_SHAPE = {
   },
 }
 const TRIANGLE_SHAPE = {
-  id: 'triangle-1',
+  id: 'triangle',
+  name: 'triangle',
   type: 'path',
   attrs: {
     d: 'M30 0 L60 52 L0 52 Z',
