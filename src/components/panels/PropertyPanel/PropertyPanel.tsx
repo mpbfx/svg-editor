@@ -2,6 +2,7 @@ import { tag, Component, effect } from 'omi'
 
 import cssString from './PropertyPanel.css?raw'
 
+import group from '@/components/ShapeCanvas/Group/group'
 import Path, { PathData } from '@/components/ShapeCanvas/Path/path'
 import {
   penPathPoints,
@@ -24,6 +25,7 @@ import {
   penToggleMode,
   activeTool as globalActiveTool,
 } from '@/store'
+import { transformerSelectedShape } from '@/store/transformerState'
 
 interface Shape {
   id: string | number
@@ -41,11 +43,96 @@ interface PropertyPanelState {
     selectedPointIndex: number | null
     isDrawing: boolean
     strokeWidth: number
-    offset: number
+    pathOffset: number
     dashPreset: 'solid' | 'dashed' | 'dotted'
     handlesSymmetryMode: 'full' | 'angle' | 'length' | 'independent'
   } | null
 }
+
+const mockLayers = [
+  {
+    attrs: {
+      id: 'rectangle-1',
+      x: 4.199999999999989,
+      y: 2.942307692307679,
+      data: 'M0 0 H60 V52 H0 Z',
+      fill: '#add8e6',
+      stroke: '#0000ff',
+      strokeWidth: 3,
+      strokeScaleEnabled: false,
+      dash: [],
+      scaleX: 2.8,
+      scaleY: 1.9615384615384615,
+      name: 'custom-path',
+      locked: false,
+      draggable: true,
+      visible: true,
+    },
+    className: 'Path',
+  },
+  {
+    attrs: {
+      x: 276.8,
+      y: 235.474364060622,
+      draggable: true,
+      name: 'group-item',
+      id: 'group-1755451336603',
+    },
+    className: 'Group',
+    children: [
+      {
+        attrs: {
+          id: 'rectangle-1',
+          x: 4.199999999999989,
+          y: 2.942307692307679,
+          data: 'M0 0 H60 V52 H0 Z',
+          fill: '#add8e6',
+          stroke: '#0000ff',
+          strokeWidth: 3,
+          strokeScaleEnabled: false,
+          dash: [],
+          scaleX: 2.8,
+          scaleY: 1.9615384615384615,
+          name: 'custom-path',
+          locked: false,
+          draggable: true,
+          visible: true,
+        },
+        className: 'Path',
+      },
+      {
+        attrs: {
+          id: 'rectangle-1',
+          x: 260.2,
+          y: 10.94230769230768,
+          data: 'M0 0 H60 V52 H0 Z',
+          fill: '#add8e6',
+          stroke: '#0000ff',
+          strokeWidth: 3,
+          strokeScaleEnabled: false,
+          dash: [],
+          scaleX: 2.05,
+          scaleY: 1.7692307692307692,
+          name: 'custom-path',
+          locked: false,
+          draggable: true,
+          visible: true,
+        },
+        className: 'Path',
+      },
+      {
+        attrs: {
+          width: 386.27500000000003,
+          height: 107.88461538461536,
+          fill: 'black',
+          opacity: 0,
+          locked: false,
+        },
+        className: 'Rect',
+      },
+    ],
+  },
+]
 
 @tag('property-panel')
 export default class PropertyPanel extends Component<Record<string, never>, PropertyPanelState> {
@@ -69,7 +156,7 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
         selectedPointIndex: penSelectedPointIndex.value,
         isDrawing: penIsDrawing.value,
         strokeWidth: penStrokeWidth.value,
-        offset: 0, // 添加默认offset值
+        pathOffset: 0, // 添加默认pathOffset值
         dashPreset: penDashPreset.value,
         handlesSymmetryMode: penHandlesSymmetryMode.value,
       }
@@ -106,7 +193,7 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
       stroke: typeof data.stroke === 'string' ? data.stroke : '#000000',
       strokeWidth: Number.isFinite(data.strokeWidth) ? data.strokeWidth : 1,
       opacity: Number.isFinite(data.opacity) ? data.opacity : 1,
-      offset: Number.isFinite(data.offset) ? data.offset : 0,
+      pathOffset: Number.isFinite(data.pathOffset) ? data.pathOffset : 0,
     }
   }
 
@@ -114,7 +201,7 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
     (
       key: keyof Pick<
         PathData,
-        'x' | 'y' | 'width' | 'height' | 'rotation' | 'strokeWidth' | 'offset'
+        'x' | 'y' | 'width' | 'height' | 'rotation' | 'strokeWidth' | 'pathOffset'
       >
     ) =>
     (e: Event) => {
@@ -144,10 +231,29 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
     this.setState({ selectedShape: next })
     Path.updateSelectedData({ [key]: value } as Partial<PathData>)
   }
+  private handleGroup = () => {
+    group.groupSelected(transformerSelectedShape.value)
+  }
+  private handleUnGroup = () => {
+    group.ungroup(this.transformer.nodes())
+  }
 
   private isLineShape(data: PathData | null): boolean {
     if (!data) return false
-    const d = (data.data || '').replace(/\s+/g, ' ').trim().toUpperCase()
+    // 检查 data.data 是否为字符串，如果是函数则调用它
+    let dataValue: string
+    if (typeof data.data === 'function') {
+      dataValue = data.data() || ''
+    } else {
+      dataValue = data.data || ''
+    }
+
+    // 确保 dataValue 是字符串
+    if (typeof dataValue !== 'string') {
+      return false
+    }
+
+    const d = dataValue.replace(/\s+/g, ' ').trim().toUpperCase()
     return d === 'M0 0 L60 52' || d.startsWith('M0 0 L')
   }
 
@@ -282,13 +388,36 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
   override render() {
     const isPenActive = globalActiveTool.value === 'pen'
     return (
-      <div class="property-panel">
-        <div class="panel-content">
-          {isPenActive
-            ? this.renderPenProperties()
-            : this.state.selectedShape
-            ? this.renderShapeProperties()
-            : this.renderCanvasSettings()}
+      <div>
+        <div class="property-panel border-l border-gray-200 bg-white w-80 flex flex-col h-full">
+          <div class="flex-1 overflow-y-auto">
+            {/* 图形属性 */}
+            {/* <div class="properties-section border-b border-gray-100 pb-4">
+              {this.state.selectedShape
+                ? this.renderShapeProperties()
+                : this.renderCanvasSettings()}
+            </div> */}
+            {/* 测试按钮 */}
+            {this.renderTextButton()}
+            {/* 图层面板（始终显示在下方） */}
+            {/* <div class="layers-section mt-2 pt-2">
+            <layer-panel
+              layers={allElements.value}
+              onLayerSelect={this.handleLayerSelect}
+              onLayerToggleVisibility={this.handleLayerToggleVisibility}
+              onLayerToggleLock={this.handleLayerToggleLock}
+            /> */}
+          </div>
+        </div>
+
+        <div class="property-panel">
+          <div class="panel-content">
+            {isPenActive
+              ? this.renderPenProperties()
+              : this.state.selectedShape
+              ? this.renderShapeProperties()
+              : this.renderCanvasSettings()}
+          </div>
         </div>
       </div>
     )
@@ -471,6 +600,17 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
           <div class="empty-icon">📐</div>
           <div class="empty-text">选择一个对象以编辑其属性</div>
         </div>
+      </div>
+    )
+  }
+  private renderTextButton() {
+    return (
+      <div>
+        <div class="layers-header">
+          <h3 class="layers-title">测试按钮</h3>
+        </div>
+        <button onClick={() => this.fire('group-selected')}>组合为group</button>
+        <button onClick={() => this.fire('ungroup')}>解组</button>
       </div>
     )
   }

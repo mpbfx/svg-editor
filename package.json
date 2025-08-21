@@ -27,6 +27,7 @@
   "dependencies": {
     "@sentry/browser": "^10.5.0",
     "konva": "^9.3.6",
+    "localforage": "^1.10.0",
     "omi": "7.7.3",
     "polygon-clipping": "^0.15.7",
     "simplify-js": "^1.2.4",
