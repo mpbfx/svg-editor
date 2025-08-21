@@ -537,7 +537,7 @@ export default class App extends Component<AppState> {
               <button
                 onClick={() => {
                   const success = Path.updateSelectedData({
-                    offset: 10,
+                    pathOffset: 10,
                   })
                   if (!success) alert('请先选中一个图形')
                 }}
@@ -548,7 +548,7 @@ export default class App extends Component<AppState> {
               <button
                 onClick={() => {
                   const success = Path.updateSelectedData({
-                    offset: -5,
+                    pathOffset: -5,
                   })
                   if (!success) alert('请先选中一个图形')
                 }}
@@ -559,7 +559,7 @@ export default class App extends Component<AppState> {
               <button
                 onClick={() => {
                   const success = Path.updateSelectedData({
-                    offset: 15,
+                    pathOffset: 15,
                   })
                   if (!success) alert('请先选中一个图形')
                 }}
