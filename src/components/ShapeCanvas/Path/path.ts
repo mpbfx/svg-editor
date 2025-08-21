@@ -3,6 +3,7 @@ import Konva from 'konva'
 
 // 定义图形结构
 import { PathOffsetUtils } from '@/utils/pathOffset'
+import { ShapeToPathConverter } from '@/utils/shapeToPath'
 
 interface Shape {
   id: string
@@ -56,8 +57,8 @@ export class Path {
   // 记录是否处于钢笔模式（通过全局 tool-changed 事件同步）
   private static isPenMode: boolean = false
 
-  // ✅ 新增：保存当前选中的图形实例
-  private static selectedShape: Konva.Path | null = null
+  // ✅ 新增：保存当前选中的图形实例 - 支持多种图形类型
+  private static selectedShape: Konva.Shape | null = null
 
   // ✅ 新增：保存原始路径数据（用于offset计算）
   private static originalPathData = new Map<string, string>()
@@ -74,7 +75,7 @@ export class Path {
   private static redoStack: any[] = []
   private static keydownBound = false
 
-  private static snapshot(shape: Konva.Path): PathData {
+  private static snapshot(shape: Konva.Shape): PathData {
     const scaleX = shape.scaleX()
     const scaleY = shape.scaleY()
     return {
@@ -87,7 +88,7 @@ export class Path {
       scaleX,
       scaleY,
       pathOffset: (shape as any).pathOffset || 0,
-      data: shape.data(),
+      data: this.isKonvaPath(shape) ? (shape as Konva.Path).data() : '',
       fill: shape.fill(),
       stroke: shape.stroke(),
       strokeWidth: shape.strokeWidth(),
@@ -515,7 +516,7 @@ export class Path {
     this.stage.on('mousedown', handleMouseDown)
   }
 
-  private static bindEvents(path: Konva.Path) {
+  private static bindEvents(path: Konva.Shape) {
     path.off('dragstart dragmove transform')
 
     // 开始拖拽时，若未被选中，则通知 Canvas 进行选择并附加 Transformer
@@ -590,7 +591,7 @@ export class Path {
       stroke: (shape.stroke() as unknown as string | CanvasGradient) || '',
       strokeWidth: shape.strokeWidth(),
       opacity: shape.opacity(),
-      data: shape.data(), // 返回 SVG path d 属性
+      data: this.isKonvaPath(shape) ? (shape as Konva.Path).data() : '', // 返回 SVG path d 属性
     }
   }
   static updateSelectedData(updates: Partial<PathData>): boolean {
@@ -627,8 +628,8 @@ export class Path {
     }
 
     // 如果更新了 data（SVG路径），支持动态修改形状
-    if (updates.data !== undefined) {
-      shape.data(updates.data)
+    if (updates.data !== undefined && this.isKonvaPath(shape)) {
+      ;(shape as Konva.Path).data(updates.data)
     }
     if (updates.locked !== undefined) {
       // 调用已有方法设置锁定状态
@@ -662,13 +663,13 @@ export class Path {
     return true
   }
 
-  static setLocked(locked: boolean, shape: Konva.Path): void {
+  static setLocked(locked: boolean, shape: Konva.Shape): void {
     shape.setAttr('locked', locked)
     shape.draggable(!locked)
     shape.getLayer()?.batchDraw()
     this.emitDataChange()
   }
-  static setVisible(visible: boolean, shape: Konva.Path): void {
+  static setVisible(visible: boolean, shape: Konva.Shape): void {
     shape.visible(visible)
     shape.getLayer()?.batchDraw()
     this.emitDataChange()
@@ -728,13 +729,13 @@ export class Path {
 
   /**
    * 应用路径偏移 - 创建偏移预览图形，保留原图形
-   * @param shape 原始图形
+   * @param shape 原始图形（现在支持多种类型）
    * @param offset 偏移量
    * @param isPreview 是否为预览模式（默认true）
    * @returns 新创建的图形实例（仅在非预览模式下）
    */
   private static applyPathOffset(
-    shape: Konva.Path,
+    shape: Konva.Shape,
     offset: number,
     isPreview: boolean = true
   ): Konva.Path | undefined {
@@ -743,6 +744,7 @@ export class Path {
       const originalPath = this.originalPathData.get(pathId)
 
       if (!originalPath) {
+        console.warn('❌ 未找到原始路径数据，无法进行偏移操作')
         return
       }
 
@@ -763,7 +765,7 @@ export class Path {
         if (currentOriginalShapeId) {
           // 当前是偏移图形，需要删除它并恢复原图形
           const realOriginalShape = this.layer?.findOne(`#${currentOriginalShapeId}`)
-          if (realOriginalShape && realOriginalShape instanceof Konva.Path) {
+          if (realOriginalShape && realOriginalShape instanceof Konva.Shape) {
             // 恢复原图形状态
             realOriginalShape.draggable(true)
             realOriginalShape.listening(true)
@@ -806,7 +808,7 @@ export class Path {
           // 如果当前选中的是偏移图形，需要找到真正的原图形
 
           const realOriginalShape = this.layer?.findOne(`#${currentOriginalShapeId}`)
-          if (realOriginalShape && realOriginalShape instanceof Konva.Path) {
+          if (realOriginalShape && realOriginalShape instanceof Konva.Shape) {
             actualOriginalShape = realOriginalShape
             actualOriginalPathId = currentOriginalShapeId
             actualOriginalPath =
@@ -843,16 +845,11 @@ export class Path {
         // 确保原图形在最上层显示
         actualOriginalShape.moveToTop()
 
-        // 2. 创建可编辑的偏移图形
-        // 计算原图形的高度值（基于缩放后的实际高度）
-        const originalHeight = 52 * Math.abs(actualOriginalShape.scaleY())
-        // 判断原图形是否是圆形
-        const isCircle = PathOffsetUtils.isCirclePath(actualOriginalPath)
-
+        // 2. 创建可编辑的偏移图形 - 修复位置计算
         const offsetShape = new Konva.Path({
           id: `${actualOriginalPathId}_offset_${Date.now()}`,
-          x: actualOriginalShape.x(),
-          y: actualOriginalShape.y() + (isCircle ? originalHeight : 0), // Y坐标加上原图形的高度值
+          x: actualOriginalShape.x(), // 与原图形保持相同位置
+          y: actualOriginalShape.y(), // 与原图形保持相同位置
           data: offsetPathData,
           fill: originalFill, // 继承原图形的原始填充色
           stroke: actualOriginalShape.stroke(), // 继承原图形的描边
@@ -953,23 +950,44 @@ export class Path {
   }
 
   /**
-   * 设置选中的图形（供Canvas调用）
+   * 设置选中的图形（供Canvas调用）- 现在支持所有图形类型
    */
   static setSelectedShape(shape: Konva.Shape | null) {
-    // 只接受 Konva.Path 类型的形状
-    if (shape && this.isKonvaPath(shape)) {
+    // 现在接受所有支持的Konva图形类型
+    if (shape && ShapeToPathConverter.isSupportedShape(shape)) {
       this.selectedShape = shape
+      console.log(`✅ 选中了${ShapeToPathConverter.getShapeTypeName(shape)}，偏移功能已启用`)
+    } else if (shape) {
+      console.warn(`⚠️ 不支持的图形类型: ${shape.getClassName()}，偏移功能不可用`)
+      this.selectedShape = null
     } else {
       this.selectedShape = null
     }
 
-    // 如果选中了图形且没有保存原始路径数据，保存当前路径作为原始路径
+    // 如果选中了图形，准备路径数据
     if (this.selectedShape) {
       const pathId = this.selectedShape.id() || this.selectedShape._id.toString()
+
       if (!this.originalPathData.has(pathId)) {
-        const currentPath = this.selectedShape.data()
-        if (currentPath) {
-          this.originalPathData.set(pathId, currentPath)
+        // 根据图形类型获取或生成路径数据
+        let pathData: string = ''
+
+        if (this.isKonvaPath(this.selectedShape)) {
+          // 如果是Path类型，直接获取路径数据
+          pathData = (this.selectedShape as Konva.Path).data()
+        } else {
+          // 其他类型图形，转换为路径数据
+          const shapePathData = ShapeToPathConverter.convertShapeToPath(this.selectedShape)
+          if (shapePathData) {
+            pathData = shapePathData.pathData
+          }
+        }
+
+        if (pathData) {
+          this.originalPathData.set(pathId, pathData)
+          console.log(
+            `📝 保存了${ShapeToPathConverter.getShapeTypeName(this.selectedShape)}的路径数据`
+          )
         }
       }
 
@@ -977,7 +995,6 @@ export class Path {
       if ((this.selectedShape as any).pathOffset === undefined) {
         ;(this.selectedShape as any).pathOffset = 0
       }
-      // 注意：现在不再自动恢复偏移路径预览，因为我们直接创建实体图形
     }
 
     this.emitSelectionChange()
@@ -1019,7 +1036,7 @@ export class Path {
 
       // 保存新的原图形的路径数据供未来偏移使用
       const newShapeId = currentOffsetShape.id() || currentOffsetShape._id.toString()
-      const currentPathData = currentOffsetShape.data()
+      const currentPathData = (currentOffsetShape as Konva.Path).data()
       this.originalPathData.set(newShapeId, currentPathData)
 
       // 清理偏移引用
@@ -1064,7 +1081,7 @@ export class Path {
         // 恢复原始填充色
         const originalFill = (originalShape as any).originalFill
         if (originalFill !== undefined) {
-          ;(originalShape as Konva.Path).fill(originalFill)
+          ;(originalShape as Konva.Shape).fill(originalFill)
         }
 
         // 确保原图形在正确的层级
@@ -1077,7 +1094,7 @@ export class Path {
         this.selectedShape.destroy()
 
         // 更新选中的图形引用
-        this.selectedShape = originalShape as Konva.Path
+        this.selectedShape = originalShape as Konva.Shape
       } else {
         // 如果找不到原图形，直接删除偏移图形
         this.selectedShape.destroy()
