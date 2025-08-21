@@ -164,7 +164,11 @@ export class Path {
     const handleMouseDown = (e: Konva.KonvaEventObject<MouseEvent>) => {
       if (e.evt.button !== 0) return
 
-      const pos = this.stage!.getPointerPosition()!
+      const rawPos = this.stage!.getPointerPosition()
+      if (!rawPos) return
+      const transform = this.stage!.getAbsoluteTransform().copy()
+      transform.invert()
+      const pos = transform.point(rawPos)
       const startX = pos.x
       const startY = pos.y
 
@@ -189,7 +193,11 @@ export class Path {
       this.layer!.draw()
 
       const handleMouseMove = () => {
-        const currentPos = this.stage!.getPointerPosition()!
+        const raw = this.stage!.getPointerPosition()
+        if (!raw) return
+        const tr = this.stage!.getAbsoluteTransform().copy()
+        tr.invert()
+        const currentPos = tr.point(raw)
         const dx = currentPos.x - startX
         const dy = currentPos.y - startY
 
