@@ -20,6 +20,10 @@ export class BooleanGroup {
   private changeListeners: Set<(group: BooleanGroup) => void> = new Set()
   private evaluationPromise: Promise<string | null> | null = null
 
+  // 🔥 性能优化：智能缓存系统
+  private extractedShapesCache = new Map<string, any>() // 缓存转换后的形状数据
+  private lastElementVersions = new Map<string, number>() // 跟踪元素版本
+
   constructor(sourceElementIds: string[], operation: BooleanOpType, name?: string) {
     this.data = {
       id: generateId(),
@@ -277,9 +281,8 @@ export class BooleanGroup {
         )}运算... (${sourceElementsArray.length}个图形)`
       )
 
-      // 🔥 关键优化：统一使用与传统布尔运算相同的数据流
-      // 将 ElementData 转换为 ExtractedShapeInfo 格式
-      const extractedShapes = sourceElementsArray.map(el => this.elementToExtractedShapeInfo(el))
+      // 🔥 关键优化：使用智能缓存的转换系统
+      const extractedShapes = sourceElementsArray.map(el => this.getOrCreateExtractedShapeInfo(el))
 
       console.log(`🔧 转换为ExtractedShapeInfo格式:`, {
         originalCount: sourceElementsArray.length,
@@ -451,6 +454,66 @@ export class BooleanGroup {
       })
       return sourceElementsArray
     }
+  }
+
+  // 🔥 性能优化：智能缓存系统
+  private getOrCreateExtractedShapeInfo(element: ElementData): any {
+    const elementVersion = Number(element.metadata?.lastModified) || Date.now()
+    const cachedVersion = this.lastElementVersions.get(element.id)
+
+    // 🔥 优化：更精确的缓存键，包含关键变换参数
+    const cacheKey = this.generateCacheKey(element)
+    const lastCacheKey = this.lastCacheKeys?.get(element.id)
+
+    // 检查缓存是否仍然有效（版本+几何变化双重检查）
+    if (
+      cachedVersion === elementVersion &&
+      cacheKey === lastCacheKey &&
+      this.extractedShapesCache.has(element.id)
+    ) {
+      return this.extractedShapesCache.get(element.id)
+    }
+
+    // 缓存失效，重新转换
+    const extractedInfo = this.elementToExtractedShapeInfo(element)
+    this.extractedShapesCache.set(element.id, extractedInfo)
+    this.lastElementVersions.set(element.id, elementVersion)
+    if (!this.lastCacheKeys) this.lastCacheKeys = new Map()
+    this.lastCacheKeys.set(element.id, cacheKey)
+
+    return extractedInfo
+  }
+
+  // 🔥 新增：缓存键和缓存键映射
+  private lastCacheKeys?: Map<string, string>
+
+  // 🔥 生成包含关键几何参数的缓存键
+  private generateCacheKey(element: ElementData): string {
+    const transform = element.transform
+    const attrs = element.attrs
+
+    // 关键变换参数
+    const transformKey = `${transform.x.toFixed(2)}_${transform.y.toFixed(
+      2
+    )}_${transform.scaleX.toFixed(3)}_${transform.scaleY.toFixed(3)}_${transform.rotation.toFixed(
+      3
+    )}`
+
+    // 关键属性参数（根据类型）
+    let attrsKey = ''
+    if (element.type === 'circle') {
+      attrsKey = `${attrs.radius || 0}_${attrs.radiusX || 0}_${attrs.radiusY || 0}_${
+        attrs.width || 0
+      }_${attrs.height || 0}`
+    } else if (element.type === 'rectangle') {
+      attrsKey = `${attrs.width || 0}_${attrs.height || 0}`
+    } else if (element.type === 'path') {
+      // 对路径数据取哈希（简化）
+      const pathData = String(attrs.d || '')
+      attrsKey = `path_${pathData.length}_${pathData.slice(0, 20)}`
+    }
+
+    return `${element.type}_${transformKey}_${attrsKey}`
   }
 
   // 🔥 关键方法：将 ElementData 转换为 ExtractedShapeInfo 格式
@@ -702,6 +765,10 @@ export class BooleanGroup {
   dispose() {
     this.changeListeners.clear()
     this.sourceElements.clear()
+    // 🔥 清理所有缓存
+    this.extractedShapesCache.clear()
+    this.lastElementVersions.clear()
+    this.lastCacheKeys?.clear()
     if (this.evaluationPromise) {
       // 如果可能，取消正在进行的计算
       this.evaluationPromise = null

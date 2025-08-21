@@ -16,11 +16,11 @@ import {
   isShapeSelected,
 } from '@/store'
 import {
-  transformerSelectedShape,
+  transformerSelectedShape, // 🔥 新增：多图形状态
   selectShapeForTransform,
+  selectShapesForTransform, // 🔥 新增：多图形选择支持
   clearTransformerSelection,
   startTransform,
-  completeTransform,
   setTransformMode,
   isShapeSelectedByTransformer,
   isRealtimeSyncEnabled,
@@ -58,6 +58,10 @@ interface SnapInfo {
 class BooleanOpsWorking extends Component {
   // 🚀 实时同步性能优化
   private realtimeSyncThrottle: number | null = null
+
+  // 🔥 DOM更新节流
+  private domUpdateThrottle: number | null = null
+  private readonly DOM_UPDATE_DELAY = 100 // DOM更新延迟100ms
   data = {
     message: '准备初始化...',
     initialized: false,
@@ -1225,22 +1229,32 @@ class BooleanOpsWorking extends Component {
       this.update()
     })
 
-    // 🔧 变换进行中事件 - 实时同步Path数据
+    // 🔧 变换进行中事件 - 实时同步Path数据（多图形支持）
     this.transformer.on('transform', () => {
       const nodes = this.transformer!.nodes()
       if (nodes.length > 0) {
-        const node = nodes[0] as Konva.Shape
-        console.log('🔄 Transformer: 变换中', {
-          id: node.id(),
-          x: node.x(),
-          y: node.y(),
-          scaleX: node.scaleX(),
-          scaleY: node.scaleY(),
-          rotation: node.rotation(),
-        })
+        if (process.env.NODE_ENV === 'development') {
+          console.log(`🔄 Transformer: 变换中 (${nodes.length}个图形)`)
+        }
 
-        // 🚀 实时同步Path数据
-        this.syncTransformedShapeDataRealtime(node)
+        // 🔥 修复：处理所有被变换的图形，但使用性能优化的节流
+        nodes.forEach((node, index) => {
+          const shape = node as Konva.Shape
+
+          if (process.env.NODE_ENV === 'development') {
+            console.log(`🔄 处理图形 [${index + 1}/${nodes.length}]:`, {
+              id: shape.id(),
+              x: shape.x(),
+              y: shape.y(),
+              scaleX: shape.scaleX(),
+              scaleY: shape.scaleY(),
+              rotation: shape.rotation(),
+            })
+          }
+
+          // 🚀 实时同步每个图形的Path数据（使用节流优化）
+          this.syncTransformedShapeDataRealtime(shape)
+        })
       }
     })
 
@@ -1383,117 +1397,162 @@ class BooleanOpsWorking extends Component {
       // 收集同步数据用于展示
       this.updateSyncDataDisplay(transformedNode, realtimeShapeObject, syncStartTime)
 
-      console.log('🚀 实时同步Path数据:', {
-        shapeId,
-        type: realtimeShapeObject.type,
-        hasTransform: {
-          scale:
-            Math.abs(transformedNode.scaleX()) !== 1 || Math.abs(transformedNode.scaleY()) !== 1,
-          rotation: Math.abs(transformedNode.rotation()) > 0.001,
-          position: transformedNode.x() !== 0 || transformedNode.y() !== 0,
-        },
-        syncFrequency: syncInfo.frequency + 'fps',
-        timestamp: syncInfo.lastSync,
-      })
-
-      //  如果是 Transformer 选中的图形，实时更新状态
-      if (isShapeSelectedByTransformer(shapeId)) {
-        // 实时更新 Transformer 选中的图形数据，但不触发历史记录
-        transformerSelectedShape.value = realtimeShapeObject
-
-        console.log('🚀 已实时更新 Transformer 图形数据')
+      // 🔥 性能优化：生产环境下减少日志输出
+      if (process.env.NODE_ENV === 'development') {
+        console.log('🚀 实时同步Path数据:', {
+          shapeId,
+          type: realtimeShapeObject.type,
+          hasTransform: {
+            scale:
+              Math.abs(transformedNode.scaleX()) !== 1 || Math.abs(transformedNode.scaleY()) !== 1,
+            rotation: Math.abs(transformedNode.rotation()) > 0.001,
+            position: transformedNode.x() !== 0 || transformedNode.y() !== 0,
+          },
+          syncFrequency: syncInfo.frequency + 'fps',
+          timestamp: syncInfo.lastSync,
+        })
       }
 
-      // 如果是布尔运算选中的图形，也要实时更新
+      // 🔥 修复：正确处理多图形的实时状态更新
+      let transformerUpdated = false
+      let booleanUpdated = false
+
+      // 如果是 Transformer 选中的图形，更新第一个图形为主图形（保持向后兼容）
+      if (isShapeSelectedByTransformer(shapeId)) {
+        transformerSelectedShape.value = realtimeShapeObject
+        transformerUpdated = true
+      }
+
+      // 如果是布尔运算选中的图形，更新布尔运算状态
       if (isShapeSelected(shapeId)) {
         const currentSelected = selectedShapes.value
         const updatedSelected = currentSelected.map(shape =>
           shape.id === shapeId ? realtimeShapeObject : shape
         )
         setSelectedShapes(updatedSelected)
-
-        console.log('🚀 已实时更新布尔运算图形数据')
+        booleanUpdated = true
       }
 
-      // 🔧 实时更新UI显示（节流版本，减少DOM更新）
-      this.data.message = `实时同步: ${realtimeShapeObject.type}`
-      this.update()
+      // 仅开发环境输出日志
+      if (process.env.NODE_ENV === 'development' && (transformerUpdated || booleanUpdated)) {
+        console.log('🚀 已实时更新图形数据:', {
+          shapeId,
+          transformerUpdated,
+          booleanUpdated,
+        })
+      }
+
+      // 🔥 性能优化：批量更新UI，减少DOM操作频率
+      if (this.data.message !== `实时同步: ${realtimeShapeObject.type}`) {
+        this.data.message = `实时同步: ${realtimeShapeObject.type}`
+        // 使用节流的DOM更新
+        this.scheduleDOMUpdate()
+      }
     } catch (error) {
       console.warn('⚠️ 实时同步Path数据失败:', error)
       // 实时同步失败不应该中断变换操作，只是记录警告
     }
   }
 
-  // 🔧 同步变换后的图形数据
+  // 🔥 节流的DOM更新方法
+  private scheduleDOMUpdate() {
+    if (this.domUpdateThrottle) {
+      clearTimeout(this.domUpdateThrottle)
+    }
+
+    this.domUpdateThrottle = window.setTimeout(() => {
+      this.update()
+      this.domUpdateThrottle = null
+    }, this.DOM_UPDATE_DELAY)
+  }
+
+  // 🔧 同步变换后的图形数据（多图形支持）
   private syncTransformedShapeData() {
     const nodes = this.transformer?.nodes()
     if (!nodes || nodes.length === 0) return
 
-    const transformedNode = nodes[0] as Konva.Shape
-    const shapeId = transformedNode.id()
+    console.log(`📊 开始同步 ${nodes.length} 个变换图形的数据`)
 
-    try {
-      // 获取变换后的属性
-      const transformedAttrs = {
-        x: transformedNode.x(),
-        y: transformedNode.y(),
-        scaleX: transformedNode.scaleX(),
-        scaleY: transformedNode.scaleY(),
-        rotation: transformedNode.rotation(),
-        skewX: transformedNode.skewX(),
-        skewY: transformedNode.skewY(),
+    const updatedShapeObjects: ShapeObject[] = []
+    const transformerShapeIds: string[] = []
+    const booleanShapeIds: string[] = []
+
+    // 处理所有被变换的图形
+    nodes.forEach((node, index) => {
+      const transformedNode = node as Konva.Shape
+      const shapeId = transformedNode.id()
+
+      try {
+        // 获取变换后的属性
+        const transformedAttrs = {
+          x: transformedNode.x(),
+          y: transformedNode.y(),
+          scaleX: transformedNode.scaleX(),
+          scaleY: transformedNode.scaleY(),
+          rotation: transformedNode.rotation(),
+          skewX: transformedNode.skewX(),
+          skewY: transformedNode.skewY(),
+        }
+
+        if (process.env.NODE_ENV === 'development') {
+          console.log(`📊 同步图形数据 [${index + 1}/${nodes.length}]:`, {
+            shapeId,
+            ...transformedAttrs,
+          })
+        }
+
+        // 转换为 ShapeObject
+        const updatedShapeObject = this.konvaShapeToShapeObject(transformedNode)
+        updatedShapeObjects.push(updatedShapeObject)
+
+        // 收集需要更新的图形ID
+        if (isShapeSelectedByTransformer(shapeId)) {
+          transformerShapeIds.push(shapeId)
+        }
+        if (isShapeSelected(shapeId)) {
+          booleanShapeIds.push(shapeId)
+        }
+      } catch (error) {
+        console.error(`❌ 同步图形 ${shapeId} 数据失败:`, error)
       }
+    })
 
-      console.log('📊 同步图形数据:', {
-        shapeId,
-        ...transformedAttrs,
-      })
+    // 批量更新 Transformer 状态
+    if (transformerShapeIds.length > 0) {
+      const transformerShapes = updatedShapeObjects.filter(shape =>
+        transformerShapeIds.includes(shape.id)
+      )
 
-      // 转换为 ShapeObject
-      const updatedShapeObject = this.konvaShapeToShapeObject(transformedNode)
+      if (transformerShapes.length > 0) {
+        // 使用多图形更新函数
+        selectShapesForTransform(transformerShapes)
 
-      // 如果是 Transformer 选中的图形，更新 Transformer 状态
-      if (isShapeSelectedByTransformer(shapeId)) {
-        // 获取变换前状态（从 Transformer 状态管理中）
-        const currentTransformerShape = transformerSelectedShape.value
-        console.log('currentTransformerShape', currentTransformerShape)
-
-        const beforeState = currentTransformerShape
-          ? {
-              x: currentTransformerShape.x,
-              y: currentTransformerShape.y,
-              scaleX: currentTransformerShape.scaleX,
-              scaleY: currentTransformerShape.scaleY,
-              rotation: currentTransformerShape.rotation,
-            }
-          : {}
-        console.log('beforeState', beforeState)
-
-        // 完成变换，更新 Transformer 状态
-        completeTransform(updatedShapeObject, beforeState)
-        setSelectedShapes([updatedShapeObject])
-
-        console.log('✅ 已同步 Transformer 图形的变换数据', selectedShapes.value)
+        if (process.env.NODE_ENV === 'development') {
+          console.log(`✅ 已更新 ${transformerShapes.length} 个 Transformer 图形`)
+        }
       }
-
-      // 如果是布尔运算选中的图形，也要更新布尔状态
-      if (isShapeSelected(shapeId)) {
-        const currentSelected = selectedShapes.value
-        const updatedSelected = currentSelected.map(shape =>
-          shape.id === shapeId ? updatedShapeObject : shape
-        )
-        setSelectedShapes(updatedSelected)
-
-        console.log('✅ 已同步布尔运算图形的变换数据', selectedShapes.value)
-      }
-
-      // 保存到历史记录
-      this.saveToHistory('transform', `变换图形: ${shapeId}`)
-    } catch (error) {
-      console.error('❌ 同步图形数据失败:', error)
-      this.data.message = '同步图形数据失败'
-      this.update()
     }
+
+    // 批量更新布尔运算状态
+    if (booleanShapeIds.length > 0) {
+      const currentSelected = selectedShapes.value
+      const updatedSelected = currentSelected.map(shape => {
+        const updatedShape = updatedShapeObjects.find(updated => updated.id === shape.id)
+        return updatedShape || shape
+      })
+      setSelectedShapes(updatedSelected)
+
+      if (process.env.NODE_ENV === 'development') {
+        console.log(`✅ 已同步 ${booleanShapeIds.length} 个布尔运算图形的变换数据`)
+      }
+    }
+
+    // 更新UI状态
+    this.data.message = `${updatedShapeObjects.length}个图形变换完成`
+    this.scheduleDOMUpdate()
+
+    // 保存到历史记录
+    this.saveToHistory('transform', `变换 ${updatedShapeObjects.length} 个图形`)
   }
 
   private selectWithTransformer(shape: Konva.Shape) {

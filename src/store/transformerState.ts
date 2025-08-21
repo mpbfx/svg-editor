@@ -10,6 +10,9 @@ import { ShapeObject } from '@/types'
 // 当前被 Transformer 选中的图形
 export const transformerSelectedShape = signal<ShapeObject | null>(null)
 
+// 🔥 修复：添加多图形跟踪支持（用于群体变换的布尔运算）
+export const transformerSelectedShapes = signal<ShapeObject[]>([])
+
 // Transformer 是否处于活跃状态
 export const isTransformerActive = signal(false)
 
@@ -52,14 +55,19 @@ export const transformHistory = signal<
 
 // 🚀 实时同步相关状态
 export const isRealtimeSyncEnabled = signal(true) // 是否启用实时同步
-export const realtimeSyncFrequency = signal(60) // 同步频率（fps）
+export const realtimeSyncFrequency = signal(20) // 🔥 性能优化：降低默认同步频率从60fps到20fps
 export const lastSyncTimestamp = signal(0) // 最后同步时间戳
 
 // === 计算属性 (Computed) ===
 
 // 是否有图形被 Transformer 选中
 export const hasTransformerSelection = computed(() => {
-  return transformerSelectedShape.value !== null
+  return transformerSelectedShape.value !== null || transformerSelectedShapes.value.length > 0
+})
+
+// 🔥 新增：transformer选中的图形数量
+export const transformerSelectionCount = computed(() => {
+  return transformerSelectedShapes.value.length || (transformerSelectedShape.value ? 1 : 0)
 })
 
 // 当前选中图形的ID
@@ -101,11 +109,26 @@ export const canUndoTransform = computed(() => {
 
 // === Action 函数 ===
 
-// 选择图形进行变换
+// 选择单个图形进行变换
 export const selectShapeForTransform = (shape: ShapeObject) => {
-  console.log('🎯 选择图形进行变换:', shape.id)
+  console.log('🎯 选择单个图形进行变换:', shape.id)
 
   transformerSelectedShape.value = shape
+  transformerSelectedShapes.value = [shape] // 同时更新多图形状态
+  isTransformerActive.value = true
+  transformMode.value = 'idle'
+}
+
+// 🔥 新增：选择多个图形进行变换
+export const selectShapesForTransform = (shapes: ShapeObject[]) => {
+  console.log(
+    '🎯 选择多个图形进行变换:',
+    shapes.map(s => s.id)
+  )
+
+  transformerSelectedShapes.value = [...shapes]
+  // 为了向后兼容，设置第一个图形为主选中图形
+  transformerSelectedShape.value = shapes.length > 0 ? shapes[0] : null
   isTransformerActive.value = true
   transformMode.value = 'idle'
 }
@@ -115,6 +138,7 @@ export const clearTransformerSelection = () => {
   console.log('🧹 清除 Transformer 选择')
 
   transformerSelectedShape.value = null
+  transformerSelectedShapes.value = [] // 🔥 同时清除多图形状态
   isTransformerActive.value = false
   transformMode.value = 'idle'
 }
@@ -325,8 +349,8 @@ export const setRealtimeSyncEnabled = (enabled: boolean) => {
 
 // 设置同步频率
 export const setRealtimeSyncFrequency = (fps: number) => {
-  // 限制频率范围：1-120 fps
-  const clampedFps = Math.max(1, Math.min(120, fps))
+  // 🔥 性能优化：限制频率范围更保守，降低默认频率
+  const clampedFps = Math.max(1, Math.min(30, fps)) // 从120降低到30，更保守
   realtimeSyncFrequency.value = clampedFps
   console.log('🚀 设置实时同步频率:', clampedFps, 'fps')
 }
