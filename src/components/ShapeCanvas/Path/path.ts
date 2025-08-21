@@ -38,19 +38,19 @@ export class Path {
    * 仅处理 SVG path data 以 M/L/C/Q/A 等开头、结尾不是 Z/z 的情况
    */
   static closeOpenPath(): boolean {
-    if (!this.selectedShape) return false;
-    const shape = this.selectedShape;
-    let d = shape.data();
-    if (!d) return false;
+    if (!this.selectedShape) return false
+    const shape = this.selectedShape
+    let d = shape.data()
+    if (!d) return false
     // 判断是否已闭合（以 Z/z 结尾）
-    const isClosed = /[zZ]\s*$/.test(d);
-    if (isClosed) return false;
+    const isClosed = /[zZ]\s*$/.test(d)
+    if (isClosed) return false
     // 自动闭合：在 path data 末尾加 Z
-    d = d.trim() + ' Z';
-    shape.data(d);
-    shape.getLayer()?.batchDraw();
-    this.emitDataChange();
-    return true;
+    d = d.trim() + ' Z'
+    shape.data(d)
+    shape.getLayer()?.batchDraw()
+    this.emitDataChange()
+    return true
   }
   private static layer: Konva.Layer | null = null
   private static transformer: Konva.Transformer | null = null
