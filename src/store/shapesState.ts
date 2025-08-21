@@ -6,6 +6,7 @@ import { signal, computed } from 'omi'
 
 import { ElementData, LayerData } from './types'
 
+export const allElements = signal<ElementData[]>([])
 // 所有图形元素
 export const elements = signal<ElementData[]>([])
 
