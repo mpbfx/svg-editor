@@ -24,12 +24,17 @@ export class PathOffsetUtils {
     if (offset === 0) return pathData
 
     try {
+      console.log(`🔧 PathOffset 开始处理: pathData="${pathData}", offset=${offset}`)
+
       // 首先检查是否为椭圆路径（直接解析路径命令）
       const isEllipticalArc = this.containsEllipticalArc(pathData)
+      console.log(`🔧 椭圆弧检测结果: ${isEllipticalArc}`)
 
       if (isEllipticalArc) {
         // 先解析椭圆参数
         const ellipseParams = this.parseEllipseParameters(pathData)
+        console.log(`🔧 椭圆参数解析结果:`, ellipseParams)
+
         if (ellipseParams) {
           const { centerX, centerY, rx, ry } = ellipseParams
           const halfStroke = strokeWidth / 2
@@ -38,14 +43,20 @@ export class PathOffsetUtils {
           const newRx = Math.max(0.1, rx + actualOffset)
           const newRy = Math.max(0.1, ry + actualOffset)
 
+          console.log(`🔧 椭圆偏移计算: rx=${rx}->${newRx}, ry=${ry}->${newRy}`)
+
           // 重新构建椭圆路径
-          return this.rebuildEllipsePath(centerX, centerY, newRx, newRy)
+          const result = this.rebuildEllipsePath(centerX, centerY, newRx, newRy)
+          console.log(`🔧 椭圆偏移结果: "${result}"`)
+          return result
         }
 
+        console.log(`🔧 椭圆参数解析失败，尝试特定格式处理`)
         return this.offsetSpecificEllipsePath(pathData, offset, strokeWidth)
       }
 
       // 原有普通路径处理逻辑...
+      console.log(`🔧 使用通用路径偏移算法`)
       const points = this.parsePathToPoints(pathData)
       if (points.length < 2) {
         return pathData
@@ -98,7 +109,8 @@ export class PathOffsetUtils {
    * 检查路径是否包含椭圆弧线命令
    */
   private static containsEllipticalArc(pathData: string): boolean {
-    return /a[\s\d.,-]+[\s\d.,-]+[\s\d.,-]+[\s\d.,-]+[\s\d.,-]+/i.test(pathData)
+    // 匹配椭圆弧命令 A/a，椭圆弧有7个参数：rx ry x-axis-rotation large-arc-flag sweep-flag x y
+    return /[aA][\s\d.,-]+/i.test(pathData)
   }
 
   /**
@@ -508,10 +520,20 @@ export class PathOffsetUtils {
   }
 
   /**
-   * 生成偏移点序列
+   * 生成偏移点序列 - 添加递归深度保护
    */
-  private static generateOffsetPoints(points: Point[], offset: number): Point[] {
-    console.log('检测路径类型，点数:', points.length)
+  private static generateOffsetPoints(
+    points: Point[],
+    offset: number,
+    recursionDepth: number = 0
+  ): Point[] {
+    // 防止无限递归
+    if (recursionDepth > 2) {
+      console.warn('🚫 递归深度过深，使用简化算法')
+      return points // 返回原始点，避免堆栈溢出
+    }
+
+    console.log(`检测路径类型，点数: ${points.length}, 递归深度: ${recursionDepth}`)
     const isEllipse = this.isEllipsePath(points)
     console.log('是否为椭圆路径:', isEllipse)
 
@@ -530,7 +552,7 @@ export class PathOffsetUtils {
 
     // 对于开放路径，生成包围轮廓
     if (!isClosedPath) {
-      return this.generateOpenPathOutline(workingPoints, offset)
+      return this.generateOpenPathOutline(workingPoints, offset, recursionDepth + 1)
     }
 
     for (let i = 0; i < workingPoints.length; i++) {
@@ -871,31 +893,198 @@ export class PathOffsetUtils {
   }
 
   /**
-   * 为开放路径生成胶囊形轮廓
-   * 对于直线等开放路径，生成胶囊形状（端点圆弧+平行线段）
-   * 只支持外扩，负值将被忽略
+   * 为开放路径生成偏移轮廓 - 改进版本，添加递归保护
+   * 对于直线等开放路径，生成胶囊形状（圆角端点+平行线段）
+   * 支持正负偏移（外扩和内缩）
    */
-  private static generateOpenPathOutline(points: Point[], offset: number): Point[] {
+  private static generateOpenPathOutline(
+    points: Point[],
+    offset: number,
+    recursionDepth: number = 0
+  ): Point[] {
+    console.log(
+      `🔧 开放路径偏移: ${points.length}个点, offset=${offset}, 递归深度=${recursionDepth}`
+    )
+
     if (points.length < 2) return points
 
-    // 对于开放路径，只支持外扩（正值），负值返回原始路径
-    if (offset <= 0) {
+    // 如果偏移为0，返回原始路径
+    if (offset === 0) {
       return points
     }
 
-    const radius = offset
+    const radius = Math.abs(offset)
 
-    // 对于简单直线（两点），生成标准胶囊形状
+    // 对于简单直线（两点），生成改进的胶囊形状
     if (points.length === 2) {
-      return this.generateCapsuleShape(points[0], points[1], radius)
+      return this.generateImprovedCapsuleShape(points[0], points[1], radius, offset > 0)
     }
 
-    // 对于多段线，生成连续的胶囊形轮廓
-    return this.generateMultiSegmentCapsule(points, radius)
+    // 对于多段线，生成连续的偏移轮廓（不再递归调用）
+    return this.generateImprovedMultiSegmentOutline(points, radius, offset > 0)
   }
 
   /**
-   * 生成标准胶囊形状（两点之间）
+   * 生成改进的胶囊形状 - 简化但准确的版本
+   * 支持外扩和内缩
+   */
+  private static generateImprovedCapsuleShape(
+    start: Point,
+    end: Point,
+    radius: number,
+    isOutward: boolean
+  ): Point[] {
+    if (start.x === end.x && start.y === end.y) {
+      // 退化为圆形
+      return this.generateCirclePoints(start, radius, 16)
+    }
+
+    console.log(
+      `🔧 生成胶囊形状: 起点(${start.x},${start.y}), 终点(${end.x},${end.y}), 半径=${radius}, 外扩=${isOutward}`
+    )
+
+    // 计算线段方向
+    const dx = end.x - start.x
+    const dy = end.y - start.y
+    const length = Math.sqrt(dx * dx + dy * dy)
+
+    // 单位方向向量
+    const unitX = dx / length
+    const unitY = dy / length
+
+    // 法向量（垂直方向）
+    const normalX = -unitY * radius
+    const normalY = unitX * radius
+
+    const resultPoints: Point[] = []
+
+    // 如果是内缩且半径过大，返回简化的线段
+    if (!isOutward && radius > length / 4) {
+      // 内缩过多时，生成细化的线段
+      const shrinkFactor = 0.3
+      resultPoints.push(
+        { x: start.x + unitX * radius * shrinkFactor, y: start.y + unitY * radius * shrinkFactor },
+        { x: end.x - unitX * radius * shrinkFactor, y: end.y - unitY * radius * shrinkFactor }
+      )
+      console.log(`🔧 内缩线段生成: 2个点`)
+      return resultPoints
+    }
+
+    // 生成标准胶囊形状：更简单的方法
+    const segments = 8 // 半圆分段数
+
+    // 计算平行线的四个端点
+    const leftStart = { x: start.x + normalX, y: start.y + normalY }
+    const leftEnd = { x: end.x + normalX, y: end.y + normalY }
+    const rightEnd = { x: end.x - normalX, y: end.y - normalY }
+    const rightStart = { x: start.x - normalX, y: start.y - normalY }
+
+    // 从右下角开始，逆时针构建轮廓
+    resultPoints.push(rightStart)
+
+    // 1. 起点处的半圆 (从rightStart到leftStart，经过起点后方)
+    const startAngle = Math.atan2(-normalY, -normalX) // 指向右侧的角度
+    for (let i = 1; i < segments; i++) {
+      // 跳过起点和终点避免重复
+      const angle = startAngle + (i * Math.PI) / segments
+      const px = start.x + radius * Math.cos(angle)
+      const py = start.y + radius * Math.sin(angle)
+      resultPoints.push({ x: px, y: py })
+    }
+
+    // 2. 左侧平行线
+    resultPoints.push(leftStart)
+    resultPoints.push(leftEnd)
+
+    // 3. 终点处的半圆 (从leftEnd到rightEnd，经过终点前方)
+    const endAngle = Math.atan2(normalY, normalX) // 指向左侧的角度
+    for (let i = 1; i < segments; i++) {
+      // 跳过起点和终点避免重复
+      const angle = endAngle + (i * Math.PI) / segments
+      const px = end.x + radius * Math.cos(angle)
+      const py = end.y + radius * Math.sin(angle)
+      resultPoints.push({ x: px, y: py })
+    }
+
+    // 4. 右侧平行线 (回到起点)
+    resultPoints.push(rightEnd)
+
+    console.log(`🔧 胶囊形状生成完成: ${resultPoints.length}个点`)
+    return resultPoints
+  }
+
+  /**
+   * 生成改进的多段线偏移轮廓 - 修复递归问题
+   */
+  private static generateImprovedMultiSegmentOutline(
+    points: Point[],
+    radius: number,
+    isOutward: boolean
+  ): Point[] {
+    console.log(`🔧 多段线偏移: ${points.length}个点, 半径=${radius}, 外扩=${isOutward}`)
+
+    if (points.length < 2) {
+      console.warn('🚫 多段线点数不足')
+      return points
+    }
+
+    // 对于简单直线（两点），使用胶囊算法
+    if (points.length === 2) {
+      console.log(`🔧 简单直线，使用胶囊算法`)
+      return this.generateImprovedCapsuleShape(points[0], points[1], radius, isOutward)
+    }
+
+    // 对于复杂多段线，使用简化的端点处理
+    console.log(`🔧 复杂多段线，使用简化端点处理`)
+
+    try {
+      const offset = isOutward ? radius : -radius
+      const offsetPoints: Point[] = []
+
+      // 为每个点计算偏移位置
+      for (let i = 0; i < points.length; i++) {
+        // 对于端点使用特殊处理
+        if (i === 0) {
+          // 起点：只考虑与下一个点的关系
+          if (i + 1 < points.length) {
+            const normal = this.getNormal(points[i], points[i + 1], offset)
+            offsetPoints.push({
+              x: points[i].x + normal.x,
+              y: points[i].y + normal.y,
+            })
+          } else {
+            offsetPoints.push(points[i])
+          }
+        } else if (i === points.length - 1) {
+          // 终点：只考虑与前一个点的关系
+          const normal = this.getNormal(points[i - 1], points[i], offset)
+          offsetPoints.push({
+            x: points[i].x + normal.x,
+            y: points[i].y + normal.y,
+          })
+        } else {
+          // 中间点：考虑前后两个点
+          const prev = points[i - 1]
+          const current = points[i]
+          const next = points[i + 1]
+
+          const normal1 = this.getNormal(prev, current, offset)
+          const normal2 = this.getNormal(current, next, offset)
+          const offsetPoint = this.calculateCornerOffset(current, normal1, normal2, offset)
+          offsetPoints.push(offsetPoint)
+        }
+      }
+
+      console.log(`🔧 多段线偏移完成: ${offsetPoints.length}个点`)
+      return offsetPoints
+    } catch (error) {
+      console.error('🚫 多段线偏移出错:', error)
+      return points // 出错时返回原始点
+    }
+  }
+
+  /**
+   * 生成标准胶囊形状（两点之间）- 原有方法保留作为备用
    * 与generateMultiSegmentCapsule保持一致，生成两条平行线段并用直线连接端点
    */
   private static generateCapsuleShape(start: Point, end: Point, radius: number): Point[] {
