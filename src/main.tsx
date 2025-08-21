@@ -1,7 +1,7 @@
 import { render, define } from 'omi'
 
 import '@/styles/index.css'
-import PenTool from './components/toolbar/PenTool/Pen/index.tsx'
+import PenTool from './components/Toolbar/PenTool/Pen/index.tsx'
 
 import App from '@/components/App'
 import BooleanOpsPanel from '@/components/panels/BooleanOpsPanel/BooleanOpsPanel'

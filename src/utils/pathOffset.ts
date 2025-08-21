@@ -24,6 +24,28 @@ export class PathOffsetUtils {
     if (offset === 0) return pathData
 
     try {
+      // 首先检查是否为椭圆路径（直接解析路径命令）
+      const isEllipticalArc = this.containsEllipticalArc(pathData)
+
+      if (isEllipticalArc) {
+        // 先解析椭圆参数
+        const ellipseParams = this.parseEllipseParameters(pathData)
+        if (ellipseParams) {
+          const { centerX, centerY, rx, ry } = ellipseParams
+          const halfStroke = strokeWidth / 2
+          const actualOffset = offset > 0 ? offset + halfStroke : offset - halfStroke
+
+          const newRx = Math.max(0.1, rx + actualOffset)
+          const newRy = Math.max(0.1, ry + actualOffset)
+
+          // 重新构建椭圆路径
+          return this.rebuildEllipsePath(centerX, centerY, newRx, newRy)
+        }
+
+        return this.offsetSpecificEllipsePath(pathData, offset, strokeWidth)
+      }
+
+      // 原有普通路径处理逻辑...
       const points = this.parsePathToPoints(pathData)
       if (points.length < 2) {
         return pathData
@@ -44,9 +66,159 @@ export class PathOffsetUtils {
 
       const result = this.pointsToPath(offsetPoints)
       return result && result.length > 10 ? result : pathData
-    } catch {
+    } catch (error) {
+      console.warn('Path offset error:', error)
       return pathData
     }
+  }
+  /**
+   * 解析椭圆参数
+   */
+  private static parseEllipseParameters(
+    pathData: string
+  ): { centerX: number; centerY: number; rx: number; ry: number } | null {
+    const match = pathData.match(
+      /M([\d.-]+),([\d.-]+)\s+m([\d.-]+),([\d.-]+)\s+a([\d.-]+),([\d.-]+)/
+    )
+    if (match) {
+      const centerX = parseFloat(match[1])
+      const centerY = parseFloat(match[2])
+      const moveX = parseFloat(match[3])
+      const rx = parseFloat(match[5])
+      const ry = parseFloat(match[6])
+
+      // 验证移动距离是否匹配半径
+      if (Math.abs(moveX + rx) < 1) {
+        return { centerX, centerY, rx, ry }
+      }
+    }
+    return null
+  }
+  /**
+   * 检查路径是否包含椭圆弧线命令
+   */
+  private static containsEllipticalArc(pathData: string): boolean {
+    return /a[\s\d.,-]+[\s\d.,-]+[\s\d.,-]+[\s\d.,-]+[\s\d.,-]+/i.test(pathData)
+  }
+
+  /**
+   * 专门处理您的特定椭圆路径格式
+   */
+  private static offsetSpecificEllipsePath(
+    pathData: string,
+    offset: number,
+    strokeWidth: number
+  ): string {
+    // 您的路径格式: "M30,26 m-30,0 a30,26 0 1,0 60,0 a30,26 0 1,0 -60,0"
+
+    const match = pathData.match(
+      /M([\d.-]+),([\d.-]+)\s+m([\d.-]+),([\d.-]+)\s+a([\d.-]+),([\d.-]+)\s+([\d.-]+)\s+([\d.-]+),([\d.-]+)\s+([\d.-]+),([\d.-]+)\s+a([\d.-]+),([\d.-]+)\s+([\d.-]+)\s+([\d.-]+),([\d.-]+)\s+([\d.-]+),([\d.-]+)/
+    )
+
+    if (match) {
+      const [
+        _, // 完整匹配
+        startX,
+        startY, // M30,26 - 椭圆中心点
+        moveX,
+        moveY, // m-30,0 - 相对移动到左顶点
+        rx1,
+        ry1, // a30,26 - 第一个弧线的半径
+        rotation1, // 0
+        largeArc1,
+        sweep1, // 1,0
+        endX1,
+        endY1, // 60,0 - 第一个弧线终点（右顶点）
+        rx2,
+        ry2, // a30,26 - 第二个弧线的半径
+        rotation2, // 0
+        largeArc2,
+        sweep2, // 1,0
+        endX2,
+        endY2, // -60,0 - 第二个弧线终点（回到左顶点）
+      ] = match
+
+      const halfStroke = strokeWidth / 2
+      const actualOffset = offset > 0 ? offset + halfStroke : offset - halfStroke
+
+      const centerX = parseFloat(startX)
+      const centerY = parseFloat(startY)
+      const originalRx = parseFloat(rx1)
+      const originalRy = parseFloat(ry1)
+
+      // 计算新的椭圆半径
+      const newRx = Math.max(0.1, originalRx + actualOffset)
+      const newRy = Math.max(0.1, originalRy + actualOffset)
+
+      // 关键修复：两个弧线使用相同的半径，但保持顶点位置不变
+      // 第一个弧线：从左顶点到右顶点（上半椭圆）
+      // 第二个弧线：从右顶点回到左顶点（下半椭圆）
+
+      // 计算新的移动距离（保持顶点位置）
+      const newMoveX = -newRx // 新的左顶点：centerX - newRx
+      const newMoveY = 0
+
+      // 第一个弧线的终点（右顶点）：centerX + newRx, centerY
+      const newEndX1 = newRx * 2 // 相对移动：从左顶点到右顶点的水平距离
+      const newEndY1 = 0
+
+      // 第二个弧线的终点（回到左顶点）：centerX - newRx, centerY
+      const newEndX2 = -newRx * 2 // 相对移动：从右顶点回到左顶点的水平距离
+      const newEndY2 = 0
+
+      return `M${centerX},${centerY} m${newMoveX},${newMoveY} a${newRx},${newRy} ${rotation1} ${largeArc1},${sweep1} ${newEndX1},${newEndY1} a${newRx},${newRy} ${rotation2} ${largeArc2},${sweep2} ${newEndX2},${newEndY2}`
+    }
+
+    // 如果格式不匹配，回退到调整中心点的方法
+    return this.offsetEllipseByCenterAdjust(pathData, offset, strokeWidth)
+  }
+  /**
+   * 替代方法：通过调整中心点来实现椭圆偏移
+   */
+  private static offsetEllipseByCenterAdjust(
+    pathData: string,
+    offset: number,
+    strokeWidth: number
+  ): string {
+    const match = pathData.match(
+      /M([\d.-]+),([\d.-]+)\s+m([\d.-]+),([\d.-]+)\s+a([\d.-]+),([\d.-]+)\s+([\d.-]+)\s+([\d.-]+),([\d.-]+)\s+([\d.-]+),([\d.-]+)\s+a([\d.-]+),([\d.-]+)\s+([\d.-]+)\s+([\d.-]+),([\d.-]+)\s+([\d.-]+),([\d.-]+)/
+    )
+
+    if (match) {
+      const centerX = parseFloat(match[1])
+      const centerY = parseFloat(match[2])
+      const originalRx = parseFloat(match[5])
+      const originalRy = parseFloat(match[6])
+
+      const halfStroke = strokeWidth / 2
+      const actualOffset = offset > 0 ? offset + halfStroke : offset - halfStroke
+
+      const newRx = Math.max(0.1, originalRx + actualOffset)
+      const newRy = Math.max(0.1, originalRy + actualOffset)
+
+      // 保持相同的路径结构，只修改半径
+      // 这种方法不会改变顶点位置，但会改变椭圆形状
+      return `M${centerX},${centerY} m-${newRx},0 a${newRx},${newRy} 0 1,0 ${
+        newRx * 2
+      },0 a${newRx},${newRy} 0 1,0 -${newRx * 2},0`
+    }
+
+    return pathData
+  }
+
+  /**
+   * 更简单的方法：重新构建椭圆路径
+   */
+  private static rebuildEllipsePath(
+    centerX: number,
+    centerY: number,
+    rx: number,
+    ry: number
+  ): string {
+    // 标准椭圆路径：M cx,cy m -rx,0 a rx,ry 0 1,0 rx*2,0 a rx,ry 0 1,0 -rx*2,0
+    return `M${centerX},${centerY} m-${rx},0 a${rx},${ry} 0 1,0 ${rx * 2},0 a${rx},${ry} 0 1,0 -${
+      rx * 2
+    },0`
   }
 
   /**
@@ -234,11 +406,121 @@ export class PathOffsetUtils {
   }
 
   /**
+   * 判断点序列是否代表椭圆路径
+   */
+  private static isEllipsePath(points: Point[]): boolean {
+    if (points.length < 20) return false
+
+    // 1. 首先检查是否为闭合路径
+    const isClosed = this.distance(points[0], points[points.length - 1]) < 1
+    if (!isClosed) return false
+
+    // 2. 计算重心
+    const centroid = this.calculateCentroid(points)
+
+    // 3. 计算各点到重心的距离，找出最大最小距离（估算长短轴）
+    let minDist = Infinity
+    let maxDist = 0
+    const distances: number[] = []
+
+    for (const point of points) {
+      const dist = this.distance(point, centroid)
+      distances.push(dist)
+      minDist = Math.min(minDist, dist)
+      maxDist = Math.max(maxDist, dist)
+    }
+
+    // 4. 椭圆检测条件放宽
+    const distanceRatio = maxDist / minDist
+    const isLikelyEllipse = distanceRatio > 1.1 && distanceRatio < 10 // 放宽比例范围
+
+    // 5. 检查点的分布规律（椭圆应该相对均匀）
+    let angleVariance = 0
+    const angles: number[] = []
+
+    // 计算各点相对于重心的角度
+    for (const point of points) {
+      const dx = point.x - centroid.x
+      const dy = point.y - centroid.y
+      const angle = Math.atan2(dy, dx)
+      angles.push(angle)
+    }
+
+    // 计算角度分布的均匀性
+    angles.sort((a, b) => a - b)
+    for (let i = 1; i < angles.length; i++) {
+      angleVariance += Math.abs(angles[i] - angles[i - 1] - (2 * Math.PI) / angles.length)
+    }
+
+    const isUniformDistribution = angleVariance / angles.length < 0.5
+
+    // 6. 综合判断
+    return isLikelyEllipse && isUniformDistribution && points.length > 20
+  }
+
+  /**
+   * 椭圆路径偏移算法
+   */
+  private static offsetEllipsePath(points: Point[], offset: number): Point[] {
+    if (points.length < 3) return points
+
+    const centroid = this.calculateCentroid(points)
+
+    // 计算椭圆的主要特征
+    let minDist = Infinity
+    let maxDist = 0
+    let avgDist = 0
+
+    for (const point of points) {
+      const dist = this.distance(point, centroid)
+      minDist = Math.min(minDist, dist)
+      maxDist = Math.max(maxDist, dist)
+      avgDist += dist
+    }
+    avgDist /= points.length
+
+    // 对于椭圆，我们应该按椭圆方程来偏移，而不是简单缩放
+    // 这里使用改进的偏移算法
+
+    const offsetPoints: Point[] = []
+    for (const point of points) {
+      const dx = point.x - centroid.x
+      const dy = point.y - centroid.y
+      const currentDist = this.distance(point, centroid)
+
+      if (currentDist === 0) {
+        // 中心点，保持不变
+        offsetPoints.push({ ...point })
+      } else {
+        // 计算偏移方向上的单位向量
+        const unitX = dx / currentDist
+        const unitY = dy / currentDist
+
+        // 沿法线方向偏移
+        offsetPoints.push({
+          x: point.x + unitX * offset,
+          y: point.y + unitY * offset,
+        })
+      }
+    }
+
+    return offsetPoints
+  }
+
+  /**
    * 生成偏移点序列
    */
   private static generateOffsetPoints(points: Point[], offset: number): Point[] {
-    if (points.length < 2) return points
+    console.log('检测路径类型，点数:', points.length)
+    const isEllipse = this.isEllipsePath(points)
+    console.log('是否为椭圆路径:', isEllipse)
 
+    if (isEllipse) {
+      console.log('使用椭圆偏移算法')
+      return this.offsetEllipsePath(points, offset)
+    }
+
+    // 原有逻辑保持不变...
     const offsetPoints: Point[] = []
     const len = points.length
 
@@ -264,26 +546,22 @@ export class PathOffsetUtils {
       let offsetPoint: Point
 
       if (i === 0 && !isClosedPath) {
-        // 开始点，只使用第一条边的法向量
         offsetPoint = {
           x: current.x + normal2.x,
           y: current.y + normal2.y,
         }
       } else if (i === workingPoints.length - 1 && !isClosedPath) {
-        // 结束点，只使用最后一条边的法向量
         offsetPoint = {
           x: current.x + normal1.x,
           y: current.y + normal1.y,
         }
       } else {
-        // 中间点，计算两个法向量的平均
         offsetPoint = this.calculateCornerOffset(current, normal1, normal2, offset)
       }
 
       offsetPoints.push(offsetPoint)
     }
 
-    // 如果原路径是闭合的，闭合偏移路径
     if (isClosedPath && offsetPoints.length > 0) {
       offsetPoints.push({ ...offsetPoints[0] })
     }
@@ -416,69 +694,80 @@ export class PathOffsetUtils {
   }
 
   /**
-   * 弧线近似为线段 - 统一算法版本
-   * 移除圆形特殊处理，所有弧线使用统一的贝塞尔曲线近似
+   * 弧线近似为线段 - 修复椭圆处理版本
    */
   private static approximateArc(
     start: Point,
     end: Point,
     rx: number,
     ry: number,
-    _rotation: number,
-    _largeArc: boolean, // 暂未使用
+    rotation: number,
+    largeArc: boolean,
     sweep: boolean,
     segments: number
   ): Point[] {
     const points: Point[] = [start]
 
-    // 统一的弧线处理算法，不再特殊判断圆形
+    // 计算起点和终点之间的距离
     const dx = end.x - start.x
     const dy = end.y - start.y
     const distance = Math.sqrt(dx * dx + dy * dy)
 
-    // 对于接近完整圆形的情况（起点终点很接近），也使用相同的算法
-    // 这样可以保证所有封闭图形的一致性处理
-    if (distance < 0.1) {
-      // 起点终点几乎重合，可能是完整的圆/椭圆
-      // 使用更密集的采样来保证质量
-      const denseSegments = Math.max(segments, 32)
+    // 对于接近完整椭圆的情况（起点终点很接近）
+    if (distance < 0.1 && rx > 0 && ry > 0) {
+      // 使用椭圆参数方程生成点
+      const centerX = start.x
+      const centerY = start.y
+      const rotationRad = (rotation * Math.PI) / 180
 
-      // 使用更精细的角度步进生成圆弧点
-      for (let i = 1; i <= denseSegments; i++) {
-        const angle = (i / denseSegments) * 2 * Math.PI
-        // 使用椭圆参数方程，从起点开始计算
-        // 假设起点在椭圆顶部，向下偏移ry来找到中心
-        const centerX = start.x
-        const centerY = start.y + ry
-        const x = centerX + rx * Math.cos(angle - Math.PI / 2)
-        const y = centerY + ry * Math.sin(angle - Math.PI / 2)
-        points.push({ x, y })
+      for (let i = 0; i <= segments; i++) {
+        const angle = (i / segments) * 2 * Math.PI
+        // 椭圆参数方程
+        const x = centerX + rx * Math.cos(angle)
+        const y = centerY + ry * Math.sin(angle)
+
+        // 应用旋转
+        if (rotation !== 0) {
+          const rotatedX =
+            centerX + (x - centerX) * Math.cos(rotationRad) - (y - centerY) * Math.sin(rotationRad)
+          const rotatedY =
+            centerY + (x - centerX) * Math.sin(rotationRad) + (y - centerY) * Math.cos(rotationRad)
+          points.push({ x: rotatedX, y: rotatedY })
+        } else {
+          points.push({ x, y })
+        }
       }
-    } else {
-      // 普通弧线，使用贝塞尔曲线近似
-      // 计算弧线高度（基于半径的比例）
-      const arcHeight = Math.min(rx, ry) * 0.5
+      return points
+    }
 
-      // 计算弧线中点
-      const midX = (start.x + end.x) / 2
-      const midY = (start.y + end.y) / 2
+    // 对于普通弧线，使用改进的近似方法
+    // 保持原有逻辑但使用更多段数提高精度
+    const improvedSegments = Math.max(segments, 20)
 
-      // 计算法向量方向
-      const normalX = -dy / distance
-      const normalY = dx / distance
+    const midX = (start.x + end.x) / 2
+    const midY = (start.y + end.y) / 2
 
-      // 弧线控制点
-      const controlX = midX + normalX * arcHeight * (sweep ? 1 : -1)
-      const controlY = midY + normalY * arcHeight * (sweep ? 1 : -1)
+    // 计算弧线高度，考虑椭圆特性
+    const arcHeight = Math.min(rx, ry) * 0.5
 
-      // 生成弧线点
-      for (let i = 1; i <= segments; i++) {
-        const t = i / segments
-        // 使用二次贝塞尔曲线近似弧线
-        const x = Math.pow(1 - t, 2) * start.x + 2 * (1 - t) * t * controlX + Math.pow(t, 2) * end.x
-        const y = Math.pow(1 - t, 2) * start.y + 2 * (1 - t) * t * controlY + Math.pow(t, 2) * end.y
-        points.push({ x, y })
-      }
+    // 计算方向向量
+    const dirX = dx / Math.max(distance, 0.001)
+    const dirY = dy / Math.max(distance, 0.001)
+
+    // 计算法向量（垂直于方向向量）
+    const normalX = -dirY
+    const normalY = dirX
+
+    // 弧线控制点
+    const controlX = midX + normalX * arcHeight * (sweep ? 1 : -1)
+    const controlY = midY + normalY * arcHeight * (sweep ? 1 : -1)
+
+    // 使用二次贝塞尔曲线近似弧线
+    for (let i = 1; i <= improvedSegments; i++) {
+      const t = i / improvedSegments
+      const x = Math.pow(1 - t, 2) * start.x + 2 * (1 - t) * t * controlX + Math.pow(t, 2) * end.x
+      const y = Math.pow(1 - t, 2) * start.y + 2 * (1 - t) * t * controlY + Math.pow(t, 2) * end.y
+      points.push({ x, y })
     }
 
     return points
@@ -783,13 +1072,15 @@ export class PathOffsetUtils {
    * @param pathData SVG路径数据
    * @returns 是否为圆形
    */
+  /**
+   * 判断路径数据是否为圆形
+   */
   static isCirclePath(pathData: string): boolean {
     if (!pathData || typeof pathData !== 'string') {
       return false
     }
 
     try {
-      // 规范化路径数据
       const normalizedPath = pathData
         .replace(/[MLHVCSQTAZmlhvcsqtaz]/g, ' $& ')
         .replace(/,/g, ' ')
@@ -797,11 +1088,11 @@ export class PathOffsetUtils {
         .trim()
 
       const tokens = normalizedPath.split(' ')
-
-      // 检查是否包含弧线命令 'A'
       let hasArcCommand = false
       let arcStartPoint: Point | null = null
       let arcEndPoint: Point | null = null
+      let rx = 0
+      let ry = 0
 
       let currentX = 0
       let currentY = 0
@@ -823,7 +1114,6 @@ export class PathOffsetUtils {
               currentY += y
             }
 
-            // 记录起始点，可能是弧线的起点
             if (!arcStartPoint) {
               arcStartPoint = { x: currentX, y: currentY }
             }
@@ -833,9 +1123,8 @@ export class PathOffsetUtils {
 
           case 'A': {
             hasArcCommand = true
-            const rx = parseFloat(tokens[i + 1]) || 0
-            const ry = parseFloat(tokens[i + 2]) || 0
-            // 跳过旋转角度、large-arc-flag、sweep-flag参数
+            rx = parseFloat(tokens[i + 1]) || 0
+            ry = parseFloat(tokens[i + 2]) || 0
             const x = parseFloat(tokens[i + 6]) || 0
             const y = parseFloat(tokens[i + 7]) || 0
 
@@ -853,7 +1142,6 @@ export class PathOffsetUtils {
               const dy = arcEndPoint.y - arcStartPoint.y
               const distance = Math.sqrt(dx * dx + dy * dy)
 
-              // 与 approximateArc 方法中的判断逻辑一致
               if (distance < 0.1) {
                 return true
               }
@@ -865,13 +1153,8 @@ export class PathOffsetUtils {
             break
           }
 
-          case 'L':
-          case 'H':
-          case 'V':
-          case 'C':
-          case 'Q':
-          case 'Z':
-            // 跳过其他命令，专注于弧线判断
+          default:
+            // 跳过其他命令
             if (command.toUpperCase() === 'L') {
               i += 3
             } else if (command.toUpperCase() === 'H' || command.toUpperCase() === 'V') {
@@ -884,15 +1167,10 @@ export class PathOffsetUtils {
               i += 1
             }
             break
-
-          default:
-            i += 1
-            break
         }
       }
 
-      // 只有包含弧线命令才可能是圆形
-      return hasArcCommand
+      return false
     } catch {
       return false
     }
