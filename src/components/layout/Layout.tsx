@@ -89,12 +89,7 @@ export default class Layout extends Component<Record<string, never>, LayoutState
             </div>
             {/* 面板内容 */}
             <div style="flex: 1; overflow: hidden;">
-              {this.state.activePanel === 'properties' && (
-                <property-panel
-                  onGroup-selected={() => this.canvasRef.current?.groupSelected()}
-                  onUngroup={() => this.canvasRef.current?.ungroup()}
-                ></property-panel>
-              )}
+              {this.state.activePanel === 'properties' && <property-panel></property-panel>}
               {this.state.activePanel === 'import-export' && (
                 <import-export-panel></import-export-panel>
               )}
@@ -102,9 +97,14 @@ export default class Layout extends Component<Record<string, never>, LayoutState
               {this.state.activePanel === 'layer' && (
                 <layer-panel
                   layers={allElements.value}
-                  onLayerSelect={this.handleLayerSelect}
-                  onLayerToggleVisibility={this.handleLayerToggleVisibility}
-                  onLayerToggleLock={this.handleLayerToggleLock}
+                  onGroup-selected={() => this.canvasRef.current?.groupSelected()}
+                  onUngroup={() => this.canvasRef.current?.ungroup()}
+                  onLayerSelect={layer => this.canvasRef.current?.setSelectedPath(layer)}
+                  onMoveUp={layer => this.canvasRef.current?.moveUp(layer)}
+                  onMoveDown={layer => this.canvasRef.current?.moveDown(layer)}
+                  onMoveToBottom={layer => this.canvasRef.current?.moveToBottom(layer)}
+                  onMoveToTop={layer => this.canvasRef.current?.moveToTop(layer)}
+                  onUpdateLayer={() => this.canvasRef.current?.undateLayer()}
                 />
               )}
             </div>
