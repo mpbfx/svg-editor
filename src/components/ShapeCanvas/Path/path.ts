@@ -1,7 +1,6 @@
 // components/Path.ts
 import Konva from 'konva'
 
-import { allElements } from '@/store'
 // 定义图形结构
 import { PathOffsetUtils } from '@/utils/pathOffset'
 
@@ -29,7 +28,7 @@ export interface PathData {
   rotation: number
   scaleX: number
   scaleY: number
-  offset: number
+  pathOffset: number
 
   fill: string | CanvasGradient
   stroke: string | CanvasGradient
@@ -87,6 +86,7 @@ export class Path {
       rotation: shape.rotation(),
       scaleX,
       scaleY,
+      pathOffset: (shape as any).pathOffset || 0,
       data: shape.data(),
       fill: shape.fill(),
       stroke: shape.stroke(),
@@ -112,6 +112,8 @@ export class Path {
       scaleY: snap.scaleY,
       rotation: snap.rotation,
     })
+    // 设置 pathOffset 属性
+    ;(shape as any).pathOffset = snap.pathOffset || 0
     this.layer?.add(shape)
     this.bindEvents(shape)
     return shape
@@ -444,8 +446,8 @@ export class Path {
         name: 'preview-path',
       })
 
-      // 设置offset初始值
-      ;(previewPath as any).offset = 0
+      // 设置pathOffset初始值
+      ;(previewPath as any).pathOffset = 0
 
       // 保存原始路径数据
       const pathId = shape.id || previewPath._id.toString()
@@ -500,7 +502,8 @@ export class Path {
         this.stage!.container().style.cursor = 'default'
         document.body.style.cursor = 'default'
         this.currentTool = 'select'
-        allElements.value = this.stage.children[1].children.filter((child, index) => index >= 8)
+        // 更新allElements时需要进行适当的数据转换
+        // allElements.value = this.stage.children[1].children.filter((child, index) => index >= 8)
       }
 
       this.stage!.on('mousemove', handleMouseMove)
@@ -580,14 +583,14 @@ export class Path {
       rotation: shape.rotation(),
       scaleX: scaleX,
       scaleY: scaleY,
-      offset: (shape as any).offset || 0, // 获取offset属性，默认为0
+      pathOffset: (shape as any).pathOffset || 0, // 获取pathOffset属性，默认为0
 
       // Konva 的 fill/stroke 可能为 string 或 CanvasGradient
       fill: (shape.fill() as unknown as string | CanvasGradient) || '',
       stroke: (shape.stroke() as unknown as string | CanvasGradient) || '',
       strokeWidth: shape.strokeWidth(),
       opacity: shape.opacity(),
-      data: shape.data, // 返回 SVG path d 属性
+      data: shape.data(), // 返回 SVG path d 属性
     }
   }
   static updateSelectedData(updates: Partial<PathData>): boolean {
@@ -629,23 +632,23 @@ export class Path {
     }
     if (updates.locked !== undefined) {
       // 调用已有方法设置锁定状态
-      this.setLocked(updates.locked)
+      this.setLocked(updates.locked, shape)
     }
     if (updates.visible !== undefined) {
       shape.visible(updates.visible)
     }
 
-    // 处理offset属性
-    if (updates.offset !== undefined) {
-      const newOffset = updates.offset
-      const oldOffset = (shape as any).offset || 0
+    // 处理pathOffset属性
+    if (updates.pathOffset !== undefined) {
+      const newPathOffset = updates.pathOffset
+      const oldPathOffset = (shape as any).pathOffset || 0
 
-      // 更新offset值
-      ;(shape as any).offset = newOffset
+      // 更新pathOffset值
+      ;(shape as any).pathOffset = newPathOffset
 
-      // 如果offset发生变化，重新计算路径
-      if (newOffset !== oldOffset) {
-        this.applyPathOffset(shape, newOffset)
+      // 如果pathOffset发生变化，重新计算路径
+      if (newPathOffset !== oldPathOffset) {
+        this.applyPathOffset(shape, newPathOffset)
       }
     }
 
@@ -679,6 +682,19 @@ export class Path {
       this.stage.container().style.cursor = cursor
     }
     document.body.style.cursor = cursor
+  }
+
+  /**
+   * 停止绘制模式（供Canvas工具切换时调用）
+   */
+  static stopDrawing() {
+    if (this.currentTool === 'draw' && this.stage) {
+      this.stage.container().style.cursor = 'default'
+      document.body.style.cursor = 'default'
+      this.currentTool = 'select'
+      // 移除所有绘制相关的事件监听器
+      this.stage.off('mousedown mousemove mouseup')
+    }
   }
 
   /**
@@ -851,7 +867,7 @@ export class Path {
         })
 
         // 设置偏移属性
-        ;(offsetShape as any).offset = offset
+        ;(offsetShape as any).pathOffset = offset
         ;(offsetShape as any).originalShapeId = actualOriginalPathId
 
         // 为偏移图形绑定事件
@@ -905,8 +921,8 @@ export class Path {
         const newPathId = newShape.id() || newShape._id.toString()
         this.originalPathData.set(newPathId, originalPath)
 
-        // 设置新图形的offset属性
-        ;(newShape as any).offset = offset
+        // 设置新图形的pathOffset属性
+        ;(newShape as any).pathOffset = offset
 
         // 添加到图层
         this.layer!.add(newShape)
@@ -930,24 +946,36 @@ export class Path {
   }
 
   /**
+   * Type guard to check if a shape is a Konva.Path
+   */
+  private static isKonvaPath(shape: Konva.Shape): shape is Konva.Path {
+    return shape instanceof Konva.Path && typeof shape.data === 'function'
+  }
+
+  /**
    * 设置选中的图形（供Canvas调用）
    */
-  static setSelectedShape(shape: Konva.Path | null) {
-    this.selectedShape = shape
+  static setSelectedShape(shape: Konva.Shape | null) {
+    // 只接受 Konva.Path 类型的形状
+    if (shape && this.isKonvaPath(shape)) {
+      this.selectedShape = shape
+    } else {
+      this.selectedShape = null
+    }
 
     // 如果选中了图形且没有保存原始路径数据，保存当前路径作为原始路径
-    if (shape) {
-      const pathId = shape.id() || shape._id.toString()
+    if (this.selectedShape) {
+      const pathId = this.selectedShape.id() || this.selectedShape._id.toString()
       if (!this.originalPathData.has(pathId)) {
-        const currentPath = shape.data()
+        const currentPath = this.selectedShape.data()
         if (currentPath) {
           this.originalPathData.set(pathId, currentPath)
         }
       }
 
-      // 确保offset属性存在
-      if ((shape as any).offset === undefined) {
-        ;(shape as any).offset = 0
+      // 确保pathOffset属性存在
+      if ((this.selectedShape as any).pathOffset === undefined) {
+        ;(this.selectedShape as any).pathOffset = 0
       }
       // 注意：现在不再自动恢复偏移路径预览，因为我们直接创建实体图形
     }
@@ -987,7 +1015,7 @@ export class Path {
 
       // 清理偏移相关的属性，使其成为正常的原图形
       ;(currentOffsetShape as any).originalShapeId = undefined
-      ;(currentOffsetShape as any).offset = 0
+      ;(currentOffsetShape as any).pathOffset = 0
 
       // 保存新的原图形的路径数据供未来偏移使用
       const newShapeId = currentOffsetShape.id() || currentOffsetShape._id.toString()
@@ -1087,8 +1115,8 @@ export class Path {
   static getCurrentOffset(): number {
     if (!this.selectedShape) return 0
 
-    // 如果当前选中的是偏移图形，直接返回其offset属性
-    return (this.selectedShape as any).offset || 0
+    // 如果当前选中的是偏移图形，直接返回其pathOffset属性
+    return (this.selectedShape as any).pathOffset || 0
   }
 
   /**

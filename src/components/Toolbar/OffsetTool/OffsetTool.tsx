@@ -50,7 +50,7 @@ export default class OffsetTool extends Component<Record<string, never>, OffsetT
     this.unsubscribeSelection = Path.onSelectionChange(data => {
       this.setState({
         selectedShape: data,
-        offsetValue: data?.offset || 0,
+        offsetValue: data?.pathOffset || 0,
         hasPreview: Path.hasOffsetPreview(),
       })
     })
@@ -59,7 +59,7 @@ export default class OffsetTool extends Component<Record<string, never>, OffsetT
     this.unsubscribeData = Path.onDataChange(data => {
       this.setState({
         selectedShape: data,
-        offsetValue: data?.offset || 0,
+        offsetValue: data?.pathOffset || 0,
         hasPreview: Path.hasOffsetPreview(),
       })
     })
@@ -72,7 +72,7 @@ export default class OffsetTool extends Component<Record<string, never>, OffsetT
     if (selectedData) {
       this.setState({
         selectedShape: selectedData,
-        offsetValue: selectedData.offset || 0,
+        offsetValue: selectedData.pathOffset || 0,
         hasPreview: Path.hasOffsetPreview(),
       })
     }
@@ -111,7 +111,7 @@ export default class OffsetTool extends Component<Record<string, never>, OffsetT
       } else {
         // 首次点击：创建外扩10px的新图形并显示控制器
 
-        const success = Path.updateSelectedData({ offset: 10 })
+        const success = Path.updateSelectedData({ pathOffset: 10 })
         if (success) {
           // 设置状态显示控制器
           this.setState(
@@ -182,7 +182,7 @@ export default class OffsetTool extends Component<Record<string, never>, OffsetT
     })
 
     if (this.state.selectedShape) {
-      const success = Path.updateSelectedData({ offset: value })
+      const success = Path.updateSelectedData({ pathOffset: value })
       if (success) {
         // 更新预览状态
         this.setState({ hasPreview: Path.hasOffsetPreview() })
