@@ -420,7 +420,7 @@ export class Path {
       const startY = pos.y
 
       const previewPath = new Konva.Path({
-        id: shape.id,
+        id: shape.id + '-' + Date.now(),
         x: startX,
         y: startY,
         data: shape.attrs.d || '',
@@ -433,7 +433,7 @@ export class Path {
         dash: [6, 4],
         scaleX: 0.1,
         scaleY: 0.1,
-        name: 'preview-path',
+        name: shape.name || 'custom-path',
       })
 
       this.layer!.add(previewPath)
@@ -463,7 +463,7 @@ export class Path {
           // 再次确保最终图形笔画不随缩放改变
           .strokeScaleEnabled(false)
 
-          .name('custom-path')
+          // .name('custom-path')
           .setAttr('locked', shape.locked === true) // ✅ 确保属性保留
           .setAttr('visible', shape.visible)
 
@@ -485,7 +485,7 @@ export class Path {
         this.stage!.container().style.cursor = 'default'
         document.body.style.cursor = 'default'
         this.currentTool = 'select'
-        allElements.value = this.stage.children[1].children.filter((child, index) => index >= 8)
+        allElements.value = this.stage.children[1].children.filter((child, index) => index >= 9)
       }
 
       this.stage!.on('mousemove', handleMouseMove)
@@ -591,6 +591,7 @@ export class Path {
     if (updates.stroke !== undefined) shape.stroke(updates.stroke)
     if (updates.strokeWidth !== undefined) shape.strokeWidth(updates.strokeWidth)
     if (updates.opacity !== undefined) shape.opacity(updates.opacity)
+    if (updates.name !== undefined) shape.name(updates.name)
 
     // 特别注意：width / height 是通过 scaleX/scaleY 控制的
     // 原始 path 宽60 高52，所以我们要反推 scale
@@ -634,6 +635,11 @@ export class Path {
   }
   static setVisible(visible: boolean, shape: Konva.Path): void {
     shape.visible(visible)
+    shape.getLayer()?.batchDraw()
+    this.emitDataChange()
+  }
+  static setName(name: string, shape: Konva.Path): void {
+    shape.name(name)
     shape.getLayer()?.batchDraw()
     this.emitDataChange()
   }
@@ -683,6 +689,9 @@ export class Path {
   static setSelectedShape(shape: Konva.Path | null) {
     this.selectedShape = shape
     this.emitSelectionChange()
+  }
+  static setSelectedPath(shape: Konva.Path | null) {
+    this.transformer?.nodes([shape.detail])
   }
 }
 
