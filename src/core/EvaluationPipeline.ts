@@ -42,13 +42,13 @@ export class EvaluationPipeline {
     isProcessing: false,
   }
 
-  // 配置参数
+  // 🔥 性能优化：针对实时同步调整配置参数
   private readonly config = {
-    maxConcurrentTasks: 3,
-    frameTimeLimit: 16, // 16ms - 保持60fps
-    queueSizeLimit: 100,
-    retryAttempts: 2,
-    debounceTime: 100, // 100ms去抖
+    maxConcurrentTasks: 3, // 恢复并发任务数，提升响应速度
+    frameTimeLimit: 16, // 16ms - 恢复到16ms，保持流畅
+    queueSizeLimit: 20, // 进一步降低队列，避免积压
+    retryAttempts: 1, // 保持快速失败
+    debounceTime: 50, // 🔥 显著降低去抖时间到50ms，提升实时响应
   }
 
   // 去抖定时器
@@ -162,18 +162,37 @@ export class EvaluationPipeline {
   // ===== 元素更新处理 =====
 
   notifyElementChange(elementId: string, elementData: ElementData) {
-    // 去抖处理 - 避免频繁更新
+    // 🔥 性能优化：智能去抖处理
     const existingTimer = this.debounceTimers.get(elementId)
     if (existingTimer) {
       clearTimeout(existingTimer)
     }
 
+    // 🔥 对变换频繁的元素使用更短的去抖时间
+    const isTransformActive = this.isElementTransforming(elementId)
+    const debounceTime = isTransformActive ? 20 : this.config.debounceTime // 变换中用20ms，静止时用50ms
+
     const timer = window.setTimeout(() => {
       this.processElementChange(elementId, elementData)
       this.debounceTimers.delete(elementId)
-    }, this.config.debounceTime)
+    }, debounceTime)
 
     this.debounceTimers.set(elementId, timer)
+  }
+
+  // 🔥 新增：检查元素是否正在变换中
+  private transformingElements = new Set<string>()
+  private isElementTransforming(elementId: string): boolean {
+    return this.transformingElements.has(elementId)
+  }
+
+  // 🔥 新增：标记元素变换状态
+  public markElementTransforming(elementId: string, isTransforming: boolean) {
+    if (isTransforming) {
+      this.transformingElements.add(elementId)
+    } else {
+      this.transformingElements.delete(elementId)
+    }
   }
 
   private processElementChange(elementId: string, elementData: ElementData) {

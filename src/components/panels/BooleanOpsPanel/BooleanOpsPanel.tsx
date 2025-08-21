@@ -2391,11 +2391,11 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
       this.update()
     }
 
-    // 监听变换事件
+    // 🔥 优化变换事件处理 - 配合智能去抖
     this.transformEventListener = (e: CustomEvent) => {
       const { shapeId, transform } = e.detail
 
-      // 🔥 修复：规范化变换数据格式，确保position和scale属性存在
+      // 规范化变换数据格式
       const normalizedTransform = {
         position: {
           x: transform.x !== undefined ? transform.x : transform.position?.x || 0,
@@ -2415,28 +2415,27 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
         pathData: transform.pathData,
       }
 
-      // 只处理当前选中图形的变换事件（用于UI显示）
+      // UI显示更新（轻量）
       if (this.state.selectedShapeId && this.state.selectedShapeId === shapeId) {
         this.state.currentTransformData = normalizedTransform
-
-        // 设置变换状态
         this.state.isTransforming = e.type.includes('transform') && !e.type.includes('transformend')
-
         this.update()
       }
 
-      // 🔥 新增：通知评估管道元素发生变化（用于布尔组实时更新）
-      // 只有当图形参与布尔组时才进行通知，避免不必要的计算
+      // 🔥 性能优化：布尔组实时更新
       if (shapeId && normalizedTransform && this.isShapeInAnyBooleanGroup(shapeId)) {
+        // 🔥 标记元素变换状态给EvaluationPipeline
+        const isTransforming = e.type.includes('transform') && !e.type.includes('transformend')
+        evaluationPipeline.markElementTransforming(shapeId, isTransforming)
+
         const elementData = this.createElementDataFromTransform(shapeId, normalizedTransform)
         if (elementData) {
-          console.log(`🔄 图形 ${shapeId} 变化，通知评估管道更新布尔组`, {
-            transformType: e.type,
-            normalizedTransform: normalizedTransform,
-            hasComplexShape: ['heart', 'diamond', 'arrow'].some(
-              type => elementData.metadata?.originalType === type
-            ),
-          })
+          // 🔥 性能优化：减少日志输出
+          if (process.env.NODE_ENV === 'development' && !isTransforming) {
+            console.log(`🔄 图形 ${shapeId} 变换完成，更新布尔组`)
+          }
+
+          // 通知评估管道（智能去抖处理）
           evaluationPipeline.notifyElementChange(shapeId, elementData)
         }
       }
@@ -2758,7 +2757,9 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
       // 限制缓存大小
       if (this.regionComputationCache.size > 20) {
         const firstKey = this.regionComputationCache.keys().next().value
-        this.regionComputationCache.delete(firstKey)
+        if (firstKey !== undefined) {
+          this.regionComputationCache.delete(firstKey)
+        }
       }
 
       this.state.detectedRegions = filteredResults

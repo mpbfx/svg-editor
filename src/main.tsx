@@ -28,7 +28,7 @@ if (!customElements.get('shapes-tool')) {
   define('shapes-tool', Shapes as any)
 }
 if (!customElements.get('text-tool')) {
-  define('text-tool', Text as any)
+  define('text-tool', Text)
 }
 if (!customElements.get('offset-tool')) {
   define('offset-tool', OffsetTool)
