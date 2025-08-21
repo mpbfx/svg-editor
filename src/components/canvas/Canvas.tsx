@@ -181,9 +181,9 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
   private nodeMap: Map<string, Konva.Shape> = new Map()
   private toggleGoldenRatioHandler: ((e: CustomEvent) => void) | null = null
 
-  // 节流控制相关
+  // 🔥 性能优化：节流控制相关
   private throttleTimeouts: Map<string, number> = new Map()
-  private readonly THROTTLE_DELAY = 16 // 约60fps的更新频率
+  private readonly THROTTLE_DELAY = 50 // 从16ms增加到50ms，降低更新频率到20fps
 
   // 约束和吸附常量
   private readonly MIN_SHAPE_SIZE = 20 // 最小形状尺寸
@@ -1080,30 +1080,31 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
     // 绑定Transformer事件监听器
 
-    // 变换开始事件
+    // 🔥 变换开始事件 - 多图形支持
     this.transformer.on('transformstart', () => {
       const nodes = this.transformer!.nodes()
       if (nodes.length > 0) {
-        const shape = nodes[0] as Konva.Shape
-        console.log('🔄 Transformer: 开始变换', {
-          id: shape.id(),
-          type: shape.getClassName(),
-          initialTransform: {
+        console.log(`🔄 Transformer: 开始变换 (${nodes.length}个图形)`)
+
+        // 🔥 为每个图形触发变换开始事件
+        nodes.forEach((node, index) => {
+          const shape = node as Konva.Shape
+
+          if (process.env.NODE_ENV === 'development') {
+            console.log(`🔄 处理图形变换开始 [${index + 1}/${nodes.length}]:`, {
+              id: shape.id(),
+              type: shape.getClassName(),
+            })
+          }
+
+          // 触发自定义事件
+          this.dispatchTransformEvent('transformstart', shape, {
             x: shape.x(),
             y: shape.y(),
             scaleX: shape.scaleX(),
             scaleY: shape.scaleY(),
             rotation: this.normalizeAngle(shape.rotation()),
-          },
-        })
-
-        // 触发自定义事件
-        this.dispatchTransformEvent('transformstart', shape, {
-          x: shape.x(),
-          y: shape.y(),
-          scaleX: shape.scaleX(),
-          scaleY: shape.scaleY(),
-          rotation: this.normalizeAngle(shape.rotation()),
+          })
         })
       }
     })
@@ -1112,12 +1113,12 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     this.transformer.on('transform', () => {
       const nodes = this.transformer!.nodes()
       if (nodes.length > 0) {
-        const shape = nodes[0] as Konva.Shape
+        const primaryShape = nodes[0] as Konva.Shape
 
-        // 应用角度吸附（如果按住Shift键）
+        // 只对主图形应用角度吸附（性能优化）
         const activeAnchor = this.transformer!.getActiveAnchor()
         if (this.state.isShiftPressed && activeAnchor === 'rotater') {
-          const currentRotation = shape.rotation()
+          const currentRotation = primaryShape.rotation()
           const normalizedCurrentRotation = this.normalizeAngle(currentRotation)
           const snappedRotation = this.snapToAngle(currentRotation)
           const angularDistance = this.getAngularDistance(
@@ -1135,12 +1136,9 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
           })
 
           if (angularDistance <= this.ANGLE_SNAP_THRESHOLD) {
-            // 保存当前位置以防止平移
-            const currentX = shape.x()
-            const currentY = shape.y()
-
-            // 获取图形的边界框中心点（旋转中心）
-            const bounds = shape.getClientRect()
+            const currentX = primaryShape.x()
+            const currentY = primaryShape.y()
+            const bounds = primaryShape.getClientRect()
             const centerX = bounds.x + bounds.width / 2
             const centerY = bounds.y + bounds.height / 2
 
@@ -1152,11 +1150,8 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
               rotation: currentRotation,
             })
 
-            // 应用新的旋转角度
-            shape.rotation(snappedRotation)
-
-            // 重新计算并调整位置，确保旋转中心不变
-            const newBounds = shape.getClientRect()
+            primaryShape.rotation(snappedRotation)
+            const newBounds = primaryShape.getClientRect()
             const newCenterX = newBounds.x + newBounds.width / 2
             const newCenterY = newBounds.y + newBounds.height / 2
 
@@ -1164,90 +1159,104 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
             const offsetX = centerX - newCenterX
             const offsetY = centerY - newCenterY
 
-            shape.x(currentX + offsetX)
-            shape.y(currentY + offsetY)
+            primaryShape.x(currentX + offsetX)
+            primaryShape.y(currentY + offsetY)
 
             console.log('✅ 角度已吸附并修正位置:', {
               rotation: snappedRotation,
               offsetX,
               offsetY,
-              finalX: shape.x(),
-              finalY: shape.y(),
+              finalX: primaryShape.x(),
+              finalY: primaryShape.y(),
             })
           }
         }
 
-        // 应用位置吸附（拖拽时）
+        // 应用位置吸附（仅主图形）
         if (!activeAnchor || activeAnchor === '') {
-          this.applyPositionSnapping(shape)
+          this.applyPositionSnapping(primaryShape)
         }
 
-        // 更新辅助线
-        this.updateAlignmentGuides(shape)
+        // 更新辅助线（仅基于主图形）
+        this.updateAlignmentGuides(primaryShape)
 
-        // 🔥 修复：获取完整的变换数据，包括边界框信息
-        const clientRect = shape.getClientRect()
-        const transformData = {
-          x: shape.x(),
-          y: shape.y(),
-          scaleX: shape.scaleX(),
-          scaleY: shape.scaleY(),
-          rotation: this.normalizeAngle(shape.rotation()),
-          width: shape.width ? shape.width() * Math.abs(shape.scaleX()) : undefined,
-          height: shape.height ? shape.height() * Math.abs(shape.scaleY()) : undefined,
-          // 🔥 添加实际边界框数据，用于复杂形状的精确转换
-          bounds: {
-            x: clientRect.x,
-            y: clientRect.y,
-            width: clientRect.width,
-            height: clientRect.height,
+        // 🔥 性能优化：使用节流批量处理多图形变换事件
+        this.throttle(
+          'multi-transform',
+          () => {
+            nodes.forEach((node, index) => {
+              const shape = node as Konva.Shape
+              const clientRect = shape.getClientRect()
+              const transformData = {
+                x: shape.x(),
+                y: shape.y(),
+                scaleX: shape.scaleX(),
+                scaleY: shape.scaleY(),
+                rotation: this.normalizeAngle(shape.rotation()),
+                width: shape.width ? shape.width() * Math.abs(shape.scaleX()) : undefined,
+                height: shape.height ? shape.height() * Math.abs(shape.scaleY()) : undefined,
+                bounds: {
+                  x: clientRect.x,
+                  y: clientRect.y,
+                  width: clientRect.width,
+                  height: clientRect.height,
+                },
+              }
+
+              if (process.env.NODE_ENV === 'development' && index === 0) {
+                console.log(`🔄 处理${nodes.length}个图形的变换事件`)
+              }
+
+              // 为每个图形触发实时变换事件
+              this.dispatchTransformEvent('transform', shape, transformData)
+            })
           },
-        }
-
-        console.log('🔄 Transformer: 变换中', {
-          id: shape.id(),
-          transform: transformData,
-        })
-
-        // 触发实时变换事件
-        this.dispatchTransformEvent('transform', shape, transformData)
+          20
+        ) // 20ms节流，50fps更新频率，平衡响应和性能
       }
     })
 
-    // 变换结束事件 - 最终变换结果
+    // 变换结束事件 - 最终变换结果（多图形支持）
     this.transformer.on('transformend', () => {
       const nodes = this.transformer!.nodes()
       if (nodes.length > 0) {
-        const shape = nodes[0] as Konva.Shape
-        // 🔥 修复：获取最终变换数据，包括边界框信息
-        const finalClientRect = shape.getClientRect()
-        const finalTransform = {
-          x: shape.x(),
-          y: shape.y(),
-          scaleX: shape.scaleX(),
-          scaleY: shape.scaleY(),
-          rotation: this.normalizeAngle(shape.rotation()),
-          width: shape.width ? shape.width() * Math.abs(shape.scaleX()) : undefined,
-          height: shape.height ? shape.height() * Math.abs(shape.scaleY()) : undefined,
-          // 🔥 添加最终边界框数据
-          bounds: {
-            x: finalClientRect.x,
-            y: finalClientRect.y,
-            width: finalClientRect.width,
-            height: finalClientRect.height,
-          },
-        }
+        console.log(`✅ Transformer: 变换结束 (${nodes.length}个图形)`)
 
-        console.log('✅ Transformer: 变换结束', {
-          id: shape.id(),
-          finalTransform,
+        // 🔥 修复：处理所有图形的最终变换结果
+        nodes.forEach((node, index) => {
+          const shape = node as Konva.Shape
+          // 获取最终变换数据，包括边界框信息
+          const finalClientRect = shape.getClientRect()
+          const finalTransform = {
+            x: shape.x(),
+            y: shape.y(),
+            scaleX: shape.scaleX(),
+            scaleY: shape.scaleY(),
+            rotation: this.normalizeAngle(shape.rotation()),
+            width: shape.width ? shape.width() * Math.abs(shape.scaleX()) : undefined,
+            height: shape.height ? shape.height() * Math.abs(shape.scaleY()) : undefined,
+            // 添加最终边界框数据
+            bounds: {
+              x: finalClientRect.x,
+              y: finalClientRect.y,
+              width: finalClientRect.width,
+              height: finalClientRect.height,
+            },
+          }
+
+          if (process.env.NODE_ENV === 'development') {
+            console.log(`✅ 处理图形变换结束 [${index + 1}/${nodes.length}]:`, {
+              id: shape.id(),
+              finalTransform,
+            })
+          }
+
+          // 为每个图形触发变换结束事件
+          this.dispatchTransformEvent('transformend', shape, finalTransform)
         })
 
         // 清除辅助线
         this.clearAlignmentGuides()
-
-        // 触发变换结束事件
-        this.dispatchTransformEvent('transformend', shape, finalTransform)
 
         // 重绘画布以确保显示最新状态
         this.layer?.draw()

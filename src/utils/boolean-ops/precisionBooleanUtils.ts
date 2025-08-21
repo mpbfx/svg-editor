@@ -438,8 +438,8 @@ export class PrecisionBooleanUtils {
     return [vertices]
   }
 
-  // 圆形转多边形（近似）
-  private static circleToPolygon(shape: ShapeObject, segments: number = 32): PCPolygon {
+  // 圆形转多边形（性能优化版本）
+  private static circleToPolygon(shape: ShapeObject, segments: number = 16): PCPolygon {
     const radius = shape.radius || 0
 
     // 生成基础圆形顶点（以原点为中心）
@@ -461,8 +461,8 @@ export class PrecisionBooleanUtils {
     return [transformedVertices]
   }
 
-  // 椭圆转多边形（近似）
-  private static ellipseToPolygon(shape: ShapeObject, segments: number = 32): PCPolygon {
+  // 椭圆转多边形（性能优化版本）
+  private static ellipseToPolygon(shape: ShapeObject, segments: number = 16): PCPolygon {
     const radiusX = shape.radiusX || (shape.width || 0) / 2
     const radiusY = shape.radiusY || (shape.height || 0) / 2
 
@@ -585,8 +585,8 @@ export class PrecisionBooleanUtils {
     return [transformedVertices]
   }
 
-  // 🔥 心形转多边形（精确版本） - 修复实时变换精度问题
-  private static heartToPolygon(shape: ShapeObject, segments: number = 100): PCPolygon {
+  // 🔥 心形转多边形（性能优化版本） - 降低精度以提升性能
+  private static heartToPolygon(shape: ShapeObject, segments: number = 32): PCPolygon {
     const boundingWidth = shape.width || 0 // 变换后边界框宽度
     const boundingHeight = shape.height || 0 // 变换后边界框高度
 
@@ -1085,7 +1085,7 @@ export class PrecisionBooleanUtils {
               const endX = type === 'C' ? coords[4] : currentX + coords[4]
               const endY = type === 'C' ? coords[5] : currentY + coords[5]
 
-              // 将贝塞尔曲线分段为直线
+              // 将贝塞尔曲线分段为直线（降低精度提升性能）
               const bezierPoints = this.bezierToPoints(
                 currentX,
                 currentY,
@@ -1094,7 +1094,8 @@ export class PrecisionBooleanUtils {
                 cp2x,
                 cp2y,
                 endX,
-                endY
+                endY,
+                8 // 从默认20降低到8段
               )
               ring.push(...bezierPoints.slice(1)) // 跳过起点
 
@@ -1110,14 +1111,15 @@ export class PrecisionBooleanUtils {
               const endX = type === 'Q' ? coords[2] : currentX + coords[2]
               const endY = type === 'Q' ? coords[3] : currentY + coords[3]
 
-              // 将二次贝塞尔曲线分段为直线
+              // 将二次贝塞尔曲线分段为直线（降低精度）
               const bezierPoints = this.quadraticBezierToPoints(
                 currentX,
                 currentY,
                 cpx,
                 cpy,
                 endX,
-                endY
+                endY,
+                6 // 从默认15降低到6段
               )
               ring.push(...bezierPoints.slice(1)) // 跳过起点
 
