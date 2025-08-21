@@ -7,6 +7,7 @@ import { allElements } from '@/store'
 interface Shape {
   id: string
   type: string
+  name?: string
   attrs: {
     d?: string
     fill?: string
@@ -36,6 +37,14 @@ export interface PathData {
   data: string // SVG path data
   locked?: boolean // ✅ 新增字段
   visible?: boolean
+  // 🔽 可选的样式扩展，供属性面板使用
+  gradientType?: 'none' | 'linear' | 'radial'
+  gradientColors?: string[]
+  shadowBlur?: number
+  shadowColor?: string
+  shadowDistance?: number
+  borderRadius?: number
+  borderStyle?: 'solid' | 'dashed' | 'dotted' | 'double'
 }
 
 // ===== 历史记录相关类型（直接使用 PathData）=====
@@ -84,6 +93,21 @@ export class Path {
       stroke: shape.stroke(),
       strokeWidth: shape.strokeWidth(),
       opacity: shape.opacity(),
+      // 扩展样式（通过自定义 attr 存储）
+      gradientType: (shape.getAttr('gradientType') as any) || 'none',
+      gradientColors: (shape.getAttr('gradientColors') as any) || undefined,
+      shadowBlur: shape.shadowBlur?.(),
+      shadowColor: shape.shadowColor?.(),
+      shadowDistance:
+        (shape.getAttr('shadowDistance') as number | undefined) ??
+        (() => {
+          const ox = typeof shape.shadowOffsetX === 'function' ? shape.shadowOffsetX() : 0
+          const oy = typeof shape.shadowOffsetY === 'function' ? shape.shadowOffsetY() : 0
+          const d = Math.max(Math.abs(ox || 0), Math.abs(oy || 0))
+          return d || undefined
+        })(),
+      borderRadius: (shape.getAttr('borderRadius') as number | undefined) ?? undefined,
+      borderStyle: (shape.getAttr('borderStyle') as any) ?? undefined,
     }
   }
 
@@ -104,6 +128,35 @@ export class Path {
       scaleY: snap.scaleY,
       rotation: snap.rotation,
     })
+    // 还原扩展样式
+    if (snap.borderStyle) {
+      shape.setAttr('borderStyle', snap.borderStyle)
+      this.applyBorderStyle(shape, snap.borderStyle)
+    }
+    if (snap.shadowBlur != null) shape.shadowBlur(snap.shadowBlur)
+    if (snap.shadowColor) shape.shadowColor(snap.shadowColor)
+    if (snap.shadowDistance != null) {
+      shape.setAttr('shadowDistance', snap.shadowDistance)
+      shape.shadowOffset({ x: snap.shadowDistance, y: snap.shadowDistance })
+    }
+    if (
+      snap.gradientType &&
+      snap.gradientType !== 'none' &&
+      snap.gradientColors &&
+      snap.gradientColors.length >= 2
+    ) {
+      shape.setAttr('gradientType', snap.gradientType)
+      shape.setAttr('gradientColors', snap.gradientColors)
+      this.applyGradient(shape, snap.gradientType, snap.gradientColors)
+    }
+    if (snap.borderRadius != null) {
+      shape.setAttr('borderRadius', snap.borderRadius)
+      // 仅当是矩形类图形时重建圆角路径
+      if (shape.id().includes('rectangle')) {
+        shape.data(this.generateRoundedRectPath(60, 52, snap.borderRadius))
+      }
+    }
+
     this.layer?.add(shape)
     this.bindEvents(shape)
     return shape
@@ -485,7 +538,14 @@ export class Path {
         this.stage!.container().style.cursor = 'default'
         document.body.style.cursor = 'default'
         this.currentTool = 'select'
-        allElements.value = this.stage.children[1].children.filter((child, index) => index >= 9)
+        // 同步舞台中的 Konva 节点到全局 elements（类型上此处仅占位，避免类型错误）
+        try {
+          const layer = this.stage?.children?.[1] as any
+          const kids = (layer?.children || []).filter((_: any, index: number) => index >= 9)
+          ;(allElements as any).value = kids as any
+        } catch (error) {
+          void error
+        }
       }
 
       this.stage!.on('mousemove', handleMouseMove)
@@ -572,16 +632,30 @@ export class Path {
       strokeWidth: shape.strokeWidth(),
       opacity: shape.opacity(),
       data: shape.data(), // 返回 SVG path d 属性
+      // 扩展样式（通过自定义 attr 存储）
+      gradientType: (shape.getAttr('gradientType') as any) || 'none',
+      gradientColors: (shape.getAttr('gradientColors') as any) || undefined,
+      shadowBlur: shape.shadowBlur?.(),
+      shadowColor: shape.shadowColor?.(),
+      shadowDistance:
+        (shape.getAttr('shadowDistance') as number | undefined) ??
+        (() => {
+          const ox = typeof shape.shadowOffsetX === 'function' ? shape.shadowOffsetX() : 0
+          const oy = typeof shape.shadowOffsetY === 'function' ? shape.shadowOffsetY() : 0
+          const d = Math.max(Math.abs(ox || 0), Math.abs(oy || 0))
+          return d || undefined
+        })(),
+      borderRadius: (shape.getAttr('borderRadius') as number | undefined) ?? undefined,
+      borderStyle: (shape.getAttr('borderStyle') as any) ?? undefined,
     }
   }
   static updateSelectedData(updates: Partial<PathData>): boolean {
     if (!this.selectedShape) {
-      // console.warn('❌ 没有选中任何图形，无法更新')
       return false
     }
 
     const shape = this.selectedShape
-    const before = this.snapshot(shape)
+    // removed unused snapshot to satisfy eslint no-unused-vars
 
     // 执行更新（只更新传入的字段）
     if (updates.x !== undefined) shape.x(updates.x)
@@ -591,7 +665,7 @@ export class Path {
     if (updates.stroke !== undefined) shape.stroke(updates.stroke)
     if (updates.strokeWidth !== undefined) shape.strokeWidth(updates.strokeWidth)
     if (updates.opacity !== undefined) shape.opacity(updates.opacity)
-    if (updates.name !== undefined) shape.name(updates.name)
+    // 名称由外部控制，不在此处更新
 
     // 特别注意：width / height 是通过 scaleX/scaleY 控制的
     // 原始 path 宽60 高52，所以我们要反推 scale
@@ -613,11 +687,62 @@ export class Path {
       shape.data(updates.data)
     }
     if (updates.locked !== undefined) {
-      // 调用已有方法设置锁定状态
-      this.setLocked(updates.locked)
+      this.setLocked(updates.locked, shape)
     }
     if (updates.visible !== undefined) {
       shape.visible(updates.visible)
+    }
+
+    // 🔽 扩展：阴影
+    if (updates.shadowBlur !== undefined) {
+      shape.shadowBlur(updates.shadowBlur)
+    }
+    if (updates.shadowColor !== undefined) {
+      shape.shadowColor(updates.shadowColor)
+      shape.shadowOpacity(1)
+    }
+    if (updates.shadowDistance !== undefined) {
+      shape.setAttr('shadowDistance', updates.shadowDistance)
+      shape.shadowOffset({ x: updates.shadowDistance, y: updates.shadowDistance })
+    }
+
+    // 🔽 扩展：边框样式
+    if (updates.borderStyle !== undefined) {
+      shape.setAttr('borderStyle', updates.borderStyle)
+      this.applyBorderStyle(shape, updates.borderStyle)
+    }
+
+    // 🔽 扩展：圆角（仅对矩形基形生效）
+    if (updates.borderRadius !== undefined) {
+      shape.setAttr('borderRadius', updates.borderRadius)
+      if (shape.id().includes('rectangle')) {
+        const nextPath = this.generateRoundedRectPath(60, 52, updates.borderRadius)
+        shape.data(nextPath)
+      }
+    }
+
+    // 🔽 扩展：渐变
+    if (updates.gradientType !== undefined) {
+      shape.setAttr('gradientType', updates.gradientType)
+      // 切换类型时，清理两种渐变配置
+      if (updates.gradientType === 'none') {
+        shape.fillLinearGradientColorStops(undefined as any)
+        shape.fillRadialGradientColorStops(undefined as any)
+      }
+    }
+    if (updates.gradientColors !== undefined) {
+      shape.setAttr('gradientColors', updates.gradientColors)
+    }
+    // 根据当前（或更新后的）类型与颜色应用渐变
+    const gType = (updates.gradientType ?? (shape.getAttr('gradientType') as any)) || 'none'
+    const gColors = (updates.gradientColors ?? (shape.getAttr('gradientColors') as any)) as
+      | string[]
+      | undefined
+    if (gType !== 'none' && gColors && gColors.length >= 2) {
+      this.applyGradient(shape, gType, gColors)
+    } else if (gType === 'none') {
+      // 回到纯色
+      shape.fill(shape.fill() || '#000000')
     }
 
     // 触发重绘
@@ -659,18 +784,18 @@ export class Path {
    */
   // static setLocked(locked: boolean): boolean {
   //   if (!this.selectedShape) return false
-
+  //
   //   this.selectedShape.setAttr('locked', locked)
   //   this.selectedShape.draggable(!locked)
   //   this.selectedShape.opacity(locked ? 0.6 : 1)
-
+  //
   //   // 视觉反馈：可加边框或滤镜
   //   if (locked) {
   //     this.selectedShape.stroke('#999')
   //   } else {
   //     // 恢复原 stroke，这里可扩展保存原值
   //   }
-
+  //
   //   this.selectedShape.getLayer()?.batchDraw()
   //   this.emitDataChange()
   //   return true
@@ -691,7 +816,74 @@ export class Path {
     this.emitSelectionChange()
   }
   static setSelectedPath(shape: Konva.Path | null) {
-    this.transformer?.nodes([shape.detail])
+    if (!shape || !this.transformer) return
+    this.transformer.nodes([shape])
+  }
+
+  // ===== 辅助：应用边框样式 =====
+  private static applyBorderStyle(shape: Konva.Path, style: PathData['borderStyle']) {
+    switch (style) {
+      case 'dashed':
+        shape.dash([8, 4])
+        break
+      case 'dotted':
+        shape.dash([2, 4])
+        break
+      case 'double':
+        // Konva 不直接支持双线，这里保持实线，保留样式标记
+        shape.dash([])
+        break
+      default:
+        shape.dash([])
+        break
+    }
+  }
+
+  // ===== 辅助：应用渐变 =====
+  private static applyGradient(shape: Konva.Path, type: 'linear' | 'radial', colors: string[]) {
+    const c1 = colors[0]
+    const c2 = colors[1]
+    if (type === 'linear') {
+      // 基于基准宽高 60x52，水平线性渐变
+      shape.fillLinearGradientStartPoint({ x: 0, y: 0 })
+      shape.fillLinearGradientEndPoint({ x: 60, y: 0 })
+      shape.fillLinearGradientColorStops([0, c1, 1, c2])
+      // 优先使用渐变
+      shape.fillPriority('linear-gradient')
+    } else {
+      // 径向渐变，以中心为起点
+      shape.fillRadialGradientStartPoint({ x: 30, y: 26 })
+      shape.fillRadialGradientEndPoint({ x: 30, y: 26 })
+      const radius = Math.max(30, 26)
+      shape.fillRadialGradientStartRadius(0)
+      shape.fillRadialGradientEndRadius(radius)
+      shape.fillRadialGradientColorStops([0, c1, 1, c2])
+      shape.fillPriority('radial-gradient')
+    }
+  }
+
+  // ===== 辅助：生成圆角矩形 Path（基于 60x52 基准尺寸） =====
+  private static generateRoundedRectPath(
+    width: number,
+    height: number,
+    radiusInput?: number
+  ): string {
+    const maxR = Math.min(width, height) / 2
+    const r = Math.max(0, Math.min(radiusInput || 0, maxR))
+    if (r === 0) return `M0 0 H${width} V${height} H0 Z`
+    // 使用绝对命令，顺时针
+    return [
+      `M${r} 0`,
+      `H${width - r}`,
+      `A ${r} ${r} 0 0 1 ${width} ${r}`,
+      `V${height - r}`,
+      `A ${r} ${r} 0 0 1 ${width - r} ${height}`,
+      `H${r}`,
+      `A ${r} ${r} 0 0 1 0 ${height - r}`,
+      `V${r}`,
+      `A ${r} ${r} 0 0 1 ${r} 0`,
+      'Z',
+    ].join(' ')
   }
 }
 
