@@ -298,7 +298,9 @@ async function handleCompute(id: string, payload: WorkerMessage['payload']): Pro
     console.log('📊 输入路径A:', payload.pathA.length, '段')
     console.log('📊 输入路径B:', payload.pathB.length, '段')
 
-    const mode = payload.mode || 'realtime'
+  // 兼容前端 high-precision，统一映射为 precision
+  let mode = payload.mode || 'realtime'
+  if (mode === 'high-precision') mode = 'precision'
     let result
     if (mode === 'realtime') {
       // Realtime：使用 Clipper2 快速路径
@@ -350,7 +352,7 @@ async function handleCompute(id: string, payload: WorkerMessage['payload']): Pro
         payload.pathA,
         payload.pathB,
         payload.operation,
-        'precision'
+        mode // 这里mode已被映射为'precision'
       )
     }
 

@@ -89,6 +89,8 @@ interface BooleanOpsPanelState {
   fps: number
   frameTime: number
   memoryUsage?: number
+  // 缓存命中闪烁提示
+  cacheHitFlash?: boolean
 }
 
 @tag('boolean-ops-panel')
@@ -168,9 +170,19 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
     fps: 60,
     frameTime: 16.67,
     memoryUsage: undefined,
+  cacheHitFlash: false, // 新增：缓存命中闪烁状态
   }
 
   private keydownHandler?: (e: KeyboardEvent) => void
+  // 新增：布尔运算模式（realtime/high-precision）
+  private booleanMode: 'realtime' | 'high-precision' = 'realtime';
+
+  // 新增：模式切换下拉框事件
+  private handleModeChange = (e: Event) => {
+    const value = (e.target as HTMLSelectElement).value as 'realtime' | 'high-precision';
+    this.booleanMode = value;
+    this.update();
+  };
 
   // 事件监听器
   private selectionChangeHandler: ((e: CustomEvent) => void) | null = null
@@ -274,6 +286,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
         timestamp: Date.now(),
         complexityScore: workerResult.metadata?.outputComplexity || 1,
         timeout: false,
+        cacheHit: !!workerResult.metadata?.cacheHit, // 新增：缓存命中标志
       }
 
       console.log('✅ 转换后的 BooleanResult:', result)
@@ -299,9 +312,19 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
       console.warn('⚠️ 路径数据无效:', paths)
       return ''
     }
-
+        // 模式切换下拉框
+        const modeSelect = (
+          <div style={{ marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <label style={{ fontWeight: 500 }}>布尔运算模式：</label>
+            <select value={this.booleanMode} onChange={this.handleModeChange} style={{ padding: '2px 8px', borderRadius: '4px', border: '1px solid #ccc' }}>
+              <option value="realtime">Realtime（极速）</option>
+              <option value="high-precision">High-Precision（高精度）</option>
+            </select>
+          </div>
+        );
     const svgPath = paths
       .map(segment => {
+            {modeSelect}
         // 检查 segment 和 points 是否有效
         if (!segment || !segment.points || !Array.isArray(segment.points)) {
           console.warn('⚠️ 无效的路径段:', segment)
@@ -406,12 +429,13 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
           console.log('📐 转换后的路径B:', pathB)
 
           // 调用 Worker（这里会使用 Clipper Runner）
+          const mode = this.booleanMode;
           console.log('🔄 准备调用 workerManager.computeBoolean...')
           console.log('📤 发送给 Worker 的数据:', {
             pathA: pathA,
             pathB: pathB,
             operation: this.mapOperationType(operationType),
-            mode: 'realtime',
+            mode,
           })
 
           // 记录 Worker 开始时间
@@ -420,7 +444,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
             pathA: pathA,
             pathB: pathB,
             operation: this.mapOperationType(operationType),
-            mode: 'realtime',
+            mode,
           })
           const workerEndTime = performance.now()
 
@@ -432,6 +456,16 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
             operationType,
             selectedShapes
           )
+
+          // 新增：缓存命中时触发闪烁提示
+          if (result.cacheHit) {
+            this.state.cacheHitFlash = true;
+            this.update();
+            setTimeout(() => {
+              this.state.cacheHitFlash = false;
+              this.update();
+            }, 1000);
+          }
 
           console.log('🎯 阶段1 新系统运算完成')
         } catch (workerError) {
@@ -797,12 +831,49 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
   }
 
   override render() {
+    // 模式切换下拉框
+    const modeSelect = (
+      <div style={{ marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <label style={{ fontWeight: 500 }}>布尔运算模式：</label>
+        <select value={this.booleanMode} onChange={this.handleModeChange} style={{ padding: '2px 8px', borderRadius: '4px', border: '1px solid #ccc' }}>
+          <option value="realtime">Realtime（极速）</option>
+          <option value="high-precision">High-Precision（高精度）</option>
+        </select>
+      </div>
+    );
     return (
       <div style="padding: 16px; height: 100%; overflow-y: auto;">
         <h2 style="font-size: 18px; font-weight: 600; margin-bottom: 16px; color: #1f2937;">
           🔧 布尔运算 - 完整版
         </h2>
-
+        {/* 缓存命中提示 */}
+        {this.state.cacheHitFlash && (
+          <div style={{
+            background: '#e5e7eb',
+            color: '#6b7280',
+            borderRadius: '6px',
+            padding: '6px 16px',
+            marginBottom: '12px',
+            fontWeight: 500,
+            fontSize: '15px',
+            textAlign: 'center',
+            animation: 'cache-flash 1s linear',
+            boxShadow: '0 0 8px 0 #d1d5db',
+          }}>
+            ⚡ 命中缓存，极速返回
+          </div>
+        )}
+        <style>{`
+          @keyframes cache-flash {
+            0% { opacity: 1; }
+            20% { opacity: 0.5; }
+            40% { opacity: 1; }
+            60% { opacity: 0.5; }
+            80% { opacity: 1; }
+            100% { opacity: 0.7; }
+          }
+        `}</style>
+        {modeSelect}
         {/* 路径处理信息面板 */}
         <PathProcessPanel />
 
