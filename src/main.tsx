@@ -1,6 +1,8 @@
 import { render, define } from 'omi'
 
 import '@/styles/index.css'
+import PenTool from './components/toolbar/PenTool/Pen/index.tsx'
+
 import App from '@/components/App'
 import BooleanOpsPanel from '@/components/panels/BooleanOpsPanel/BooleanOpsPanel'
 import ImportExportPanel from '@/components/panels/ImportExportPanel/ImportExportPanel'
@@ -8,7 +10,6 @@ import PropertyPanel from '@/components/panels/PropertyPanel/PropertyPanel'
 import PerfPanel from '@/components/PerfPanel'
 import MoveTool from '@/components/Toolbar/MoveTool/MoveTool'
 import OffsetTool from '@/components/Toolbar/OffsetTool/OffsetTool'
-import PenTool from '@/components/toolbar/PenTool/Pen'
 import Shapes from '@/components/Toolbar/Shapes/Shapes'
 import Text from '@/components/Toolbar/Text/Text'
 import Toolbar from '@/components/Toolbar/Toolbar'

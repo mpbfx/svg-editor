@@ -1,10 +1,12 @@
-import { tag, Component } from 'omi'
+import { tag, Component, createRef } from 'omi'
 
 import '../canvas/Canvas'
-import { setRightPanel } from '@/store' // 保留 feature 的 import，如果未使用可移除
+import { setRightPanel } from '@/store'
+import { allElements } from '@/store/shapesState'
+import '@/components/panels/LayerPanel/LayerPanel'
 
 interface LayoutState {
-  activePanel: 'properties' | 'import-export' | 'boolean-ops'
+  activePanel: 'properties' | 'import-export' | 'boolean-ops' | 'layer'
 }
 
 @tag('svg-layout')
@@ -12,6 +14,7 @@ export default class Layout extends (Component as any) {
   state: LayoutState = {
     activePanel: 'properties',
   }
+  canvasRef = createRef()
 
   handlePanelChange = (panel: LayoutState['activePanel']) => {
     this.state.activePanel = panel
@@ -36,7 +39,7 @@ export default class Layout extends (Component as any) {
           </aside>
           {/* 中间画布 */}
           <section style="flex: 1; background-color: #ffffff; position: relative;">
-            <svg-canvas></svg-canvas>
+            <svg-canvas ref={this.canvasRef}></svg-canvas>
           </section>
           {/* 右侧面板 */}
           <aside style="width: 16rem; background-color: #ffffff; border-left: 1px solid #e5e7eb; display: flex; flex-direction: column;">
@@ -78,14 +81,39 @@ export default class Layout extends (Component as any) {
               >
                 🔧 布尔运算
               </button>
+              <button
+                style={`flex: 1; padding: 12px 16px; border: none; background: ${
+                  this.state.activePanel === 'layer' ? '#ffffff' : 'transparent'
+                }; color: ${
+                  this.state.activePanel === 'layer' ? '#1f2937' : '#6b7280'
+                }; font-size: 13px; font-weight: 500; cursor: pointer; border-bottom: 2px solid ${
+                  this.state.activePanel === 'layer' ? '#3b82f6' : 'transparent'
+                }; transition: all 0.15s ease;`}
+                onClick={() => this.setState({ activePanel: 'layer' })}
+              >
+                📁 图层
+              </button>
             </div>
             {/* 面板内容 */}
             <div style="flex: 1; overflow: hidden;">
-              {this.state.activePanel === 'properties' && <property-panel></property-panel>}
+              {this.state.activePanel === 'properties' && (
+                <property-panel
+                  onGroup-selected={() => this.canvasRef.current?.groupSelected()}
+                  onUngroup={() => this.canvasRef.current?.ungroup()}
+                ></property-panel>
+              )}
               {this.state.activePanel === 'import-export' && (
                 <import-export-panel></import-export-panel>
               )}
               {this.state.activePanel === 'boolean-ops' && <boolean-ops-panel></boolean-ops-panel>}
+              {this.state.activePanel === 'layer' && (
+                <layer-panel
+                  layers={allElements.value}
+                  onLayerSelect={this.handleLayerSelect}
+                  onLayerToggleVisibility={this.handleLayerToggleVisibility}
+                  onLayerToggleLock={this.handleLayerToggleLock}
+                />
+              )}
             </div>
           </aside>
         </main>
