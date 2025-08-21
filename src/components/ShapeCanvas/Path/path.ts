@@ -165,9 +165,11 @@ export class Path {
 
   private static recordAdd(shape: Konva.Path) {
     this.pushHistory({ type: 'add', after: this.snapshot(shape) })
+    this.updateAllElements()
   }
   private static recordRemove(snap: PathData) {
     this.pushHistory({ type: 'remove', before: snap })
+    this.updateAllElements()
   }
   private static recordUpdate(before: PathData, after: PathData) {
     // 如果位置/缩放/旋转等都没变化则不记录
@@ -349,6 +351,17 @@ export class Path {
         detail: data,
       })
     )
+    // 更新 allElements 数据
+    this.updateAllElements()
+  }
+
+  // 更新 allElements 数据
+  private static updateAllElements() {
+    if (this.stage && this.stage.children[1]) {
+      allElements.value = this.stage.children[1].children.filter(
+        (child, index) => index >= 8
+      ) as any
+    }
   }
   // 初始化方法
   static setup(layer: Konva.Layer, transformer: Konva.Transformer, stage: Konva.Stage) {
@@ -604,7 +617,7 @@ export class Path {
   static updateSelectedData(updates: Partial<PathData>): boolean {
     if (!this.selectedShape) return false
     const shape = this.selectedShape
-    
+
     // 先整数化（保持你分支的功能）
     const intUpdates = toInt32ShapeObject(updates)
     const before = this.snapshot(shape)
