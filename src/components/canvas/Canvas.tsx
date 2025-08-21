@@ -2361,6 +2361,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       ...this.state,
       ...newState,
     })
+    this.update()
   }
 
   // 虚拟化渲染：获取当前视口范围
@@ -3770,21 +3771,70 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
   renderRulerMarks = (isHorizontal: boolean, length: number) => {
     const marks = []
-    const step = 10 // 每10像素一个小刻度
-    const majorStep = 50 // 每50像素一个大刻度
+    const scale = this.state.scale || 1
+    
+    // 根据缩放比例动态调整刻度间距和数字精度
+    let step = 20
+    let majorStep = 100
+    let numberStep = 100
+    
+    // 当缩放比例小于1时，增加刻度密度
+    if (scale < 0.5) {
+      step = 10
+      majorStep = 50
+      numberStep = 50
+    } else if (scale < 0.25) {
+      step = 5
+      majorStep = 25
+      numberStep = 25
+    } else if (scale < 0.1) {
+      step = 2
+      majorStep = 10
+      numberStep = 10
+    }
+    // 当缩放比例大于1时，显示更精确的数字
+    else if (scale > 2) {
+      step = 40
+      majorStep = 200
+      numberStep = 20 
+    } else if (scale > 4) {
+      step = 100
+      majorStep = 500
+      numberStep = 10  
+    } else if (scale > 8) {
+      step = 200
+      majorStep = 1000
+      numberStep = 5   
+    } else if (scale > 16) {
+      step = 500
+      majorStep = 2000
+      numberStep = 2 
+    }
 
-    for (let i = 0; i <= length; i += step) {
+    // 计算实际显示的长度
+    const displayLength = length / scale
+    const panOffset = isHorizontal ? (this.state.panX || 0) : (this.state.panY || 0)
+    const startValue = Math.floor(-panOffset / scale / step) * step
+
+    for (let i = startValue; i <= startValue + displayLength + step; i += step) {
       const isMajor = i % majorStep === 0
+      const shouldShowNumber = i % numberStep === 0 && i !== 0
+      // 计算在标尺上的实际位置
+      const pixelPosition = (i * scale) + (isHorizontal ? (this.state.panX || 0) : (this.state.panY || 0))
+      
+      // 只渲染在可视范围内的刻度
+      if (pixelPosition < -50 || pixelPosition > length + 50) continue
+      
       const markStyle = isHorizontal
         ? {
-            left: `${i}px`,
+            left: `${pixelPosition}px`,
             top: isMajor ? '20px' : '22px',
             width: '1px',
             height: isMajor ? '10px' : '6px',
           }
         : {
             left: isMajor ? '20px' : '22px',
-            top: `${i}px`,
+            top: `${pixelPosition}px`,
             width: isMajor ? '10px' : '6px',
             height: '1px',
           }
@@ -3797,16 +3847,16 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         ></div>
       )
 
-      // 添加数字标签（仅大刻度）
-      if (isMajor && i > 0) {
+      // 添加数字标签
+      if (shouldShowNumber) {
         const numberStyle = isHorizontal
           ? {
-              left: `${i - 8}px`,
-              top: '2px',
+              left: `${pixelPosition - 10}px`,
+              top: '1px',
             }
           : {
-              left: '2px',
-              top: `${i - 6}px`,
+              left: '1px',
+              top: `${pixelPosition - 8}px`,
             }
 
         marks.push(
