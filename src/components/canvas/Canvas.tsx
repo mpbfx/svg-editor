@@ -753,7 +753,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       }
 
       // 如果点击的是图形，处理选择
-      if (e.target.hasName('custom-path')) {
+      if (e.target.hasName('custom-path') || e.target.hasName('shape')) {
         const currentNodes = this.transformer!.nodes()
         const clickedNode = e.target
 
