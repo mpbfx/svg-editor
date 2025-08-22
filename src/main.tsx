@@ -1,18 +1,18 @@
 import { render, define } from 'omi'
 
 import '@/styles/index.css'
-import PenTool from './components/Toolbar/PenTool/Pen/index.tsx'
+import PenTool from './components/toolbar/PenTool/Pen/index.tsx'
 
 import App from '@/components/App'
 import BooleanOpsPanel from '@/components/panels/BooleanOpsPanel/BooleanOpsPanel'
 import ImportExportPanel from '@/components/panels/ImportExportPanel/ImportExportPanel'
 import PropertyPanel from '@/components/panels/PropertyPanel/PropertyPanel'
 import PerfPanel from '@/components/PerfPanel'
-import MoveTool from '@/components/toolbar/MoveTool/MoveTool'
-import OffsetTool from '@/components/toolbar/OffsetTool/OffsetTool'
-import Shapes from '@/components/toolbar/Shapes/Shapes'
-import Text from '@/components/toolbar/Text/Text'
-import Toolbar from '@/components/toolbar/Toolbar'
+import MoveTool from '@/components/toolbar/MoveTool/MoveTool.tsx'
+import OffsetTool from '@/components/toolbar/OffsetTool/OffsetTool.tsx'
+import Shapes from '@/components/toolbar/Shapes/Shapes.tsx'
+import Text from '@/components/toolbar/Text/Text.tsx'
+import Toolbar from '@/components/toolbar/Toolbar.tsx'
 
 // 定义组件 - 添加重复定义检查
 if (!customElements.get('svg-editor-app')) {

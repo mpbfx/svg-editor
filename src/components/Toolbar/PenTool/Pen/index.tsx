@@ -56,7 +56,7 @@ import type {
 } from './types'
 
 import cssString from '@/components/Toolbar/PenTool/PenTool.css?raw'
-import { toolbarState, type LocalToolType } from '@/components/Toolbar/ToolbarState'
+import { toolbarState, type LocalToolType } from '@/components/toolbar/ToolbarState'
 import {
   penPathPoints,
   penCompletedPaths,
