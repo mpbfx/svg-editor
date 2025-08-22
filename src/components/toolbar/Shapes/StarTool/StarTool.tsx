@@ -1,6 +1,6 @@
 import { tag, Component } from 'omi'
 
-import cssString from '@/components/Toolbar/Shapes/Shapes.css?raw'
+import cssString from '@/components/toolbar/Shapes/Shapes.css?raw'
 import { toolbarState, LocalToolType } from '@/components/toolbar/ToolbarState'
 
 interface ShapesState {
