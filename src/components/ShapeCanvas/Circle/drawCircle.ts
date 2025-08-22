@@ -130,7 +130,7 @@ export function updateSelectedCircle(attrs: Partial<ElementData['attrs']>): bool
     circleNode.strokeWidth(attrs.strokeWidth)
   }
 
-  // 更新全局状态（过滤掉 undefined，避免类型 AttrValue | undefined）
+  // 更新全局状态
   const nextAttrs: Record<string, AttrValue> = { ...selected.attrs }
   Object.entries(attrs).forEach(([key, value]) => {
     if (value !== undefined) {
