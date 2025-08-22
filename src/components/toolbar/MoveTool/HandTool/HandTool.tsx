@@ -1,7 +1,7 @@
 import { tag, Component } from 'omi'
 
 import cssString from '@/components/Toolbar/MoveTool/MoveTool.css?raw'
-import { toolbarState, LocalToolType } from '@/components/Toolbar/ToolbarState'
+import { toolbarState, LocalToolType } from '@/components/toolbar/ToolbarState'
 
 interface MoveToolState {
   isActive: boolean
