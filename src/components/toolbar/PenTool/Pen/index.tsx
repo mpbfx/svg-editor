@@ -55,7 +55,7 @@ import type {
   HoveredPathIndex,
 } from './types'
 
-import cssString from '@/components/Toolbar/PenTool/PenTool.css?raw'
+import cssString from '@/components/toolbar/PenTool/PenTool.css?raw'
 import { toolbarState, type LocalToolType } from '@/components/toolbar/ToolbarState'
 import {
   penPathPoints,

@@ -1,6 +1,6 @@
 import { tag, Component } from 'omi'
 
-import cssString from '@/components/Toolbar/MoveTool/MoveTool.css?raw'
+import cssString from '@/components/toolbar/MoveTool/MoveTool.css?raw'
 import { toolbarState, LocalToolType } from '@/components/toolbar/ToolbarState'
 import { recordPerf } from '@/utils/localPerf'
 
