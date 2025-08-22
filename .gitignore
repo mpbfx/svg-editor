@@ -22,3 +22,18 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Emscripten SDK - 开发阶段保留，发布时忽略
+# emsdk/node_modules/
+# emsdk/downloads/
+# emsdk/upstream/
+# emsdk/cache/
+# emsdk/emsdk_env.sh
+# emsdk/emsdk_env.bat
+# emsdk/emsdk_env.ps1
+
+# Clipper2 编译产物 - 开发阶段保留
+# *.wasm
+# *.js
+# !public/*.wasm
+# !public/*.js
