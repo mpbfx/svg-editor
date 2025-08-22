@@ -5,15 +5,10 @@ import Group from '../ShapeCanvas/Group/group'
 import Path from '../ShapeCanvas/Path/path'
 
 import type { ElementData } from '@/store/types'
-import type { ShapeObject } from '@/types'
 
 import cssString from '@/components/canvas/Canvas.css?raw'
-import {
-  elements,
-  updateElement,
-  setSelectedShapes as setBooleanSelectedShapes,
-  clearBooleanSelection,
-} from '@/store'
+import { elements, updateElement } from '@/store'
+import { addElement } from '@/store/shapesState'
 import { setSelectedElements, allElements } from '@/store/shapesState'
 import { createBooleanResultTransformer } from '@/utils/boolean-ops/booleanResultTransformer'
 
@@ -487,25 +482,17 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
    * 更新选择状态并通知布尔运算面板
    */
   private updateSelectionStatus(selectedNodes: Konva.Node[]) {
-    // 先组装当前选中的图形信息
-    const shapeObjs = selectedNodes.map(node => this.extractShapeInfo(node))
+    console.log(selectedNodes)
 
     // 创建自定义事件，通知布尔运算面板选择状态变化
     const event = new CustomEvent('selection-changed', {
       detail: {
-        selectedShapes: shapeObjs,
+        selectedShapes: selectedNodes.map(node => this.extractShapeInfo(node)),
         canPerformBoolean: selectedNodes.length === 2,
         selectedShapeCount: selectedNodes.length,
       },
     })
     document.dispatchEvent(event)
-
-    // 同步到布尔运算全局状态（用于在切换到布尔面板时保留选择）
-    if (shapeObjs.length > 0) {
-      setBooleanSelectedShapes(shapeObjs as unknown as ShapeObject[])
-    } else {
-      clearBooleanSelection()
-    }
 
     // 选择状态更新
     // 通知Path模块选择状态变化（供属性面板使用）
@@ -555,7 +542,8 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
     // 根据ID和className推断实际的图形类型
     let shapeType = className.toLowerCase()
-
+    // 获取路径数据
+    let pathData = (node as KonvaNodeWithProps).data ? (node as KonvaNodeWithProps).data() : ''
     // 优先检查className，特别是Path类型
     if (className === 'Path') {
       // 对于Path类型，从ID推断具体的图形类型
@@ -563,14 +551,44 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         shapeType = 'diamond'
       } else if (id.includes('heart')) {
         shapeType = 'heart'
-      } else if (id.includes('arrow')) {
-        shapeType = 'arrow'
+      } else if (id.includes('rect')) {
+        const width = 60 * Math.abs(node.scaleX())
+        const height = 52 * Math.abs(node.scaleY())
+        baseInfo.width = width
+        baseInfo.height = height
+        shapeType = 'rect'
+        pathData = `M0 0 H${width} V${height} H0 Z`
+        baseInfo.scaleX = 1
+        baseInfo.scaleY = 1
+      } else if (id.includes('circle')) {
+        const rx = 30 * Math.abs(node.scaleX())
+        const ry = 26 * Math.abs(node.scaleY())
+        pathData = `M${rx} 0 A${rx} ${ry} 0 1 0 ${rx - 0.01} 0 Z`
+        shapeType = 'ellipse'
+        baseInfo.radius = {
+          x: rx,
+          y: ry,
+        }
+        baseInfo.radiusX = rx
+        baseInfo.radiusY = ry
+        baseInfo.x = node.x() + rx
+        baseInfo.y = node.y() + ry
+        baseInfo.scaleX = 1
+        baseInfo.scaleY = 1
+      } else if (id.includes('triangle')) {
+        shapeType = 'triangle'
+        const width = 60 * Math.abs(node.scaleX())
+        const height = 52 * Math.abs(node.scaleY())
+        baseInfo.width = width
+        baseInfo.height = height
+        pathData = `M${width / 2} 0 L${width} ${height} L0 ${height} Z`
+        baseInfo.x = node.x() + width / 2
+        baseInfo.y = node.y() + (height * 2) / 3
+        baseInfo.scaleX = 1
+        baseInfo.scaleY = 1
       } else {
         shapeType = 'path'
       }
-
-      // 获取路径数据
-      const pathData = (node as KonvaNodeWithProps).data ? (node as KonvaNodeWithProps).data() : ''
 
       // 对于复杂图形（Path类型），需要从创建时的原始参数中获取几何信息
       if (shapeType === 'diamond' || shapeType === 'heart' || shapeType === 'arrow') {
@@ -597,7 +615,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         return { ...originalInfo, type: shapeType, pathData }
       } else {
         // 其他Path类型
-        return { ...baseInfo, type: 'path', pathData }
+        return { ...baseInfo, type: shapeType, pathData }
       }
     }
 
@@ -708,21 +726,23 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       }
 
       // 如果点击的是图形，处理选择
-      if (e.target.hasName('shape')) {
+      if (e.target.hasName('custom-path')) {
         const currentNodes = this.transformer!.nodes()
         const clickedNode = e.target
 
-        // 检查是否已经选中了这个图形
-        const isAlreadySelected = currentNodes.includes(clickedNode)
+        // 修复：使用 _id 进行比较
+        const isAlreadySelected = currentNodes.some(node => node._id === clickedNode._id)
 
         if (e.evt.ctrlKey || e.evt.metaKey) {
           // Ctrl/Cmd + 点击：切换选择状态
           if (isAlreadySelected) {
-            // 取消选择
-            const newNodes = currentNodes.filter(node => node !== clickedNode)
+            // 取消选择 - 修复：使用 _id 过滤
+            const newNodes = currentNodes.filter(node => node._id !== clickedNode._id)
             this.transformer!.nodes(newNodes)
             this.updateSelectionStatus(newNodes)
           } else {
+            console.log('')
+
             // 添加到选择
             const newNodes = [...currentNodes, clickedNode]
             this.transformer!.nodes(newNodes)
@@ -3301,15 +3321,20 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
   }
 
   handleMouseDown = (e: MouseEvent) => {
-    if (!this.canvasRef || !this.ctx) return
+    console.log(this.stage)
+    if (!this.canvasRef || !this.ctx || !this.stage) return
 
-    const rect = this.canvasRef.getBoundingClientRect()
-    this.startX = e.clientX - rect.left
-    this.startY = e.clientY - rect.top
+    const pos = this.stage.getPointerPosition()
+    if (!pos) return
+
+    this.startX = pos.x
+    this.startY = pos.y
 
     // 如果是移动工具，检查是否点击了形状
     if (this.state.currentTool === 'move') {
       const clickedShape = this.getShapeAtPoint(this.startX, this.startY)
+      console.log('选中', this.state.currentTool)
+
       if (clickedShape) {
         Object.assign(this.state, {
           selectedShapeId: clickedShape.id,
