@@ -76,6 +76,33 @@ export class Path {
   private static redoStack: any[] = []
   private static keydownBound = false
 
+  // ✅ 新增：Shift键状态监听
+  private static isShiftPressed: boolean = false
+  private static shiftKeyBound = false
+
+  // ✅ 新增：生成正图形的方法
+  private static generateRegularShape(shapeType: string, size: number): string {
+    switch (shapeType) {
+      case 'rectangle':
+        // 生成正方形
+        return `M0 0 H${size} V${size} H0 Z`
+      case 'circle':
+        // 生成正圆（使用圆形路径）
+        const radius = size / 2
+        return `M${radius},${radius} m-${radius},0 a${radius},${radius} 0 1,0 ${size},0 a${radius},${radius} 0 1,0 -${size},0`
+      case 'line':
+        // 生成45度对角线
+        return `M0 0 L${size} ${size}`
+      case 'triangle':
+        // 生成正三角形（等边三角形）
+        const height = (size * Math.sqrt(3)) / 2
+        const halfWidth = size / 2
+        return `M${halfWidth} 0 L${size} ${height} L0 ${height} Z`
+      default:
+        return ''
+    }
+  }
+
   private static snapshot(shape: Konva.Path): PathData {
     const scaleX = shape.scaleX()
     const scaleY = shape.scaleY()
@@ -443,6 +470,22 @@ export class Path {
       })
       this.keydownBound = true
     }
+
+    // ✅ 新增：绑定Shift键状态监听（只绑定一次）
+    if (!this.shiftKeyBound) {
+      const doc = stage.container().ownerDocument || document
+      doc.addEventListener('keydown', e => {
+        if (e.key === 'Shift') {
+          this.isShiftPressed = true
+        }
+      })
+      doc.addEventListener('keyup', e => {
+        if (e.key === 'Shift') {
+          this.isShiftPressed = false
+        }
+      })
+      this.shiftKeyBound = true
+    }
   }
 
   /*
@@ -497,8 +540,55 @@ export class Path {
         const dx = currentPos.x - startX
         const dy = currentPos.y - startY
 
-        const scaleX = Math.abs(dx) < 1 ? 0.1 : dx / 60
-        const scaleY = Math.abs(dy) < 1 ? 0.1 : dy / 52
+        let scaleX = Math.abs(dx) < 1 ? 0.1 : dx / 60
+        let scaleY = Math.abs(dy) < 1 ? 0.1 : dy / 52
+
+        // ✅ 新增：Shift键约束逻辑
+        if (this.isShiftPressed) {
+          const shapeName = shape.name || shape.id
+
+          if (shapeName.includes('rectangle')) {
+            // 矩形：按住Shift绘制正方形，保持宽高比为1
+            const maxScale = Math.max(Math.abs(scaleX), Math.abs(scaleY))
+            scaleX = scaleX >= 0 ? maxScale : -maxScale
+            scaleY = scaleY >= 0 ? maxScale : -maxScale
+
+            // 生成正方形路径数据
+            const size = Math.max(Math.abs(dx), Math.abs(dy))
+            const squarePath = this.generateRegularShape('rectangle', size)
+            previewPath.data(squarePath)
+          } else if (shapeName.includes('circle')) {
+            // 椭圆：按住Shift绘制正圆，保持长轴和短轴相等
+            const maxScale = Math.max(Math.abs(scaleX), Math.abs(scaleY))
+            scaleX = scaleX >= 0 ? maxScale : -maxScale
+            scaleY = scaleY >= 0 ? maxScale : -maxScale
+
+            // 生成正圆路径数据
+            const size = Math.max(Math.abs(dx), Math.abs(dy))
+            const circlePath = this.generateRegularShape('circle', size)
+            previewPath.data(circlePath)
+          } else if (shapeName.includes('line')) {
+            // 横线：按住Shift自动调整为45度角
+            const maxScale = Math.max(Math.abs(scaleX), Math.abs(scaleY))
+            scaleX = scaleX >= 0 ? maxScale : -maxScale
+            scaleY = scaleY >= 0 ? maxScale : -maxScale
+
+            // 生成45度对角线路径数据
+            const size = Math.max(Math.abs(dx), Math.abs(dy))
+            const linePath = this.generateRegularShape('line', size)
+            previewPath.data(linePath)
+          } else if (shapeName.includes('triangle')) {
+            // 三角形：按住Shift绘制正三角形，保持三边相等
+            const maxScale = Math.max(Math.abs(scaleX), Math.abs(scaleY))
+            scaleX = scaleX >= 0 ? maxScale : -maxScale
+            scaleY = scaleY >= 0 ? maxScale : -maxScale
+
+            // 生成正三角形路径数据
+            const size = Math.max(Math.abs(dx), Math.abs(dy))
+            const trianglePath = this.generateRegularShape('triangle', size)
+            previewPath.data(trianglePath)
+          }
+        }
 
         previewPath.scaleX(scaleX)
         previewPath.scaleY(scaleY)
@@ -506,8 +596,37 @@ export class Path {
       }
 
       const handleMouseUp = () => {
-        // const finalScaleX = previewPath.scaleX()
-        // const finalScaleY = previewPath.scaleY()
+        // ✅ 新增：处理Shift键绘制的正图形
+        if (this.isShiftPressed) {
+          const shapeName = shape.name || shape.id
+          const currentPos = this.stage!.getPointerPosition()!
+          const dx = currentPos.x - startX
+          const dy = currentPos.y - startY
+          const size = Math.max(Math.abs(dx), Math.abs(dy))
+
+          // 根据形状类型生成正确的路径数据
+          let finalPath = ''
+          if (shapeName.includes('rectangle')) {
+            finalPath = this.generateRegularShape('rectangle', size)
+          } else if (shapeName.includes('circle')) {
+            finalPath = this.generateRegularShape('circle', size)
+          } else if (shapeName.includes('line')) {
+            finalPath = this.generateRegularShape('line', size)
+          } else if (shapeName.includes('triangle')) {
+            finalPath = this.generateRegularShape('triangle', size)
+          }
+
+          if (finalPath) {
+            // 设置正确的路径数据
+            previewPath.data(finalPath)
+            // 重置缩放为1，因为路径数据已经包含了正确的尺寸
+            previewPath.scaleX(1)
+            previewPath.scaleY(1)
+            // 调整位置，确保图形从起始点开始
+            if (dx < 0) previewPath.x(startX - size)
+            if (dy < 0) previewPath.y(startY - size)
+          }
+        }
 
         previewPath
           .dash([])
