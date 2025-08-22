@@ -82,7 +82,7 @@ export default class App extends Component<AppState> {
   /**
    * 初始化 Konva 画布
    */
-  private initKonva(container: HTMLElement) {
+  private initKonva(container: HTMLDivElement) {
     // 防止重复初始化
     if (this.stage) return
 
@@ -364,6 +364,15 @@ export default class App extends Component<AppState> {
               </button>
               <button
                 onClick={() => {
+                  if (!Path.startDrawing) return
+                  Path.startDrawing(POLYLINE_SHAPE)
+                }}
+                className="bg-purple-500 text-white px-4 py-2 rounded hover:bg-purple-600 transition"
+              >
+                画多段线（拖拽创建）
+              </button>
+              <button
+                onClick={() => {
                   const data = Path.getSelectedData()
                   if (data) {
                     alert(JSON.stringify(data, null, 2))
@@ -525,11 +534,44 @@ export default class App extends Component<AppState> {
               >
                 删除 (Del)
               </button>
+              <button
+                onClick={() => {
+                  const success = Path.updateSelectedData({
+                    pathOffset: 10,
+                  })
+                  if (!success) alert('请先选中一个图形')
+                }}
+                className="bg-orange-500 text-white px-4 py-2 rounded hover:bg-orange-600 transition"
+              >
+                创建外扩图形 +10px
+              </button>
+              <button
+                onClick={() => {
+                  const success = Path.updateSelectedData({
+                    pathOffset: -5,
+                  })
+                  if (!success) alert('请先选中一个图形')
+                }}
+                className="bg-red-500 text-white px-4 py-2 rounded hover:bg-red-600 transition"
+              >
+                创建内缩图形 -5px
+              </button>
+              <button
+                onClick={() => {
+                  const success = Path.updateSelectedData({
+                    pathOffset: 15,
+                  })
+                  if (!success) alert('请先选中一个图形')
+                }}
+                className="bg-purple-500 text-white px-4 py-2 rounded hover:bg-purple-600 transition"
+              >
+                创建外扩图形 +15px
+              </button>
             </div>
 
             <div
               id="container"
-              ref={el => {
+              ref={(el: HTMLDivElement) => {
                 if (el && !this.stage) {
                   this.initKonva(el)
                 }
