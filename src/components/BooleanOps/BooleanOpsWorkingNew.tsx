@@ -736,21 +736,10 @@ class BooleanOpsWorking extends Component {
 
       // 🔧 增强：支持 Ctrl 多选和 Transformer 单选
       const isCtrlPressed = e.evt.ctrlKey || e.evt.metaKey
-
-      if (clickedShape.hasName('shape')) {
+      if (clickedShape.hasName('shape') || clickedShape.hasName('result-shape')) {
         if (isCtrlPressed) {
-          // Ctrl + 点击：多选模式（用于布尔运算）
-          this.toggleShapeSelectionLocal(clickedShape)
+          this.toggleShapeSelectionWithTransformer(clickedShape) // ✅ 新方法：直接操作 transformer
         } else {
-          // 单击：Transformer 选择模式
-          this.selectShapeWithTransformer(clickedShape)
-        }
-      } else if (clickedShape.hasName('result-shape')) {
-        if (isCtrlPressed) {
-          // Ctrl + 点击：将结果图形加入布尔运算选择
-          this.toggleResultShapeSelection(clickedShape)
-        } else {
-          // 单击：使用 Transformer 选择结果图形
           this.selectShapeWithTransformer(clickedShape)
         }
       }
