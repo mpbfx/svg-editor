@@ -3,7 +3,7 @@ import { tag, Component } from 'omi'
 import Path from '../../ShapeCanvas/Path/path'
 
 import cssString from '@/components/Toolbar/OffsetTool/OffsetTool.css?raw'
-import { toolbarState, LocalToolType } from '@/components/toolbar/ToolbarState'
+import { toolbarState, LocalToolType } from '@/components/Toolbar/ToolbarState'
 
 interface OffsetToolState {
   isActive: boolean

@@ -1,6 +1,6 @@
 import { tag, Component } from 'omi'
 
-import cssString from '@/components/toolbar/Toolbar.css?raw'
+import cssString from '@/components/Toolbar/Toolbar.css?raw'
 
 interface ToolbarState {
   activeTool: string | null
