@@ -2,8 +2,8 @@ import { tag, Component } from 'omi'
 
 import Path from '../../ShapeCanvas/Path/path'
 
-import cssString from '@/components/toolbar/Shapes/Shapes.css?raw'
-import { toolbarState, LocalToolType } from '@/components/toolbar/ToolbarState'
+import cssString from '@/components/Toolbar/Shapes/Shapes.css?raw'
+import { toolbarState, LocalToolType } from '@/components/Toolbar/ToolbarState'
 interface ShapesState {
   isActive: boolean
   showDropdown: boolean

@@ -1,7 +1,7 @@
 import { tag, Component } from 'omi'
 
-import cssString from '@/components/toolbar/PenTool/PenTool.css?raw'
-import { toolbarState, LocalToolType } from '@/components/toolbar/ToolbarState'
+import cssString from '@/components/Toolbar/PenTool/PenTool.css?raw'
+import { toolbarState, LocalToolType } from '@/components/Toolbar/ToolbarState'
 
 interface PenToolState {
   isActive: boolean
