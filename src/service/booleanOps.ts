@@ -1,5 +1,24 @@
 import { ShapeObject, BooleanOpType } from '@/types'
 import PrecisionBooleanUtils from '@/utils/boolean-ops/precisionBooleanUtils'
+import {
+  executeBooleanOp,
+  BooleanOpType as WasmBooleanOpType,
+  FillRule,
+} from '@/utils/clipper-wasm-loader'
+import { shapeToClipperPaths, clipperPathsToShape } from '@/utils/shape-converter'
+
+// 定义 BooleanResult 接口
+interface BooleanResult {
+  success: boolean
+  pathData: string
+  operationType: BooleanOpType
+  inputShapes: ShapeObject[]
+  timestamp: number
+  complexityScore?: number
+  timeout?: boolean
+  cacheHit?: boolean
+  error?: string
+}
 
 // 从Canvas extractShapeInfo方法提取的形状信息类型
 interface ExtractedShapeInfo {
@@ -18,8 +37,30 @@ interface ExtractedShapeInfo {
   pathData?: string
 }
 
+// 将 ShapeObject 转换为 JSON 格式
+function shapeToJSON(shape: ShapeObject): string {
+  const clipperPaths = shapeToClipperPaths(shape)
+  return JSON.stringify(clipperPaths)
+}
+
+// 将 BooleanOpType 转换为 WASM 的操作类型
+function convertOpType(opType: BooleanOpType): WasmBooleanOpType {
+  switch (opType) {
+    case 'union':
+      return WasmBooleanOpType.Union
+    case 'intersect':
+      return WasmBooleanOpType.Intersection
+    case 'subtract':
+      return WasmBooleanOpType.Difference
+    case 'xor':
+      return WasmBooleanOpType.Xor
+    default:
+      return WasmBooleanOpType.Union
+  }
+}
+
 /**
- * 执行精确的布尔运算
+ * 执行精确的布尔运算（优先使用 WASM）
  * @param shape1 第一个图形（从Canvas提取的图形信息）
  * @param shape2 第二个图形（从Canvas提取的图形信息）
  * @param opType 布尔运算类型
@@ -90,16 +131,57 @@ export async function performPrecisionBooleanOperation(
 
   console.log('🔧 转换后的图形对象:', { shapeObj1, shapeObj2 })
 
-  // 使用精确的布尔运算库
-  const result = PrecisionBooleanUtils.performPrecisionBooleanOperation(
-    shapeObj1,
-    shapeObj2,
-    opType
-  )
+  // 尝试使用 WASM 版本（优先）
+  try {
+    const wasmOpType = convertOpType(opType)
+    const jsonA = shapeToJSON(shapeObj1)
+    const jsonB = shapeToJSON(shapeObj2)
 
-  console.log('✅ 精确布尔运算完成:', result)
+    console.log('🚀 尝试使用 WASM 版本执行布尔运算')
+    console.log('📤 输入图形 A:', shapeObj1)
+    console.log('📤 输入图形 B:', shapeObj2)
+    console.log('📤 转换后的 JSON A:', jsonA)
+    console.log('📤 转换后的 JSON B:', jsonB)
+    console.log('📤 操作类型:', opType, '-> WASM 类型:', wasmOpType)
 
-  return result
+    const wasmResult = await executeBooleanOp(jsonA, jsonB, wasmOpType, FillRule.NonZero)
+
+    // 解析 WASM 结果
+    const parsedResult = JSON.parse(wasmResult)
+    console.log('📥 WASM 返回的原始结果:', wasmResult)
+    console.log('📥 解析后的结果:', parsedResult)
+
+    // 将结果转换回 ShapeObject 格式
+    const resultShape = clipperPathsToShape(parsedResult)
+    console.log('📥 转换回 ShapeObject:', resultShape)
+
+    // 将 ShapeObject 转换为 BooleanResult 格式
+    const booleanResult: BooleanResult = {
+      success: true,
+      pathData: resultShape.pathData || '',
+      operationType: opType,
+      inputShapes: [shapeObj1, shapeObj2],
+      timestamp: Date.now(),
+      complexityScore: 1.0, // 简单估算
+      timeout: false,
+      cacheHit: false,
+    }
+
+    console.log('📥 转换为 BooleanResult:', booleanResult)
+    return booleanResult
+  } catch (error) {
+    console.warn('⚠️ WASM 版本失败，回退到 JavaScript 版本:', error)
+
+    // 回退到 JavaScript 版本（原有逻辑）
+    const result = PrecisionBooleanUtils.performPrecisionBooleanOperation(
+      shapeObj1,
+      shapeObj2,
+      opType
+    )
+
+    console.log('✅ JavaScript 布尔运算完成:', result)
+    return result
+  }
 }
 
 /**
@@ -112,13 +194,11 @@ export async function performBatchBooleanOperation(
   shapes: ExtractedShapeInfo[],
   opType: BooleanOpType
 ) {
-  await new Promise(resolve => setTimeout(resolve, 100)) // Simulate async work
-
   console.log(`🔧 Executing batch boolean operation: ${opType} on ${shapes.length} shapes`)
 
   const shapeObjects: ShapeObject[] = shapes.map(shape => ({
     id: shape.id,
-    type: (shape.type as ShapeObject['type']) || 'rect', // 类型转换
+    type: (shape.type as ShapeObject['type']) || 'rect',
     x: shape.x,
     y: shape.y,
     width: shape.width || 0,
@@ -133,11 +213,10 @@ export async function performBatchBooleanOperation(
     selected: false,
   }))
 
-  console.log('🔧 Converted batch shape objects:', shapeObjects)
-
+  // 对于批量操作，暂时使用 JavaScript 版本
+  // TODO: 实现 WASM 批量操作
   const result = PrecisionBooleanUtils.performBatchBooleanOperation(shapeObjects, opType)
 
   console.log('✅ Batch boolean operation complete:', result)
-
   return result
 }
