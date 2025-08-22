@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Clipper2 模拟接口测试</title>
+    <style>
+      body {
+        font-family: Arial, sans-serif;
+        max-width: 800px;
+        margin: 0 auto;
+        padding: 20px;
+        background-color: #f5f5f5;
+      }
+      .container {
+        background: white;
+        padding: 20px;
+        border-radius: 8px;
+        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+      }
+      .test-section {
+        margin: 20px 0;
+        padding: 15px;
+        border: 1px solid #ddd;
+        border-radius: 5px;
+      }
+      .result {
+        background: #f8f9fa;
+        padding: 10px;
+        border-radius: 4px;
+        margin: 10px 0;
+        font-family: monospace;
+        white-space: pre-wrap;
+      }
+      .success {
+        color: #28a745;
+      }
+      .error {
+        color: #dc3545;
+      }
+      button {
+        background: #007bff;
+        color: white;
+        border: none;
+        padding: 10px 20px;
+        border-radius: 4px;
+        cursor: pointer;
+        margin: 5px;
+      }
+      button:hover {
+        background: #0056b3;
+      }
+      button:disabled {
+        background: #6c757d;
+        cursor: not-allowed;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <h1>🚀 Clipper2 模拟接口测试</h1>
+      <p>这个页面测试我们的 TypeScript 接口结构，使用模拟的 WASM 模块。</p>
+
+      <div class="test-section">
+        <h3>步骤 1: 加载模拟模块</h3>
+        <button id="loadBtn">加载模拟 Clipper2 模块</button>
+        <div id="loadResult" class="result"></div>
+      </div>
+
+      <div class="test-section">
+        <h3>步骤 2: 测试布尔运算</h3>
+        <button id="testBtn" disabled>测试并集运算</button>
+        <div id="testResult" class="result"></div>
+      </div>
+
+      <div class="test-section">
+        <h3>步骤 3: 测试所有运算类型</h3>
+        <button id="allOpsBtn" disabled>测试所有运算</button>
+        <div id="allOpsResult" class="result"></div>
+      </div>
+    </div>
+
+    <script type="module">
+      // 导入我们的模拟接口
+      import {
+        loadClipperWasm,
+        union,
+        difference,
+        intersection,
+        xor,
+      } from './src/utils/clipper-wasm-mock.ts'
+
+      const loadBtn = document.getElementById('loadBtn')
+      const loadResult = document.getElementById('loadResult')
+      const testBtn = document.getElementById('testBtn')
+      const testResult = document.getElementById('testResult')
+      const allOpsBtn = document.getElementById('allOpsBtn')
+      const allOpsResult = document.getElementById('allOpsResult')
+
+      // 步骤 1: 加载模拟模块
+      loadBtn.addEventListener('click', async () => {
+        loadResult.innerHTML = '🔄 正在加载模拟模块...'
+        loadBtn.disabled = true
+
+        try {
+          await loadClipperWasm()
+          loadResult.innerHTML = '✅ 模拟模块加载成功！\n\n现在可以继续下一步了。'
+          loadResult.className = 'result success'
+          testBtn.disabled = false // 启用测试按钮
+          allOpsBtn.disabled = false // 启用所有运算测试按钮
+        } catch (error) {
+          loadResult.innerHTML = `❌ 加载失败: ${error.message}`
+          loadResult.className = 'result error'
+          console.error('加载失败:', error)
+        }
+      })
+
+      // 步骤 2: 测试布尔运算
+      testBtn.addEventListener('click', async () => {
+        testResult.innerHTML = '🔄 正在测试并集运算...'
+        testBtn.disabled = true
+
+        try {
+          // 创建测试数据：两个矩形
+          const pathsA = {
+            paths: [
+              {
+                points: [
+                  { x: 0, y: 0 },
+                  { x: 100, y: 0 },
+                  { x: 100, y: 100 },
+                  { x: 0, y: 100 },
+                ],
+              },
+            ],
+          }
+
+          const pathsB = {
+            paths: [
+              {
+                points: [
+                  { x: 50, y: 50 },
+                  { x: 150, y: 50 },
+                  { x: 150, y: 150 },
+                  { x: 50, y: 150 },
+                ],
+              },
+            ],
+          }
+
+          console.log('测试数据:', { pathsA, pathsB })
+
+          const result = await union(pathsA, pathsB)
+
+          testResult.innerHTML = `✅ 并集运算测试成功！
+
+输入路径 A: ${JSON.stringify(pathsA, null, 2)}
+输入路径 B: ${JSON.stringify(pathsB, null, 2)}
+并集结果: ${JSON.stringify(result, null, 2)}`
+          testResult.className = 'result success'
+        } catch (error) {
+          testResult.innerHTML = `❌ 测试失败: ${error.message}`
+          testResult.className = 'result error'
+          console.error('测试失败:', error)
+        } finally {
+          testBtn.disabled = false
+        }
+      })
+
+      // 步骤 3: 测试所有运算类型
+      allOpsBtn.addEventListener('click', async () => {
+        allOpsResult.innerHTML = '🔄 正在测试所有运算类型...'
+        allOpsBtn.disabled = true
+
+        try {
+          const pathsA = {
+            paths: [
+              {
+                points: [
+                  { x: 0, y: 0 },
+                  { x: 100, y: 0 },
+                  { x: 100, y: 100 },
+                  { x: 0, y: 100 },
+                ],
+              },
+            ],
+          }
+
+          const pathsB = {
+            paths: [
+              {
+                points: [
+                  { x: 50, y: 50 },
+                  { x: 150, y: 50 },
+                  { x: 150, y: 150 },
+                  { x: 50, y: 150 },
+                ],
+              },
+            ],
+          }
+
+          const results = {}
+
+          // 测试所有运算类型
+          const operations = [
+            { name: '并集 (Union)', func: union },
+            { name: '差集 (Difference)', func: difference },
+            { name: '交集 (Intersection)', func: intersection },
+            { name: '异或 (XOR)', func: xor },
+          ]
+
+          for (const op of operations) {
+            try {
+              const result = await op.func(pathsA, pathsB)
+              results[op.name] = {
+                success: true,
+                result: result,
+              }
+            } catch (error) {
+              results[op.name] = {
+                success: false,
+                error: error.message,
+              }
+            }
+          }
+
+          allOpsResult.innerHTML = `✅ 所有运算测试完成！
+
+测试结果:
+${JSON.stringify(results, null, 2)}`
+          allOpsResult.className = 'result success'
+        } catch (error) {
+          allOpsResult.innerHTML = `❌ 测试失败: ${error.message}`
+          allOpsResult.className = 'result error'
+          console.error('测试失败:', error)
+        } finally {
+          allOpsBtn.disabled = false
+        }
+      })
+    </script>
+  </body>
+</html>

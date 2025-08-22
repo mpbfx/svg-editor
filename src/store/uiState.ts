@@ -13,8 +13,8 @@ export const zoomLevel = signal(1)
 // 控制路径简化功能是否开启，默认为 true
 export const isSimplificationEnabled = signal(true)
 
-// 控制简化的容差值，值越大，简化程度越高，默认为 1
-export const simplificationTolerance = signal(1)
+// 控制简化的容差值，值越大，简化程度越高，默认为 5（更明显的简化效果）
+export const simplificationTolerance = signal(5)
 
 // 2. 使用 computed() 基于其他signal创建派生状态 (计算属性)
 // 根据 zoomLevel 派生出用于UI展示的百分比字符串

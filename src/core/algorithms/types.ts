@@ -144,6 +144,8 @@ export interface WorkerMessage {
     pathB?: PathSegment[]
     operation?: BooleanOperationType
     mode?: ProcessingMode
+    preserveDetail?: boolean
+    simplificationTolerance?: number
     operations?: Array<{
       pathA: PathSegment[]
       pathB: PathSegment[]
