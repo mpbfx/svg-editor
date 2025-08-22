@@ -91,7 +91,6 @@ interface BooleanOpsPanelState {
   memoryUsage?: number
   // 缓存命中闪烁提示
   cacheHitFlash?: boolean
-
 }
 
 @tag('boolean-ops-panel')
@@ -408,7 +407,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
         try {
           console.log('🚀 阶段0：优先使用新的 WASM 系统')
           console.log('📊 选中图形数据:', selectedShapes)
-          
+
           // 尝试使用新的 WASM 系统
           result = await performPrecisionBooleanOperation(
             selectedShapes[0],
@@ -418,7 +417,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
           console.log('✅ 新 WASM 系统运算完成')
         } catch (wasmError) {
           console.warn('⚠️ 新 WASM 系统失败，回退到 Worker 系统:', wasmError)
-          
+
           try {
             // 回退到 Worker + Clipper Runner 系统
             console.log('🚀 阶段1：使用 Worker + Clipper Runner 系统')
@@ -1168,11 +1167,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
           >
             🧪 测试按钮
           </button>
-
-
         </div>
-
-
 
         {/* 布尔运算按钮 */}
         <div style="margin-bottom: 20px;">
@@ -1939,8 +1934,6 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
       alert(`Worker 测试失败: ${error.message}`)
     }
   }
-
-
 
   override uninstall() {
     // 清理事件监听器

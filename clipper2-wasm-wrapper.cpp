@@ -31,8 +31,10 @@ bool parseRectFromJSON(const std::string& jsonStr, Path64& path) {
         
         if (pos > start) {
             try {
-                int64_t num = std::stoll(jsonStr.substr(start, pos - start));
-                numbers.push_back(num);
+                // 先尝试解析为浮点数，然后转换为整数
+                double num = std::stod(jsonStr.substr(start, pos - start));
+                int64_t scaledNum = static_cast<int64_t>(num * 1000); // 缩放1000倍
+                numbers.push_back(scaledNum);
             } catch (...) {
                 // 忽略解析失败的数字
             }
@@ -67,8 +69,11 @@ std::string pathsToJSON(const Paths64& paths) {
                 paths[i][j].x < -1000000 || paths[i][j].y < -1000000) {
                 return "{\"error\":\"Invalid coordinates detected\"}";
             }
-            result += "{\"x\":" + std::to_string(paths[i][j].x) + 
-                     ",\"y\":" + std::to_string(paths[i][j].y) + "}";
+            // 将整数坐标转换回浮点数（除以1000）
+            double x = static_cast<double>(paths[i][j].x) / 1000.0;
+            double y = static_cast<double>(paths[i][j].y) / 1000.0;
+            result += "{\"x\":" + std::to_string(x) + 
+                     ",\"y\":" + std::to_string(y) + "}";
         }
         
         result += "]}";

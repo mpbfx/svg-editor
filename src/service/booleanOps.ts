@@ -151,6 +151,24 @@ export async function performPrecisionBooleanOperation(
     console.log('📥 WASM 返回的原始结果:', wasmResult)
     console.log('📥 解析后的结果:', parsedResult)
 
+    // 检查是否有错误
+    if (parsedResult.error) {
+      throw new Error(`WASM 错误: ${parsedResult.error}`)
+    }
+
+    // 验证坐标值
+    if (parsedResult.paths && parsedResult.paths.length > 0) {
+      const firstPath = parsedResult.paths[0]
+      if (firstPath.points && firstPath.points.length > 0) {
+        const firstPoint = firstPath.points[0]
+        console.log('🔍 第一个点的坐标:', firstPoint)
+        if (Math.abs(firstPoint.x) > 10000 || Math.abs(firstPoint.y) > 10000) {
+          console.warn('⚠️ 坐标值异常大，WASM 精度问题，回退到 Worker 系统')
+          throw new Error('WASM 坐标精度问题')
+        }
+      }
+    }
+
     // 将结果转换回 ShapeObject 格式
     const resultShape = clipperPathsToShape(parsedResult)
     console.log('📥 转换回 ShapeObject:', resultShape)
