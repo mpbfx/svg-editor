@@ -716,6 +716,21 @@ class BooleanOpsWorking extends Component {
             C ${x} ${y + s * 0.6}, ${x + s * 0.3} ${y + s * 0.3}, ${x + s * 0.5} ${y + s * 0.1}
             C ${x + s} ${y - s * 0.1}, ${x + s * 0.5} ${y - s * 0.3}, ${x} ${y + s * 0.3} Z`
   }
+  private toggleShapeSelectionWithTransformer(clickedNode: Konva.Node) {
+    const currentNodes = this.transformer!.nodes()
+    const isAlreadySelected = currentNodes.some(node => node === clickedNode)
+
+    let newNodes
+    if (isAlreadySelected) {
+      newNodes = currentNodes.filter(node => node !== clickedNode)
+    } else {
+      newNodes = [...currentNodes, clickedNode]
+    }
+
+    this.transformer!.nodes(newNodes)
+    this.updateSelectionStatus(newNodes)
+    this.layer!.draw()
+  }
 
   private bindEvents() {
     if (!this.stage) return
@@ -738,7 +753,7 @@ class BooleanOpsWorking extends Component {
       const isCtrlPressed = e.evt.ctrlKey || e.evt.metaKey
       if (clickedShape.hasName('shape') || clickedShape.hasName('result-shape')) {
         if (isCtrlPressed) {
-          this.toggleShapeSelectionWithTransformer(clickedShape) // ✅ 新方法：直接操作 transformer
+          this.toggleShapeSelectionWithTransformer(clickedShape)
         } else {
           this.selectShapeWithTransformer(clickedShape)
         }
