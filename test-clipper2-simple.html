@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>简单的 Clipper2 测试</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+            background-color: #f0f0f0;
+        }
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        button {
+            background: #007bff;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 4px;
+            cursor: pointer;
+            margin: 5px;
+        }
+        button:hover {
+            background: #0056b3;
+        }
+        .result {
+            margin-top: 20px;
+            padding: 15px;
+            background: #f8f9fa;
+            border-radius: 4px;
+            border-left: 4px solid #007bff;
+        }
+        .error {
+            border-left-color: #dc3545;
+            background: #f8d7da;
+        }
+        .success {
+            border-left-color: #28a745;
+            background: #d4edda;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔧 简单的 Clipper2 测试</h1>
+        <p>测试真正的 Clipper2 库是否能正常工作</p>
+        
+        <div>
+            <button onclick="testClipper2()">测试 Clipper2 库</button>
+            <button onclick="testBooleanOp()">测试布尔运算</button>
+        </div>
+        
+        <div id="result" class="result" style="display: none;"></div>
+    </div>
+
+    <script type="module">
+        // 直接导入真正的 Clipper2 库
+        import { loadRealClipper2, union, intersection, difference, xor } from './src/utils/real-clipper2-loader.js';
+
+        window.testClipper2 = async function() {
+            const resultDiv = document.getElementById('result');
+            resultDiv.style.display = 'block';
+            resultDiv.className = 'result';
+            resultDiv.innerHTML = '<h3>🔄 测试 Clipper2 库加载...</h3>';
+            
+            try {
+                console.log('🔄 开始测试 Clipper2 库...');
+                const module = await loadRealClipper2();
+                
+                resultDiv.className = 'result success';
+                resultDiv.innerHTML = `
+                    <h3>✅ Clipper2 库加载成功！</h3>
+                    <p>模块类型: ${typeof module}</p>
+                    <p>Clipper 类: ${typeof module.Clipper}</p>
+                    <p>Path 类: ${typeof module.Path}</p>
+                    <p>Paths 类: ${typeof module.Paths}</p>
+                    <p>IntPoint 类: ${typeof module.IntPoint}</p>
+                    <p>ClipType: ${typeof module.ClipType}</p>
+                    <p>PolyFillType: ${typeof module.PolyFillType}</p>
+                `;
+                
+                console.log('✅ Clipper2 库测试成功');
+            } catch (error) {
+                resultDiv.className = 'result error';
+                resultDiv.innerHTML = `
+                    <h3>❌ Clipper2 库加载失败</h3>
+                    <p>错误: ${error.message}</p>
+                    <p>请检查文件路径和网络连接</p>
+                `;
+                console.error('❌ Clipper2 库测试失败:', error);
+            }
+        };
+
+        window.testBooleanOp = async function() {
+            const resultDiv = document.getElementById('result');
+            resultDiv.style.display = 'block';
+            resultDiv.className = 'result';
+            resultDiv.innerHTML = '<h3>🔄 测试布尔运算...</h3>';
+            
+            try {
+                console.log('🔄 开始测试布尔运算...');
+                
+                // 创建测试数据 - 两个重叠的矩形
+                const pathsA = {
+                    paths: [{
+                        points: [
+                            { x: 50, y: 50 },
+                            { x: 150, y: 50 },
+                            { x: 150, y: 150 },
+                            { x: 50, y: 150 }
+                        ]
+                    }]
+                };
+                
+                const pathsB = {
+                    paths: [{
+                        points: [
+                            { x: 100, y: 100 },
+                            { x: 200, y: 100 },
+                            { x: 200, y: 200 },
+                            { x: 100, y: 200 }
+                        ]
+                    }]
+                };
+                
+                console.log('📊 测试数据A:', pathsA);
+                console.log('📊 测试数据B:', pathsB);
+                
+                // 测试并集运算
+                const unionResult = await union(pathsA, pathsB);
+                console.log('📊 并集结果:', unionResult);
+                
+                resultDiv.className = 'result success';
+                resultDiv.innerHTML = `
+                    <h3>✅ 布尔运算测试成功！</h3>
+                    <p>并集运算正常工作</p>
+                    <h4>并集结果 (${unionResult.paths.length} 个路径):</h4>
+                    <pre>${JSON.stringify(unionResult, null, 2)}</pre>
+                `;
+                
+                console.log('✅ 布尔运算测试成功');
+            } catch (error) {
+                resultDiv.className = 'result error';
+                resultDiv.innerHTML = `
+                    <h3>❌ 布尔运算测试失败</h3>
+                    <p>错误: ${error.message}</p>
+                    <p>请检查 Clipper2 库是否正确加载</p>
+                `;
+                console.error('❌ 布尔运算测试失败:', error);
+            }
+        };
+    </script>
+</body>
+</html>

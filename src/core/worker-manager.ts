@@ -118,6 +118,8 @@ export class WorkerManager {
     pathB: any[]
     operation: 'union' | 'intersection' | 'difference' | 'exclusion'
     mode: 'realtime' | 'precision'
+    preserveDetail?: boolean
+    simplificationTolerance?: number
   }): Promise<any> {
     if (!this.worker) {
       throw new Error('Worker not initialized')

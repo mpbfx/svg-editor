@@ -22,6 +22,10 @@ export default defineConfig({
     port: 3000,
     open: true,
     cors: true,
+    headers: {
+      'Cross-Origin-Embedder-Policy': 'require-corp',
+      'Cross-Origin-Opener-Policy': 'same-origin',
+    },
   },
   // 构建配置优化
   build: {
@@ -43,4 +47,6 @@ export default defineConfig({
   optimizeDeps: {
     include: ['konva', 'omi', 'uuid'],
   },
+  // 添加 WASM 支持
+  assetsInclude: ['**/*.wasm'],
 })

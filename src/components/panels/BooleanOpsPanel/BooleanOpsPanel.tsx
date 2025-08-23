@@ -170,19 +170,23 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
     fps: 60,
     frameTime: 16.67,
     memoryUsage: undefined,
-  cacheHitFlash: false, // 新增：缓存命中闪烁状态
+    cacheHitFlash: false, // 新增：缓存命中闪烁状态
   }
 
   private keydownHandler?: (e: KeyboardEvent) => void
   // 新增：布尔运算模式（realtime/high-precision）
-  private booleanMode: 'realtime' | 'high-precision' = 'realtime';
+  private booleanMode: 'realtime' | 'high-precision' = 'realtime'
+
+  // 新增：路径细节保留选项
 
   // 新增：模式切换下拉框事件
   private handleModeChange = (e: Event) => {
-    const value = (e.target as HTMLSelectElement).value as 'realtime' | 'high-precision';
-    this.booleanMode = value;
-    this.update();
-  };
+    const value = (e.target as HTMLSelectElement).value as 'realtime' | 'high-precision'
+    this.booleanMode = value
+    this.update()
+  }
+
+  // 新增：路径细节保留切换事件
 
   // 事件监听器
   private selectionChangeHandler: ((e: CustomEvent) => void) | null = null
@@ -312,19 +316,9 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
       console.warn('⚠️ 路径数据无效:', paths)
       return ''
     }
-        // 模式切换下拉框
-        const modeSelect = (
-          <div style={{ marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <label style={{ fontWeight: 500 }}>布尔运算模式：</label>
-            <select value={this.booleanMode} onChange={this.handleModeChange} style={{ padding: '2px 8px', borderRadius: '4px', border: '1px solid #ccc' }}>
-              <option value="realtime">Realtime（极速）</option>
-              <option value="high-precision">High-Precision（高精度）</option>
-            </select>
-          </div>
-        );
+
     const svgPath = paths
       .map(segment => {
-            {modeSelect}
         // 检查 segment 和 points 是否有效
         if (!segment || !segment.points || !Array.isArray(segment.points)) {
           console.warn('⚠️ 无效的路径段:', segment)
@@ -407,84 +401,103 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
     try {
       let result: BooleanResult
 
-      // 🚀 阶段1集成：优先使用 Worker + Clipper Runner 系统
+            // 🚀 阶段0集成：优先使用新的 WASM 系统
       if (selectedShapes.length === 2) {
-        // 两个图形的布尔运算 - 优先使用新系统
+        // 两个图形的布尔运算 - 优先使用新的 WASM 系统
         try {
-          console.log('🚀 阶段1：使用 Worker + Clipper Runner 系统')
+          console.log('🚀 阶段0：优先使用新的 WASM 系统')
           console.log('📊 选中图形数据:', selectedShapes)
-
-          // 先测试 Worker 是否可用
-          if (typeof workerManager === 'undefined') {
-            throw new Error('Worker Manager 未定义')
-          }
-
-          console.log('✅ Worker Manager 可用:', workerManager)
-
-          // 转换图形数据为 Worker 需要的格式
-          const pathA = this.convertShapeToPath(selectedShapes[0])
-          const pathB = this.convertShapeToPath(selectedShapes[1])
-
-          console.log('📐 转换后的路径A:', pathA)
-          console.log('📐 转换后的路径B:', pathB)
-
-          // 调用 Worker（这里会使用 Clipper Runner）
-          const mode = this.booleanMode;
-          console.log('🔄 准备调用 workerManager.computeBoolean...')
-          console.log('📤 发送给 Worker 的数据:', {
-            pathA: pathA,
-            pathB: pathB,
-            operation: this.mapOperationType(operationType),
-            mode,
-          })
-
-          // 记录 Worker 开始时间
-          workerStartTime = performance.now()
-          const workerResult = await workerManager.computeBoolean({
-            pathA: pathA,
-            pathB: pathB,
-            operation: this.mapOperationType(operationType),
-            mode,
-          })
-          const workerEndTime = performance.now()
-
-          console.log('✅ Worker + Clipper Runner 返回结果:', workerResult)
-
-          // 转换 Worker 结果为 BooleanResult 格式
-          result = this.convertWorkerResultToBooleanResult(
-            workerResult,
-            operationType,
-            selectedShapes
-          )
-
-          // 新增：缓存命中时触发闪烁提示
-          if (result.cacheHit) {
-            this.state.cacheHitFlash = true;
-            this.update();
-            setTimeout(() => {
-              this.state.cacheHitFlash = false;
-              this.update();
-            }, 1000);
-          }
-
-          console.log('🎯 阶段1 新系统运算完成')
-        } catch (workerError) {
-          console.warn('⚠️ Worker + Clipper Runner 失败，回退到旧系统:', workerError)
-          console.error('❌ 错误详情:', workerError)
-          if (workerError instanceof Error) {
-            console.error('❌ 错误堆栈:', workerError.stack)
-            console.error('❌ 错误名称:', workerError.name)
-            console.error('❌ 错误消息:', workerError.message)
-          }
-
-          // 回退到旧的布尔运算实现
-          console.log('🔄 回退到旧系统: performPrecisionBooleanOperation')
+          
+          // 尝试使用新的 WASM 系统
           result = await performPrecisionBooleanOperation(
             selectedShapes[0],
             selectedShapes[1],
             operationType
           )
-          console.log('✅ 旧系统运算完成')
+          console.log('✅ 新 WASM 系统运算完成')
+        } catch (wasmError) {
+          console.warn('⚠️ 新 WASM 系统失败，回退到 Worker 系统:', wasmError)
+          
+          try {
+            // 回退到 Worker + Clipper Runner 系统
+            console.log('🚀 阶段1：使用 Worker + Clipper Runner 系统')
+
+            // 先测试 Worker 是否可用
+            if (typeof workerManager === 'undefined') {
+              throw new Error('Worker Manager 未定义')
+            }
+
+            console.log('✅ Worker Manager 可用:', workerManager)
+
+            // 转换图形数据为 Worker 需要的格式
+            const pathA = this.convertShapeToPath(selectedShapes[0])
+            const pathB = this.convertShapeToPath(selectedShapes[1])
+
+            console.log('📐 转换后的路径A:', pathA)
+            console.log('📐 转换后的路径B:', pathB)
+
+            // 调用 Worker（这里会使用 Clipper Runner）
+            const mode = this.booleanMode
+            console.log('🔄 准备调用 workerManager.computeBoolean...')
+            console.log('📤 发送给 Worker 的数据:', {
+              pathA: pathA,
+              pathB: pathB,
+              operation: this.mapOperationType(operationType),
+              mode,
+              preserveDetail: isSimplificationEnabled.value, // 当勾选时启用路径简化
+              simplificationTolerance: simplificationTolerance.value, // 传递简化容差值
+            })
+
+            // 记录 Worker 开始时间
+            workerStartTime = performance.now()
+            const workerResult = await workerManager.computeBoolean({
+              pathA: pathA,
+              pathB: pathB,
+              operation: this.mapOperationType(operationType),
+              mode,
+              preserveDetail: isSimplificationEnabled.value, // 当勾选时启用路径简化
+              simplificationTolerance: simplificationTolerance.value, // 传递简化容差值
+            })
+            const workerEndTime = performance.now()
+
+            console.log('✅ Worker + Clipper Runner 返回结果:', workerResult)
+
+            // 转换 Worker 结果为 BooleanResult 格式
+            result = this.convertWorkerResultToBooleanResult(
+              workerResult,
+              operationType,
+              selectedShapes
+            )
+
+            // 新增：缓存命中时触发闪烁提示
+            if (result.cacheHit) {
+              this.state.cacheHitFlash = true
+              this.update()
+              setTimeout(() => {
+                this.state.cacheHitFlash = false
+                this.update()
+              }, 1000)
+            }
+
+            console.log('🎯 阶段1 新系统运算完成')
+          } catch (workerError) {
+            console.warn('⚠️ Worker + Clipper Runner 失败，回退到旧系统:', workerError)
+            console.error('❌ 错误详情:', workerError)
+            if (workerError instanceof Error) {
+              console.error('❌ 错误堆栈:', workerError.stack)
+              console.error('❌ 错误名称:', workerError.name)
+              console.error('❌ 错误消息:', workerError.message)
+            }
+
+            // 回退到旧的布尔运算实现
+            console.log('🔄 回退到旧系统: performPrecisionBooleanOperation')
+            result = await performPrecisionBooleanOperation(
+              selectedShapes[0],
+              selectedShapes[1],
+              operationType
+            )
+            console.log('✅ 旧系统运算完成')
+          }
         }
       } else if (selectedShapes.length > 2) {
         // 批量布尔运算 - 暂时使用本地计算
@@ -835,31 +848,93 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
     const modeSelect = (
       <div style={{ marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '8px' }}>
         <label style={{ fontWeight: 500 }}>布尔运算模式：</label>
-        <select value={this.booleanMode} onChange={this.handleModeChange} style={{ padding: '2px 8px', borderRadius: '4px', border: '1px solid #ccc' }}>
+        <select
+          value={this.booleanMode}
+          onChange={this.handleModeChange}
+          style={{ padding: '2px 8px', borderRadius: '4px', border: '1px solid #ccc' }}
+        >
           <option value="realtime">Realtime（极速）</option>
           <option value="high-precision">High-Precision（高精度）</option>
         </select>
       </div>
-    );
+    )
     return (
       <div style="padding: 16px; height: 100%; overflow-y: auto;">
         <h2 style="font-size: 18px; font-weight: 600; margin-bottom: 16px; color: #1f2937;">
           🔧 布尔运算 - 完整版
         </h2>
+
+        {/* WASM 测试按钮 */}
+        <div style="background: #e0f2fe; border: 1px solid #0288d1; padding: 12px; border-radius: 8px; margin-bottom: 16px;">
+          <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
+            <h3 style="font-size: 16px; font-weight: 600; color: #0277bd; margin: 0;">
+              🧪 WASM 测试
+            </h3>
+            <div style="display: flex; gap: 8px;">
+              <button
+                onClick={this.testWasm}
+                style={{
+                  background: '#0288d1',
+                  color: 'white',
+                  border: 'none',
+                  padding: '6px 12px',
+                  borderRadius: '4px',
+                  cursor: 'pointer',
+                  fontSize: '12px',
+                }}
+              >
+                测试 WASM
+              </button>
+              <button
+                onClick={this.testWorker}
+                style={{
+                  background: '#f59e0b',
+                  color: 'white',
+                  border: 'none',
+                  padding: '6px 12px',
+                  borderRadius: '4px',
+                  cursor: 'pointer',
+                  fontSize: '12px',
+                }}
+              >
+                测试 Worker
+              </button>
+              <button
+                onClick={this.testSimplification}
+                style={{
+                  background: '#10b981',
+                  color: 'white',
+                  border: 'none',
+                  padding: '6px 12px',
+                  borderRadius: '4px',
+                  cursor: 'pointer',
+                  fontSize: '12px',
+                }}
+              >
+                测试简化
+              </button>
+            </div>
+          </div>
+          <div style="font-size: 14px; color: #0277bd;">
+            测试 Clipper2 WASM 模块和 Worker 是否能正常工作
+          </div>
+        </div>
         {/* 缓存命中提示 */}
         {this.state.cacheHitFlash && (
-          <div style={{
-            background: '#e5e7eb',
-            color: '#6b7280',
-            borderRadius: '6px',
-            padding: '6px 16px',
-            marginBottom: '12px',
-            fontWeight: 500,
-            fontSize: '15px',
-            textAlign: 'center',
-            animation: 'cache-flash 1s linear',
-            boxShadow: '0 0 8px 0 #d1d5db',
-          }}>
+          <div
+            style={{
+              background: '#e5e7eb',
+              color: '#6b7280',
+              borderRadius: '6px',
+              padding: '6px 16px',
+              marginBottom: '12px',
+              fontWeight: 500,
+              fontSize: '15px',
+              textAlign: 'center',
+              animation: 'cache-flash 1s linear',
+              boxShadow: '0 0 8px 0 #d1d5db',
+            }}
+          >
             ⚡ 命中缓存，极速返回
           </div>
         )}
@@ -1170,7 +1245,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
               style="margin-right: 8px;"
             />
             <label for="simplification-toggle" style="font-size: 14px; color: #374151;">
-              启用路径简化
+              启用路径简化 (影响所有布尔运算)
             </label>
           </div>
           <div style="display: flex; align-items: center; gap: 8px;">
@@ -1649,6 +1724,214 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
         this.state.memoryUsage = (performance as any).memory.usedJSHeapSize / 1024 / 1024
         this.update()
       }, 2000)
+    }
+  }
+
+  /**
+   * 测试 WASM 模块
+   */
+  private async testWasm() {
+    try {
+      console.log('🧪 开始测试 WASM...')
+
+      // 导入测试函数
+      const { testClipperWasm } = await import('@/utils/clipper-wasm')
+
+      // 执行测试
+      const result = await testClipperWasm()
+
+      // 显示结果
+      alert(`WASM 测试结果: ${result}`)
+      console.log('✅ WASM 测试完成:', result)
+    } catch (error) {
+      console.error('❌ WASM 测试失败:', error)
+      alert(`WASM 测试失败: ${error.message}`)
+    }
+  }
+
+  /**
+   * 测试路径简化功能
+   */
+  private async testSimplification() {
+    try {
+      console.log('🧪 开始测试路径简化...')
+      console.log('🔧 当前简化设置:', {
+        enabled: isSimplificationEnabled.value,
+        tolerance: simplificationTolerance.value,
+      })
+
+      // 检查 Worker Manager 是否可用
+      if (typeof workerManager === 'undefined') {
+        throw new Error('Worker Manager 未定义')
+      }
+
+      // 创建高密度测试数据
+      const testPathA = []
+      const testPathB = []
+
+      // 生成一个有很多点的矩形
+      for (let i = 0; i <= 100; i += 2) {
+        testPathA.push({ type: 'L', points: [i, 0] })
+      }
+      for (let i = 0; i <= 100; i += 2) {
+        testPathA.push({ type: 'L', points: [100, i] })
+      }
+      for (let i = 100; i >= 0; i -= 2) {
+        testPathA.push({ type: 'L', points: [i, 100] })
+      }
+      for (let i = 100; i >= 0; i -= 2) {
+        testPathA.push({ type: 'L', points: [0, i] })
+      }
+
+      testPathA.unshift({ type: 'M', points: [0, 0] })
+      testPathA.push({ type: 'Z', points: [] })
+
+      // 生成另一个有很多点的矩形
+      for (let i = 0; i <= 80; i += 2) {
+        testPathB.push({ type: 'L', points: [50 + i, 50] })
+      }
+      for (let i = 0; i <= 80; i += 2) {
+        testPathB.push({ type: 'L', points: [130, 50 + i] })
+      }
+      for (let i = 80; i >= 0; i -= 2) {
+        testPathB.push({ type: 'L', points: [50 + i, 130] })
+      }
+      for (let i = 80; i >= 0; i -= 2) {
+        testPathB.push({ type: 'L', points: [50, 50 + i] })
+      }
+
+      testPathB.unshift({ type: 'M', points: [50, 50] })
+      testPathB.push({ type: 'Z', points: [] })
+
+      console.log('📊 测试数据点数:', {
+        pathA: testPathA.length,
+        pathB: testPathB.length,
+      })
+
+      // 调用 Worker
+      const result = await workerManager.computeBoolean({
+        pathA: testPathA,
+        pathB: testPathB,
+        operation: 'union',
+        mode: 'realtime',
+        preserveDetail: isSimplificationEnabled.value,
+        simplificationTolerance: simplificationTolerance.value,
+      })
+
+      console.log('✅ 简化测试结果:', result)
+
+      // 显示结果
+      if (result && result.success) {
+        const totalPaths = result.paths?.length || 0
+        const totalPoints =
+          result.paths?.reduce((sum, path) => sum + (path.points?.length || 0), 0) || 0
+        alert(
+          `简化测试成功！\n路径数: ${totalPaths}\n总点数: ${totalPoints}\n简化启用: ${isSimplificationEnabled.value}\n容差值: ${simplificationTolerance.value}`
+        )
+      } else {
+        alert(`简化测试失败: ${result?.error || '未知错误'}`)
+      }
+    } catch (error) {
+      console.error('❌ 简化测试失败:', error)
+      alert(`简化测试失败: ${error.message}`)
+    }
+  }
+
+  /**
+   * 测试 Worker 模块
+   */
+  private async testWorker() {
+    try {
+      console.log('🧪 开始测试 Worker...')
+
+      // 检查 Worker Manager 是否可用
+      if (typeof workerManager === 'undefined') {
+        throw new Error('Worker Manager 未定义')
+      }
+
+      console.log('✅ Worker Manager 可用:', workerManager)
+
+      // 创建测试数据 - 使用更多点来测试简化效果
+      const testPathA = [
+        { type: 'M', points: [0, 0] },
+        { type: 'L', points: [20, 0] },
+        { type: 'L', points: [40, 0] },
+        { type: 'L', points: [60, 0] },
+        { type: 'L', points: [80, 0] },
+        { type: 'L', points: [100, 0] },
+        { type: 'L', points: [100, 20] },
+        { type: 'L', points: [100, 40] },
+        { type: 'L', points: [100, 60] },
+        { type: 'L', points: [100, 80] },
+        { type: 'L', points: [100, 100] },
+        { type: 'L', points: [80, 100] },
+        { type: 'L', points: [60, 100] },
+        { type: 'L', points: [40, 100] },
+        { type: 'L', points: [20, 100] },
+        { type: 'L', points: [0, 100] },
+        { type: 'L', points: [0, 80] },
+        { type: 'L', points: [0, 60] },
+        { type: 'L', points: [0, 40] },
+        { type: 'L', points: [0, 20] },
+        { type: 'L', points: [0, 0] },
+        { type: 'Z', points: [] },
+      ]
+
+      const testPathB = [
+        { type: 'M', points: [50, 50] },
+        { type: 'L', points: [70, 50] },
+        { type: 'L', points: [90, 50] },
+        { type: 'L', points: [110, 50] },
+        { type: 'L', points: [130, 50] },
+        { type: 'L', points: [150, 50] },
+        { type: 'L', points: [150, 70] },
+        { type: 'L', points: [150, 90] },
+        { type: 'L', points: [150, 110] },
+        { type: 'L', points: [150, 130] },
+        { type: 'L', points: [150, 150] },
+        { type: 'L', points: [130, 150] },
+        { type: 'L', points: [110, 150] },
+        { type: 'L', points: [90, 150] },
+        { type: 'L', points: [70, 150] },
+        { type: 'L', points: [50, 150] },
+        { type: 'L', points: [50, 130] },
+        { type: 'L', points: [50, 110] },
+        { type: 'L', points: [50, 90] },
+        { type: 'L', points: [50, 70] },
+        { type: 'L', points: [50, 50] },
+        { type: 'Z', points: [] },
+      ]
+
+      console.log('📤 发送测试数据给 Worker:', {
+        pathA: testPathA,
+        pathB: testPathB,
+        operation: 'union',
+        mode: 'realtime',
+        preserveDetail: isSimplificationEnabled.value, // 当勾选时启用路径简化
+        simplificationTolerance: simplificationTolerance.value, // 传递简化容差值
+      })
+
+      // 调用 Worker
+      const result = await workerManager.computeBoolean({
+        pathA: testPathA,
+        pathB: testPathB,
+        operation: 'union',
+        mode: 'realtime',
+        preserveDetail: isSimplificationEnabled.value, // 当勾选时启用路径简化
+        simplificationTolerance: simplificationTolerance.value, // 传递简化容差值
+      })
+
+      console.log('✅ Worker 返回结果:', result)
+
+      // 显示结果
+      if (result && result.success) {
+        alert(`Worker 测试成功！结果路径数: ${result.paths?.length || 0}`)
+      } else {
+        alert(`Worker 测试失败: ${result?.error || '未知错误'}`)
+      }
+    } catch (error) {
+      console.error('❌ Worker 测试失败:', error)
+      alert(`Worker 测试失败: ${error.message}`)
     }
   }
 

@@ -610,7 +610,7 @@ export class Path {
       stroke: (shape.stroke() as unknown as string | CanvasGradient) || '',
       strokeWidth: shape.strokeWidth(),
       opacity: shape.opacity(),
-      data: shape.data(),
+      data: typeof shape.data === 'function' ? shape.data() : '',
     }
     return toInt32ShapeObject(raw)
   }
@@ -644,7 +644,7 @@ export class Path {
     }
 
     // 如果更新了 data（SVG路径），支持动态修改形状
-    if (intUpdates.data !== undefined) {
+    if (intUpdates.data !== undefined && typeof shape.data === 'function') {
       shape.data(intUpdates.data)
     }
     if (intUpdates.locked !== undefined) {
