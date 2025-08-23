@@ -16,10 +16,96 @@ export default class Layout extends (Component as any) {
   }
   canvasRef = createRef()
 
+  // 监听图层面板更新事件
+  installed() {
+    // 监听图层面板更新事件
+    const handleLayerPanelUpdate = (event: any) => {
+      if (this.state.activePanel === 'layer') {
+        this.update()
+      }
+    }
+
+    document.addEventListener('layer-panel-update', handleLayerPanelUpdate)
+
+    // 保存事件监听器引用以便清理
+    this.layerPanelUpdateHandler = handleLayerPanelUpdate
+  }
+
+  // 清理事件监听器
+  uninstall() {
+    if (this.layerPanelUpdateHandler) {
+      document.removeEventListener('layer-panel-update', this.layerPanelUpdateHandler)
+    }
+  }
+
   handlePanelChange = (panel: LayoutState['activePanel']) => {
     this.state.activePanel = panel
     this.update()
     setRightPanel(panel) // 合并 feature 的全局 store 调用
+  }
+
+  // 图层选择处理函数
+  handleLayerSelect = (layerId: string) => {
+    console.log('图层选择:', layerId)
+    // 这里可以添加图层选择的逻辑
+  }
+
+  // 图层可见性切换处理函数
+  handleLayerToggleVisibility = (layerId: string, visible: boolean) => {
+    console.log('图层可见性切换:', layerId, visible)
+    // 这里可以添加图层可见性切换的逻辑
+  }
+
+  // 图层锁定切换处理函数
+  handleLayerToggleLock = (layerId: string, locked: boolean) => {
+    console.log('图层锁定切换:', layerId, locked)
+    // 这里可以添加图层锁定切换的逻辑
+  }
+
+  // 将ElementData转换为Layer格式
+  convertElementsToLayers(elements: any[]): any[] {
+    if (!elements || elements.length === 0) {
+      return []
+    }
+
+    // 按图层ID分组
+    const layerGroups = new Map<string, any[]>()
+
+    elements.forEach(element => {
+      const layerId = element.layerId || 'default-layer'
+      if (!layerGroups.has(layerId)) {
+        layerGroups.set(layerId, [])
+      }
+      layerGroups.get(layerId)!.push(element)
+    })
+
+    // 转换为Layer格式
+    const layers: any[] = []
+
+    layerGroups.forEach((groupElements, layerId) => {
+      const layerElements = groupElements.map(element => ({
+        attrs: {
+          id: element.id,
+          name: element.name || element.id,
+          x: element.transform?.x || 0,
+          y: element.transform?.y || 0,
+          width: element.attrs?.width || 0,
+          height: element.attrs?.height || 0,
+          fill: element.attrs?.fill || '#000000',
+          stroke: element.attrs?.stroke || 'transparent',
+          strokeWidth: element.attrs?.strokeWidth || 0,
+          locked: element.locked || false,
+          visible: element.visible !== false,
+          opacity: element.style?.opacity ? parseFloat(element.style.opacity) : 1,
+        },
+        className: element.type || 'path',
+        children: element.children ? this.convertElementsToLayers(element.children) : [],
+      }))
+
+      layers.push(...layerElements)
+    })
+
+    return layers
   }
 
   render() {
@@ -108,7 +194,7 @@ export default class Layout extends (Component as any) {
               {this.state.activePanel === 'boolean-ops' && <boolean-ops-panel></boolean-ops-panel>}
               {this.state.activePanel === 'layer' && (
                 <layer-panel
-                  layers={allElements.value}
+                  layers={this.convertElementsToLayers(allElements.value)}
                   onLayerSelect={this.handleLayerSelect}
                   onLayerToggleVisibility={this.handleLayerToggleVisibility}
                   onLayerToggleLock={this.handleLayerToggleLock}
