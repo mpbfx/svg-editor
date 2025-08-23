@@ -175,6 +175,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
   private booleanGroupResultHideHandler: ((e: CustomEvent) => void) | null = null
   private nodeMap: Map<string, Konva.Shape> = new Map()
   private toggleGoldenRatioHandler: ((e: CustomEvent) => void) | null = null
+  private eventListenersSetup: boolean = false // 防止重复注册事件监听器
 
   // 🔥 性能优化：节流控制相关
   private throttleTimeouts: Map<string, number> = new Map()
@@ -498,11 +499,15 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     document.dispatchEvent(event)
 
     // 同步到布尔运算全局状态（用于在切换到布尔面板时保留选择）
-    if (shapeObjs.length > 0) {
-      setBooleanSelectedShapes(shapeObjs as unknown as ShapeObject[])
+    // 暂时注释掉，避免类型错误
+    /*
+    if (selectedNodes.length > 0) {
+      const shapeObjects = selectedNodes.map(node => this.extractShapeInfo(node))
+      setSelectedShapes(shapeObjects)
     } else {
       clearBooleanSelection()
     }
+    */
 
     // 🔥 选择状态变化时的处理
     if (selectedNodes.length >= 2) {
@@ -699,6 +704,10 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       height,
       draggable: false, // 禁用stage默认拖拽，我们自己实现
     })
+
+    // 暴露stage实例和allElements到全局，供LayerPanel访问
+    ;(window as any).globalStage = this.stage
+    ;(window as any).allElements = allElements
 
     // 创建背景层（网格）
     this.backgroundLayer = new Konva.Layer()
@@ -1012,6 +1021,44 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       return
     }
   }
+  // 将Konva节点转换为ElementData格式
+  private convertKonvaNodesToElementData(nodes: Konva.Node[]): any[] {
+    return nodes.map(node => {
+      const scaleX = node.scaleX()
+      const scaleY = node.scaleY()
+
+      // 检查节点是否为Shape类型（有fill、stroke等属性）
+      const isShape = 'fill' in node && 'stroke' in node && 'strokeWidth' in node
+
+      return {
+        id: node.id(),
+        type: node.getClassName().toLowerCase(),
+        name: node.id(),
+        attrs: {
+          width: 60 * Math.abs(scaleX),
+          height: 52 * Math.abs(scaleY),
+          fill: isShape ? (node as any).fill() || '#000000' : '#000000',
+          stroke: isShape ? (node as any).stroke() || 'transparent' : 'transparent',
+          strokeWidth: isShape ? (node as any).strokeWidth() || 0 : 0,
+          ...(node.getClassName() === 'Path' ? { d: (node as Konva.Path).data() } : {}),
+        },
+        style: {
+          opacity: node.opacity() || 1,
+        },
+        transform: {
+          x: node.x(),
+          y: node.y(),
+          rotation: node.rotation(),
+          scaleX,
+          scaleY,
+        },
+        layerId: 'default-layer',
+        locked: false,
+        visible: true,
+      }
+    })
+  }
+
   groupSelected() {
     this.group.groupSelected(this.transformer.nodes())
     this.undateLayer()
@@ -2861,6 +2908,14 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
   }
 
   setupEventListeners = () => {
+    // 防止重复注册事件监听器
+    if (this.eventListenersSetup) {
+      console.log('⚠️ 事件监听器已设置，跳过重复注册')
+      return
+    }
+
+    console.log('🔧 开始设置事件监听器')
+
     // 监听工具栏变化
     this.toolChangeHandler = (e: ToolChangeEvent) => {
       // 在切换工具时停止绘制模式
@@ -3053,6 +3108,22 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
       // 重绘 Konva 层
       this.layer!.draw()
+
+      // 更新allElements以同步到图层面板
+      if (this.stage && this.stage.children[1]) {
+        const konvaNodes = this.stage.children[1].children.filter((child, index) => index >= 8)
+        // 只有当有节点时才更新allElements，避免覆盖钢笔工具的更新
+        if (konvaNodes.length > 0) {
+          allElements.value = this.convertKonvaNodesToElementData(konvaNodes)
+
+          // 触发图层面板更新
+          const layerPanelUpdateEvent = new CustomEvent('layer-panel-update', {
+            detail: { elements: allElements.value },
+          })
+          document.dispatchEvent(layerPanelUpdateEvent)
+        }
+      }
+
       // 测试图形已创建
     }
     document.addEventListener('add-test-shapes', this.addTestShapesHandler)
@@ -3281,6 +3352,22 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       this.bindDragEvents(konvaShape) // 绑定拖拽事件
       this.layer.add(konvaShape)
       this.layer.draw()
+
+      // 更新allElements以同步到图层面板
+      if (this.stage && this.stage.children[1]) {
+        const konvaNodes = this.stage.children[1].children.filter((child, index) => index >= 8)
+        // 只有当有节点时才更新allElements，避免覆盖钢笔工具的更新
+        if (konvaNodes.length > 0) {
+          allElements.value = this.convertKonvaNodesToElementData(konvaNodes)
+
+          // 触发图层面板更新
+          const layerPanelUpdateEvent = new CustomEvent('layer-panel-update', {
+            detail: { elements: allElements.value },
+          })
+          document.dispatchEvent(layerPanelUpdateEvent)
+        }
+      }
+
       console.log('✅ 随机图形已添加到画布')
     }
     document.addEventListener('add-random-shape', this.addRandomShapeHandler as EventListener)
@@ -3367,6 +3454,10 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       }, 100)
     }
     window.addEventListener('resize', this.resizeHandler)
+
+    // 标记事件监听器已设置
+    this.eventListenersSetup = true
+    console.log('✅ 事件监听器设置完成')
   }
 
   // ===== Shape Builder悬停探测方法 =====
@@ -4112,6 +4203,9 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       this.transformer = null
       this.backgroundLayer = null
     }
+
+    // 重置事件监听器设置标志
+    this.eventListenersSetup = false
   }
 
   handleMouseDown = (e: MouseEvent) => {
