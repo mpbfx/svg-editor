@@ -46,6 +46,7 @@ interface PropertyPanelState {
     selectedPointIndex: number | null
     isDrawing: boolean
     strokeWidth: number
+    pathOffset: number
     dashPreset: 'solid' | 'dashed' | 'dotted'
     handlesSymmetryMode: 'full' | 'angle' | 'length' | 'independent'
   } | null
@@ -74,6 +75,7 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
         selectedPointIndex: penSelectedPointIndex.value,
         isDrawing: penIsDrawing.value,
         strokeWidth: penStrokeWidth.value,
+        pathOffset: 0, // 添加默认pathOffset值
         dashPreset: penDashPreset.value,
         handlesSymmetryMode: penHandlesSymmetryMode.value,
       }
@@ -110,11 +112,17 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
       stroke: typeof data.stroke === 'string' ? data.stroke : '#000000',
       strokeWidth: Number.isFinite(data.strokeWidth) ? data.strokeWidth : 1,
       opacity: Number.isFinite(data.opacity) ? data.opacity : 1,
+      pathOffset: Number.isFinite(data.pathOffset) ? data.pathOffset : 0,
     }
   }
 
   private handleNumberInput =
-    (key: keyof Pick<PathData, 'x' | 'y' | 'width' | 'height' | 'rotation' | 'strokeWidth'>) =>
+    (
+      key: keyof Pick<
+        PathData,
+        'x' | 'y' | 'width' | 'height' | 'rotation' | 'strokeWidth' | 'pathOffset'
+      >
+    ) =>
     (e: Event) => {
       const target = e.target as HTMLInputElement
       const value = Number(target.value)
@@ -271,7 +279,20 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
 
   private isLineShape(data: PathData | null): boolean {
     if (!data) return false
-    const d = (data.data || '').replace(/\s+/g, ' ').trim().toUpperCase()
+    // 检查 data.data 是否为字符串，如果是函数则调用它
+    let dataValue: string
+    if (typeof data.data === 'function') {
+      dataValue = data.data() || ''
+    } else {
+      dataValue = data.data || ''
+    }
+
+    // 确保 dataValue 是字符串
+    if (typeof dataValue !== 'string') {
+      return false
+    }
+
+    const d = dataValue.replace(/\s+/g, ' ').trim().toUpperCase()
     return d === 'M0 0 L60 52' || d.startsWith('M0 0 L')
   }
 
