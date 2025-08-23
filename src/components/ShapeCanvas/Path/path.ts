@@ -2,6 +2,8 @@
 import Konva from 'konva'
 
 // 定义图形结构
+import { allElements } from '@/store/shapesState'
+import { ElementData, ElementType } from '@/store/types'
 import { PathOffsetUtils } from '@/utils/pathOffset'
 import { ShapeToPathConverter } from '@/utils/shapeToPath'
 
@@ -512,8 +514,52 @@ export class Path {
         this.stage!.container().style.cursor = 'default'
         document.body.style.cursor = 'default'
         this.currentTool = 'select'
-        // 更新allElements时需要进行适当的数据转换
-        // allElements.value = this.stage.children[1].children.filter((child, index) => index >= 8)
+
+        // 更新allElements以同步到图层面板
+        if (this.stage && this.stage.children[1]) {
+          const konvaNodes = this.stage.children[1].children.filter((child, index) => index >= 8)
+          const elementDataArray: ElementData[] = konvaNodes.map(node => {
+            const scaleX = node.scaleX()
+            const scaleY = node.scaleY()
+
+            // 检查节点是否为Shape类型（有fill、stroke等属性）
+            const isShape = 'fill' in node && 'stroke' in node && 'strokeWidth' in node
+
+            return {
+              id: node.id(),
+              type: node.getClassName().toLowerCase() as ElementType,
+              name: node.id(),
+              attrs: {
+                width: 60 * Math.abs(scaleX),
+                height: 52 * Math.abs(scaleY),
+                fill: isShape ? (node as any).fill() || '#000000' : '#000000',
+                stroke: isShape ? (node as any).stroke() || 'transparent' : 'transparent',
+                strokeWidth: isShape ? (node as any).strokeWidth() || 0 : 0,
+                ...(node.getClassName() === 'Path' ? { d: (node as Konva.Path).data() } : {}),
+              },
+              style: {
+                opacity: node.opacity() || 1,
+              },
+              transform: {
+                x: node.x(),
+                y: node.y(),
+                rotation: node.rotation(),
+                scaleX,
+                scaleY,
+              },
+              layerId: 'default-layer',
+              locked: false,
+              visible: true,
+            }
+          })
+          allElements.value = elementDataArray
+
+          // 触发图层面板更新
+          const layerPanelUpdateEvent = new CustomEvent('layer-panel-update', {
+            detail: { elements: elementDataArray },
+          })
+          document.dispatchEvent(layerPanelUpdateEvent)
+        }
       }
 
       this.stage!.on('mousemove.draw', handleMouseMove)
