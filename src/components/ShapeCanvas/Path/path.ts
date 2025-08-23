@@ -53,7 +53,7 @@ export class Path {
   private static layer: Konva.Layer | null = null
   private static transformer: Konva.Transformer | null = null
   private static stage: Konva.Stage | null = null
-  private static currentTool: 'draw' | 'select' | null = 'select' // 默认选择模式
+  private static currentTool: 'draw' | 'select' | 'text' | null = 'select' // 默认选择模式
   // 记录是否处于钢笔模式（通过全局 tool-changed 事件同步）
   private static isPenMode: boolean = false
 
@@ -1192,7 +1192,6 @@ export class Path {
 
     // 移除偏移路径
     this.removeOffsetPath(pathId)
-  }
   }
 }
 
