@@ -19,6 +19,7 @@ export interface Transform {
   rotation: number
   scaleX: number
   scaleY: number
+  offset?: number
 }
 
 // 元素类型
@@ -97,3 +98,86 @@ export interface HistoryItem {
 
 // 工具类型
 export type ToolType = 'select' | 'rectangle' | 'circle' | 'line' | 'text' | 'pen' | 'hand'
+
+// 布尔运算类型
+export type BooleanOpType = 'union' | 'intersect' | 'subtract' | 'xor'
+
+// 布尔组状态
+export type BooleanGroupStatus = 'clean' | 'dirty' | 'computing' | 'error'
+
+// 布尔组数据结构
+export interface BooleanGroupData {
+  id: string
+  name: string
+  type: 'boolean-group'
+
+  // 核心数据
+  operation: BooleanOpType
+  sourceElementIds: string[] // 参与运算的原始图形ID列表
+  resultCache?: string // 缓存的结果路径数据
+
+  // 状态管理
+  status: BooleanGroupStatus
+  enabled: boolean // 是否启用实时计算
+  lastUpdateTime: number
+  computeCount: number // 计算次数（性能监控）
+
+  // 可视化属性
+  expanded: boolean // 在图层面板中是否展开
+  visible: boolean
+  locked: boolean
+
+  // 样式继承
+  style: Record<string, StyleValue>
+  transform: Transform
+
+  // 元数据
+  metadata: {
+    createdAt: number
+    updatedAt: number
+    computationTime: number // 上次计算耗时(ms)
+    originalBounds?: { x: number; y: number; width: number; height: number }
+  }
+}
+
+// 依赖关系图节点
+export interface DependencyNode {
+  id: string
+  type: 'element' | 'boolean-group'
+  dependents: Set<string> // 依赖于此节点的其他节点
+  dependencies: Set<string> // 此节点依赖的其他节点
+  isDirty: boolean
+  priority: number // 更新优先级 (0-最高, 数字越大优先级越低)
+}
+
+// 求值任务
+export interface EvaluationTask {
+  id: string
+  groupId: string
+  priority: number
+  timestamp: number
+  operation: BooleanOpType
+  sourceElements: ElementData[]
+  abortController?: AbortController // 支持任务取消
+}
+
+// 求值结果
+export interface EvaluationResult {
+  groupId: string
+  success: boolean
+  pathData?: string
+  error?: string
+  computeTime: number
+  timestamp: number
+}
+
+// 管线统计信息
+export interface PipelineStats {
+  totalTasks: number
+  completedTasks: number
+  failedTasks: number
+  averageComputeTime: number
+  peakComputeTime: number
+  currentQueueLength: number
+  isProcessing: boolean
+}

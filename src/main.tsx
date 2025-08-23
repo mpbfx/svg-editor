@@ -1,14 +1,14 @@
 import { render, define } from 'omi'
 
 import '@/styles/index.css'
-import PenTool from './components/toolbar/PenTool/Pen/index.tsx'
-
 import App from '@/components/App'
 import BooleanOpsPanel from '@/components/panels/BooleanOpsPanel/BooleanOpsPanel'
 import ImportExportPanel from '@/components/panels/ImportExportPanel/ImportExportPanel'
 import PropertyPanel from '@/components/panels/PropertyPanel/PropertyPanel'
 import PerfPanel from '@/components/PerfPanel'
 import MoveTool from '@/components/toolbar/MoveTool/MoveTool'
+import OffsetTool from '@/components/toolbar/OffsetTool/OffsetTool'
+import PenTool from '@/components/toolbar/PenTool/Pen'
 import Shapes from '@/components/toolbar/Shapes/Shapes'
 import Text from '@/components/toolbar/Text/Text'
 import Toolbar from '@/components/toolbar/Toolbar'
@@ -27,7 +27,10 @@ if (!customElements.get('shapes-tool')) {
   define('shapes-tool', Shapes as any)
 }
 if (!customElements.get('text-tool')) {
-  define('text-tool', Text as any)
+  define('text-tool', Text)
+}
+if (!customElements.get('offset-tool')) {
+  define('offset-tool', OffsetTool)
 }
 if (!customElements.get('toolbar-component')) {
   define('toolbar-component', Toolbar as any)
