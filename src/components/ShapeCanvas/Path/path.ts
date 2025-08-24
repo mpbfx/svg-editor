@@ -2,6 +2,8 @@
 import Konva from 'konva'
 
 // 定义图形结构
+import { allElements } from '@/store/shapesState'
+import { ElementData, ElementType } from '@/store/types'
 import { PathOffsetUtils } from '@/utils/pathOffset'
 import { ShapeToPathConverter } from '@/utils/shapeToPath'
 
@@ -53,7 +55,7 @@ export class Path {
   private static layer: Konva.Layer | null = null
   private static transformer: Konva.Transformer | null = null
   private static stage: Konva.Stage | null = null
-  private static currentTool: 'draw' | 'select' | null = 'select' // 默认选择模式
+  private static currentTool: 'draw' | 'select' | 'text' | null = 'select' // 默认选择模式
   // 记录是否处于钢笔模式（通过全局 tool-changed 事件同步）
   private static isPenMode: boolean = false
 
@@ -412,8 +414,10 @@ export class Path {
 
     // ✅ 1. 如果已经在绘制模式，先退出，防止重复进入
     if (this.currentTool === 'draw') {
-      // console.log('⚠️ 已在绘制模式，忽略重复点击')
-      return
+      this.stage.off('mousedown.draw')
+      this.stage.off('mousemove.draw')
+      this.stage.off('mouseup.draw')
+      console.log('🔄 重新设置绘制模式以支持连续绘制')
     }
 
     this.currentTool = 'draw'
@@ -424,7 +428,7 @@ export class Path {
 
     // ✅ 2. 定义事件处理器
     const handleMouseDown = (e: Konva.KonvaEventObject<MouseEvent>) => {
-      if (e.evt.button !== 0) return
+      if (e.evt.button !== 0 || this.currentTool !== 'draw') return // ✅ 确保仅在绘制模式下触发
 
       const pos = this.stage!.getPointerPosition()!
       const startX = pos.x
@@ -471,6 +475,7 @@ export class Path {
       }
 
       const handleMouseUp = () => {
+        if (this.currentTool !== 'draw') return
         // const finalScaleX = previewPath.scaleX()
         // const finalScaleY = previewPath.scaleY()
 
@@ -495,25 +500,85 @@ export class Path {
         // 记录添加历史
         this.recordAdd(previewPath)
         // ✅ 清理当前拖拽事件
-        this.stage!.off('mousedown', handleMouseDown)
-        this.stage!.off('mousemove', handleMouseMove)
-        this.stage!.off('mouseup', handleMouseUp)
+        this.stage!.off('mousemove.draw', handleMouseMove)
+        this.stage!.off('mouseup.draw', handleMouseUp)
+
+        if (this.currentTool === 'draw') {
+          this.stage!.off('mousedown.draw', handleMouseDown)
+          this.stage!.on('mousedown.draw', handleMouseDown)
+        } else {
+          this.stopDrawing()
+        }
 
         // ✅ 重置状态
         this.stage!.container().style.cursor = 'default'
         document.body.style.cursor = 'default'
         this.currentTool = 'select'
-        // 更新allElements时需要进行适当的数据转换
-        // allElements.value = this.stage.children[1].children.filter((child, index) => index >= 8)
+
+        // 更新allElements以同步到图层面板
+        if (this.stage && this.stage.children[1]) {
+          const konvaNodes = this.stage.children[1].children.filter((child, index) => index >= 8)
+          const elementDataArray: ElementData[] = konvaNodes.map(node => {
+            const scaleX = node.scaleX()
+            const scaleY = node.scaleY()
+
+            // 检查节点是否为Shape类型（有fill、stroke等属性）
+            const isShape = 'fill' in node && 'stroke' in node && 'strokeWidth' in node
+
+            return {
+              id: node.id(),
+              type: node.getClassName().toLowerCase() as ElementType,
+              name: node.id(),
+              attrs: {
+                width: 60 * Math.abs(scaleX),
+                height: 52 * Math.abs(scaleY),
+                fill: isShape ? (node as any).fill() || '#000000' : '#000000',
+                stroke: isShape ? (node as any).stroke() || 'transparent' : 'transparent',
+                strokeWidth: isShape ? (node as any).strokeWidth() || 0 : 0,
+                ...(node.getClassName() === 'Path' ? { d: (node as Konva.Path).data() } : {}),
+              },
+              style: {
+                opacity: node.opacity() || 1,
+              },
+              transform: {
+                x: node.x(),
+                y: node.y(),
+                rotation: node.rotation(),
+                scaleX,
+                scaleY,
+              },
+              layerId: 'default-layer',
+              locked: false,
+              visible: true,
+            }
+          })
+          allElements.value = elementDataArray
+
+          // 触发图层面板更新
+          const layerPanelUpdateEvent = new CustomEvent('layer-panel-update', {
+            detail: { elements: elementDataArray },
+          })
+          document.dispatchEvent(layerPanelUpdateEvent)
+        }
       }
 
-      this.stage!.on('mousemove', handleMouseMove)
-      this.stage!.on('mouseup', handleMouseUp)
+      this.stage!.on('mousemove.draw', handleMouseMove)
+      this.stage!.on('mouseup.draw', handleMouseUp)
     }
 
     // ✅ 3. 绑定 mousedown —— 但先解绑防止重复
-    this.stage.off('mousedown', handleMouseDown)
-    this.stage.on('mousedown', handleMouseDown)
+    this.stage.off('mousedown.draw')
+    this.stage.on('mousedown.draw', handleMouseDown)
+
+    // ✅ 添加键盘事件监听以退出绘制模式
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && this.currentTool === 'draw') {
+        this.stopDrawing()
+        document.removeEventListener('keydown', handleKeyDown)
+      }
+    }
+    document.removeEventListener('keydown', handleKeyDown)
+    document.addEventListener('keydown', handleKeyDown)
   }
 
   private static bindEvents(path: Konva.Shape) {
@@ -564,6 +629,30 @@ export class Path {
       }
       this.emitDataChange()
     })
+  }
+
+  static stopDrawing() {
+    if (this.currentTool === 'draw' && this.stage) {
+      this.currentTool = 'select'
+      this.stage.container().style.cursor = 'default'
+      document.body.style.cursor = 'default'
+      this.stage.off('mousedown.draw')
+      this.stage.off('mousemove.draw')
+      this.stage.off('mouseup.draw')
+      console.log('🛑 Path绘制模式已停止')
+    }
+  }
+
+  // ✅ 新增：切换到文本模式
+  static startTextMode() {
+    if (!this.stage) return
+    this.stopDrawing() // 退出绘制模式，确保不干扰文本模式
+    this.currentTool = 'text'
+    this.stage.container().style.cursor = 'text'
+    document.body.style.cursor = 'text'
+    console.log('📝 进入文本创建模式')
+    // 文本创建逻辑应由其他模块（如 Canvas 或 Text 工具）处理
+    // 这里仅设置状态，确保不干扰其他事件
   }
 
   // ✅ 新增：对外暴露当前选中图形的数据
@@ -998,6 +1087,10 @@ export class Path {
     }
 
     this.emitSelectionChange()
+  }
+  // ✅ 新增：获取当前工具模式
+  static getCurrentTool(): string | null {
+    return this.currentTool
   }
 
   /**
