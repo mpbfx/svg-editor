@@ -263,44 +263,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
   private taskCompleteUnsubscribe: (() => void) | null = null
   private updateTimer: number | null = null
 
-  /**
-   * 测试 WASM 模块
-   */
-  private async testWasm() {
-    try {
-      console.log('🧪 开始测试 WASM...')
-      alert('WASM 测试功能待实现')
-    } catch (error) {
-      console.error('❌ WASM 测试失败:', error)
-      alert(`WASM 测试失败: ${error instanceof Error ? error.message : '未知错误'}`)
-    }
-  }
 
-  /**
-   * 测试 Worker 模块
-   */
-  private async testWorker() {
-    try {
-      console.log('🧪 开始测试 Worker...')
-      alert('Worker 测试功能待实现')
-    } catch (error) {
-      console.error('❌ Worker 测试失败:', error)
-      alert(`Worker 测试失败: ${error instanceof Error ? error.message : '未知错误'}`)
-    }
-  }
-
-  /**
-   * 测试路径简化功能
-   */
-  private async testSimplification() {
-    try {
-      console.log('🧪 开始测试路径简化...')
-      alert('路径简化测试功能待实现')
-    } catch (error) {
-      console.error('❌ 简化测试失败:', error)
-      alert(`简化测试失败: ${error instanceof Error ? error.message : '未知错误'}`)
-    }
-  }
   private fpsCounter = 0
   private lastFpsTime = performance.now()
   private frameCount = 0
@@ -557,7 +520,8 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
 
       // 🔥 修复：正确处理空结果和有效结果
       if (result.success) {
-        const isEmpty = (result as any).isEmpty || !result.resultShape
+        // 修复：检查 pathData 而不是 resultShape
+        const isEmpty = (result as any).isEmpty || !result.pathData
 
         if (isEmpty) {
           // 🔥 空结果处理 - 不显示图形，但给用户提示
@@ -572,7 +536,26 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
         } else {
           // 🔥 有效结果处理
           // 交由 historyState 管理布尔结果与历史
-          addBooleanResult(result.pathData)
+          try {
+            const resultId = addBooleanResult(result.pathData)
+          } catch (error) {
+            console.error('添加布尔结果失败:', error)
+            // 如果 addBooleanResult 失败，直接发送事件到Canvas
+            const event = new CustomEvent('boolean-operation-result', {
+              detail: { 
+                resultShape: { 
+                  id: `boolean-result-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+                  type: 'path', 
+                  x: 0, 
+                  y: 0, 
+                  width: 0, 
+                  height: 0, 
+                  pathData: result.pathData 
+                } 
+              },
+            })
+            document.dispatchEvent(event)
+          }
 
           // 🆕 自动创建布尔组用于非破坏式编辑
           const groupId = this.createBooleanGroupFromShapes(
@@ -833,6 +816,8 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
     this.state.message = `已添加随机${shapeType === 'rect' ? '矩形' : '圆形'}`
     this.update()
   }
+
+
 
   // 撤销
   undo = () => {
@@ -1344,61 +1329,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
           🔧 布尔运算 - 完整版
         </h2>
 
-        {/* WASM 测试按钮 */}
-        <div style="background: #e0f2fe; border: 1px solid #0288d1; padding: 12px; border-radius: 8px; margin-bottom: 16px;">
-          <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
-            <h3 style="font-size: 16px; font-weight: 600; color: #0277bd; margin: 0;">
-              🧪 WASM 测试
-            </h3>
-            <div style="display: flex; gap: 8px;">
-              <button
-                onClick={this.testWasm}
-                style={{
-                  background: '#0288d1',
-                  color: 'white',
-                  border: 'none',
-                  padding: '6px 12px',
-                  borderRadius: '4px',
-                  cursor: 'pointer',
-                  fontSize: '12px',
-                }}
-              >
-                测试 WASM
-              </button>
-              <button
-                onClick={this.testWorker}
-                style={{
-                  background: '#f59e0b',
-                  color: 'white',
-                  border: 'none',
-                  padding: '6px 12px',
-                  borderRadius: '4px',
-                  cursor: 'pointer',
-                  fontSize: '12px',
-                }}
-              >
-                测试 Worker
-              </button>
-              <button
-                onClick={this.testSimplification}
-                style={{
-                  background: '#10b981',
-                  color: 'white',
-                  border: 'none',
-                  padding: '6px 12px',
-                  borderRadius: '4px',
-                  cursor: 'pointer',
-                  fontSize: '12px',
-                }}
-              >
-                测试简化
-              </button>
-            </div>
-          </div>
-          <div style="font-size: 14px; color: #0277bd;">
-            测试 Clipper2 WASM 模块和 Worker 是否能正常工作
-          </div>
-        </div>
+
         {/* 缓存命中提示 */}
         {this.state.cacheHitFlash && (
           <div
@@ -1635,18 +1566,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
           </div>
         )}
 
-        {/* 测试按钮 */}
-        <div style="margin-bottom: 16px;">
-          <button
-            style="padding: 8px 16px; border-radius: 6px; border: 1px solid #d1d5db; background: #10b981; color: white; font-size: 14px; font-weight: 500; cursor: pointer;"
-            onClick={() => {
-              this.state.message = '测试按钮工作正常！'
-              this.update()
-            }}
-          >
-            🧪 测试按钮
-          </button>
-        </div>
+
 
         {/* 布尔运算按钮 */}
         <div style="margin-bottom: 20px;">
@@ -1881,6 +1801,8 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
             >
               🎲 添加随机图形
             </button>
+
+
           </div>
         </div>
 
@@ -2727,23 +2649,23 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
         this.update()
       }
 
-      // 🔥 性能优化：布尔组实时更新
-      if (shapeId && normalizedTransform && this.isShapeInAnyBooleanGroup(shapeId)) {
-        // 🔥 标记元素变换状态给EvaluationPipeline
-        const isTransforming = e.type.includes('transform') && !e.type.includes('transformend')
-        evaluationPipeline.markElementTransforming(shapeId, isTransforming)
+              // 🔥 性能优化：布尔组实时更新
+        if (shapeId && normalizedTransform && this.isShapeInAnyBooleanGroup(shapeId)) {
+          // 🔥 标记元素变换状态给EvaluationPipeline
+          const isTransforming = e.type.includes('transform') && !e.type.includes('transformend')
+          evaluationPipeline.markElementTransforming(shapeId, isTransforming)
 
-        const elementData = this.createElementDataFromTransform(shapeId, normalizedTransform)
-        if (elementData) {
-          // 🔥 性能优化：减少日志输出
-          if (process.env.NODE_ENV === 'development' && !isTransforming) {
-            console.log(`🔄 图形 ${shapeId} 变换完成，更新布尔组`)
+          const elementData = this.createElementDataFromTransform(shapeId, normalizedTransform)
+          if (elementData) {
+            // 🔥 性能优化：减少日志输出
+            if (!isTransforming) {
+              console.log(`🔄 图形 ${shapeId} 变换完成，更新布尔组`)
+            }
+
+            // 通知评估管道（智能去抖处理）
+            evaluationPipeline.notifyElementChange(shapeId, elementData)
           }
-
-          // 通知评估管道（智能去抖处理）
-          evaluationPipeline.notifyElementChange(shapeId, elementData)
         }
-      }
     }
 
     // 绑定事件监听器
