@@ -5,15 +5,10 @@ import Group from '../ShapeCanvas/Group/group'
 import Path from '../ShapeCanvas/Path/path'
 
 import type { ElementData } from '@/store/types'
-import type { ShapeObject } from '@/types'
 
 import cssString from '@/components/canvas/Canvas.css?raw'
-import {
-  elements,
-  updateElement,
-  setSelectedShapes as setBooleanSelectedShapes,
-  clearBooleanSelection,
-} from '@/store'
+import { elements, updateElement } from '@/store'
+import { addElement } from '@/store/shapesState'
 import { setSelectedElements, allElements } from '@/store/shapesState'
 import { createBooleanResultTransformer } from '@/utils/boolean-ops/booleanResultTransformer'
 
@@ -176,11 +171,15 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
   private resetSceneHandler: ((e: CustomEvent) => void) | null = null
   private addRandomShapeHandler: ((e: CustomEvent) => void) | null = null
   private removeBooleanResultHandler: ((e: CustomEvent) => void) | null = null
+  private booleanGroupResultHandler: ((e: CustomEvent) => void) | null = null
+  private booleanGroupResultHideHandler: ((e: CustomEvent) => void) | null = null
   private nodeMap: Map<string, Konva.Shape> = new Map()
   private toggleGoldenRatioHandler: ((e: CustomEvent) => void) | null = null
-  // 节流控制相关
+  private eventListenersSetup: boolean = false // 防止重复注册事件监听器
+
+  // 🔥 性能优化：节流控制相关
   private throttleTimeouts: Map<string, number> = new Map()
-  private readonly THROTTLE_DELAY = 16 // 约60fps的更新频率
+  private readonly THROTTLE_DELAY = 50 // 从16ms增加到50ms，降低更新频率到20fps
 
   // 约束和吸附常量
   private readonly MIN_SHAPE_SIZE = 20 // 最小形状尺寸
@@ -487,30 +486,49 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
    * 更新选择状态并通知布尔运算面板
    */
   private updateSelectionStatus(selectedNodes: Konva.Node[]) {
-    // 先组装当前选中的图形信息
-    const shapeObjs = selectedNodes.map(node => this.extractShapeInfo(node))
+    console.log(selectedNodes)
 
     // 创建自定义事件，通知布尔运算面板选择状态变化
     const event = new CustomEvent('selection-changed', {
       detail: {
-        selectedShapes: shapeObjs,
-        canPerformBoolean: selectedNodes.length === 2,
+        selectedShapes: selectedNodes.map(node => this.extractShapeInfo(node)),
+        canPerformBoolean: selectedNodes.length >= 2, // 修复：支持2个或更多图形进行布尔运算
         selectedShapeCount: selectedNodes.length,
       },
     })
     document.dispatchEvent(event)
 
     // 同步到布尔运算全局状态（用于在切换到布尔面板时保留选择）
-    if (shapeObjs.length > 0) {
-      setBooleanSelectedShapes(shapeObjs as unknown as ShapeObject[])
+    // 暂时注释掉，避免类型错误
+    /*
+    if (selectedNodes.length > 0) {
+      const shapeObjects = selectedNodes.map(node => this.extractShapeInfo(node))
+      setSelectedShapes(shapeObjects)
     } else {
       clearBooleanSelection()
     }
+    */
 
+    // 🔥 选择状态变化时的处理
+    if (selectedNodes.length >= 2) {
+      console.log('🔄 选中图形变化，触发重新计算...')
+      this.triggerShapeChangeRecalculation(selectedNodes.map(node => this.extractShapeInfo(node)))
+    } else {
+      // 🔥 当选中图形少于2个时，清除高亮效果
+      console.log('🔄 选中图形少于2个，清除高亮效果')
+      this.clearShapeBuilderHighlights()
+
+      // 清空检测到的区域数据
+      this.detectedRegions = []
+
+      // 清理图形变化监听器
+      this.cleanupShapeChangeListeners()
+    }
     // 选择状态更新
     // 通知Path模块选择状态变化（供属性面板使用）
     const selectedShape = selectedNodes.length === 1 ? (selectedNodes[0] as Konva.Path) : null
     Path.setSelectedShape(selectedShape)
+    console.log('选中的是：', selectedShape)
   }
 
   /**
@@ -555,7 +573,8 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
     // 根据ID和className推断实际的图形类型
     let shapeType = className.toLowerCase()
-
+    // 获取路径数据
+    let pathData = (node as KonvaNodeWithProps).data ? (node as KonvaNodeWithProps).data() : ''
     // 优先检查className，特别是Path类型
     if (className === 'Path') {
       // 对于Path类型，从ID推断具体的图形类型
@@ -563,14 +582,44 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         shapeType = 'diamond'
       } else if (id.includes('heart')) {
         shapeType = 'heart'
-      } else if (id.includes('arrow')) {
-        shapeType = 'arrow'
+      } else if (id.includes('rect')) {
+        const width = 60 * Math.abs(node.scaleX())
+        const height = 52 * Math.abs(node.scaleY())
+        baseInfo.width = width
+        baseInfo.height = height
+        shapeType = 'rect'
+        pathData = `M0 0 H${width} V${height} H0 Z`
+        baseInfo.scaleX = 1
+        baseInfo.scaleY = 1
+      } else if (id.includes('circle')) {
+        const rx = 30 * Math.abs(node.scaleX())
+        const ry = 26 * Math.abs(node.scaleY())
+        pathData = `M${rx} 0 A${rx} ${ry} 0 1 0 ${rx - 0.01} 0 Z`
+        shapeType = 'ellipse'
+        baseInfo.radius = {
+          x: rx,
+          y: ry,
+        }
+        baseInfo.radiusX = rx
+        baseInfo.radiusY = ry
+        baseInfo.x = node.x() + rx
+        baseInfo.y = node.y() + ry
+        baseInfo.scaleX = 1
+        baseInfo.scaleY = 1
+      } else if (id.includes('triangle')) {
+        shapeType = 'triangle'
+        const width = 60 * Math.abs(node.scaleX())
+        const height = 52 * Math.abs(node.scaleY())
+        baseInfo.width = width
+        baseInfo.height = height
+        pathData = `M${width / 2} 0 L${width} ${height} L0 ${height} Z`
+        baseInfo.x = node.x() + width / 2
+        baseInfo.y = node.y() + (height * 2) / 3
+        baseInfo.scaleX = 1
+        baseInfo.scaleY = 1
       } else {
         shapeType = 'path'
       }
-
-      // 获取路径数据
-      const pathData = (node as KonvaNodeWithProps).data ? (node as KonvaNodeWithProps).data() : ''
 
       // 对于复杂图形（Path类型），需要从创建时的原始参数中获取几何信息
       if (shapeType === 'diamond' || shapeType === 'heart' || shapeType === 'arrow') {
@@ -597,7 +646,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         return { ...originalInfo, type: shapeType, pathData }
       } else {
         // 其他Path类型
-        return { ...baseInfo, type: 'path', pathData }
+        return { ...baseInfo, type: shapeType, pathData }
       }
     }
 
@@ -655,6 +704,10 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       draggable: false, // 禁用stage默认拖拽，我们自己实现
     })
 
+    // 暴露stage实例和allElements到全局，供LayerPanel访问
+    ;(window as any).globalStage = this.stage
+    ;(window as any).allElements = allElements
+
     // 创建背景层（网格）
     this.backgroundLayer = new Konva.Layer()
     this.stage.add(this.backgroundLayer)
@@ -708,21 +761,23 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       }
 
       // 如果点击的是图形，处理选择
-      if (e.target.hasName('shape')) {
+      if (e.target.hasName('custom-path') || e.target.hasName('shape')) {
         const currentNodes = this.transformer!.nodes()
         const clickedNode = e.target
 
-        // 检查是否已经选中了这个图形
-        const isAlreadySelected = currentNodes.includes(clickedNode)
+        // 修复：使用 _id 进行比较
+        const isAlreadySelected = currentNodes.some(node => node._id === clickedNode._id)
 
         if (e.evt.ctrlKey || e.evt.metaKey) {
           // Ctrl/Cmd + 点击：切换选择状态
           if (isAlreadySelected) {
-            // 取消选择
-            const newNodes = currentNodes.filter(node => node !== clickedNode)
+            // 取消选择 - 修复：使用 _id 过滤
+            const newNodes = currentNodes.filter(node => node._id !== clickedNode._id)
             this.transformer!.nodes(newNodes)
             this.updateSelectionStatus(newNodes)
           } else {
+            console.log('')
+
             // 添加到选择
             const newNodes = [...currentNodes, clickedNode]
             this.transformer!.nodes(newNodes)
@@ -966,13 +1021,75 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       return
     }
   }
+  // 将Konva节点转换为ElementData格式
+  private convertKonvaNodesToElementData(nodes: Konva.Node[]): any[] {
+    return nodes.map(node => {
+      const scaleX = node.scaleX()
+      const scaleY = node.scaleY()
+
+      // 检查节点是否为Shape类型（有fill、stroke等属性）
+      const isShape = 'fill' in node && 'stroke' in node && 'strokeWidth' in node
+
+      return {
+        id: node.id(),
+        type: node.getClassName().toLowerCase(),
+        name: node.id(),
+        attrs: {
+          width: 60 * Math.abs(scaleX),
+          height: 52 * Math.abs(scaleY),
+          fill: isShape ? (node as any).fill() || '#000000' : '#000000',
+          stroke: isShape ? (node as any).stroke() || 'transparent' : 'transparent',
+          strokeWidth: isShape ? (node as any).strokeWidth() || 0 : 0,
+          ...(node.getClassName() === 'Path' ? { d: (node as Konva.Path).data() } : {}),
+        },
+        style: {
+          opacity: node.opacity() || 1,
+        },
+        transform: {
+          x: node.x(),
+          y: node.y(),
+          rotation: node.rotation(),
+          scaleX,
+          scaleY,
+        },
+        layerId: 'default-layer',
+        locked: false,
+        visible: true,
+      }
+    })
+  }
+
   groupSelected() {
     this.group.groupSelected(this.transformer.nodes())
-    allElements.value = this.stage.children[1].children.filter((child, index) => index >= 8)
+    if (this.stage && this.stage.children[1]) {
+      const konvaNodes = this.stage.children[1].children.filter((child, index) => index >= 8)
+      // 只有当有节点时才更新allElements，避免覆盖钢笔工具的更新
+      if (konvaNodes.length > 0) {
+        allElements.value = this.convertKonvaNodesToElementData(konvaNodes)
+
+        // 触发图层面板更新
+        const layerPanelUpdateEvent = new CustomEvent('layer-panel-update', {
+          detail: { elements: allElements.value },
+        })
+        document.dispatchEvent(layerPanelUpdateEvent)
+      }
+    }
   }
   ungroup() {
     this.group.ungroup(this.transformer.nodes())
-    allElements.value = this.stage.children[1].children.filter((child, index) => index >= 8)
+    if (this.stage && this.stage.children[1]) {
+      const konvaNodes = this.stage.children[1].children.filter((child, index) => index >= 8)
+      // 只有当有节点时才更新allElements，避免覆盖钢笔工具的更新
+      if (konvaNodes.length > 0) {
+        allElements.value = this.convertKonvaNodesToElementData(konvaNodes)
+
+        // 触发图层面板更新
+        const layerPanelUpdateEvent = new CustomEvent('layer-panel-update', {
+          detail: { elements: allElements.value },
+        })
+        document.dispatchEvent(layerPanelUpdateEvent)
+      }
+    }
   }
   /**
    * 约束变换：最小尺寸限制和Shift键保持比例
@@ -1061,30 +1178,31 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
     // 绑定Transformer事件监听器
 
-    // 变换开始事件
+    // 🔥 变换开始事件 - 多图形支持
     this.transformer.on('transformstart', () => {
       const nodes = this.transformer!.nodes()
       if (nodes.length > 0) {
-        const shape = nodes[0] as Konva.Shape
-        console.log('🔄 Transformer: 开始变换', {
-          id: shape.id(),
-          type: shape.getClassName(),
-          initialTransform: {
+        console.log(`🔄 Transformer: 开始变换 (${nodes.length}个图形)`)
+
+        // 🔥 为每个图形触发变换开始事件
+        nodes.forEach((node, index) => {
+          const shape = node as Konva.Shape
+
+          if (process.env.NODE_ENV === 'development') {
+            console.log(`🔄 处理图形变换开始 [${index + 1}/${nodes.length}]:`, {
+              id: shape.id(),
+              type: shape.getClassName(),
+            })
+          }
+
+          // 触发自定义事件
+          this.dispatchTransformEvent('transformstart', shape, {
             x: shape.x(),
             y: shape.y(),
             scaleX: shape.scaleX(),
             scaleY: shape.scaleY(),
             rotation: this.normalizeAngle(shape.rotation()),
-          },
-        })
-
-        // 触发自定义事件
-        this.dispatchTransformEvent('transformstart', shape, {
-          x: shape.x(),
-          y: shape.y(),
-          scaleX: shape.scaleX(),
-          scaleY: shape.scaleY(),
-          rotation: this.normalizeAngle(shape.rotation()),
+          })
         })
       }
     })
@@ -1093,12 +1211,12 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     this.transformer.on('transform', () => {
       const nodes = this.transformer!.nodes()
       if (nodes.length > 0) {
-        const shape = nodes[0] as Konva.Shape
+        const primaryShape = nodes[0] as Konva.Shape
 
-        // 应用角度吸附（如果按住Shift键）
+        // 只对主图形应用角度吸附（性能优化）
         const activeAnchor = this.transformer!.getActiveAnchor()
         if (this.state.isShiftPressed && activeAnchor === 'rotater') {
-          const currentRotation = shape.rotation()
+          const currentRotation = primaryShape.rotation()
           const normalizedCurrentRotation = this.normalizeAngle(currentRotation)
           const snappedRotation = this.snapToAngle(currentRotation)
           const angularDistance = this.getAngularDistance(
@@ -1116,12 +1234,9 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
           })
 
           if (angularDistance <= this.ANGLE_SNAP_THRESHOLD) {
-            // 保存当前位置以防止平移
-            const currentX = shape.x()
-            const currentY = shape.y()
-
-            // 获取图形的边界框中心点（旋转中心）
-            const bounds = shape.getClientRect()
+            const currentX = primaryShape.x()
+            const currentY = primaryShape.y()
+            const bounds = primaryShape.getClientRect()
             const centerX = bounds.x + bounds.width / 2
             const centerY = bounds.y + bounds.height / 2
 
@@ -1133,11 +1248,8 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
               rotation: currentRotation,
             })
 
-            // 应用新的旋转角度
-            shape.rotation(snappedRotation)
-
-            // 重新计算并调整位置，确保旋转中心不变
-            const newBounds = shape.getClientRect()
+            primaryShape.rotation(snappedRotation)
+            const newBounds = primaryShape.getClientRect()
             const newCenterX = newBounds.x + newBounds.width / 2
             const newCenterY = newBounds.y + newBounds.height / 2
 
@@ -1145,72 +1257,104 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
             const offsetX = centerX - newCenterX
             const offsetY = centerY - newCenterY
 
-            shape.x(currentX + offsetX)
-            shape.y(currentY + offsetY)
+            primaryShape.x(currentX + offsetX)
+            primaryShape.y(currentY + offsetY)
 
             console.log('✅ 角度已吸附并修正位置:', {
               rotation: snappedRotation,
               offsetX,
               offsetY,
-              finalX: shape.x(),
-              finalY: shape.y(),
+              finalX: primaryShape.x(),
+              finalY: primaryShape.y(),
             })
           }
         }
 
-        // 应用位置吸附（拖拽时）
+        // 应用位置吸附（仅主图形）
         if (!activeAnchor || activeAnchor === '') {
-          this.applyPositionSnapping(shape)
+          this.applyPositionSnapping(primaryShape)
         }
 
-        // 更新辅助线
-        this.updateAlignmentGuides(shape)
+        // 更新辅助线（仅基于主图形）
+        this.updateAlignmentGuides(primaryShape)
 
-        const transformData = {
-          x: shape.x(),
-          y: shape.y(),
-          scaleX: shape.scaleX(),
-          scaleY: shape.scaleY(),
-          rotation: this.normalizeAngle(shape.rotation()),
-          width: shape.width ? shape.width() * Math.abs(shape.scaleX()) : undefined,
-          height: shape.height ? shape.height() * Math.abs(shape.scaleY()) : undefined,
-        }
+        // 🔥 性能优化：使用节流批量处理多图形变换事件
+        this.throttle(
+          'multi-transform',
+          () => {
+            nodes.forEach((node, index) => {
+              const shape = node as Konva.Shape
+              const clientRect = shape.getClientRect()
+              const transformData = {
+                x: shape.x(),
+                y: shape.y(),
+                scaleX: shape.scaleX(),
+                scaleY: shape.scaleY(),
+                rotation: this.normalizeAngle(shape.rotation()),
+                width: shape.width ? shape.width() * Math.abs(shape.scaleX()) : undefined,
+                height: shape.height ? shape.height() * Math.abs(shape.scaleY()) : undefined,
+                bounds: {
+                  x: clientRect.x,
+                  y: clientRect.y,
+                  width: clientRect.width,
+                  height: clientRect.height,
+                },
+              }
 
-        console.log('🔄 Transformer: 变换中', {
-          id: shape.id(),
-          transform: transformData,
-        })
+              if (process.env.NODE_ENV === 'development' && index === 0) {
+                console.log(`🔄 处理${nodes.length}个图形的变换事件`)
+              }
 
-        // 触发实时变换事件
-        this.dispatchTransformEvent('transform', shape, transformData)
+              // 为每个图形触发实时变换事件
+              this.dispatchTransformEvent('transform', shape, transformData)
+            })
+          },
+          20
+        ) // 20ms节流，50fps更新频率，平衡响应和性能
       }
     })
 
-    // 变换结束事件 - 最终变换结果
+    // 变换结束事件 - 最终变换结果（多图形支持）
     this.transformer.on('transformend', () => {
       const nodes = this.transformer!.nodes()
       if (nodes.length > 0) {
-        const shape = nodes[0] as Konva.Shape
-        const finalTransform = {
-          x: shape.x(),
-          y: shape.y(),
-          scaleX: shape.scaleX(),
-          scaleY: shape.scaleY(),
-          rotation: this.normalizeAngle(shape.rotation()),
-          width: shape.width ? shape.width() * Math.abs(shape.scaleX()) : undefined,
-          height: shape.height ? shape.height() * Math.abs(shape.scaleY()) : undefined,
-        }
+        console.log(`✅ Transformer: 变换结束 (${nodes.length}个图形)`)
 
-        console.log('✅ Transformer: 变换结束', {
-          id: shape.id(),
-          finalTransform,
+        // 🔥 修复：处理所有图形的最终变换结果
+        nodes.forEach((node, index) => {
+          const shape = node as Konva.Shape
+          // 获取最终变换数据，包括边界框信息
+          const finalClientRect = shape.getClientRect()
+          const finalTransform = {
+            x: shape.x(),
+            y: shape.y(),
+            scaleX: shape.scaleX(),
+            scaleY: shape.scaleY(),
+            rotation: this.normalizeAngle(shape.rotation()),
+            width: shape.width ? shape.width() * Math.abs(shape.scaleX()) : undefined,
+            height: shape.height ? shape.height() * Math.abs(shape.scaleY()) : undefined,
+            // 添加最终边界框数据
+            bounds: {
+              x: finalClientRect.x,
+              y: finalClientRect.y,
+              width: finalClientRect.width,
+              height: finalClientRect.height,
+            },
+          }
+
+          if (process.env.NODE_ENV === 'development') {
+            console.log(`✅ 处理图形变换结束 [${index + 1}/${nodes.length}]:`, {
+              id: shape.id(),
+              finalTransform,
+            })
+          }
+
+          // 为每个图形触发变换结束事件
+          this.dispatchTransformEvent('transformend', shape, finalTransform)
         })
 
         // 清除辅助线
         this.clearAlignmentGuides()
-
-        // 触发变换结束事件
-        this.dispatchTransformEvent('transformend', shape, finalTransform)
 
         // 重绘画布以确保显示最新状态
         this.layer?.draw()
@@ -2766,6 +2910,14 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
   }
 
   setupEventListeners = () => {
+    // 防止重复注册事件监听器
+    if (this.eventListenersSetup) {
+      console.log('⚠️ 事件监听器已设置，跳过重复注册')
+      return
+    }
+
+    console.log('🔧 开始设置事件监听器')
+
     // 监听工具栏变化
     this.toolChangeHandler = (e: ToolChangeEvent) => {
       // 在切换工具时停止绘制模式
@@ -2958,6 +3110,22 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
       // 重绘 Konva 层
       this.layer!.draw()
+
+      // 更新allElements以同步到图层面板
+      if (this.stage && this.stage.children[1]) {
+        const konvaNodes = this.stage.children[1].children.filter((child, index) => index >= 8)
+        // 只有当有节点时才更新allElements，避免覆盖钢笔工具的更新
+        if (konvaNodes.length > 0) {
+          allElements.value = this.convertKonvaNodesToElementData(konvaNodes)
+          
+          // 触发图层面板更新事件
+          const layerPanelUpdateEvent = new CustomEvent('layer-panel-update', {
+            detail: { elements: allElements.value },
+          })
+          document.dispatchEvent(layerPanelUpdateEvent)
+        }
+      }
+
       // 测试图形已创建
     }
     document.addEventListener('add-test-shapes', this.addTestShapesHandler)
@@ -3186,6 +3354,22 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       this.bindDragEvents(konvaShape) // 绑定拖拽事件
       this.layer.add(konvaShape)
       this.layer.draw()
+
+      // 更新allElements以同步到图层面板
+      if (this.stage && this.stage.children[1]) {
+        const konvaNodes = this.stage.children[1].children.filter((child, index) => index >= 8)
+        // 只有当有节点时才更新allElements，避免覆盖钢笔工具的更新
+        if (konvaNodes.length > 0) {
+          allElements.value = this.convertKonvaNodesToElementData(konvaNodes)
+
+          // 触发图层面板更新
+          const layerPanelUpdateEvent = new CustomEvent('layer-panel-update', {
+            detail: { elements: allElements.value },
+          })
+          document.dispatchEvent(layerPanelUpdateEvent)
+        }
+      }
+
       console.log('✅ 随机图形已添加到画布')
     }
     document.addEventListener('add-random-shape', this.addRandomShapeHandler as EventListener)
@@ -3226,6 +3410,43 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     }
     document.addEventListener('toggle-golden-ratio', this.toggleGoldenRatioHandler)
 
+    // 监听布尔组结果事件
+    this.booleanGroupResultHandler = (e: CustomEvent) => {
+      const { groupId, groupName, pathData, operation, visible, enabled } = e.detail
+      console.log('🖼️ Canvas接收到布尔组结果:', { groupId, groupName, operation })
+
+      if (visible && enabled) {
+        this.displayBooleanGroupResult(groupId, groupName, pathData, operation)
+      } else {
+        this.hideBooleanGroupResult(groupId)
+      }
+    }
+    document.addEventListener('boolean-group-result', this.booleanGroupResultHandler)
+
+    // 🔥 新增：监听布尔组结果隐藏/删除事件
+    this.booleanGroupResultHideHandler = (e: CustomEvent) => {
+      const { groupId, action } = e.detail
+      console.log(`🧹 Canvas接收到布尔组清理请求:`, { groupId, action })
+
+      // 清理画布上的布尔组结果显示
+      this.hideBooleanGroupResult(groupId)
+
+      if (action === 'delete') {
+        console.log(`✅ 布尔组 ${groupId} 的画布结果已清理（删除操作）`)
+      }
+    }
+    document.addEventListener('boolean-group-result-hide', this.booleanGroupResultHideHandler)
+
+    // 🔥 添加Shape Builder悬停探测事件监听器
+    document.addEventListener('enable-shape-builder-hover', this.enableShapeBuilderHoverHandler)
+    document.addEventListener('disable-shape-builder-hover', this.disableShapeBuilderHoverHandler)
+    document.addEventListener(
+      'highlight-shape-builder-region',
+      this.highlightShapeBuilderRegionHandler
+    )
+    document.addEventListener('shape-builder-hover', this.shapeBuilderHoverHandler)
+    document.addEventListener('update-detected-regions', this.updateDetectedRegionsHandler)
+
     // 监听窗口resize事件，使用防抖
     let resizeTimeout: number
     this.resizeHandler = () => {
@@ -3235,6 +3456,658 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       }, 100)
     }
     window.addEventListener('resize', this.resizeHandler)
+
+    // 标记事件监听器已设置
+    this.eventListenersSetup = true
+    console.log('✅ 事件监听器设置完成')
+  }
+
+  // ===== Shape Builder悬停探测方法 =====
+
+  // 启用Shape Builder悬停探测
+  private enableShapeBuilderHoverHandler = (e: CustomEvent) => {
+    const { enabled, shapes, mode, highlightConfig } = e.detail
+    console.log('🔍 Canvas接收到启用Shape Builder悬停探测:', {
+      enabled,
+      shapesCount: shapes?.length,
+      mode,
+      highlightConfig,
+    })
+
+    if (enabled && this.stage) {
+      // 启用鼠标移动监听
+      this.stage.on('mousemove', this.handleShapeBuilderMouseMove)
+
+      // 存储高亮配置和当前选中的图形
+      this.highlightConfig = highlightConfig
+      this.currentSelectedShapes = shapes || []
+
+      // 🔥 监听图形变化事件
+      this.setupShapeChangeListeners()
+
+      console.log('✅ Shape Builder悬停探测已启用，等待区域数据...')
+    }
+  }
+
+  // 禁用Shape Builder悬停探测
+  private disableShapeBuilderHoverHandler = (e: CustomEvent) => {
+    const { enabled, clearHighlights } = e.detail
+    console.log('🔍 Canvas接收到禁用Shape Builder悬停探测:', { enabled, clearHighlights })
+
+    if (this.stage) {
+      // 禁用鼠标移动监听
+      this.stage.off('mousemove', this.handleShapeBuilderMouseMove)
+
+      // 🔥 清理图形变化监听器
+      this.cleanupShapeChangeListeners()
+
+      // 清除所有高亮
+      if (clearHighlights) {
+        this.clearShapeBuilderHighlights()
+      }
+
+      // 🔥 清空所有相关状态
+      this.currentSelectedShapes = []
+      this.detectedRegions = []
+      this.highlightConfig = null
+
+      console.log('✅ Shape Builder悬停探测已禁用，所有状态已清理')
+    }
+  }
+
+  // 高亮显示Shape Builder区域
+  private highlightShapeBuilderRegionHandler = (e: CustomEvent) => {
+    const { region, enabled, highlightStyle } = e.detail
+    console.log('🎯 Canvas接收到高亮Shape Builder区域:', { region, enabled, highlightStyle })
+
+    if (enabled && region && this.layer) {
+      this.showShapeBuilderHighlight(region, highlightStyle)
+    } else {
+      this.clearShapeBuilderHighlights()
+    }
+  }
+
+  // 处理Shape Builder悬停事件
+  private shapeBuilderHoverHandler = (e: CustomEvent) => {
+    const { x, y } = e.detail
+    console.log('🖱️ Canvas接收到Shape Builder悬停事件:', { x, y })
+
+    // 这里可以添加额外的悬停处理逻辑
+  }
+
+  // 🔥 性能优化：节流鼠标移动事件
+  private mouseMoveThrottleTimer: number | null = null
+  private lastMousePosition = { x: 0, y: 0 }
+  private lastHighlightedRegion: any = null
+
+  // 处理鼠标移动事件 - 性能优化版
+  private handleShapeBuilderMouseMove = (e: Konva.KonvaEventObject<MouseEvent>) => {
+    if (!this.stage) return
+
+    const pos = this.stage.getPointerPosition()
+    if (!pos) return
+
+    // 🔥 节流处理：限制检测频率
+    if (this.mouseMoveThrottleTimer) {
+      clearTimeout(this.mouseMoveThrottleTimer)
+    }
+
+    this.mouseMoveThrottleTimer = window.setTimeout(() => {
+      // 检查鼠标位置是否发生显著变化
+      const dx = Math.abs(pos.x - this.lastMousePosition.x)
+      const dy = Math.abs(pos.y - this.lastMousePosition.y)
+
+      if (dx > 5 || dy > 5) {
+        // 只有移动超过5像素才检测
+        this.lastMousePosition = { x: pos.x, y: pos.y }
+        this.detectAndHighlightRegion(pos.x, pos.y)
+      }
+    }, 16) // 约60fps的检测频率
+
+    // 发送悬停事件到面板（也进行节流）
+    if (!this.hoverEventThrottleTimer) {
+      this.hoverEventThrottleTimer = window.setTimeout(() => {
+        const hoverEvent = new CustomEvent('shape-builder-hover', {
+          detail: { x: pos.x, y: pos.y },
+        })
+        document.dispatchEvent(hoverEvent)
+        this.hoverEventThrottleTimer = null
+      }, 50) // 20fps的事件发送频率
+    }
+  }
+
+  private hoverEventThrottleTimer: number | null = null
+
+  // 🔥 性能优化：区域检测缓存
+  private regionDetectionCache = new Map<string, any>()
+  private cacheHitCount = 0
+  private cacheMissCount = 0
+
+  // 🔥 实时检测并高亮区域（性能优化版）
+  private detectAndHighlightRegion(x: number, y: number) {
+    // 从面板获取预计算的区域数据
+    const detectedRegions = this.getDetectedRegionsFromPanel()
+
+    if (!detectedRegions || detectedRegions.length === 0) {
+      return
+    }
+
+    // 🔥 性能优化：减少日志输出
+    if (this.debugMode) {
+      console.log(`🔍 检测鼠标位置 (${x}, ${y})，区域数量: ${detectedRegions.length}`)
+    }
+
+    // 🔥 缓存键：鼠标位置和区域数量
+    const cacheKey = `${Math.round(x / 5)}_${Math.round(y / 5)}_${detectedRegions.length}`
+
+    // 检查缓存
+    if (this.regionDetectionCache.has(cacheKey)) {
+      this.cacheHitCount++
+      const cachedResult = this.regionDetectionCache.get(cacheKey)
+
+      // 如果缓存的结果与当前高亮相同，跳过处理
+      if (this.lastHighlightedRegion && this.lastHighlightedRegion.id === cachedResult?.id) {
+        return
+      }
+
+      this.lastHighlightedRegion = cachedResult
+      if (cachedResult) {
+        if (this.debugMode) {
+          console.log('🎯 使用缓存找到悬停区域:', cachedResult.description)
+        }
+        this.showShapeBuilderHighlight(cachedResult)
+      } else {
+        this.clearShapeBuilderHighlights()
+      }
+      return
+    }
+
+    this.cacheMissCount++
+
+    // 🔥 快速边界框预筛选
+    const candidateRegions = detectedRegions.filter(region => {
+      if (!region.bounds) return false
+      const bounds = region.bounds
+      return (
+        x >= bounds.x &&
+        x <= bounds.x + bounds.width &&
+        y >= bounds.y &&
+        y <= bounds.y + bounds.height
+      )
+    })
+
+    if (candidateRegions.length === 0) {
+      this.regionDetectionCache.set(cacheKey, null)
+      this.lastHighlightedRegion = null
+      this.clearShapeBuilderHighlights()
+      return
+    }
+
+    // 🔥 找到鼠标位置所在的区域（优先选择最小的闭合块）
+    const hoveredRegion = this.findBestRegionAtPoint(x, y, candidateRegions)
+
+    // 缓存结果
+    this.regionDetectionCache.set(cacheKey, hoveredRegion)
+
+    // 限制缓存大小
+    if (this.regionDetectionCache.size > 200) {
+      const firstKey = this.regionDetectionCache.keys().next().value
+      this.regionDetectionCache.delete(firstKey)
+    }
+
+    if (hoveredRegion) {
+      if (this.debugMode) {
+        console.log('🎯 找到悬停区域:', hoveredRegion.description)
+      }
+      this.lastHighlightedRegion = hoveredRegion
+      this.showShapeBuilderHighlight(hoveredRegion)
+    } else {
+      this.lastHighlightedRegion = null
+      this.clearShapeBuilderHighlights()
+    }
+  }
+
+  // 🔥 找到最佳匹配区域（修复版 - 最小闭合块）
+  private findBestRegionAtPoint(x: number, y: number, regions: any[]) {
+    let bestRegion = null
+    let minShapes = Infinity
+
+    if (this.debugMode) {
+      console.log(`🔍 在 ${regions.length} 个区域中查找点 (${x}, ${y})`)
+    }
+
+    // 🔥 修复：找到参与图形数量最少的区域（最小的闭合块）
+    for (const region of regions) {
+      // 兼容新旧数据结构
+      const participatingShapes = region.participatingShapes || region.shapes?.length || 0
+      const description = region.description || `区域${region.id}`
+
+      if (this.debugMode) {
+        console.log(
+          `🔍 检查区域: ${description}, 参与图形: ${participatingShapes}, 操作: ${region.operation}`
+        )
+      }
+
+      if (this.isPointInRegion(x, y, region)) {
+        if (this.debugMode) {
+          console.log(
+            `✅ 点 (${x}, ${y}) 在区域 ${description} 内，参与图形数: ${participatingShapes}`
+          )
+        }
+
+        // 🔥 优先选择参与图形数量最少的区域（最小闭合块）
+        if (participatingShapes < minShapes) {
+          minShapes = participatingShapes
+          bestRegion = region
+          if (this.debugMode) {
+            console.log(`🎯 更新最佳区域: ${description} (参与图形数: ${participatingShapes})`)
+          }
+        }
+      } else {
+        if (this.debugMode) {
+          console.log(`❌ 点 (${x}, ${y}) 不在区域 ${description} 内`)
+        }
+      }
+    }
+
+    if (bestRegion) {
+      const finalDescription = bestRegion.description || `区域${bestRegion.id}`
+      const finalParticipatingShapes =
+        bestRegion.participatingShapes || bestRegion.shapes?.length || 0
+      if (this.debugMode) {
+        console.log(
+          `🎯 最终选择最小闭合块: ${finalDescription} (参与图形数: ${finalParticipatingShapes})`
+        )
+      }
+    } else {
+      if (this.debugMode) {
+        console.log(`❌ 未找到任何匹配的区域`)
+      }
+    }
+
+    return bestRegion
+  }
+
+  // 🔥 存储检测到的区域数据
+  private detectedRegions: any[] = []
+
+  // 🔥 存储高亮配置
+  private highlightConfig: any = null
+
+  // 🔥 存储当前选中的图形信息，用于检测变化
+  private currentSelectedShapes: any[] = []
+
+  // 🔥 更新检测到的区域数据
+  private updateDetectedRegionsHandler = (e: CustomEvent) => {
+    const { regions, enabled, fromCache, computationTime } = e.detail
+    console.log('🔄 Canvas接收到检测区域更新:', {
+      regionsCount: regions?.length,
+      enabled,
+      fromCache,
+      computationTime: computationTime ? `${computationTime.toFixed(2)}ms` : 'N/A',
+    })
+
+    this.detectedRegions = regions || []
+
+    // 🔥 添加详细的区域数据日志
+    if (regions && regions.length > 0) {
+      console.log('🔍 接收到的区域数据详情:')
+      regions.forEach((region, index) => {
+        console.log(`  区域${index + 1}:`, {
+          id: region.id,
+          description: region.description,
+          shapes: region.shapes,
+          operation: region.operation,
+          bounds: region.bounds,
+          hasPathData: !!region.pathData,
+          pathDataLength: region.pathData?.length || 0,
+        })
+      })
+    }
+
+    // 🔥 当区域数据更新时，清除旧的检测缓存
+    if (!fromCache) {
+      this.regionDetectionCache.clear()
+      this.cacheHitCount = 0
+      this.cacheMissCount = 0
+      console.log('🧹 区域数据更新，清除检测缓存')
+    }
+  }
+
+  // 🔥 设置图形变化监听器
+  private setupShapeChangeListeners = () => {
+    if (!this.stage) return
+
+    // 监听图形变换事件
+    this.stage.on('dragmove', this.handleShapeChange)
+    this.stage.on('dragend', this.handleShapeChange)
+    this.stage.on('transform', this.handleShapeChange)
+    this.stage.on('transformend', this.handleShapeChange)
+
+    // 监听图形属性变化事件
+    this.stage.on('change', this.handleShapeChange)
+
+    // 🔥 移除会导致冲突的鼠标事件监听
+    // this.stage.on('mouseover', this.handleShapeChange)  // 移除 - 会与悬停检测冲突
+    // this.stage.on('mouseout', this.handleShapeChange)   // 移除 - 会与悬停检测冲突
+
+    // 监听图层变化
+    if (this.layer) {
+      this.layer.on('add', this.handleShapeChange)
+      this.layer.on('remove', this.handleShapeChange)
+    }
+
+    console.log('🔍 图形变化监听器已设置（优化版）')
+  }
+
+  // 🔥 清理图形变化监听器
+  private cleanupShapeChangeListeners = () => {
+    if (!this.stage) return
+
+    this.stage.off('dragmove', this.handleShapeChange)
+    this.stage.off('dragend', this.handleShapeChange)
+    this.stage.off('transform', this.handleShapeChange)
+    this.stage.off('transformend', this.handleShapeChange)
+    this.stage.off('change', this.handleShapeChange)
+
+    // 🔥 清理增强的监听器（已移除冲突的鼠标事件）
+    // this.stage.off('mouseover', this.handleShapeChange)  // 已移除
+    // this.stage.off('mouseout', this.handleShapeChange)   // 已移除
+
+    // 清理图层监听器
+    if (this.layer) {
+      this.layer.off('add', this.handleShapeChange)
+      this.layer.off('remove', this.handleShapeChange)
+    }
+
+    console.log('🔍 图形变化监听器已清理（优化版）')
+  }
+
+  // 🔥 触发图形变化重新计算
+  private triggerShapeChangeRecalculation = (shapes: any[]) => {
+    if (shapes && shapes.length >= 2) {
+      console.log('🔄 触发图形变化重新计算:', { shapesCount: shapes.length })
+
+      // 通知面板重新计算区域
+      const changeEvent = new CustomEvent('shape-change-detected', {
+        detail: {
+          shapes: shapes,
+          timestamp: Date.now(),
+          triggerType: 'selection-change', // 标记触发类型
+        },
+      })
+      document.dispatchEvent(changeEvent)
+    }
+  }
+
+  // 🔥 监听图形变化，触发重新计算
+  private handleShapeChange = () => {
+    if (this.currentSelectedShapes.length > 0) {
+      console.log('🔄 检测到图形变化，触发重新计算...')
+
+      // 通知面板重新计算区域
+      const changeEvent = new CustomEvent('shape-change-detected', {
+        detail: {
+          shapes: this.currentSelectedShapes,
+          timestamp: Date.now(),
+          triggerType: 'property-change', // 标记触发类型
+        },
+      })
+      document.dispatchEvent(changeEvent)
+    }
+  }
+
+  // 🔥 从存储中获取检测到的区域
+  private getDetectedRegionsFromPanel(): any[] {
+    return this.detectedRegions
+  }
+
+  // 🔥 在指定点查找区域
+  private findRegionAtPoint(x: number, y: number, regions: any[]) {
+    for (const region of regions) {
+      if (this.isPointInRegion(x, y, region)) {
+        console.log(`✅ 点 (${x}, ${y}) 在区域 ${region.description} 内`)
+        return region
+      }
+    }
+    console.log(`❌ 点 (${x}, ${y}) 不在任何区域内`)
+    return null
+  }
+
+  // 🔥 检查点是否在区域内（简化版）
+  private isPointInRegion(x: number, y: number, region: any) {
+    if (!region.bounds) return false
+
+    // 使用边界框检测（更可靠）
+    const bounds = region.bounds
+    const inBounds =
+      x >= bounds.x &&
+      x <= bounds.x + bounds.width &&
+      y >= bounds.y &&
+      y <= bounds.y + bounds.height
+
+    if (!inBounds) {
+      console.log(`❌ 点 (${x}, ${y}) 不在边界框内:`, bounds)
+      return false
+    }
+
+    // 🔥 如果通过了边界框检测，进行简单的路径检测
+    return this.isPointInPathSimple(x, y, region.pathData)
+  }
+
+  // 🔥 简化的路径内点检测（优化版）
+  private isPointInPathSimple(x: number, y: number, pathData: string): boolean {
+    try {
+      // 检查路径数据是否有效
+      if (!pathData || pathData.trim() === '') {
+        if (this.debugMode) {
+          console.warn('路径数据为空')
+        }
+        return false
+      }
+
+      // 简单的路径检测：检查是否包含有效的路径命令
+      const validCommands = ['M', 'L', 'C', 'Q', 'Z', 'm', 'l', 'c', 'q', 'z']
+      const hasValidCommands = validCommands.some(cmd => pathData.includes(cmd))
+
+      if (!hasValidCommands) {
+        if (this.debugMode) {
+          console.warn('路径数据不包含有效命令:', pathData)
+        }
+        return false
+      }
+
+      // 🔥 使用更精确的路径检测
+      // 创建临时SVG元素来检测点是否在路径内
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+      svg.setAttribute('width', '1000')
+      svg.setAttribute('height', '1000')
+      svg.style.position = 'absolute'
+      svg.style.left = '-9999px'
+      svg.style.top = '-9999px'
+
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+      path.setAttribute('d', pathData)
+      path.setAttribute('fill', 'black')
+      svg.appendChild(path)
+      document.body.appendChild(svg)
+
+      // 使用isPointInFill方法检测
+      const point = svg.createSVGPoint()
+      point.x = x
+      point.y = y
+
+      const isInside = path.isPointInFill(point)
+
+      // 清理临时元素
+      document.body.removeChild(svg)
+
+      if (this.debugMode) {
+        console.log(`🔍 路径检测结果: ${isInside ? '✅ 在路径内' : '❌ 不在路径内'}`)
+      }
+      return isInside
+    } catch (error) {
+      if (this.debugMode) {
+        console.warn('路径检测失败，回退到边界框检测:', error)
+      }
+      // 如果检测失败，使用更保守的策略：只在边界框中心区域返回true
+      return false
+    }
+  }
+
+  // 🔥 性能优化：高亮元素缓存
+  private highlightPath: Konva.Path | null = null
+  private debugMode = true // 调试模式开关 - 临时开启用于调试
+
+  // 显示Shape Builder高亮（性能优化版）
+  private showShapeBuilderHighlight(region: any) {
+    if (!this.layer || !region.pathData) {
+      if (this.debugMode) {
+        console.warn('无法显示高亮：layer或pathData为空', {
+          layer: !!this.layer,
+          pathData: !!region.pathData,
+        })
+      }
+      return
+    }
+
+    try {
+      // 🔥 优化：重用高亮元素，避免频繁创建和删除
+      if (!this.highlightPath) {
+        this.highlightPath = new Konva.Path({
+          id: 'shape-builder-highlight',
+          name: 'shape-builder-highlight',
+          draggable: false,
+          listening: false,
+          zIndex: 1000,
+        })
+        this.layer.add(this.highlightPath)
+        if (this.debugMode) {
+          console.log('🎯 创建新的高亮路径元素')
+        }
+      }
+
+      // 🔥 根据参与图形数量自动设置高亮样式
+      const participatingShapes = region.participatingShapes || region.shapes?.length || 0
+      let highlightStyle: any
+
+      if (participatingShapes === 1) {
+        // 独有区域：蓝色高亮
+        highlightStyle = {
+          fill: 'rgba(59, 130, 246, 0.6)',
+          stroke: '#3b82f6',
+          strokeWidth: 2,
+          opacity: 0.8,
+        }
+      } else if (participatingShapes === 2) {
+        // 两图形交集：红色高亮
+        highlightStyle = {
+          fill: 'rgba(239, 68, 68, 0.6)',
+          stroke: '#ef4444',
+          strokeWidth: 3,
+          opacity: 0.8,
+        }
+      } else {
+        // 多图形交集：紫色高亮
+        highlightStyle = {
+          fill: 'rgba(139, 92, 246, 0.6)',
+          stroke: '#8b5cf6',
+          strokeWidth: 4,
+          opacity: 0.9,
+        }
+      }
+
+      // 更新高亮元素的属性
+      this.highlightPath.setAttrs({
+        data: region.pathData,
+        fill: highlightStyle.fill,
+        stroke: highlightStyle.stroke,
+        strokeWidth: highlightStyle.strokeWidth,
+        opacity: highlightStyle.opacity,
+        visible: true,
+      })
+
+      // 🔥 强制重绘图层
+      this.layer.batchDraw()
+
+      if (this.debugMode) {
+        console.log('🎯 Shape Builder高亮已显示:', region.description, {
+          participatingShapes: participatingShapes,
+          highlightStyle: highlightStyle,
+        })
+      }
+    } catch (error) {
+      console.error('更新高亮路径失败:', error, { region: region })
+    }
+  }
+
+  // 清除Shape Builder高亮（修复版）
+  private clearShapeBuilderHighlights() {
+    if (!this.layer) return
+
+    // 🔥 优化：使用缓存的高亮元素
+    if (this.highlightPath) {
+      this.highlightPath.setAttrs({ visible: false })
+      this.layer.batchDraw()
+      console.log('🧹 Shape Builder高亮已清除')
+    }
+  }
+
+  // ===== 布尔组结果显示方法 =====
+
+  private displayBooleanGroupResult(
+    groupId: string,
+    groupName: string,
+    pathData: string,
+    operation: string
+  ) {
+    try {
+      if (!this.layer || !pathData) {
+        console.warn('无法显示布尔组结果：layer或pathData为空')
+        return
+      }
+
+      // 移除现有的布尔组结果（如果存在）
+      this.hideBooleanGroupResult(groupId)
+
+      // 创建新的路径形状来显示布尔组结果
+      const path = new Konva.Path({
+        id: `boolean-group-${groupId}`,
+        data: pathData,
+        fill: 'rgba(59, 130, 246, 0.3)', // 半透明蓝色填充
+        stroke: '#3b82f6', // 蓝色边框
+        strokeWidth: 2,
+        name: 'boolean-group-result',
+        draggable: false,
+        listening: false, // 不响应鼠标事件，避免与源图形交互冲突
+      })
+
+      // 添加到图层
+      this.layer.add(path)
+      this.layer.draw()
+
+      console.log(`✅ 布尔组结果已显示: ${groupName}`)
+    } catch (error) {
+      console.error('显示布尔组结果失败:', error)
+    }
+  }
+
+  private hideBooleanGroupResult(groupId: string) {
+    try {
+      if (!this.layer) {
+        console.warn('无法隐藏布尔组结果：layer为空')
+        return
+      }
+
+      const existingResult = this.layer.findOne(`#boolean-group-${groupId}`)
+      if (existingResult) {
+        existingResult.destroy()
+        this.layer.draw()
+        console.log(`🙈 布尔组结果已隐藏: ${groupId}`)
+      }
+    } catch (error) {
+      console.error('隐藏布尔组结果失败:', error)
+    }
   }
 
   uninstall() {
@@ -3275,6 +4148,39 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         this.removeBooleanResultHandler as EventListener
       )
     }
+    if (this.booleanGroupResultHandler) {
+      document.removeEventListener('boolean-group-result', this.booleanGroupResultHandler)
+    }
+    if (this.booleanGroupResultHideHandler) {
+      document.removeEventListener('boolean-group-result-hide', this.booleanGroupResultHideHandler)
+    }
+
+    // 🔥 清理Shape Builder悬停探测事件监听器
+    if (this.enableShapeBuilderHoverHandler) {
+      document.removeEventListener(
+        'enable-shape-builder-hover',
+        this.enableShapeBuilderHoverHandler
+      )
+    }
+    if (this.disableShapeBuilderHoverHandler) {
+      document.removeEventListener(
+        'disable-shape-builder-hover',
+        this.disableShapeBuilderHoverHandler
+      )
+    }
+    if (this.highlightShapeBuilderRegionHandler) {
+      document.removeEventListener(
+        'highlight-shape-builder-region',
+        this.highlightShapeBuilderRegionHandler
+      )
+    }
+    if (this.shapeBuilderHoverHandler) {
+      document.removeEventListener('shape-builder-hover', this.shapeBuilderHoverHandler)
+    }
+    if (this.updateDetectedRegionsHandler) {
+      document.removeEventListener('update-detected-regions', this.updateDetectedRegionsHandler)
+    }
+
     if (this.resizeHandler) {
       window.removeEventListener('resize', this.resizeHandler)
     }
@@ -3299,18 +4205,26 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       this.transformer = null
       this.backgroundLayer = null
     }
+
+    // 重置事件监听器设置标志
+    this.eventListenersSetup = false
   }
 
   handleMouseDown = (e: MouseEvent) => {
-    if (!this.canvasRef || !this.ctx) return
+    console.log(this.stage)
+    if (!this.canvasRef || !this.ctx || !this.stage) return
 
-    const rect = this.canvasRef.getBoundingClientRect()
-    this.startX = e.clientX - rect.left
-    this.startY = e.clientY - rect.top
+    const pos = this.stage.getPointerPosition()
+    if (!pos) return
+
+    this.startX = pos.x
+    this.startY = pos.y
 
     // 如果是移动工具，检查是否点击了形状
     if (this.state.currentTool === 'move') {
       const clickedShape = this.getShapeAtPoint(this.startX, this.startY)
+      console.log('选中', this.state.currentTool)
+
       if (clickedShape) {
         Object.assign(this.state, {
           selectedShapeId: clickedShape.id,
