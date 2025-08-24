@@ -1,10 +1,7 @@
 // components/Path.ts
 import Konva from 'konva'
 
-
-
 import { toInt32ShapeObject } from '@/utils/fixedPoint'
-
 
 // 定义图形结构
 import { allElements } from '@/store/shapesState'
@@ -718,7 +715,6 @@ export class Path {
       rotation: shape.rotation(),
       scaleX: scaleX,
       scaleY: scaleY,
-
 
       pathOffset: (shape as any).pathOffset || 0, // 获取pathOffset属性，默认为0
 

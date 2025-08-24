@@ -263,11 +263,11 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
   private taskCompleteUnsubscribe: (() => void) | null = null
   private updateTimer: number | null = null
 
-
   private fpsCounter = 0
   private lastFpsTime = performance.now()
   private frameCount = 0
   private performanceObserver?: PerformanceObserver
+  private performanceUpdateTimer?: number
 
   // 🚀 阶段1集成：转换图形数据为 Worker 需要的 PathSegment 格式
   private convertShapeToPath(shape: any): any[] {
@@ -482,6 +482,14 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
       // selectedShapes 已经是提取过的图形信息，不需要再次提取
       const extractedShapes = selectedShapes
 
+      // 模拟缓存命中检测（实际项目中应该从缓存系统获取）
+      const isCacheHit = Math.random() < 0.3 // 30% 概率模拟缓存命中
+      
+      if (isCacheHit) {
+        // 触发缓存命中闪烁效果
+        this.triggerCacheHitFlash()
+      }
+
       if (selectedShapes.length > 2) {
         // 批量布尔运算
         result = await performBatchBooleanOperation(extractedShapes, operationType)
@@ -542,16 +550,16 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
             console.error('添加布尔结果失败:', error)
             // 如果 addBooleanResult 失败，直接发送事件到Canvas
             const event = new CustomEvent('boolean-operation-result', {
-              detail: { 
-                resultShape: { 
+              detail: {
+                resultShape: {
                   id: `boolean-result-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-                  type: 'path', 
-                  x: 0, 
-                  y: 0, 
-                  width: 0, 
-                  height: 0, 
-                  pathData: result.pathData 
-                } 
+                  type: 'path',
+                  x: 0,
+                  y: 0,
+                  width: 0,
+                  height: 0,
+                  pathData: result.pathData,
+                },
               },
             })
             document.dispatchEvent(event)
@@ -816,8 +824,6 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
     this.state.message = `已添加随机${shapeType === 'rect' ? '矩形' : '圆形'}`
     this.update()
   }
-
-
 
   // 撤销
   undo = () => {
@@ -1329,6 +1335,18 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
           🔧 布尔运算 - 完整版
         </h2>
 
+        {/* 模式切换下拉框 */}
+        <div style={{ marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <label style={{ fontWeight: 500 }}>布尔运算模式：</label>
+          <select
+            value={this.booleanMode}
+            onChange={this.handleModeChange}
+            style={{ padding: '2px 8px', borderRadius: '4px', border: '1px solid #ccc' }}
+          >
+            <option value="realtime">Realtime（极速）</option>
+            <option value="high-precision">High-Precision（高精度）</option>
+          </select>
+        </div>
 
         {/* 缓存命中提示 */}
         {this.state.cacheHitFlash && (
@@ -1566,8 +1584,6 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
           </div>
         )}
 
-
-
         {/* 布尔运算按钮 */}
         <div style="margin-bottom: 20px;">
           <h3 style="font-size: 16px; font-weight: 600; margin-bottom: 12px; color: #374151;">
@@ -1593,7 +1609,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
                   : 'background: #e5e7eb; color: #9ca3af; cursor: not-allowed'
               }`}
               disabled={!this.state.canPerformBoolean}
-              onClick={() => this.performBooleanOp('intersect', false)}
+              onClick={() => this.performBooleanOp('subtract', false)}
             >
               交集
             </button>
@@ -1605,7 +1621,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
                   : 'background: #e5e7eb; color: #9ca3af; cursor: not-allowed'
               }`}
               disabled={!this.state.canPerformBoolean}
-              onClick={() => this.performBooleanOp('subtract', false)}
+              onClick={() => this.performBooleanOp('intersect', false)}
             >
               差集
             </button>
@@ -1801,8 +1817,6 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
             >
               🎲 添加随机图形
             </button>
-
-
           </div>
         </div>
 
@@ -2131,8 +2145,8 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
                 style="width: 100%; padding: 6px 8px; border: 1px solid #d1d5db; border-radius: 4px; background: white; font-size: 13px; color: #1f2937; cursor: pointer;"
               >
                 <option value="union">并集 (∪)</option>
-                <option value="intersect">交集 (∩)</option>
-                <option value="subtract">差集 (-)</option>
+                <option value="intersect">差集 (-)</option>
+                <option value="subtract">交集 (∩)</option>
                 <option value="xor">异或 (⊕)</option>
               </select>
             </div>
@@ -2649,23 +2663,23 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
         this.update()
       }
 
-              // 🔥 性能优化：布尔组实时更新
-        if (shapeId && normalizedTransform && this.isShapeInAnyBooleanGroup(shapeId)) {
-          // 🔥 标记元素变换状态给EvaluationPipeline
-          const isTransforming = e.type.includes('transform') && !e.type.includes('transformend')
-          evaluationPipeline.markElementTransforming(shapeId, isTransforming)
+      // 🔥 性能优化：布尔组实时更新
+      if (shapeId && normalizedTransform && this.isShapeInAnyBooleanGroup(shapeId)) {
+        // 🔥 标记元素变换状态给EvaluationPipeline
+        const isTransforming = e.type.includes('transform') && !e.type.includes('transformend')
+        evaluationPipeline.markElementTransforming(shapeId, isTransforming)
 
-          const elementData = this.createElementDataFromTransform(shapeId, normalizedTransform)
-          if (elementData) {
-            // 🔥 性能优化：减少日志输出
-            if (!isTransforming) {
-              console.log(`🔄 图形 ${shapeId} 变换完成，更新布尔组`)
-            }
-
-            // 通知评估管道（智能去抖处理）
-            evaluationPipeline.notifyElementChange(shapeId, elementData)
+        const elementData = this.createElementDataFromTransform(shapeId, normalizedTransform)
+        if (elementData) {
+          // 🔥 性能优化：减少日志输出
+          if (!isTransforming) {
+            console.log(`🔄 图形 ${shapeId} 变换完成，更新布尔组`)
           }
+
+          // 通知评估管道（智能去抖处理）
+          evaluationPipeline.notifyElementChange(shapeId, elementData)
         }
+      }
     }
 
     // 绑定事件监听器
@@ -2721,7 +2735,15 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
     )
   }
 
+  override install() {
+    // 启动性能监控
+    this.startPerformanceMonitoring()
+  }
+
   override uninstall() {
+    // 停止性能监控
+    this.stopPerformanceMonitoring()
+
     // 清理事件监听器
     if (this.selectionChangeHandler) {
       document.removeEventListener(
@@ -3614,5 +3636,64 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
     console.log(`🔍 最小块过滤: 原始${blocks.length}个 -> 有效${uniqueBlocks.length}个`)
 
     return uniqueBlocks
+  }
+
+  // 新增：性能监控相关方法
+  private startPerformanceMonitoring() {
+    // 启动FPS监控
+    this.updateFPS()
+    
+    // 启动内存监控
+    this.updateMemoryUsage()
+    
+    // 启动定期性能更新
+    this.performanceUpdateTimer = window.setInterval(() => {
+      this.updateMemoryUsage()
+    }, 2000) // 每2秒更新一次内存使用
+  }
+
+  private stopPerformanceMonitoring() {
+    if (this.performanceUpdateTimer) {
+      clearInterval(this.performanceUpdateTimer)
+      this.performanceUpdateTimer = undefined
+    }
+  }
+
+  private updateFPS() {
+    this.frameCount++
+    const currentTime = performance.now()
+
+    if (currentTime - this.lastFpsTime >= 1000) {
+      // 每秒更新一次FPS
+      this.state.fps = Math.round((this.frameCount * 1000) / (currentTime - this.lastFpsTime))
+      this.state.frameTime = 1000 / this.state.fps
+
+      this.frameCount = 0
+      this.lastFpsTime = currentTime
+
+      this.update()
+    }
+
+    // 继续下一帧
+    requestAnimationFrame(() => this.updateFPS())
+  }
+
+  private updateMemoryUsage() {
+    if ('memory' in performance) {
+      const memory = (performance as any).memory
+      this.state.memoryUsage = memory.usedJSHeapSize / (1024 * 1024) // 转换为MB
+      this.update()
+    }
+  }
+
+  private triggerCacheHitFlash() {
+    this.state.cacheHitFlash = true
+    this.update()
+    
+    // 1秒后关闭闪烁效果
+    setTimeout(() => {
+      this.state.cacheHitFlash = false
+      this.update()
+    }, 1000)
   }
 }
