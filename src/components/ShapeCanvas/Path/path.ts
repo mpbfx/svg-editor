@@ -10,6 +10,7 @@ import { ShapeToPathConverter } from '@/utils/shapeToPath'
 interface Shape {
   id: string
   type: string
+  name?: string
   attrs: {
     d?: string
     fill?: string
@@ -40,6 +41,14 @@ export interface PathData {
   data: string // SVG path data
   locked?: boolean // ✅ 新增字段
   visible?: boolean
+  // 🔽 可选的样式扩展，供属性面板使用
+  gradientType?: 'none' | 'linear' | 'radial'
+  gradientColors?: string[]
+  shadowBlur?: number
+  shadowColor?: string
+  shadowDistance?: number
+  borderRadius?: number
+  borderStyle?: 'solid' | 'dashed' | 'dotted' | 'double'
 }
 
 // ===== 历史记录相关类型（直接使用 PathData）=====
@@ -77,7 +86,34 @@ export class Path {
   private static redoStack: any[] = []
   private static keydownBound = false
 
-  private static snapshot(shape: Konva.Shape): PathData {
+  // ✅ 新增：Shift键状态监听
+  private static isShiftPressed: boolean = false
+  private static shiftKeyBound = false
+
+  // ✅ 新增：生成正图形的方法
+  private static generateRegularShape(shapeType: string, size: number): string {
+    switch (shapeType) {
+      case 'rectangle':
+        // 生成正方形
+        return `M0 0 H${size} V${size} H0 Z`
+      case 'circle':
+        // 生成正圆（使用圆形路径）
+        const radius = size / 2
+        return `M${radius},${radius} m-${radius},0 a${radius},${radius} 0 1,0 ${size},0 a${radius},${radius} 0 1,0 -${size},0`
+      case 'line':
+        // 生成45度对角线
+        return `M0 0 L${size} ${size}`
+      case 'triangle':
+        // 生成正三角形（等边三角形）
+        const height = (size * Math.sqrt(3)) / 2
+        const halfWidth = size / 2
+        return `M${halfWidth} 0 L${size} ${height} L0 ${height} Z`
+      default:
+        return ''
+    }
+  }
+
+  private static snapshot(shape: Konva.Path): PathData {
     const scaleX = shape.scaleX()
     const scaleY = shape.scaleY()
     return {
@@ -95,6 +131,21 @@ export class Path {
       stroke: shape.stroke(),
       strokeWidth: shape.strokeWidth(),
       opacity: shape.opacity(),
+      // 扩展样式（通过自定义 attr 存储）
+      gradientType: (shape.getAttr('gradientType') as any) || 'none',
+      gradientColors: (shape.getAttr('gradientColors') as any) || undefined,
+      shadowBlur: shape.shadowBlur?.(),
+      shadowColor: shape.shadowColor?.(),
+      shadowDistance:
+        (shape.getAttr('shadowDistance') as number | undefined) ??
+        (() => {
+          const ox = typeof shape.shadowOffsetX === 'function' ? shape.shadowOffsetX() : 0
+          const oy = typeof shape.shadowOffsetY === 'function' ? shape.shadowOffsetY() : 0
+          const d = Math.max(Math.abs(ox || 0), Math.abs(oy || 0))
+          return d || undefined
+        })(),
+      borderRadius: (shape.getAttr('borderRadius') as number | undefined) ?? undefined,
+      borderStyle: (shape.getAttr('borderStyle') as any) ?? undefined,
     }
   }
 
@@ -115,8 +166,35 @@ export class Path {
       scaleY: snap.scaleY,
       rotation: snap.rotation,
     })
-    // 设置 pathOffset 属性
-    ;(shape as any).pathOffset = snap.pathOffset || 0
+    // 还原扩展样式
+    if (snap.borderStyle) {
+      shape.setAttr('borderStyle', snap.borderStyle)
+      this.applyBorderStyle(shape, snap.borderStyle)
+    }
+    if (snap.shadowBlur != null) shape.shadowBlur(snap.shadowBlur)
+    if (snap.shadowColor) shape.shadowColor(snap.shadowColor)
+    if (snap.shadowDistance != null) {
+      shape.setAttr('shadowDistance', snap.shadowDistance)
+      shape.shadowOffset({ x: snap.shadowDistance, y: snap.shadowDistance })
+    }
+    if (
+      snap.gradientType &&
+      snap.gradientType !== 'none' &&
+      snap.gradientColors &&
+      snap.gradientColors.length >= 2
+    ) {
+      shape.setAttr('gradientType', snap.gradientType)
+      shape.setAttr('gradientColors', snap.gradientColors)
+      this.applyGradient(shape, snap.gradientType, snap.gradientColors)
+    }
+    if (snap.borderRadius != null) {
+      shape.setAttr('borderRadius', snap.borderRadius)
+      // 仅当是矩形类图形时重建圆角路径
+      if (shape.id().includes('rectangle')) {
+        shape.data(this.generateRoundedRectPath(60, 52, snap.borderRadius))
+      }
+    }
+
     this.layer?.add(shape)
     this.bindEvents(shape)
     return shape
@@ -403,6 +481,22 @@ export class Path {
       })
       this.keydownBound = true
     }
+
+    // ✅ 新增：绑定Shift键状态监听（只绑定一次）
+    if (!this.shiftKeyBound) {
+      const doc = stage.container().ownerDocument || document
+      doc.addEventListener('keydown', e => {
+        if (e.key === 'Shift') {
+          this.isShiftPressed = true
+        }
+      })
+      doc.addEventListener('keyup', e => {
+        if (e.key === 'Shift') {
+          this.isShiftPressed = false
+        }
+      })
+      this.shiftKeyBound = true
+    }
   }
 
   /*
@@ -435,7 +529,7 @@ export class Path {
       const startY = pos.y
 
       const previewPath = new Konva.Path({
-        id: shape.id,
+        id: shape.id + '-' + Date.now(),
         x: startX,
         y: startY,
         data: shape.attrs.d || '',
@@ -448,7 +542,7 @@ export class Path {
         dash: [6, 4],
         scaleX: 0.1,
         scaleY: 0.1,
-        name: 'preview-path',
+        name: shape.name || 'custom-path',
       })
 
       // 设置pathOffset初始值
@@ -466,8 +560,55 @@ export class Path {
         const dx = currentPos.x - startX
         const dy = currentPos.y - startY
 
-        const scaleX = Math.abs(dx) < 1 ? 0.1 : dx / 60
-        const scaleY = Math.abs(dy) < 1 ? 0.1 : dy / 52
+        let scaleX = Math.abs(dx) < 1 ? 0.1 : dx / 60
+        let scaleY = Math.abs(dy) < 1 ? 0.1 : dy / 52
+
+        // ✅ 新增：Shift键约束逻辑
+        if (this.isShiftPressed) {
+          const shapeName = shape.name || shape.id
+
+          if (shapeName.includes('rectangle')) {
+            // 矩形：按住Shift绘制正方形，保持宽高比为1
+            const maxScale = Math.max(Math.abs(scaleX), Math.abs(scaleY))
+            scaleX = scaleX >= 0 ? maxScale : -maxScale
+            scaleY = scaleY >= 0 ? maxScale : -maxScale
+
+            // 生成正方形路径数据
+            const size = Math.max(Math.abs(dx), Math.abs(dy))
+            const squarePath = this.generateRegularShape('rectangle', size)
+            previewPath.data(squarePath)
+          } else if (shapeName.includes('circle')) {
+            // 椭圆：按住Shift绘制正圆，保持长轴和短轴相等
+            const maxScale = Math.max(Math.abs(scaleX), Math.abs(scaleY))
+            scaleX = scaleX >= 0 ? maxScale : -maxScale
+            scaleY = scaleY >= 0 ? maxScale : -maxScale
+
+            // 生成正圆路径数据
+            const size = Math.max(Math.abs(dx), Math.abs(dy))
+            const circlePath = this.generateRegularShape('circle', size)
+            previewPath.data(circlePath)
+          } else if (shapeName.includes('line')) {
+            // 横线：按住Shift自动调整为45度角
+            const maxScale = Math.max(Math.abs(scaleX), Math.abs(scaleY))
+            scaleX = scaleX >= 0 ? maxScale : -maxScale
+            scaleY = scaleY >= 0 ? maxScale : -maxScale
+
+            // 生成45度对角线路径数据
+            const size = Math.max(Math.abs(dx), Math.abs(dy))
+            const linePath = this.generateRegularShape('line', size)
+            previewPath.data(linePath)
+          } else if (shapeName.includes('triangle')) {
+            // 三角形：按住Shift绘制正三角形，保持三边相等
+            const maxScale = Math.max(Math.abs(scaleX), Math.abs(scaleY))
+            scaleX = scaleX >= 0 ? maxScale : -maxScale
+            scaleY = scaleY >= 0 ? maxScale : -maxScale
+
+            // 生成正三角形路径数据
+            const size = Math.max(Math.abs(dx), Math.abs(dy))
+            const trianglePath = this.generateRegularShape('triangle', size)
+            previewPath.data(trianglePath)
+          }
+        }
 
         previewPath.scaleX(scaleX)
         previewPath.scaleY(scaleY)
@@ -475,6 +616,37 @@ export class Path {
       }
 
       const handleMouseUp = () => {
+        // ✅ 新增：处理Shift键绘制的正图形
+        if (this.isShiftPressed) {
+          const shapeName = shape.name || shape.id
+          const currentPos = this.stage!.getPointerPosition()!
+          const dx = currentPos.x - startX
+          const dy = currentPos.y - startY
+          const size = Math.max(Math.abs(dx), Math.abs(dy))
+
+          // 根据形状类型生成正确的路径数据
+          let finalPath = ''
+          if (shapeName.includes('rectangle')) {
+            finalPath = this.generateRegularShape('rectangle', size)
+          } else if (shapeName.includes('circle')) {
+            finalPath = this.generateRegularShape('circle', size)
+          } else if (shapeName.includes('line')) {
+            finalPath = this.generateRegularShape('line', size)
+          } else if (shapeName.includes('triangle')) {
+            finalPath = this.generateRegularShape('triangle', size)
+          }
+
+          if (finalPath) {
+            // 设置正确的路径数据
+            previewPath.data(finalPath)
+            // 重置缩放为1，因为路径数据已经包含了正确的尺寸
+            previewPath.scaleX(1)
+            previewPath.scaleY(1)
+            // 调整位置，确保图形从起始点开始
+            if (dx < 0) previewPath.x(startX - size)
+            if (dy < 0) previewPath.y(startY - size)
+          }
+        }
         if (this.currentTool !== 'draw') return
         // const finalScaleX = previewPath.scaleX()
         // const finalScaleY = previewPath.scaleY()
@@ -486,7 +658,7 @@ export class Path {
           // 再次确保最终图形笔画不随缩放改变
           .strokeScaleEnabled(false)
 
-          .name('custom-path')
+          // .name('custom-path')
           .setAttr('locked', shape.locked === true) // ✅ 确保属性保留
           .setAttr('visible', shape.visible)
 
@@ -514,6 +686,14 @@ export class Path {
         this.stage!.container().style.cursor = 'default'
         document.body.style.cursor = 'default'
         this.currentTool = 'select'
+        // 同步舞台中的 Konva 节点到全局 elements（类型上此处仅占位，避免类型错误）
+        try {
+          const layer = this.stage?.children?.[1] as any
+          const kids = (layer?.children || []).filter((_: any, index: number) => index >= 9)
+          ;(allElements as any).value = kids as any
+        } catch (error) {
+          void error
+        }
 
         // 更新allElements以同步到图层面板
         if (this.stage && this.stage.children[1]) {
@@ -524,7 +704,6 @@ export class Path {
 
             // 检查节点是否为Shape类型（有fill、stroke等属性）
             const isShape = 'fill' in node && 'stroke' in node && 'strokeWidth' in node
-
             return {
               id: node.id(),
               type: node.getClassName().toLowerCase() as ElementType,
@@ -680,17 +859,31 @@ export class Path {
       stroke: (shape.stroke() as unknown as string | CanvasGradient) || '',
       strokeWidth: shape.strokeWidth(),
       opacity: shape.opacity(),
-      data: this.isKonvaPath(shape) ? (shape as Konva.Path).data() : '', // 返回 SVG path d 属性
+      data: shape.data(), // 返回 SVG path d 属性
+      // 扩展样式（通过自定义 attr 存储）
+      gradientType: (shape.getAttr('gradientType') as any) || 'none',
+      gradientColors: (shape.getAttr('gradientColors') as any) || undefined,
+      shadowBlur: shape.shadowBlur?.(),
+      shadowColor: shape.shadowColor?.(),
+      shadowDistance:
+        (shape.getAttr('shadowDistance') as number | undefined) ??
+        (() => {
+          const ox = typeof shape.shadowOffsetX === 'function' ? shape.shadowOffsetX() : 0
+          const oy = typeof shape.shadowOffsetY === 'function' ? shape.shadowOffsetY() : 0
+          const d = Math.max(Math.abs(ox || 0), Math.abs(oy || 0))
+          return d || undefined
+        })(),
+      borderRadius: (shape.getAttr('borderRadius') as number | undefined) ?? undefined,
+      borderStyle: (shape.getAttr('borderStyle') as any) ?? undefined,
     }
   }
   static updateSelectedData(updates: Partial<PathData>): boolean {
     if (!this.selectedShape) {
-      // console.warn('❌ 没有选中任何图形，无法更新')
       return false
     }
 
     const shape = this.selectedShape
-    const before = this.snapshot(shape)
+    // removed unused snapshot to satisfy eslint no-unused-vars
 
     // 执行更新（只更新传入的字段）
     if (updates.x !== undefined) shape.x(updates.x)
@@ -700,6 +893,7 @@ export class Path {
     if (updates.stroke !== undefined) shape.stroke(updates.stroke)
     if (updates.strokeWidth !== undefined) shape.strokeWidth(updates.strokeWidth)
     if (updates.opacity !== undefined) shape.opacity(updates.opacity)
+    // 名称由外部控制，不在此处更新
 
     // 特别注意：width / height 是通过 scaleX/scaleY 控制的
     // 原始 path 宽60 高52，所以我们要反推 scale
@@ -721,13 +915,63 @@ export class Path {
       ;(shape as Konva.Path).data(updates.data)
     }
     if (updates.locked !== undefined) {
-      // 调用已有方法设置锁定状态
       this.setLocked(updates.locked, shape)
     }
     if (updates.visible !== undefined) {
       shape.visible(updates.visible)
     }
 
+    // 🔽 扩展：阴影
+    if (updates.shadowBlur !== undefined) {
+      shape.shadowBlur(updates.shadowBlur)
+    }
+    if (updates.shadowColor !== undefined) {
+      shape.shadowColor(updates.shadowColor)
+      shape.shadowOpacity(1)
+    }
+    if (updates.shadowDistance !== undefined) {
+      shape.setAttr('shadowDistance', updates.shadowDistance)
+      shape.shadowOffset({ x: updates.shadowDistance, y: updates.shadowDistance })
+    }
+
+    // 🔽 扩展：边框样式
+    if (updates.borderStyle !== undefined) {
+      shape.setAttr('borderStyle', updates.borderStyle)
+      this.applyBorderStyle(shape, updates.borderStyle)
+    }
+
+    // 🔽 扩展：圆角（仅对矩形基形生效）
+    if (updates.borderRadius !== undefined) {
+      shape.setAttr('borderRadius', updates.borderRadius)
+      if (shape.id().includes('rectangle')) {
+        const nextPath = this.generateRoundedRectPath(60, 52, updates.borderRadius)
+        shape.data(nextPath)
+      }
+    }
+
+    // 🔽 扩展：渐变
+    if (updates.gradientType !== undefined) {
+      shape.setAttr('gradientType', updates.gradientType)
+      // 切换类型时，清理两种渐变配置
+      if (updates.gradientType === 'none') {
+        shape.fillLinearGradientColorStops(undefined as any)
+        shape.fillRadialGradientColorStops(undefined as any)
+      }
+    }
+    if (updates.gradientColors !== undefined) {
+      shape.setAttr('gradientColors', updates.gradientColors)
+    }
+    // 根据当前（或更新后的）类型与颜色应用渐变
+    const gType = (updates.gradientType ?? (shape.getAttr('gradientType') as any)) || 'none'
+    const gColors = (updates.gradientColors ?? (shape.getAttr('gradientColors') as any)) as
+      | string[]
+      | undefined
+    if (gType !== 'none' && gColors && gColors.length >= 2) {
+      this.applyGradient(shape, gType, gColors)
+    } else if (gType === 'none') {
+      // 回到纯色
+      shape.fill(shape.fill() || '#000000')
+    }
     // 处理pathOffset属性
     if (updates.pathOffset !== undefined) {
       const newPathOffset = updates.pathOffset
@@ -763,6 +1007,11 @@ export class Path {
     shape.getLayer()?.batchDraw()
     this.emitDataChange()
   }
+  static setName(name: string, shape: Konva.Path): void {
+    shape.name(name)
+    shape.getLayer()?.batchDraw()
+    this.emitDataChange()
+  }
 
   /**
    * 设置鼠标样式
@@ -777,33 +1026,33 @@ export class Path {
   /**
    * 停止绘制模式（供Canvas工具切换时调用）
    */
-  static stopDrawing() {
-    if (this.currentTool === 'draw' && this.stage) {
-      this.stage.container().style.cursor = 'default'
-      document.body.style.cursor = 'default'
-      this.currentTool = 'select'
-      // 移除所有绘制相关的事件监听器
-      this.stage.off('mousedown mousemove mouseup')
-    }
-  }
+  // static stopDrawing() {
+  //   if (this.currentTool === 'draw' && this.stage) {
+  //     this.stage.container().style.cursor = 'default'
+  //     document.body.style.cursor = 'default'
+  //     this.currentTool = 'select'
+  //     // 移除所有绘制相关的事件监听器
+  //     this.stage.off('mousedown mousemove mouseup')
+  //   }
+  // }
 
   /**
    * 设置锁定状态（外部调用）
    */
   // static setLocked(locked: boolean): boolean {
   //   if (!this.selectedShape) return false
-
+  //
   //   this.selectedShape.setAttr('locked', locked)
   //   this.selectedShape.draggable(!locked)
   //   this.selectedShape.opacity(locked ? 0.6 : 1)
-
+  //
   //   // 视觉反馈：可加边框或滤镜
   //   if (locked) {
   //     this.selectedShape.stroke('#999')
   //   } else {
   //     // 恢复原 stroke，这里可扩展保存原值
   //   }
-
+  //
   //   this.selectedShape.getLayer()?.batchDraw()
   //   this.emitDataChange()
   //   return true
@@ -1088,11 +1337,80 @@ export class Path {
 
     this.emitSelectionChange()
   }
+  static setSelectedPath(shape: Konva.Path | null) {
+    if (!shape || !this.transformer) return
+    this.transformer.nodes([shape])
+  }
   // ✅ 新增：获取当前工具模式
   static getCurrentTool(): string | null {
     return this.currentTool
   }
 
+  // ===== 辅助：应用边框样式 =====
+  private static applyBorderStyle(shape: Konva.Path, style: PathData['borderStyle']) {
+    switch (style) {
+      case 'dashed':
+        shape.dash([8, 4])
+        break
+      case 'dotted':
+        shape.dash([2, 4])
+        break
+      case 'double':
+        // Konva 不直接支持双线，这里保持实线，保留样式标记
+        shape.dash([])
+        break
+      default:
+        shape.dash([])
+        break
+    }
+  }
+
+  // ===== 辅助：应用渐变 =====
+  private static applyGradient(shape: Konva.Path, type: 'linear' | 'radial', colors: string[]) {
+    const c1 = colors[0]
+    const c2 = colors[1]
+    if (type === 'linear') {
+      // 基于基准宽高 60x52，水平线性渐变
+      shape.fillLinearGradientStartPoint({ x: 0, y: 0 })
+      shape.fillLinearGradientEndPoint({ x: 60, y: 0 })
+      shape.fillLinearGradientColorStops([0, c1, 1, c2])
+      // 优先使用渐变
+      shape.fillPriority('linear-gradient')
+    } else {
+      // 径向渐变，以中心为起点
+      shape.fillRadialGradientStartPoint({ x: 30, y: 26 })
+      shape.fillRadialGradientEndPoint({ x: 30, y: 26 })
+      const radius = Math.max(30, 26)
+      shape.fillRadialGradientStartRadius(0)
+      shape.fillRadialGradientEndRadius(radius)
+      shape.fillRadialGradientColorStops([0, c1, 1, c2])
+      shape.fillPriority('radial-gradient')
+    }
+  }
+
+  // ===== 辅助：生成圆角矩形 Path（基于 60x52 基准尺寸） =====
+  private static generateRoundedRectPath(
+    width: number,
+    height: number,
+    radiusInput?: number
+  ): string {
+    const maxR = Math.min(width, height) / 2
+    const r = Math.max(0, Math.min(radiusInput || 0, maxR))
+    if (r === 0) return `M0 0 H${width} V${height} H0 Z`
+    // 使用绝对命令，顺时针
+    return [
+      `M${r} 0`,
+      `H${width - r}`,
+      `A ${r} ${r} 0 0 1 ${width} ${r}`,
+      `V${height - r}`,
+      `A ${r} ${r} 0 0 1 ${width - r} ${height}`,
+      `H${r}`,
+      `A ${r} ${r} 0 0 1 0 ${height - r}`,
+      `V${r}`,
+      `A ${r} ${r} 0 0 1 ${r} 0`,
+      'Z',
+    ].join(' ')
+  }
   /**
    * 提交偏移：将偏移图形转换为新的原图形
    */

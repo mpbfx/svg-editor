@@ -67,7 +67,6 @@ export default class Layout extends (Component as any) {
     if (!elements || elements.length === 0) {
       return []
     }
-
     // 按图层ID分组
     const layerGroups = new Map<string, any[]>()
 
@@ -81,7 +80,6 @@ export default class Layout extends (Component as any) {
 
     // 转换为Layer格式
     const layers: any[] = []
-
     layerGroups.forEach((groupElements, layerId) => {
       const layerElements = groupElements.map(element => ({
         attrs: {
@@ -104,7 +102,6 @@ export default class Layout extends (Component as any) {
 
       layers.push(...layerElements)
     })
-
     return layers
   }
 
@@ -182,18 +179,22 @@ export default class Layout extends (Component as any) {
             </div>
             {/* 面板内容 */}
             <div style="flex: 1; overflow: hidden;">
-              {this.state.activePanel === 'properties' && (
-                <property-panel
-                  onGroup-selected={() => this.canvasRef.current?.groupSelected()}
-                  onUngroup={() => this.canvasRef.current?.ungroup()}
-                ></property-panel>
-              )}
+              {this.state.activePanel === 'properties' && <property-panel></property-panel>}
               {this.state.activePanel === 'import-export' && (
                 <import-export-panel></import-export-panel>
               )}
               {this.state.activePanel === 'boolean-ops' && <boolean-ops-panel></boolean-ops-panel>}
               {this.state.activePanel === 'layer' && (
                 <layer-panel
+                  // layers={allElements.value}
+                  onGroup-selected={() => this.canvasRef.current?.groupSelected()}
+                  onUngroup={() => this.canvasRef.current?.ungroup()}
+                  onLayerSelect={layer => this.canvasRef.current?.setSelectedPath(layer)}
+                  onMoveUp={layer => this.canvasRef.current?.moveUp(layer)}
+                  onMoveDown={layer => this.canvasRef.current?.moveDown(layer)}
+                  onMoveToBottom={layer => this.canvasRef.current?.moveToBottom(layer)}
+                  onMoveToTop={layer => this.canvasRef.current?.moveToTop(layer)}
+                  onUpdateLayer={() => this.canvasRef.current?.undateLayer()}
                   layers={this.convertElementsToLayers(allElements.value)}
                   onLayerSelect={this.handleLayerSelect}
                   onLayerToggleVisibility={this.handleLayerToggleVisibility}

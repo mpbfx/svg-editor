@@ -987,7 +987,6 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
   handleKonvaMouseDown = (e: Konva.KonvaEventObject<MouseEvent>) => {
     if (!this.stage) return
-
     // 如果是文本工具，创建文本
     if (this.state.currentTool === 'text') {
       const pos = this.stage.getPointerPosition()
@@ -1055,30 +1054,19 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         layerId: 'default-layer',
         locked: false,
         visible: true,
+        children: node.children,
       }
     })
   }
 
   groupSelected() {
     this.group.groupSelected(this.transformer.nodes())
-    if (this.stage && this.stage.children[1]) {
-      const konvaNodes = this.stage.children[1].children.filter((child, index) => index >= 8)
-      // 只有当有节点时才更新allElements，避免覆盖钢笔工具的更新
-      if (konvaNodes.length > 0) {
-        allElements.value = this.convertKonvaNodesToElementData(konvaNodes)
-
-        // 触发图层面板更新
-        const layerPanelUpdateEvent = new CustomEvent('layer-panel-update', {
-          detail: { elements: allElements.value },
-        })
-        document.dispatchEvent(layerPanelUpdateEvent)
-      }
-    }
+    this.undateLayer()
   }
   ungroup() {
     this.group.ungroup(this.transformer.nodes())
     if (this.stage && this.stage.children[1]) {
-      const konvaNodes = this.stage.children[1].children.filter((child, index) => index >= 8)
+      const konvaNodes = this.stage.children[1].children.filter((child, index) => index >= 9)
       // 只有当有节点时才更新allElements，避免覆盖钢笔工具的更新
       if (konvaNodes.length > 0) {
         allElements.value = this.convertKonvaNodesToElementData(konvaNodes)
@@ -1091,6 +1079,42 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       }
     }
   }
+  setSelectedPath(shape: Konva.Path | null) {
+    Path.setSelectedPath(shape)
+  }
+  moveUp() {
+    this.transformer?.nodes()[0].moveUp()
+    this.undateLayer()
+  }
+  moveDown() {
+    this.transformer?.nodes()[0].moveDown()
+    this.undateLayer()
+  }
+  moveToBottom() {
+    this.transformer?.nodes()[0].setZIndex(9)
+    this.undateLayer()
+  }
+  moveToTop() {
+    this.transformer?.nodes()[0].moveToTop()
+    this.undateLayer()
+  }
+  undateLayer() {
+    // allElements.value = this.stage.children[1].children.filter((child, index) => index >= 9)
+    if (this.stage && this.stage.children[1]) {
+      const konvaNodes = this.stage.children[1].children.filter((child, index) => index >= 9)
+      // 只有当有节点时才更新allElements，避免覆盖钢笔工具的更新
+      if (konvaNodes.length > 0) {
+        allElements.value = this.convertKonvaNodesToElementData(konvaNodes)
+
+        // 触发图层面板更新
+        const layerPanelUpdateEvent = new CustomEvent('layer-panel-update', {
+          detail: { elements: allElements.value },
+        })
+        document.dispatchEvent(layerPanelUpdateEvent)
+      }
+    }
+  }
+
   /**
    * 约束变换：最小尺寸限制和Shift键保持比例
    */

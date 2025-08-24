@@ -1392,14 +1392,13 @@ export default class PenTool extends Component<PenToolProps> {
         // 更新allElements以同步到图层面板
         const { allElements } = await import('@/store/shapesState')
         if (this.stage && this.stage.children[1]) {
-          const konvaNodes = this.stage.children[1].children.filter((child, index) => index >= 8)
+          const konvaNodes = this.stage.children[1].children.filter((child, index) => index >= 9)
           const elementDataArray = konvaNodes.map(node => {
             const scaleX = node.scaleX()
             const scaleY = node.scaleY()
 
             // 检查节点是否为Shape类型（有fill、stroke等属性）
             const isShape = 'fill' in node && 'stroke' in node && 'strokeWidth' in node
-
             return {
               id: node.id(),
               type: node.getClassName().toLowerCase(),

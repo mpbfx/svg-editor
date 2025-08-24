@@ -1,5 +1,8 @@
+import Konva from 'konva'
 import { tag, Component } from 'omi'
 
+import Path from '@/components/ShapeCanvas/Path/path'
+import { allElements } from '@/store'
 interface LayerAttrs {
   id?: string
   x?: number
@@ -278,62 +281,92 @@ export default class TreeLayers extends Component<TreeLayersProps> {
   selectedLayerId = ''
   expandedLayers: Set<string> = new Set()
 
-  // 获取图层图标
-  // getLayerIcon(className: string) {
-  //   const icons = {
-  //     Group: (
-  //       <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
-  //         <path
-  //           stroke-linecap="round"
-  //           stroke-linejoin="round"
-  //           stroke-width="2"
-  //           d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"
-  //         />
-  //       </svg>
-  //     ),
-  //     Path: (
-  //       <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
-  //         <path
-  //           stroke-linecap="round"
-  //           stroke-linejoin="round"
-  //           stroke-width="2"
-  //           d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"
-  //         />
-  //       </svg>
-  //     ),
-  //     Rect: (
-  //       <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
-  //         <rect x="3" y="3" width="18" height="18" rx="2" ry="2" stroke-width="2" />
-  //       </svg>
-  //     ),
-  //     Circle: (
-  //       <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
-  //         <circle cx="12" cy="12" r="9" stroke-width="2" />
-  //       </svg>
-  //     ),
-  //     Text: (
-  //       <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
-  //         <path
-  //           stroke-linecap="round"
-  //           stroke-linejoin="round"
-  //           stroke-width="2"
-  //           d="M4 6h16M4 12h8m-8 6h16"
-  //         />
-  //       </svg>
-  //     ),
-  //   }
+  private renderTextButton(layerId: string, layerName: string) {
+    return (
+      <div>
+        <div class="layers-header">
+          <h3 class="layers-title">测试按钮</h3>
+        </div>
+        <button onClick={() => this.fire('group-selected')}>组合为group</button>
+        <button onClick={() => this.fire('ungroup')}>解组</button>
+        <div class="layers-search">
+          <input
+            type="text"
+            placeholder="搜索图层"
+            value={this.searchQuery}
+            onInput={e => (this.searchQuery = e.target.value)}
+            onKeyDown={e => {
+              if (e.key === 'Enter') {
+                console.log('this.searchQuery', this.searchQuery)
+              } else if (e.key === 'Escape') {
+                this.searchQuery = ''
+              }
+            }}
+            onClick={e => e.stopPropagation()}
+          />
+          <button
+            onClick={e => {
+              e.stopPropagation()
+              this.getFilteredLayers()
+            }}
+          >
+            搜索
+          </button>
+          <button onClick={() => this.fire('moveUp')}>上移一层</button>
+          <button onClick={() => this.fire('moveDown')}>下移一层</button>
+          <button onClick={() => this.fire('moveToTop')}>移动到最前</button>
+          <button onClick={() => this.fire('moveToBottom')}>移动到最后</button>
+        </div>
+      </div>
+    )
+  }
 
-  //   // 默认返回 Rect 图标（可改为根据 className 动态返回）
-  //   return icons[className] || icons.Rect
-  // }
+  // 搜索关键词
+  private searchQuery = ''
 
+  // 过滤后的图层列表（可缓存）
+  getFilteredLayers() {
+    const query = this.searchQuery.trim().toLowerCase()
+
+    this.fire('updateLayer')
+    allElements.value = allElements.value.filter(item => {
+      // 假设 item 是 Konva Layer 或类似对象，有 attrs.name, attrs.id 等
+      const name = item.attrs?.name?.toLowerCase() || ''
+      // const id = item.attrs?.id?.toLowerCase() || ''
+      // const className = item.className?.toLowerCase() || ''
+
+      return name.includes(query)
+    })
+    // // 递归过滤图层（包括嵌套结构）
+    // const filterLayers = layers => {
+    //   return layers.filter(layer => {
+    //     const matches = layer.attrs.name?.toLowerCase().includes(query)
+
+    //     // 如果当前图层匹配，直接保留
+    //     if (matches) return true
+
+    //     // 否则检查是否有子图层匹配
+    //     if (layer.children) {
+    //       const filteredChildren = filterLayers(
+    //         layer.children.filter(c => c.attrs?.id !== 'hit-rect')
+    //       )
+    //       // 如果有子项匹配，则也显示该父级（用于展开上下文）
+    //       if (filteredChildren.length > 0) {
+    //         // 可选：自动展开匹配的父级
+    //         this.expandedLayers.add(layer.attrs.id || layer._id)
+    //         return true
+    //       }
+    //     }
+
+    //     return false
+    //   })
+    // }
+
+    // return filterLayers(layers)
+  }
   // 获取图层显示名称
-  getLayerName(layer: Layer) {
-    if (
-      layer.attrs.name &&
-      layer.attrs.name !== 'custom-path' &&
-      layer.attrs.name !== 'group-item'
-    ) {
+  getLayerName(layer: Konva.Layer) {
+    if (layer.attrs.name) {
       return layer.attrs.name
     }
     if (layer.attrs.id) {
@@ -343,7 +376,7 @@ export default class TreeLayers extends Component<TreeLayersProps> {
   }
 
   // 获取图层ID
-  getLayerId(layer: Layer, index: number) {
+  getLayerId(layer: Konva.Layer, index: number) {
     return layer.attrs.id || `${layer.className}-${index}`
   }
 
@@ -358,9 +391,10 @@ export default class TreeLayers extends Component<TreeLayersProps> {
   }
 
   // 选择图层
-  selectLayer = (layerId: string) => {
+  selectLayer = (layerId: string, layer: Konva.Layer) => {
     this.selectedLayerId = layerId
-    this.props.onLayerSelect?.(layerId)
+    // this.props.onLayerSelect?.(layerId)
+    this.fire('layer-select', layer)
     this.update()
   }
 
@@ -423,8 +457,100 @@ export default class TreeLayers extends Component<TreeLayersProps> {
     this.update()
   }
 
+  // 清除拖拽样式
+  clearDragOverStyles() {
+    const els = document.querySelectorAll('.layer-item.drag-over, .layer-item.dragging')
+    els.forEach(el => el.classList.remove('drag-over', 'dragging'))
+  }
+
+  // 判断是否为后代节点（防止循环嵌套）
+  isDescendant(parent: Konva.Node, child: Konva.Node): boolean {
+    let p = child.getParent()
+    while (p) {
+      if (p === parent) return true
+      p = p.getParent()
+    }
+    return false
+  }
+
+  // 处理拖拽开始事件
+  handleDragStart(e: DragEvent, node: Konva.Node, uniqueId: string | number) {
+    if (node.attrs.locked) {
+      e.preventDefault()
+      return
+    }
+
+    this.draggingInfo = { node, uniqueId }
+
+    // 设置拖拽效果
+    e.dataTransfer!.effectAllowed = 'move'
+    e.dataTransfer!.setData('text/plain', String(uniqueId))
+
+    // 添加样式
+    const target = e.target as HTMLElement
+    target.classList.add('dragging')
+  }
+
+  // 处理拖拽经过事件
+  handleDragOver(e: DragEvent) {
+    e.preventDefault()
+    e.dataTransfer!.dropEffect = 'move'
+
+    const target = e.target as HTMLElement
+    if (target.classList.contains('layer-item')) {
+      this.clearDragOverStyles()
+      target.classList.add('drag-over')
+      this.dragOverTarget = target
+    }
+  }
+
+  // 处理放置事件
+  handleDrop(e: DragEvent, targetLayer: Konva.Node, targetUniqueId: string | number) {
+    e.preventDefault()
+    this.clearDragOverStyles()
+
+    if (!this.draggingInfo) return
+    const { node: draggedNode } = this.draggingInfo
+
+    // 防止拖到自己或后代
+    if (draggedNode === targetLayer || this.isDescendant(draggedNode, targetLayer)) {
+      return
+    }
+
+    // 判断是插入前面还是后面（通过鼠标位置）
+    const rect = (e.target as HTMLElement).getBoundingClientRect()
+    const isDropOnTopHalf = e.clientY - rect.top < rect.height / 2
+
+    // 核心：Konva 层级操作
+
+    // 情况 1：目标是 Group，且用户拖到下半部分 → 视为“放入 Group”
+    if (targetLayer.getClassName() === 'Group' && !isDropOnTopHalf) {
+      targetLayer.add(draggedNode)
+      draggedNode.moveToTop() // 放入 Group 内最上层
+    }
+    // 情况 2：普通插入（同级）
+    else {
+      const parent = targetLayer.getParent()
+      if (!parent) return
+
+      const targetIndex = targetLayer.index
+      const insertIndex = isDropOnTopHalf ? targetIndex : targetIndex + 1
+
+      // 使用 Konva API 移动节点
+      draggedNode.setZIndex(insertIndex)
+    }
+
+    // 更新 UI
+    this.update() // 重新渲染图层面板
+
+    // 通知外部（可选）
+    this.fire('updateLayer')
+
+    this.props.onLayersChange?.(this.props.layers)
+  }
+
   // 渲染可见性按钮
-  renderVisibilityButton(layer: Layer, layerId: string) {
+  renderVisibilityButton(layer: Konva.Layer, layerId: string) {
     const isVisible = layer.attrs.visible !== false
     return (
       <button
@@ -465,7 +591,7 @@ export default class TreeLayers extends Component<TreeLayersProps> {
   }
 
   // 渲染锁定按钮
-  renderLockButton(layer: Layer, layerId: string) {
+  renderLockButton(layer: Konva.Layer, layerId: string) {
     const isLocked = layer.attrs.locked || false
     return (
       <button
@@ -500,11 +626,10 @@ export default class TreeLayers extends Component<TreeLayersProps> {
   }
 
   // 渲染图层项
-  renderLayerItem(layer: Layer, depth = 0, index = 0): any {
+  renderLayerItem(layer: Konva.Layer, depth = 0, index = 0): any {
     const hasChildren = layer.children && layer.children.length > 0
     const layerId = this.getLayerId(layer, index)
     const layerName = this.getLayerName(layer)
-    // const icon = this.getLayerIcon(layer.className)
     const isSelected = this.selectedLayerId === layerId
     const isExpanded = this.expandedLayers.has(layerId)
     const isLocked = layer.attrs.locked || false
@@ -517,8 +642,17 @@ export default class TreeLayers extends Component<TreeLayersProps> {
     if (isLocked) itemClass += ' locked'
     if (!isVisible) itemClass += ' hidden'
 
+    const uniqueId = layer.attrs.id || layer._id
+
     const layerElement = (
-      <div class={itemClass} onClick={() => this.selectLayer(layerId)}>
+      <div
+        class={itemClass}
+        draggable={!isLocked}
+        onDragStart={e => this.handleDragStart(e, layer, uniqueId)}
+        onDragOver={e => this.handleDragOver(e)}
+        onDrop={e => this.handleDrop(e, layer, uniqueId)}
+        onClick={() => this.selectLayer(layerId, layer)}
+      >
         <div class="layer-content">
           {hasChildren ? (
             <button
@@ -545,13 +679,68 @@ export default class TreeLayers extends Component<TreeLayersProps> {
           ) : (
             <div class="expand-placeholder" />
           )}
-          <span class={`layer-name ${layer.className === 'Group' ? 'group' : ''}`}>
-            {layerName}
-            {layer.className === 'Group' ? (
-              <span class="layer-count">({layer.children?.length || 0})</span>
-            ) : null}
+
+          {/* 双击可编辑的 layer-name */}
+          <span
+            class={`layer-name ${layer.className === 'Group' ? 'group' : ''}`}
+            onDblClick={e => {
+              e.stopPropagation() // 阻止触发外层 click
+              this.editingLayerId = layerId
+              this.editingLayerName = layerName
+              this.update() // 触发视图更新
+            }}
+          >
+            {this.editingLayerId === layerId ? (
+              // 编辑模式：显示输入框
+              <input
+                type="text"
+                value={this.editingLayerName}
+                onInput={e => {
+                  this.editingLayerName = e.target.value
+                }}
+                onBlur={e => {
+                  const newName = e.target.value.trim() || layerName
+                  this.updateLayerName(layer, newName) // 保存
+                }}
+                onKeyDown={e => {
+                  if (e.key === 'Enter') {
+                    const newName = e.target.value.trim() || layerName
+                    this.updateLayerName(layer, newName)
+                  } else if (e.key === 'Escape') {
+                    this.editingLayerId = null // 取消编辑
+                    this.update()
+                  }
+                }}
+                onClick={e => e.stopPropagation()}
+                style={{
+                  width: '100%',
+                  padding: '2px 4px',
+                  fontSize: 'inherit',
+                  border: '1px solid #007cba',
+                  outline: 'none',
+                  boxSizing: 'border-box',
+                }}
+                ref={el => {
+                  if (el && this.editingLayerId === layerId) {
+                    setTimeout(() => {
+                      el.focus()
+                      el.select()
+                    }, 0)
+                  }
+                }}
+              />
+            ) : (
+              // 正常显示模式
+              <span>
+                {layerName}
+                {layer.className === 'Group' ? (
+                  <span class="layer-count">({layer.children?.length || 0})</span>
+                ) : null}
+              </span>
+            )}
           </span>
         </div>
+
         <div class="layer-controls">
           {this.renderVisibilityButton(layer, layerId)}
           {this.renderLockButton(layer, layerId)}
@@ -564,7 +753,7 @@ export default class TreeLayers extends Component<TreeLayersProps> {
     // 添加子元素容器
     if (hasChildren) {
       const childrenElements = layer
-        .children!.filter(child => child.attrs?.id !== 'hit-rect') // 👈 过滤掉 id 为 'hit-rect' 的子图层
+        .children!.filter(child => child.attrs?.id !== 'hit-rect')
         .flatMap((child, childIndex) => this.renderLayerItem(child, depth + 1, childIndex))
 
       elements.push(
@@ -577,10 +766,12 @@ export default class TreeLayers extends Component<TreeLayersProps> {
 
   render() {
     const layers = this.props.layers || []
+    console.log(layers)
 
     return (
       <div class="layers-container">
         {/* Header */}
+        {this.renderTextButton()}
         <div class="layers-header">
           <h2 class="layers-title">Layers</h2>
           <button class="menu-button">
@@ -600,5 +791,23 @@ export default class TreeLayers extends Component<TreeLayersProps> {
         </div>
       </div>
     )
+  }
+
+  // 初始化（可选）
+  installed() {
+    this.editingLayerId = null
+    this.editingLayerName = ''
+  }
+
+  // 更新图层名称的方法
+  updateLayerName(layer: Konva.Layer, newName: string) {
+    Path.setName(newName, layer)
+    // 结束编辑状态
+    this.editingLayerId = null
+    this.update() // 重新渲染
+  }
+
+  moveUp(layer: Konva.Layer) {
+    layer.moveUp()
   }
 }

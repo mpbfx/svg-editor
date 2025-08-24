@@ -98,6 +98,7 @@ export default class Group {
     })
     this.transformer.nodes(nodesToSelect)
     this.cleanup()
+    console.log(this.stage)
   }
   /**
    * 将传入的节点数组组合成一个可拖拽的 Group
