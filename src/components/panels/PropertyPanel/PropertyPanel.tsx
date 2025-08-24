@@ -227,7 +227,7 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
               <label class="property-label">对称模式</label>
               <select
                 class="property-input"
-                value={s?.handlesSymmetryMode ?? 'full'}
+                value={s?.handlesSymmetryMode ?? 'independent'}
                 onchange={(e: Event) => {
                   const v = (e.target as HTMLSelectElement).value
                   if (s?.selectedPointIndex != null) {

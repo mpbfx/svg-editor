@@ -5,6 +5,7 @@
  */
 import Konva from 'konva'
 
+import { computeFirstControl, findBezierParameterForPoint } from './pen-geometry'
 import {
   generateSVGPathFromPoints,
   buildSegmentPathData,
@@ -66,6 +67,7 @@ export interface SegmentClickInfo {
   x: number
   y: number
   t?: number
+  modifiers?: ModifierKeys
 }
 
 // 常量配置
@@ -130,7 +132,7 @@ export function initializeShapes(layer: Konva.Layer, style: PenViewStyle): PenVi
     stroke: '#ffffff',
     strokeWidth: 2,
     visible: false,
-    listening: false,
+    listening: true,
     opacity: 0.8,
     // 添加鼠标悬浮效果
     shadowColor: '#4A90E2',
@@ -337,6 +339,22 @@ export function rebuildSegmentHitShapes(args: {
   // 只绑定一次 group 级别的 mouseleave，用于在离开整个命中区域时清理
   shapes.segmentHitGroup.off('mouseleave')
   shapes.segmentHitGroup.on('mouseleave', () => {
+    // 当指针从段命中区域移动到预览中点时，不要清理悬浮状态，避免闪烁
+    if (stage && shapes.hoverPreviewPointShape.visible()) {
+      const pointer = stage.getPointerPosition()
+      if (pointer) {
+        const absPos = shapes.hoverPreviewPointShape.getAbsolutePosition()
+        const absScale = shapes.hoverPreviewPointShape.getAbsoluteScale?.()
+        const radius = shapes.hoverPreviewPointShape.radius()
+        const effectiveRadius = radius * Math.max(absScale?.x || 1, absScale?.y || 1) + 3
+        const dx = pointer.x - absPos.x
+        const dy = pointer.y - absPos.y
+        if (dx * dx + dy * dy <= effectiveRadius * effectiveRadius) {
+          stage.container()!.style.cursor = 'pointer'
+          return
+        }
+      }
+    }
     if (stage) stage.container()!.style.cursor = 'crosshair'
     clearPathHover()
   })
@@ -390,23 +408,64 @@ export function rebuildSegmentHitShapes(args: {
     }
 
     segShape.on('mouseenter', onHover)
-    segShape.on('mousemove', onHover)
 
-    // 点击段中点插入点
-    segShape.on('click', () => {
+    // 按下段开始拖拽（等价为两端点一起移动）
+    const onMouseDown = (e: Konva.KonvaEventObject<MouseEvent | TouchEvent>) => {
+      e.cancelBubble = true
       const isClosing = segmentIndex === points.length - 1 && closed && points.length > 2
       const start = points[segmentIndex]
       const end = isClosing ? points[0] : points[segmentIndex + 1]
-      const mid = calculateSegmentMidPoint(start, end, isClosing)
+
+      // 计算指针在图层坐标中的位置
+      const layer = shapes.segmentHitGroup.getLayer?.()
+      const stagePos = stage?.getPointerPosition()
+      const local =
+        stagePos && layer ? layer.getAbsoluteTransform().copy().invert().point(stagePos) : stagePos
+
+      // 计算靠近指针的参数 t 与坐标
+      let t = 0.5
+      let clickX = (start.x + end.x) / 2
+      let clickY = (start.y + end.y) / 2
+      if (local) {
+        clickX = local.x
+        clickY = local.y
+        const isBezier = !!(start.cp2 || end.cp1)
+        if (isBezier) {
+          const c1 = computeFirstControl(start, end)
+          const c2 = end.cp1 ? { x: end.cp1.x, y: end.cp1.y } : { x: end.x, y: end.y }
+          t = findBezierParameterForPoint(local.x, local.y, start, c1, c2, end)
+        } else {
+          const dx = end.x - start.x
+          const dy = end.y - start.y
+          const len2 = dx * dx + dy * dy || 1
+          t = Math.max(0, Math.min(1, ((local.x - start.x) * dx + (local.y - start.y) * dy) / len2))
+        }
+      } else {
+        const mid = calculateSegmentMidPoint(start, end, isClosing)
+        clickX = mid.x
+        clickY = mid.y
+        t = mid.t ?? 0.5
+      }
 
       onSegmentClick({
         pathIndex,
         segmentIndex,
-        x: mid.x,
-        y: mid.y,
-        t: mid.t,
+        x: clickX,
+        y: clickY,
+        t,
+        modifiers: {
+          shift: !!(e.evt as MouseEvent | (TouchEvent & { shiftKey?: boolean })).shiftKey,
+          alt: !!(e.evt as MouseEvent | (TouchEvent & { altKey?: boolean })).altKey,
+          cmd: !!(
+            (e.evt as MouseEvent | (TouchEvent & { metaKey?: boolean; ctrlKey?: boolean }))
+              .metaKey ||
+            (e.evt as MouseEvent | (TouchEvent & { metaKey?: boolean; ctrlKey?: boolean })).ctrlKey
+          ),
+        },
       })
-    })
+    }
+    segShape.on('mousedown', onMouseDown)
+    segShape.on('touchstart', onMouseDown)
 
     shapes.segmentHitGroup.add(segShape)
   }
@@ -416,6 +475,8 @@ export function rebuildSegmentHitShapes(args: {
     const cp = completedPaths[p]
     const pts = cp.points
     for (let s = 0; s < pts.length - 1; s++) {
+      // 跳过跨子路径段：当下一点为 'M' 时不生成段命中形状
+      if (pts[s + 1]?.type === 'M') continue
       addShapeForSegment(pts, cp.closed, p, s)
     }
     if (cp.closed && pts.length > 2) {
@@ -426,6 +487,7 @@ export function rebuildSegmentHitShapes(args: {
   // 为当前编辑路径创建段命中
   if (currentPoints.length > 1) {
     for (let s = 0; s < currentPoints.length - 1; s++) {
+      if (currentPoints[s + 1]?.type === 'M') continue
       addShapeForSegment(currentPoints, pathClosed, -1, s)
     }
     if (pathClosed && currentPoints.length > 2) {
@@ -550,81 +612,89 @@ export function createControlVisualization(
     modifierKeys: ModifierKeys
   ) => void
 ): void {
-  if (!point.cp1 || !point.cp2) return
+  if (!point.cp1 && !point.cp2) return
 
-  // 控制线1
-  const line1 = new Konva.Line({
-    points: [point.x, point.y, point.cp1.x, point.cp1.y],
-    stroke: '#94a3b8',
-    strokeWidth: 1,
-    dash: [3, 3],
-    listening: false,
-  })
-  shapes.controlGripsGroup.add(line1)
+  // 控制线1（若存在）
+  if (point.cp1) {
+    const line1 = new Konva.Line({
+      points: [point.x, point.y, point.cp1.x, point.cp1.y],
+      stroke: '#94a3b8',
+      strokeWidth: 1,
+      dash: [3, 3],
+      listening: false,
+    })
+    shapes.controlGripsGroup.add(line1)
+  }
 
-  // 控制线2
-  const line2 = new Konva.Line({
-    points: [point.x, point.y, point.cp2.x, point.cp2.y],
-    stroke: '#94a3b8',
-    strokeWidth: 1,
-    dash: [3, 3],
-    listening: false,
-  })
-  shapes.controlGripsGroup.add(line2)
+  // 控制线2（若存在）
+  if (point.cp2) {
+    const line2 = new Konva.Line({
+      points: [point.x, point.y, point.cp2.x, point.cp2.y],
+      stroke: '#94a3b8',
+      strokeWidth: 1,
+      dash: [3, 3],
+      listening: false,
+    })
+    shapes.controlGripsGroup.add(line2)
+  }
 
   // 控制点1
-  const cp1 = new Konva.Circle({
-    x: point.cp1.x,
-    y: point.cp1.y,
-    radius: CONTROL_RADIUS,
-    fill: '#ef4444',
-    stroke: '#ffffff',
-    strokeWidth: 1,
-    draggable: interactive,
-    listening: interactive,
-  })
-
-  if (interactive) {
-    cp1.on('dragmove', evt => {
-      const pos = cp1.position()
-      // 从 Konva 事件中获取修饰键状态
-      const modifierKeys: ModifierKeys = {
-        shift: evt.evt?.shiftKey || false,
-        alt: evt.evt?.altKey || false,
-        cmd: evt.evt?.metaKey || evt.evt?.ctrlKey || false,
-      }
-      onControlDragMove(index, 'cp1', pos, handlesSymmetryMode, modifierKeys)
+  if (point.cp1) {
+    const cp1 = new Konva.Circle({
+      x: point.cp1.x,
+      y: point.cp1.y,
+      radius: CONTROL_RADIUS,
+      fill: '#ef4444',
+      stroke: '#ffffff',
+      strokeWidth: 1,
+      draggable: interactive,
+      listening: interactive,
     })
-  }
 
-  shapes.controlGripsGroup.add(cp1)
+    if (interactive) {
+      cp1.on('dragmove', evt => {
+        const pos = cp1.position()
+        // 从 Konva 事件中获取修饰键状态
+        const modifierKeys: ModifierKeys = {
+          shift: evt.evt?.shiftKey || false,
+          alt: evt.evt?.altKey || false,
+          cmd: evt.evt?.metaKey || evt.evt?.ctrlKey || false,
+        }
+        onControlDragMove(index, 'cp1', pos, handlesSymmetryMode, modifierKeys)
+      })
+    }
+
+    shapes.controlGripsGroup.add(cp1)
+  }
 
   // 控制点2
-  const cp2 = new Konva.Circle({
-    x: point.cp2.x,
-    y: point.cp2.y,
-    radius: CONTROL_RADIUS,
-    fill: '#3b82f6',
-    stroke: '#ffffff',
-    strokeWidth: 1,
-    draggable: interactive,
-    listening: interactive,
-  })
-
-  if (interactive) {
-    cp2.on('dragmove', evt => {
-      const pos = cp2.position()
-      // 从 Konva 事件中获取修饰键状态
-      const modifierKeys: ModifierKeys = {
-        shift: evt.evt?.shiftKey || false,
-        alt: evt.evt?.altKey || false,
-        cmd: evt.evt?.metaKey || evt.evt?.ctrlKey || false,
-      }
-      onControlDragMove(index, 'cp2', pos, handlesSymmetryMode, modifierKeys)
+  if (point.cp2) {
+    const cp2 = new Konva.Circle({
+      x: point.cp2.x,
+      y: point.cp2.y,
+      radius: CONTROL_RADIUS,
+      fill: '#3b82f6',
+      stroke: '#ffffff',
+      strokeWidth: 1,
+      draggable: interactive,
+      listening: interactive,
     })
-  }
 
-  shapes.controlGripsGroup.add(cp2)
+    if (interactive) {
+      cp2.on('dragmove', evt => {
+        const pos = cp2.position()
+        // 从 Konva 事件中获取修饰键状态
+        const modifierKeys: ModifierKeys = {
+          shift: evt.evt?.shiftKey || false,
+          alt: evt.evt?.altKey || false,
+          cmd: evt.evt?.metaKey || evt.evt?.ctrlKey || false,
+        }
+        onControlDragMove(index, 'cp2', pos, handlesSymmetryMode, modifierKeys)
+      })
+    }
+
+    shapes.controlGripsGroup.add(cp2)
+  }
 }
 
 /** 统一调度绘制请求到下一帧 */

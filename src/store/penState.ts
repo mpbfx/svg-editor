@@ -9,7 +9,7 @@ import type {
   HoveredPathIndex,
   DashPreset,
   HandlesSymmetryMode,
-} from '@/components/Toolbar/PenTool/Pen/types'
+} from '@/components/toolbar/PenTool/Pen/types'
 
 export const penPathPoints = signal<PathPoint[]>([])
 export const penCompletedPaths = signal<CompletedPath[]>([])
@@ -20,7 +20,7 @@ export const penIsDrawing = signal<boolean>(false)
 export const penPathClosed = signal<boolean>(false)
 export const penPreviewPoint = signal<{ x: number; y: number } | null>(null)
 
-export const penHandlesSymmetryMode = signal<HandlesSymmetryMode>('full')
+export const penHandlesSymmetryMode = signal<HandlesSymmetryMode>('independent')
 export const penHoveredPathIndex = signal<HoveredPathIndex | null>(null)
 export const penHoverPreviewPoint = signal<HoverPreviewPoint | null>(null)
 

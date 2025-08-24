@@ -469,6 +469,7 @@ export default class PenTool extends Component<PenToolProps> {
       dashArray: this.dashArray.value,
     }
     this.shapes = initializeShapes(layer, style)
+    this.bindHoverPreviewPointClick()
 
     // 现在可以安全地绑定键盘事件了（shapes已初始化）
     this.unbindKeyboard = bindKeyboardEvents(this.createContext())
@@ -754,6 +755,97 @@ export default class PenTool extends Component<PenToolProps> {
     this.requestDraw()
   }
 
+  // 预览点点击：在中点添加点
+  private bindHoverPreviewPointClick() {
+    if (!this.shapes) return
+    // 确保不重复绑定
+    this.shapes.hoverPreviewPointShape.off('mousedown click touchstart')
+    const handler = (e: Konva.KonvaEventObject<MouseEvent | TouchEvent>) => {
+      e.cancelBubble = true
+      e.evt?.preventDefault?.()
+      if (!this.hoverPreviewPoint.value) return
+      // 仅在编辑模式下生效
+      if (this.mode.value !== 'edit') return
+      this.addPointAtPosition(this.hoverPreviewPoint.value)
+    }
+    this.shapes.hoverPreviewPointShape.on('mousedown', handler)
+    this.shapes.hoverPreviewPointShape.on('touchstart', handler)
+    this.shapes.hoverPreviewPointShape.on('click', handler)
+  }
+
+  // 段拖拽开始
+  private startSegmentDrag(info: {
+    pathIndex: number
+    segmentIndex: number
+    x: number
+    y: number
+  }) {
+    // 若来自已完成路径，将其切换为当前编辑路径
+    if (info.pathIndex >= 0) {
+      const cps = [...this.completedPaths.value]
+      const target = cps[info.pathIndex]
+      if (target) {
+        this.mode.value = 'edit'
+        this.pathPoints.value = [...target.points]
+        // 保持闭合状态
+        this.pathClosed.value = target.closed
+        // 从已完成集合移除该路径
+        cps.splice(info.pathIndex, 1)
+        this.completedPaths.value = cps
+      }
+    }
+
+    // 以当前指针在图层坐标中的位置作为拖拽起点，避免首次“跳动”
+    let startPos = { x: info.x, y: info.y }
+    const stagePos = this.stage?.getPointerPosition()
+    if (stagePos && this.layer) {
+      const local = this.layer.getAbsoluteTransform().copy().invert().point(stagePos)
+      startPos = { x: local.x, y: local.y }
+    }
+
+    this.dragState.value = {
+      mode: 'segment',
+      pathIndex: info.pathIndex,
+      segmentIndex: info.segmentIndex,
+      startPos,
+    }
+  }
+
+  private startBendDrag(info: {
+    pathIndex: number
+    segmentIndex: number
+    x: number
+    y: number
+    t?: number
+  }) {
+    if (info.pathIndex >= 0) {
+      const cps = [...this.completedPaths.value]
+      const target = cps[info.pathIndex]
+      if (target) {
+        this.mode.value = 'edit'
+        this.pathPoints.value = [...target.points]
+        this.pathClosed.value = target.closed
+        cps.splice(info.pathIndex, 1)
+        this.completedPaths.value = cps
+      }
+    }
+
+    let startPos = { x: info.x, y: info.y }
+    const stagePos = this.stage?.getPointerPosition()
+    if (stagePos && this.layer) {
+      const local = this.layer.getAbsoluteTransform().copy().invert().point(stagePos)
+      startPos = { x: local.x, y: local.y }
+    }
+
+    this.dragState.value = {
+      mode: 'bend',
+      pathIndex: info.pathIndex,
+      segmentIndex: info.segmentIndex,
+      startPos,
+      t: info.t ?? 0.5,
+    }
+  }
+
   private startPointDrag(pointIndex: number, pos: { x: number; y: number }) {
     this.dragState.value = {
       mode: 'point',
@@ -800,7 +892,7 @@ export default class PenTool extends Component<PenToolProps> {
     pointIndex: number,
     controlType: 'cp1' | 'cp2',
     pos: { x: number; y: number },
-    symmetryMode: HandlesSymmetryMode = 'full',
+    symmetryMode: HandlesSymmetryMode = 'independent',
     modifierKeys: ModifierKeys = {}
   ) {
     const points = this.pathPoints.value
@@ -942,14 +1034,12 @@ export default class PenTool extends Component<PenToolProps> {
         this.setPathHover({ pathIndex: info.pathIndex, segmentIndex: info.segmentIndex })
       },
       onSegmentClick: (info: SegmentClickInfo) => {
-        const previewPoint = {
-          x: info.x,
-          y: info.y,
-          pathIndex: info.pathIndex,
-          segmentIndex: info.segmentIndex,
-          t: info.t,
+        // Cmd/Ctrl 拖拽段：进入 Bend；否则移动整段
+        if ((info as any).modifiers?.cmd) {
+          this.startBendDrag(info as any)
+        } else {
+          this.startSegmentDrag(info)
         }
-        this.addPointAtPosition(previewPoint)
       },
       clearPathHover: () => this.clearPathHover(),
     })

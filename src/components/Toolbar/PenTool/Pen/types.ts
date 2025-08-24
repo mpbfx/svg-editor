@@ -3,7 +3,7 @@
  * 包含路径点、完成路径、组件属性、工具模式、拖拽状态等核心类型
  */
 
-import type { PenViewShapes } from './Pen/pen-view'
+import type { PenViewShapes } from './pen-view'
 import type Konva from 'konva'
 
 /**
@@ -31,7 +31,7 @@ export interface CompletedPath {
 export type ToolMode = 'create' | 'edit'
 
 /** 拖拽模式 */
-export type DragMode = 'none' | 'point' | 'control' | 'creating_curve'
+export type DragMode = 'none' | 'point' | 'control' | 'segment' | 'bend' | 'creating_curve'
 
 /**
  * 拖拽状态
@@ -46,6 +46,10 @@ export interface DragState {
   startPos?: { x: number; y: number }
   currentPos?: { x: number; y: number }
   isCreatingNewPoint?: boolean
+  // 段拖拽/弯曲相关
+  pathIndex?: number
+  segmentIndex?: number
+  t?: number
 }
 
 /** 组件属性 */
