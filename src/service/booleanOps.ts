@@ -372,7 +372,7 @@ export async function performPrecisionBooleanOperation(
     console.warn('⚠️ WASM 版本失败，回退到 JavaScript 版本:', error)
 
     // 回退到 JavaScript 版本（原有逻辑）
-    const result = PrecisionBooleanUtils.performPrecisionBooleanOperation(
+    const result = await PrecisionBooleanUtils.performPrecisionBooleanOperation(
       shapeObj1,
       shapeObj2,
       opType
@@ -416,7 +416,7 @@ export async function performBatchBooleanOperation(
 
   // 对于批量操作，暂时使用 JavaScript 版本
   // TODO: 实现 WASM 批量操作
-  const result = PrecisionBooleanUtils.performBatchBooleanOperation(shapeObjects, opType)
+  const result = await PrecisionBooleanUtils.performBatchBooleanOperation(shapeObjects, opType)
 
   console.log('✅ Batch boolean operation complete:', result)
   return result
