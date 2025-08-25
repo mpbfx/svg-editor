@@ -257,6 +257,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
   // 事件监听器
   private selectionChangeHandler: ((e: CustomEvent) => void) | null = null
   private transformEventListener: ((e: CustomEvent) => void) | null = null
+  private lastSelectionUpdate: number = 0
 
   // 布尔组管理相关监听器
   private statsUnsubscribe: (() => void) | null = null
@@ -1329,6 +1330,13 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
   }
 
   private renderOperationsTab() {
+    console.log('🔍 BooleanOpsPanel.renderOperationsTab - 渲染状态:', {
+      selectedShapeCount: this.state.selectedShapeCount,
+      canPerformBoolean: this.state.canPerformBoolean,
+      message: this.state.message,
+      selectedShapes: this.state.selectedShapes
+    })
+    
     return (
       <div style="padding: 16px; height: 100%; overflow-y: auto;">
         <h2 style="font-size: 18px; font-weight: 600; margin-bottom: 16px; color: #1f2937;">
@@ -1385,7 +1393,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
           <div style="font-size: 14px; color: #6b7280; margin-bottom: 8px;">当前状态</div>
           <div style="font-size: 16px; color: #1f2937; font-weight: 500;">{this.state.message}</div>
           <div style="font-size: 14px; color: #6b7280; margin-top: 4px;">
-            已选择: {this.state.selectedShapeCount} 个图形
+            已选择: {this.state.selectedShapeCount} 个图形 (调试: canPerformBoolean={this.state.canPerformBoolean ? 'true' : 'false'})
           </div>
           <div style="font-size: 12px; color: #6b7280; margin-top: 2px;">
             历史记录: {historyInfo.value.total} 个快照 | 位置: {historyInfo.value.current} /{' '}
@@ -2572,11 +2580,34 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
 
     // 监听选择状态变化
     this.selectionChangeHandler = (e: CustomEvent) => {
-      const { selectedShapes, selectedShapeCount } = e.detail
+      console.log('🔍 BooleanOpsPanel.selectionChangeHandler - 接收到事件:', e)
+      console.log('🔍 BooleanOpsPanel.selectionChangeHandler - 事件详情:', e.detail)
+      console.log('🔍 BooleanOpsPanel.selectionChangeHandler - 当前时间戳:', Date.now())
+      
+      const { selectedShapes, selectedShapeCount, canPerformBoolean } = e.detail
+      console.log('🔍 BooleanOpsPanel.selectionChangeHandler - 解析的数据:', {
+        selectedShapes,
+        selectedShapeCount,
+        canPerformBoolean
+      })
+
+      // 添加防抖逻辑，避免快速连续的事件覆盖
+      const now = Date.now()
+      if (this.lastSelectionUpdate && now - this.lastSelectionUpdate < 50) {
+        console.log('🔍 BooleanOpsPanel.selectionChangeHandler - 忽略快速连续事件')
+        return
+      }
+      this.lastSelectionUpdate = now
 
       this.state.canPerformBoolean = selectedShapeCount >= 2
       this.state.selectedShapeCount = selectedShapeCount
       this.state.selectedShapes = selectedShapes || [] // 保存选中的图形数据
+      
+      console.log('🔍 BooleanOpsPanel.selectionChangeHandler - 更新后的状态:', {
+        canPerformBoolean: this.state.canPerformBoolean,
+        selectedShapeCount: this.state.selectedShapeCount,
+        selectedShapesCount: this.state.selectedShapes.length
+      })
 
       // 如果选择了单个图形，保存其ID用于变换监听
       if (selectedShapeCount === 1 && selectedShapes && selectedShapes.length > 0) {
@@ -2683,6 +2714,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
     }
 
     // 绑定事件监听器
+    console.log('🔍 BooleanOpsPanel.constructor - 绑定 selection-changed 事件监听器')
     document.addEventListener('selection-changed', this.selectionChangeHandler as EventListener)
 
     // 监听键盘快捷键（U/I/S/X）
@@ -2736,6 +2768,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
   }
 
   override install() {
+    console.log('🔍 BooleanOpsPanel.install - 组件已安装')
     // 启动性能监控
     this.startPerformanceMonitoring()
   }
