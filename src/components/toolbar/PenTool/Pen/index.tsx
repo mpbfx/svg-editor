@@ -73,6 +73,8 @@ import {
   penHandlesSymmetryMode,
   setPenToolInstance,
   rightPanel,
+  penSelectedAnchors,
+  penSelectedHandles,
 } from '@/store'
 import { recordPerf } from '@/utils/localPerf'
 
@@ -123,6 +125,9 @@ export default class PenTool extends Component<PenToolProps> {
 
   // 悬浮高亮状态
   hoveredPathIndex = penHoveredPathIndex
+  // 多选状态
+  selectedAnchors = penSelectedAnchors
+  selectedHandles = penSelectedHandles
 
   // 使用 Konva 段命中替代手写悬浮检测，无需节流
 
@@ -256,6 +261,8 @@ export default class PenTool extends Component<PenToolProps> {
       strokeWidthState: this.strokeWidthState,
       dashPreset: this.dashPreset,
       handlesSymmetryMode: this.handlesSymmetryMode,
+      selectedAnchors: this.selectedAnchors,
+      selectedHandles: this.selectedHandles,
       subpathBreakPending: this.subpathBreakPending,
 
       // Konva 实例
@@ -764,9 +771,14 @@ export default class PenTool extends Component<PenToolProps> {
 
   private selectPoint(index: number, addToSelection: boolean = false) {
     if (addToSelection) {
-      // TODO: 实现多选逻辑
+      const set = new Set(this.selectedAnchors.value)
+      if (set.has(index)) set.delete(index)
+      else set.add(index)
+      this.selectedAnchors.value = Array.from(set)
     } else {
       this.selectedPointIndex.value = index
+      this.selectedAnchors.value = [index]
+      this.selectedHandles.value = []
     }
     this.updateHighlightPath()
     this.updateVisualization()
@@ -901,10 +913,22 @@ export default class PenTool extends Component<PenToolProps> {
   }
 
   private startPointDrag(pointIndex: number, pos: { x: number; y: number }) {
-    this.dragState.value = {
-      mode: 'point',
-      pointIndex,
-      startPos: pos,
+    const isMulti =
+      this.selectedAnchors.value.includes(pointIndex) &&
+      (this.selectedAnchors.value.length > 1 || this.selectedHandles.value.length > 0)
+    if (isMulti) {
+      this.dragState.value = {
+        mode: 'multi',
+        startPos: pos,
+        multiAnchorsIndices: this.selectedAnchors.value.slice(),
+        multiHandles: this.selectedHandles.value.slice(),
+      }
+    } else {
+      this.dragState.value = {
+        mode: 'point',
+        pointIndex,
+        startPos: pos,
+      }
     }
     // 拖拽开始：暂停命中段重建
   }
@@ -1108,6 +1132,7 @@ export default class PenTool extends Component<PenToolProps> {
       this.shapes,
       this.pathPoints.value,
       this.selectedPointIndex.value,
+      this.selectedAnchors.value,
       this.mode.value,
       this.isDrawing.value,
       (index: number, pos: { x: number; y: number }) => {
@@ -1133,6 +1158,8 @@ export default class PenTool extends Component<PenToolProps> {
       this.shapes,
       this.pathPoints.value,
       this.selectedPointIndex.value,
+      this.selectedAnchors.value,
+      this.selectedHandles.value,
       this.mode.value,
       this.isDrawing.value,
       this.handlesSymmetryMode.value,
@@ -1143,6 +1170,7 @@ export default class PenTool extends Component<PenToolProps> {
         symmetryMode: HandlesSymmetryMode,
         modifierKeys: ModifierKeys
       ) => {
+        if (this.dragState.value.mode === 'multi') return
         this.updateControlPosition(index, controlType, pos, symmetryMode, modifierKeys)
       }
     )

@@ -38,6 +38,10 @@ export const penDashArray = computed<number[]>(() => {
   }
 })
 
+// 多选：锚点与控制柄
+export const penSelectedAnchors = signal<number[]>([])
+export const penSelectedHandles = signal<{ index: number; controlType: 'cp1' | 'cp2' }[]>([])
+
 let currentPenInstance: any | null = null
 export const setPenToolInstance = (inst: any | null) => {
   currentPenInstance = inst

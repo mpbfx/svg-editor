@@ -71,8 +71,11 @@ export interface SegmentClickInfo {
 }
 
 // 常量配置
-const GRIP_RADIUS = 4
+const GRIP_RADIUS = 3
 const CONTROL_RADIUS = 3
+// suika 风格颜色
+const HANDLE_STROKE = '#1592fe'
+const PATH_LINE_STROKE = '#a4a4a4'
 const SEGMENT_HIT_EXTRA = 20
 
 /** 初始化所有 Konva 绘制形状 */
@@ -501,6 +504,7 @@ export function updatePointGrips(
   shapes: PenViewShapes,
   points: PathPoint[],
   selectedPointIndex: number | null,
+  selectedAnchors: number[],
   mode: ToolMode,
   isDrawing: boolean,
   onPointDragStart: (index: number, pos: { x: number; y: number }) => void,
@@ -512,14 +516,17 @@ export function updatePointGrips(
   shapes.pointGripsGroup.destroyChildren()
 
   points.forEach((point, index) => {
-    const isSelected = index === selectedPointIndex
+    const isSelected =
+      (selectedPointIndex !== null && index === selectedPointIndex) ||
+      selectedAnchors.includes(index)
+    const radius = isSelected ? GRIP_RADIUS + 1 : GRIP_RADIUS
     const grip = new Konva.Circle({
       x: point.x,
       y: point.y,
-      radius: GRIP_RADIUS,
-      fill: isSelected ? '#ef4444' : '#2563eb',
-      stroke: '#ffffff',
-      strokeWidth: 2,
+      radius,
+      fill: isSelected ? HANDLE_STROKE : '#ffffff',
+      stroke: isSelected ? '#ffffff' : HANDLE_STROKE,
+      strokeWidth: isSelected ? 1.5 : 1,
       visible: mode === 'edit' || isDrawing,
       draggable: mode === 'edit',
     })
@@ -550,6 +557,8 @@ export function updateControlGrips(
   shapes: PenViewShapes,
   points: PathPoint[],
   selectedPointIndex: number | null,
+  selectedAnchors: number[],
+  selectedHandles: { index: number; controlType: 'cp1' | 'cp2' }[],
   mode: ToolMode,
   isDrawing: boolean,
   handlesSymmetryMode: HandlesSymmetryMode,
@@ -568,12 +577,23 @@ export function updateControlGrips(
 
   // 编辑模式：按选择规则显示并可交互
   if (isEdit) {
+    const selectedHandleKeySet = new Set(selectedHandles.map(h => `${h.index}:${h.controlType}`))
     points.forEach((point, index) => {
+      const handleSelectedForPoint = selectedHandles.some(h => h.index === index)
       const shouldShow =
-        point.type === 'C' && (selectedPointIndex === null || selectedPointIndex === index)
+        point.type === 'C' &&
+        ((selectedPointIndex === null && !isDrawing) ||
+          selectedPointIndex === index ||
+          selectedAnchors.includes(index) ||
+          handleSelectedForPoint)
       if (shouldShow) {
         const effectiveMode = point.handlesSymmetryMode ?? handlesSymmetryMode
-        createControlVisualization(shapes, point, index, true, effectiveMode, onControlDragMove)
+        const isCp1Selected = selectedHandleKeySet.has(`${index}:cp1`)
+        const isCp2Selected = selectedHandleKeySet.has(`${index}:cp2`)
+        createControlVisualization(shapes, point, index, true, effectiveMode, onControlDragMove, {
+          cp1Selected: isCp1Selected,
+          cp2Selected: isCp2Selected,
+        })
       }
     })
   }
@@ -610,17 +630,18 @@ export function createControlVisualization(
     pos: { x: number; y: number },
     symmetryMode: HandlesSymmetryMode,
     modifierKeys: ModifierKeys
-  ) => void
+  ) => void,
+  selectedFlags?: { cp1Selected?: boolean; cp2Selected?: boolean }
 ): void {
   if (!point.cp1 && !point.cp2) return
 
   // 控制线1（若存在）
   if (point.cp1) {
+    const cp1Selected = !!selectedFlags?.cp1Selected
     const line1 = new Konva.Line({
       points: [point.x, point.y, point.cp1.x, point.cp1.y],
-      stroke: '#94a3b8',
+      stroke: cp1Selected ? HANDLE_STROKE : PATH_LINE_STROKE,
       strokeWidth: 1,
-      dash: [3, 3],
       listening: false,
     })
     shapes.controlGripsGroup.add(line1)
@@ -628,11 +649,11 @@ export function createControlVisualization(
 
   // 控制线2（若存在）
   if (point.cp2) {
+    const cp2Selected = !!selectedFlags?.cp2Selected
     const line2 = new Konva.Line({
       points: [point.x, point.y, point.cp2.x, point.cp2.y],
-      stroke: '#94a3b8',
+      stroke: cp2Selected ? HANDLE_STROKE : PATH_LINE_STROKE,
       strokeWidth: 1,
-      dash: [3, 3],
       listening: false,
     })
     shapes.controlGripsGroup.add(line2)
@@ -640,13 +661,17 @@ export function createControlVisualization(
 
   // 控制点1
   if (point.cp1) {
-    const cp1 = new Konva.Circle({
+    const cp1Selected = !!selectedFlags?.cp1Selected
+    const radius1 = cp1Selected ? CONTROL_RADIUS + 1.25 : CONTROL_RADIUS
+    const cp1 = new Konva.RegularPolygon({
       x: point.cp1.x,
       y: point.cp1.y,
-      radius: CONTROL_RADIUS,
-      fill: '#ef4444',
-      stroke: '#ffffff',
-      strokeWidth: 1,
+      sides: 4,
+      radius: radius1,
+      rotation: 45,
+      fill: cp1Selected ? HANDLE_STROKE : '#ffffff',
+      stroke: cp1Selected ? '#ffffff' : HANDLE_STROKE,
+      strokeWidth: cp1Selected ? 1.5 : 1,
       draggable: interactive,
       listening: interactive,
     })
@@ -669,13 +694,17 @@ export function createControlVisualization(
 
   // 控制点2
   if (point.cp2) {
-    const cp2 = new Konva.Circle({
+    const cp2Selected = !!selectedFlags?.cp2Selected
+    const radius2 = cp2Selected ? CONTROL_RADIUS + 1.25 : CONTROL_RADIUS
+    const cp2 = new Konva.RegularPolygon({
       x: point.cp2.x,
       y: point.cp2.y,
-      radius: CONTROL_RADIUS,
-      fill: '#3b82f6',
-      stroke: '#ffffff',
-      strokeWidth: 1,
+      sides: 4,
+      radius: radius2,
+      rotation: 45,
+      fill: cp2Selected ? HANDLE_STROKE : '#ffffff',
+      stroke: cp2Selected ? '#ffffff' : HANDLE_STROKE,
+      strokeWidth: cp2Selected ? 1.5 : 1,
       draggable: interactive,
       listening: interactive,
     })

@@ -43,6 +43,13 @@ export function handleCanvasMouseDown(
   if (ctx.mode.value === 'create' || ctx.isDrawing.value) {
     handleCreateModeMouseDown(ctx, pos, evt)
   } else {
+    // 编辑模式：支持按空白处按下开始矩形框选（Shift 叠加选择）
+    const clickedPointIndex = findClickedPoint(ctx, pos)
+    const controlInfo = findClickedControl(ctx, pos)
+    // 空白处：不再自绘框选，复用已有框选（Group/Canvas）
+    if (clickedPointIndex === -1 && !controlInfo) {
+      return
+    }
     handleEditModeMouseDown(ctx, pos, null, evt)
   }
 }
@@ -64,6 +71,8 @@ export function handleCanvasMouseMove(
   if (ctx.mode.value === 'create' || ctx.isDrawing.value) {
     handleCreateModeMouseMove(ctx, pos, evt)
   } else {
+    const dragState = ctx.dragState.value
+    // 不复用内部框选逻辑
     handleEditModeMouseMove(ctx, pos, evt)
   }
 
@@ -74,6 +83,56 @@ export function handleCanvasMouseMove(
   const shouldKeepHover = isEdit && notDragging && notDrawing
   if (!shouldKeepHover) {
     ctx.clearPathHover()
+  }
+
+  // 复用已有矩形框选：若画布上存在全局 selection-rectangle，则根据其范围命中锚点/控制柄
+  if (ctx.mode.value === 'edit' && ctx.layer && ctx.stage) {
+    try {
+      const rectNode = ctx.layer.findOne('#selection-rectangle') as any
+      if (rectNode && rectNode.isVisible && rectNode.isVisible()) {
+        const rect = rectNode.getClientRect()
+        // shift 叠加，否则覆盖
+        const additive = !!evt?.shiftKey
+
+        const baseAnchors = additive ? ctx.selectedAnchors.value.slice() : []
+        const baseHandles = additive ? ctx.selectedHandles.value.slice() : []
+
+        const nextAnchors = new Set<number>(baseAnchors)
+        const nextHandles = new Set<string>(baseHandles.map(h => `${h.index}:${h.controlType}`))
+
+        const toStage = ctx.layer.getAbsoluteTransform().copy()
+        const hit = (x: number, y: number) =>
+          x >= rect.x && x <= rect.x + rect.width && y >= rect.y && y <= rect.y + rect.height
+
+        // 命中锚点
+        ctx.pathPoints.value.forEach((p, i) => {
+          const abs = toStage.point({ x: p.x, y: p.y })
+          if (hit(abs.x, abs.y)) nextAnchors.add(i)
+        })
+
+        // 命中控制柄
+        ctx.pathPoints.value.forEach((p, i) => {
+          if (p.cp1) {
+            const c1 = toStage.point({ x: p.cp1.x, y: p.cp1.y })
+            if (hit(c1.x, c1.y)) nextHandles.add(`${i}:cp1`)
+          }
+          if (p.cp2) {
+            const c2 = toStage.point({ x: p.cp2.x, y: p.cp2.y })
+            if (hit(c2.x, c2.y)) nextHandles.add(`${i}:cp2`)
+          }
+        })
+
+        ctx.selectedAnchors.value = Array.from(nextAnchors)
+        ctx.selectedHandles.value = Array.from(nextHandles).map(key => {
+          const [idx, ct] = key.split(':')
+          return { index: Number(idx), controlType: ct as 'cp1' | 'cp2' }
+        })
+
+        ctx.updateVisualization()
+      }
+    } catch {
+      // 忽略异常，避免影响主流程
+    }
   }
 }
 
@@ -94,6 +153,7 @@ export function handleCanvasMouseUp(
   if (ctx.mode.value === 'create' || ctx.isDrawing.value) {
     handleCreateModeMouseUp(ctx, pos, evt)
   } else {
+    // 不复用内部框选逻辑
     handleEditModeMouseUp(ctx, pos, evt)
   }
 }
@@ -336,15 +396,46 @@ function handleEditModeMouseDown(
   // 检查是否点击在控制点上
   const controlInfo = findClickedControl(ctx, pos)
   if (controlInfo) {
-    startControlDrag(ctx, controlInfo, pos)
+    const inMulti = ctx.selectedHandles.value.some(
+      h => h.index === controlInfo.pointIndex && h.controlType === controlInfo.controlType
+    )
+    if (!inMulti) {
+      // 对齐 suika：点击控制柄若不在当前集合，则以该控制柄为新的多选集合（清空锚点）
+      ctx.selectedAnchors.value = []
+      ctx.selectedHandles.value = [
+        { index: controlInfo.pointIndex, controlType: controlInfo.controlType },
+      ]
+    }
+    ctx.dragState.value = {
+      mode: 'multi',
+      startPos: pos,
+      multiAnchorsIndices: ctx.selectedAnchors.value.slice(),
+      multiHandles: ctx.selectedHandles.value.slice(),
+    }
     return
   }
 
   // 检查是否点击在路径点上
   const pointIndex = findClickedPoint(ctx, pos)
   if (pointIndex !== -1) {
-    selectPoint(ctx, pointIndex, evt.shiftKey)
-    startPointDrag(ctx, pointIndex, pos)
+    if (!ctx.selectedAnchors.value.includes(pointIndex)) {
+      // 若不在多选集合：根据 Shift 决定叠加或重置
+      if (evt.shiftKey) {
+        const set = new Set(ctx.selectedAnchors.value)
+        set.add(pointIndex)
+        ctx.selectedAnchors.value = Array.from(set)
+      } else {
+        ctx.selectedAnchors.value = [pointIndex]
+        ctx.selectedHandles.value = []
+      }
+    }
+    // 对齐 suika：锚点拖拽采用 multi 路径编辑风格
+    ctx.dragState.value = {
+      mode: 'multi',
+      startPos: pos,
+      multiAnchorsIndices: ctx.selectedAnchors.value.slice(),
+      multiHandles: ctx.selectedHandles.value.slice(),
+    }
     return
   }
 
@@ -440,6 +531,38 @@ function handleEditModeMouseMove(ctx: PenContext, pos: { x: number; y: number },
       ...dragState,
       startPos: pos,
     }
+    ctx.updateVisualization()
+  } else if (dragState.mode === 'multi' && dragState.startPos) {
+    // 多选拖拽：同时移动被选中的锚点与控制柄
+    const dx = pos.x - dragState.startPos.x
+    const dy = pos.y - dragState.startPos.y
+    const updated = ctx.pathPoints.value.map(p => ({ ...p }))
+
+    const moveAnchor = (idx: number) => {
+      const p = updated[idx]
+      if (!p) return
+      p.x += dx
+      p.y += dy
+      if (p.cp1) p.cp1 = { x: p.cp1.x + dx, y: p.cp1.y + dy }
+      if (p.cp2) p.cp2 = { x: p.cp2.x + dx, y: p.cp2.y + dy }
+    }
+    const moveHandle = (idx: number, ct: 'cp1' | 'cp2') => {
+      const p = updated[idx]
+      if (!p) return
+      const c = p[ct]
+      if (c) p[ct] = { x: c.x + dx, y: c.y + dy }
+    }
+
+    // suika 规则：若锚点与其 in/out 同时被选中，则以锚点为主，忽略该锚点的 in/out 平移
+    const anchorSet = new Set<number>(dragState.multiAnchorsIndices || [])
+    for (const ai of anchorSet) moveAnchor(ai)
+    for (const h of dragState.multiHandles || []) {
+      if (anchorSet.has(h.index)) continue
+      moveHandle(h.index, h.controlType)
+    }
+
+    ctx.pathPoints.value = updated
+    ctx.dragState.value = { ...dragState, startPos: pos }
     ctx.updateVisualization()
   } else if (dragState.mode === 'bend' && dragState.segmentIndex !== undefined) {
     // Bend：根据当前指针位置在法线方向偏移，生成两端控制柄
@@ -760,6 +883,12 @@ function updatePreview(ctx: PenContext, pos: { x: number; y: number }) {
       }
     }
 
+    // suika风格预览：统一使用蓝色细实线
+    if (ctx.shapes?.previewLine) {
+      ctx.shapes.previewLine.stroke('#1592fe')
+      ctx.shapes.previewLine.strokeWidth(1)
+      ctx.shapes.previewLine.dash([])
+    }
     if (isClosingHover || shouldConnectToStart) {
       // 连接到起点（无论是悬停在起点还是中间点）
       const firstPoint = points[subStartIndex]
@@ -786,21 +915,20 @@ function updatePreview(ctx: PenContext, pos: { x: number; y: number }) {
         ctx.shapes?.previewLine.bezier(false)
       }
 
-      ctx.shapes?.previewLine.stroke('#94a3b8')
-      ctx.shapes?.previewLine.dash([5, 5])
+      // suika：保持蓝色实线
     } else if (lastPoint.cp2) {
       // 使用Konva内置贝塞尔曲线功能
       const previewPoints = createBezierPreviewPoints(lastPoint, pos)
       ctx.shapes?.previewLine.points(previewPoints)
       ctx.shapes?.previewLine.bezier(true) // 启用Konva贝塞尔曲线
-      ctx.shapes?.previewLine.stroke('#94a3b8') // 恢复默认颜色
-      ctx.shapes?.previewLine.dash([5, 5])
+      // suika：保持蓝色实线
     } else {
-      // 直线预览
+      // 直线预览（suika：蓝色实线）
       ctx.shapes?.previewLine.points([lastPoint.x, lastPoint.y, pos.x, pos.y])
-      ctx.shapes?.previewLine.bezier(false) // 使用直线
-      ctx.shapes?.previewLine.stroke('#94a3b8') // 恢复默认颜色
-      ctx.shapes?.previewLine.dash([5, 5])
+      ctx.shapes?.previewLine.bezier(false)
+      ctx.shapes?.previewLine.stroke('#1592fe')
+      ctx.shapes?.previewLine.strokeWidth(1)
+      ctx.shapes?.previewLine.dash([])
     }
 
     // 仅当数据变化时才触发可见与重绘
@@ -813,9 +941,14 @@ function updatePreview(ctx: PenContext, pos: { x: number; y: number }) {
 
 function selectPoint(ctx: PenContext, index: number, addToSelection: boolean = false) {
   if (addToSelection) {
-    // TODO: 实现多选逻辑
+    const set = new Set(ctx.selectedAnchors.value)
+    if (set.has(index)) set.delete(index)
+    else set.add(index)
+    ctx.selectedAnchors.value = Array.from(set)
   } else {
     ctx.selectedPointIndex.value = index
+    ctx.selectedAnchors.value = [index]
+    ctx.selectedHandles.value = []
   }
   ctx.updateHighlightPath()
   ctx.updateVisualization()
@@ -823,6 +956,8 @@ function selectPoint(ctx: PenContext, index: number, addToSelection: boolean = f
 
 function clearSelection(ctx: PenContext) {
   ctx.selectedPointIndex.value = null
+  ctx.selectedAnchors.value = []
+  ctx.selectedHandles.value = []
   ctx.updateHighlightPath()
   ctx.updateVisualization()
 }
