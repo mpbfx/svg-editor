@@ -1,9 +1,16 @@
 // components/Path.ts
 import Konva from 'konva'
 
+// 定义图形结构
+import { allElements } from '@/store/shapesState'
+import { ElementData, ElementType } from '@/store/types'
+import { PathOffsetUtils } from '@/utils/pathOffset'
+import { ShapeToPathConverter } from '@/utils/shapeToPath'
+
 interface Shape {
   id: string
   type: string
+  name?: string
   attrs: {
     d?: string
     fill?: string
@@ -11,9 +18,11 @@ interface Shape {
     strokeWidth?: number
     [key: string]: unknown
   }
+
+  locked?: boolean // 是否锁定
+  visible?: boolean
 }
 
-// ✅ 新增：定义导出的数据结构
 export interface PathData {
   id: string
   x: number
@@ -23,28 +32,342 @@ export interface PathData {
   rotation: number
   scaleX: number
   scaleY: number
+  pathOffset: number
 
   fill: string | CanvasGradient
   stroke: string | CanvasGradient
   strokeWidth: number
   opacity: number
   data: string // SVG path data
+  locked?: boolean // ✅ 新增字段
+  visible?: boolean
+  // 🔽 可选的样式扩展，供属性面板使用
+  gradientType?: 'none' | 'linear' | 'radial'
+  gradientColors?: string[]
+  shadowBlur?: number
+  shadowColor?: string
+  shadowDistance?: number
+  borderRadius?: number
+  borderStyle?: 'solid' | 'dashed' | 'dotted' | 'double'
+}
+
+// ===== 历史记录相关类型（直接使用 PathData）=====
+interface HistoryEntry {
+  type: 'add' | 'remove' | 'update' | 'batch-update'
+  before?: PathData
+  after?: PathData
+  beforeList?: PathData[]
+  afterList?: PathData[]
 }
 
 export class Path {
   private static layer: Konva.Layer | null = null
   private static transformer: Konva.Transformer | null = null
   private static stage: Konva.Stage | null = null
-  private static currentTool: 'draw' | 'select' | null = 'select' // 默认选择模式
+  private static currentTool: 'draw' | 'select' | 'text' | null = 'select' // 默认选择模式
   // 记录是否处于钢笔模式（通过全局 tool-changed 事件同步）
   private static isPenMode: boolean = false
 
-  // ✅ 新增：保存当前选中的图形实例
-  private static selectedShape: Konva.Path | null = null
+  // ✅ 新增：保存当前选中的图形实例 - 支持多种图形类型
+  private static selectedShape: Konva.Shape | null = null
+
+  // ✅ 新增：保存原始路径数据（用于offset计算）
+  private static originalPathData = new Map<string, string>()
+
+  // ✅ 新增：保存偏移路径图形实例
+  private static offsetPaths = new Map<string, Konva.Path>()
 
   // ✅ 新增：订阅/通知机制（供侧边栏使用）
   private static selectionListeners: Set<(data: PathData | null) => void> = new Set()
   private static dataChangeListeners: Set<(data: PathData) => void> = new Set()
+
+  // ====== 撤销 / 重做：历史栈 ======
+  private static history: any[] = []
+  private static redoStack: any[] = []
+  private static keydownBound = false
+
+  // ✅ 新增：Shift键状态监听
+  private static isShiftPressed: boolean = false
+  private static shiftKeyBound = false
+
+  // ✅ 新增：生成正图形的方法
+  private static generateRegularShape(shapeType: string, size: number): string {
+    switch (shapeType) {
+      case 'rectangle':
+        // 生成正方形
+        return `M0 0 H${size} V${size} H0 Z`
+      case 'circle':
+        // 生成正圆（使用圆形路径）
+        const radius = size / 2
+        return `M${radius},${radius} m-${radius},0 a${radius},${radius} 0 1,0 ${size},0 a${radius},${radius} 0 1,0 -${size},0`
+      case 'line':
+        // 生成45度对角线
+        return `M0 0 L${size} ${size}`
+      case 'triangle':
+        // 生成正三角形（等边三角形）
+        const height = (size * Math.sqrt(3)) / 2
+        const halfWidth = size / 2
+        return `M${halfWidth} 0 L${size} ${height} L0 ${height} Z`
+      default:
+        return ''
+    }
+  }
+
+  private static snapshot(shape: Konva.Path): PathData {
+    const scaleX = shape.scaleX()
+    const scaleY = shape.scaleY()
+    return {
+      id: shape.id(),
+      x: shape.x(),
+      y: shape.y(),
+      width: 60 * Math.abs(scaleX),
+      height: 52 * Math.abs(scaleY),
+      rotation: shape.rotation(),
+      scaleX,
+      scaleY,
+      pathOffset: (shape as any).pathOffset || 0,
+      data: this.isKonvaPath(shape) ? (shape as Konva.Path).data() : '',
+      fill: shape.fill(),
+      stroke: shape.stroke(),
+      strokeWidth: shape.strokeWidth(),
+      opacity: shape.opacity(),
+      // 扩展样式（通过自定义 attr 存储）
+      gradientType: (shape.getAttr('gradientType') as any) || 'none',
+      gradientColors: (shape.getAttr('gradientColors') as any) || undefined,
+      shadowBlur: shape.shadowBlur?.(),
+      shadowColor: shape.shadowColor?.(),
+      shadowDistance:
+        (shape.getAttr('shadowDistance') as number | undefined) ??
+        (() => {
+          const ox = typeof shape.shadowOffsetX === 'function' ? shape.shadowOffsetX() : 0
+          const oy = typeof shape.shadowOffsetY === 'function' ? shape.shadowOffsetY() : 0
+          const d = Math.max(Math.abs(ox || 0), Math.abs(oy || 0))
+          return d || undefined
+        })(),
+      borderRadius: (shape.getAttr('borderRadius') as number | undefined) ?? undefined,
+      borderStyle: (shape.getAttr('borderStyle') as any) ?? undefined,
+    }
+  }
+
+  private static rebuildShape(snap: PathData): Konva.Path {
+    const shape = new Konva.Path({
+      id: snap.id,
+      x: snap.x,
+      y: snap.y,
+      data: snap.data,
+      fill: snap.fill,
+      stroke: snap.stroke,
+      strokeWidth: snap.strokeWidth,
+      opacity: snap.opacity,
+      strokeScaleEnabled: false,
+      name: 'custom-path',
+      draggable: true,
+      scaleX: snap.scaleX,
+      scaleY: snap.scaleY,
+      rotation: snap.rotation,
+    })
+    // 还原扩展样式
+    if (snap.borderStyle) {
+      shape.setAttr('borderStyle', snap.borderStyle)
+      this.applyBorderStyle(shape, snap.borderStyle)
+    }
+    if (snap.shadowBlur != null) shape.shadowBlur(snap.shadowBlur)
+    if (snap.shadowColor) shape.shadowColor(snap.shadowColor)
+    if (snap.shadowDistance != null) {
+      shape.setAttr('shadowDistance', snap.shadowDistance)
+      shape.shadowOffset({ x: snap.shadowDistance, y: snap.shadowDistance })
+    }
+    if (
+      snap.gradientType &&
+      snap.gradientType !== 'none' &&
+      snap.gradientColors &&
+      snap.gradientColors.length >= 2
+    ) {
+      shape.setAttr('gradientType', snap.gradientType)
+      shape.setAttr('gradientColors', snap.gradientColors)
+      this.applyGradient(shape, snap.gradientType, snap.gradientColors)
+    }
+    if (snap.borderRadius != null) {
+      shape.setAttr('borderRadius', snap.borderRadius)
+      // 仅当是矩形类图形时重建圆角路径
+      if (shape.id().includes('rectangle')) {
+        shape.data(this.generateRoundedRectPath(60, 52, snap.borderRadius))
+      }
+    }
+
+    this.layer?.add(shape)
+    this.bindEvents(shape)
+    return shape
+  }
+
+  private static pushHistory(entry: HistoryEntry) {
+    this.history.push(entry)
+    // 一旦有新操作，清空 redo 栈
+    this.redoStack = []
+    // console.log('📜 push history', entry.type, entry)
+  }
+
+  // 批量更新记录（对齐 / 分布 等多节点同时变化）
+  static recordBatchUpdate(beforeList: PathData[], afterList: PathData[]) {
+    // 判断是否真的有变化
+    const changed = beforeList.some(b => {
+      const a = afterList.find(x => x.id === b.id)
+      if (!a) return false
+      return (
+        b.x !== a.x ||
+        b.y !== a.y ||
+        b.scaleX !== a.scaleX ||
+        b.scaleY !== a.scaleY ||
+        b.rotation !== a.rotation ||
+        b.width !== a.width ||
+        b.height !== a.height
+      )
+    })
+    if (!changed) return
+    this.pushHistory({ type: 'batch-update', beforeList, afterList })
+  }
+
+  // 捕获一组 Konva.Path 的 PathData（只捕获 name=custom-path 的）
+  static capturePathData(paths: Konva.Path[]): PathData[] {
+    return paths
+      .filter(p => p instanceof Konva.Path && p.name() === 'custom-path')
+      .map(p => this.snapshot(p))
+  }
+
+  private static recordAdd(shape: Konva.Path) {
+    this.pushHistory({ type: 'add', after: this.snapshot(shape) })
+  }
+  private static recordRemove(snap: PathData) {
+    this.pushHistory({ type: 'remove', before: snap })
+  }
+  private static recordUpdate(before: PathData, after: PathData) {
+    // 如果位置/缩放/旋转等都没变化则不记录
+    const changed =
+      before.x !== after.x ||
+      before.y !== after.y ||
+      before.width !== after.width ||
+      before.height !== after.height ||
+      before.scaleX !== after.scaleX ||
+      before.scaleY !== after.scaleY ||
+      before.rotation !== after.rotation ||
+      before.data !== after.data ||
+      before.fill !== after.fill ||
+      before.stroke !== after.stroke ||
+      before.strokeWidth !== after.strokeWidth ||
+      before.opacity !== after.opacity
+    if (changed) this.pushHistory({ type: 'update', before, after })
+  }
+
+  static undo() {
+    if (!this.layer || this.history.length === 0) return
+    const entry = this.history.pop() as HistoryEntry
+    this.applyEntry(entry, 'undo')
+    this.redoStack.push(entry)
+    this.layer.draw()
+  }
+
+  static redo() {
+    if (!this.layer || this.redoStack.length === 0) return
+    const entry = this.redoStack.pop() as HistoryEntry
+    this.applyEntry(entry, 'redo')
+    this.history.push(entry)
+    this.layer.draw()
+  }
+
+  private static applyEntry(entry: HistoryEntry, direction: 'undo' | 'redo') {
+    switch (entry.type) {
+      case 'add':
+        if (direction === 'undo') {
+          // 删除添加的图形
+          if (entry.after) {
+            const node = this.layer!.findOne(`#${entry.after.id}`) as Konva.Path | null
+            if (node) node.destroy()
+            if (this.selectedShape && this.selectedShape.id() === entry.after.id) {
+              this.selectedShape = null
+              this.transformer?.nodes([])
+            }
+          }
+        } else {
+          // 重做添加
+          if (entry.after) this.rebuildShape(entry.after)
+        }
+        break
+      case 'remove':
+        if (direction === 'undo') {
+          // 重新创建被删除的
+          if (entry.before) this.rebuildShape(entry.before)
+        } else {
+          // 再次删除
+          if (entry.before) {
+            const node = this.layer!.findOne(`#${entry.before.id}`) as Konva.Path | null
+            if (node) node.destroy()
+            if (this.selectedShape && this.selectedShape.id() === entry.before.id) {
+              this.selectedShape = null
+              this.transformer?.nodes([])
+            }
+          }
+        }
+        break
+      case 'update':
+        if (entry.before && entry.after) {
+          const targetSnap = direction === 'undo' ? entry.before : entry.after
+          let node = this.layer!.findOne(`#${targetSnap.id}`) as Konva.Path | null
+          if (!node) {
+            // 若节点不存在（理论少见），重建
+            node = this.rebuildShape(targetSnap)
+          } else {
+            node.position({ x: targetSnap.x, y: targetSnap.y })
+            node.scale({ x: targetSnap.scaleX, y: targetSnap.scaleY })
+            node.rotation(targetSnap.rotation)
+            node.data(targetSnap.data)
+            node.fill(targetSnap.fill)
+            node.stroke(targetSnap.stroke)
+            node.strokeWidth(targetSnap.strokeWidth)
+            node.opacity(targetSnap.opacity)
+          }
+          if (this.selectedShape && this.selectedShape.id() === targetSnap.id) {
+            this.selectedShape = node
+          }
+        }
+        break
+      case 'batch-update':
+        const list = direction === 'undo' ? entry.beforeList : entry.afterList
+        if (list) {
+          list.forEach(snap => {
+            let node = this.layer!.findOne(`#${snap.id}`) as Konva.Path | null
+            if (!node) {
+              node = this.rebuildShape(snap)
+            } else {
+              node.position({ x: snap.x, y: snap.y })
+              node.scale({ x: snap.scaleX, y: snap.scaleY })
+              node.rotation(snap.rotation)
+              node.data(snap.data)
+              node.fill(snap.fill)
+              node.stroke(snap.stroke)
+              node.strokeWidth(snap.strokeWidth)
+              node.opacity(snap.opacity)
+            }
+            if (this.selectedShape && this.selectedShape.id() === snap.id) {
+              this.selectedShape = node
+            }
+          })
+        }
+        break
+    }
+    this.emitSelectionChange()
+  }
+
+  static deleteSelected(): boolean {
+    if (!this.selectedShape) return false
+    const snap = this.snapshot(this.selectedShape)
+    this.selectedShape.destroy()
+    this.selectedShape = null
+    this.transformer?.nodes([])
+    this.recordRemove(snap)
+    this.layer?.draw()
+    this.emitSelectionChange()
+    return true
+  }
 
   /**
    * 订阅选中图形变化
@@ -138,6 +461,42 @@ export class Path {
         this.layer.draw()
       }
     })
+
+    // 绑定快捷键（只绑定一次）
+    if (!this.keydownBound) {
+      const doc = stage.container().ownerDocument || document
+      doc.addEventListener('keydown', e => {
+        const key = e.key.toLowerCase()
+        if (e.ctrlKey && !e.shiftKey && key === 'z') {
+          e.preventDefault()
+          Path.undo()
+        } else if (e.ctrlKey && (key === 'y' || (e.shiftKey && key === 'z'))) {
+          e.preventDefault()
+          Path.redo()
+        } else if (key === 'delete' || key === 'backspace') {
+          if (Path.deleteSelected()) {
+            e.preventDefault()
+          }
+        }
+      })
+      this.keydownBound = true
+    }
+
+    // ✅ 新增：绑定Shift键状态监听（只绑定一次）
+    if (!this.shiftKeyBound) {
+      const doc = stage.container().ownerDocument || document
+      doc.addEventListener('keydown', e => {
+        if (e.key === 'Shift') {
+          this.isShiftPressed = true
+        }
+      })
+      doc.addEventListener('keyup', e => {
+        if (e.key === 'Shift') {
+          this.isShiftPressed = false
+        }
+      })
+      this.shiftKeyBound = true
+    }
   }
 
   /*
@@ -149,8 +508,10 @@ export class Path {
 
     // ✅ 1. 如果已经在绘制模式，先退出，防止重复进入
     if (this.currentTool === 'draw') {
-      // console.log('⚠️ 已在绘制模式，忽略重复点击')
-      return
+      this.stage.off('mousedown.draw')
+      this.stage.off('mousemove.draw')
+      this.stage.off('mouseup.draw')
+      console.log('🔄 重新设置绘制模式以支持连续绘制')
     }
 
     this.currentTool = 'draw'
@@ -161,14 +522,14 @@ export class Path {
 
     // ✅ 2. 定义事件处理器
     const handleMouseDown = (e: Konva.KonvaEventObject<MouseEvent>) => {
-      if (e.evt.button !== 0) return
+      if (e.evt.button !== 0 || this.currentTool !== 'draw') return // ✅ 确保仅在绘制模式下触发
 
       const pos = this.stage!.getPointerPosition()!
       const startX = pos.x
       const startY = pos.y
 
       const previewPath = new Konva.Path({
-        id: shape.id,
+        id: shape.id + '-' + Date.now(),
         x: startX,
         y: startY,
         data: shape.attrs.d || '',
@@ -181,8 +542,15 @@ export class Path {
         dash: [6, 4],
         scaleX: 0.1,
         scaleY: 0.1,
-        name: 'preview-path',
+        name: shape.name || 'custom-path',
       })
+
+      // 设置pathOffset初始值
+      ;(previewPath as any).pathOffset = 0
+
+      // 保存原始路径数据
+      const pathId = shape.id || previewPath._id.toString()
+      this.originalPathData.set(pathId, shape.attrs.d || '')
 
       this.layer!.add(previewPath)
       this.layer!.draw()
@@ -192,8 +560,55 @@ export class Path {
         const dx = currentPos.x - startX
         const dy = currentPos.y - startY
 
-        const scaleX = Math.abs(dx) < 1 ? 0.1 : dx / 60
-        const scaleY = Math.abs(dy) < 1 ? 0.1 : dy / 52
+        let scaleX = Math.abs(dx) < 1 ? 0.1 : dx / 60
+        let scaleY = Math.abs(dy) < 1 ? 0.1 : dy / 52
+
+        // ✅ 新增：Shift键约束逻辑
+        if (this.isShiftPressed) {
+          const shapeName = shape.name || shape.id
+
+          if (shapeName.includes('rectangle')) {
+            // 矩形：按住Shift绘制正方形，保持宽高比为1
+            const maxScale = Math.max(Math.abs(scaleX), Math.abs(scaleY))
+            scaleX = scaleX >= 0 ? maxScale : -maxScale
+            scaleY = scaleY >= 0 ? maxScale : -maxScale
+
+            // 生成正方形路径数据
+            const size = Math.max(Math.abs(dx), Math.abs(dy))
+            const squarePath = this.generateRegularShape('rectangle', size)
+            previewPath.data(squarePath)
+          } else if (shapeName.includes('circle')) {
+            // 椭圆：按住Shift绘制正圆，保持长轴和短轴相等
+            const maxScale = Math.max(Math.abs(scaleX), Math.abs(scaleY))
+            scaleX = scaleX >= 0 ? maxScale : -maxScale
+            scaleY = scaleY >= 0 ? maxScale : -maxScale
+
+            // 生成正圆路径数据
+            const size = Math.max(Math.abs(dx), Math.abs(dy))
+            const circlePath = this.generateRegularShape('circle', size)
+            previewPath.data(circlePath)
+          } else if (shapeName.includes('line')) {
+            // 横线：按住Shift自动调整为45度角
+            const maxScale = Math.max(Math.abs(scaleX), Math.abs(scaleY))
+            scaleX = scaleX >= 0 ? maxScale : -maxScale
+            scaleY = scaleY >= 0 ? maxScale : -maxScale
+
+            // 生成45度对角线路径数据
+            const size = Math.max(Math.abs(dx), Math.abs(dy))
+            const linePath = this.generateRegularShape('line', size)
+            previewPath.data(linePath)
+          } else if (shapeName.includes('triangle')) {
+            // 三角形：按住Shift绘制正三角形，保持三边相等
+            const maxScale = Math.max(Math.abs(scaleX), Math.abs(scaleY))
+            scaleX = scaleX >= 0 ? maxScale : -maxScale
+            scaleY = scaleY >= 0 ? maxScale : -maxScale
+
+            // 生成正三角形路径数据
+            const size = Math.max(Math.abs(dx), Math.abs(dy))
+            const trianglePath = this.generateRegularShape('triangle', size)
+            previewPath.data(trianglePath)
+          }
+        }
 
         previewPath.scaleX(scaleX)
         previewPath.scaleY(scaleY)
@@ -201,6 +616,38 @@ export class Path {
       }
 
       const handleMouseUp = () => {
+        // ✅ 新增：处理Shift键绘制的正图形
+        if (this.isShiftPressed) {
+          const shapeName = shape.name || shape.id
+          const currentPos = this.stage!.getPointerPosition()!
+          const dx = currentPos.x - startX
+          const dy = currentPos.y - startY
+          const size = Math.max(Math.abs(dx), Math.abs(dy))
+
+          // 根据形状类型生成正确的路径数据
+          let finalPath = ''
+          if (shapeName.includes('rectangle')) {
+            finalPath = this.generateRegularShape('rectangle', size)
+          } else if (shapeName.includes('circle')) {
+            finalPath = this.generateRegularShape('circle', size)
+          } else if (shapeName.includes('line')) {
+            finalPath = this.generateRegularShape('line', size)
+          } else if (shapeName.includes('triangle')) {
+            finalPath = this.generateRegularShape('triangle', size)
+          }
+
+          if (finalPath) {
+            // 设置正确的路径数据
+            previewPath.data(finalPath)
+            // 重置缩放为1，因为路径数据已经包含了正确的尺寸
+            previewPath.scaleX(1)
+            previewPath.scaleY(1)
+            // 调整位置，确保图形从起始点开始
+            if (dx < 0) previewPath.x(startX - size)
+            if (dy < 0) previewPath.y(startY - size)
+          }
+        }
+        if (this.currentTool !== 'draw') return
         // const finalScaleX = previewPath.scaleX()
         // const finalScaleY = previewPath.scaleY()
 
@@ -210,8 +657,10 @@ export class Path {
           .draggable(true)
           // 再次确保最终图形笔画不随缩放改变
           .strokeScaleEnabled(false)
-          .name('shape') // ✅ 使用shape名称，让Canvas统一处理选择
-          .off('mousedown mousemove mouseup')
+
+          // .name('custom-path')
+          .setAttr('locked', shape.locked === true) // ✅ 确保属性保留
+          .setAttr('visible', shape.visible)
 
         this.bindEvents(previewPath)
         this.transformer?.nodes([previewPath])
@@ -220,27 +669,98 @@ export class Path {
         this.layer!.draw()
         // 通知选中变化
         this.emitSelectionChange()
+        // 记录添加历史
+        this.recordAdd(previewPath)
         // ✅ 清理当前拖拽事件
-        this.stage!.off('mousedown', handleMouseDown)
-        this.stage!.off('mousemove', handleMouseMove)
-        this.stage!.off('mouseup', handleMouseUp)
+        this.stage!.off('mousemove.draw', handleMouseMove)
+        this.stage!.off('mouseup.draw', handleMouseUp)
+
+        if (this.currentTool === 'draw') {
+          this.stage!.off('mousedown.draw', handleMouseDown)
+          this.stage!.on('mousedown.draw', handleMouseDown)
+        } else {
+          this.stopDrawing()
+        }
 
         // ✅ 重置状态
         this.stage!.container().style.cursor = 'default'
         document.body.style.cursor = 'default'
         this.currentTool = 'select'
+        // 同步舞台中的 Konva 节点到全局 elements（类型上此处仅占位，避免类型错误）
+        try {
+          const layer = this.stage?.children?.[1] as any
+          const kids = (layer?.children || []).filter((_: any, index: number) => index >= 9)
+          ;(allElements as any).value = kids as any
+        } catch (error) {
+          void error
+        }
+
+        // 更新allElements以同步到图层面板
+        if (this.stage && this.stage.children[1]) {
+          const konvaNodes = this.stage.children[1].children.filter((child, index) => index >= 8)
+          const elementDataArray: ElementData[] = konvaNodes.map(node => {
+            const scaleX = node.scaleX()
+            const scaleY = node.scaleY()
+
+            // 检查节点是否为Shape类型（有fill、stroke等属性）
+            const isShape = 'fill' in node && 'stroke' in node && 'strokeWidth' in node
+            return {
+              id: node.id(),
+              type: node.getClassName().toLowerCase() as ElementType,
+              name: node.id(),
+              attrs: {
+                width: 60 * Math.abs(scaleX),
+                height: 52 * Math.abs(scaleY),
+                fill: isShape ? (node as any).fill() || '#000000' : '#000000',
+                stroke: isShape ? (node as any).stroke() || 'transparent' : 'transparent',
+                strokeWidth: isShape ? (node as any).strokeWidth() || 0 : 0,
+                ...(node.getClassName() === 'Path' ? { d: (node as Konva.Path).data() } : {}),
+              },
+              style: {
+                opacity: node.opacity() || 1,
+              },
+              transform: {
+                x: node.x(),
+                y: node.y(),
+                rotation: node.rotation(),
+                scaleX,
+                scaleY,
+              },
+              layerId: 'default-layer',
+              locked: false,
+              visible: true,
+            }
+          })
+          allElements.value = elementDataArray
+
+          // 触发图层面板更新
+          const layerPanelUpdateEvent = new CustomEvent('layer-panel-update', {
+            detail: { elements: elementDataArray },
+          })
+          document.dispatchEvent(layerPanelUpdateEvent)
+        }
       }
 
-      this.stage!.on('mousemove', handleMouseMove)
-      this.stage!.on('mouseup', handleMouseUp)
+      this.stage!.on('mousemove.draw', handleMouseMove)
+      this.stage!.on('mouseup.draw', handleMouseUp)
     }
 
     // ✅ 3. 绑定 mousedown —— 但先解绑防止重复
-    this.stage.off('mousedown', handleMouseDown)
-    this.stage.on('mousedown', handleMouseDown)
+    this.stage.off('mousedown.draw')
+    this.stage.on('mousedown.draw', handleMouseDown)
+
+    // ✅ 添加键盘事件监听以退出绘制模式
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && this.currentTool === 'draw') {
+        this.stopDrawing()
+        document.removeEventListener('keydown', handleKeyDown)
+      }
+    }
+    document.removeEventListener('keydown', handleKeyDown)
+    document.addEventListener('keydown', handleKeyDown)
   }
 
-  private static bindEvents(path: Konva.Path) {
+  private static bindEvents(path: Konva.Shape) {
     path.off('dragstart dragmove transform')
 
     // 开始拖拽时，若未被选中，则通知 Canvas 进行选择并附加 Transformer
@@ -254,20 +774,64 @@ export class Path {
       }
     })
 
+    // 拖拽更新历史：start 记录 before，end 记录 after
+    path.on('dragstart', () => {
+      ;(path as any)._historyBefore = this.snapshot(path)
+    })
     path.on('dragmove', () => {
-      // console.log(`📍 ${path.id()} 移动到:`, path.x().toFixed(2), path.y().toFixed(2))
+      this.emitDataChange()
+    })
+    path.on('dragend', () => {
+      const before = (path as any)._historyBefore
+      if (before) {
+        const after = this.snapshot(path)
+        this.recordUpdate(before, after)
+        delete (path as any)._historyBefore
+      }
       this.emitDataChange()
     })
 
+    // 变换（缩放/旋转）
+    path.on('transformstart', () => {
+      ;(path as any)._historyBefore = this.snapshot(path)
+    })
     path.on('transform', () => {
-      // console.log(`🔄 ${path.id()} 变换:`, {
-      //   rotation: path.rotation().toFixed(2),
-      //   scaleX: path.scaleX().toFixed(2),
-      //   scaleY: path.scaleY().toFixed(2),
-      // })
       path.getLayer()?.batchDraw()
       this.emitDataChange()
     })
+    path.on('transformend', () => {
+      const before = (path as any)._historyBefore
+      if (before) {
+        const after = this.snapshot(path)
+        this.recordUpdate(before, after)
+        delete (path as any)._historyBefore
+      }
+      this.emitDataChange()
+    })
+  }
+
+  static stopDrawing() {
+    if (this.currentTool === 'draw' && this.stage) {
+      this.currentTool = 'select'
+      this.stage.container().style.cursor = 'default'
+      document.body.style.cursor = 'default'
+      this.stage.off('mousedown.draw')
+      this.stage.off('mousemove.draw')
+      this.stage.off('mouseup.draw')
+      console.log('🛑 Path绘制模式已停止')
+    }
+  }
+
+  // ✅ 新增：切换到文本模式
+  static startTextMode() {
+    if (!this.stage) return
+    this.stopDrawing() // 退出绘制模式，确保不干扰文本模式
+    this.currentTool = 'text'
+    this.stage.container().style.cursor = 'text'
+    document.body.style.cursor = 'text'
+    console.log('📝 进入文本创建模式')
+    // 文本创建逻辑应由其他模块（如 Canvas 或 Text 工具）处理
+    // 这里仅设置状态，确保不干扰其他事件
   }
 
   // ✅ 新增：对外暴露当前选中图形的数据
@@ -288,6 +852,7 @@ export class Path {
       rotation: shape.rotation(),
       scaleX: scaleX,
       scaleY: scaleY,
+      pathOffset: (shape as any).pathOffset || 0, // 获取pathOffset属性，默认为0
 
       // Konva 的 fill/stroke 可能为 string 或 CanvasGradient
       fill: (shape.fill() as unknown as string | CanvasGradient) || '',
@@ -295,15 +860,30 @@ export class Path {
       strokeWidth: shape.strokeWidth(),
       opacity: shape.opacity(),
       data: shape.data(), // 返回 SVG path d 属性
+      // 扩展样式（通过自定义 attr 存储）
+      gradientType: (shape.getAttr('gradientType') as any) || 'none',
+      gradientColors: (shape.getAttr('gradientColors') as any) || undefined,
+      shadowBlur: shape.shadowBlur?.(),
+      shadowColor: shape.shadowColor?.(),
+      shadowDistance:
+        (shape.getAttr('shadowDistance') as number | undefined) ??
+        (() => {
+          const ox = typeof shape.shadowOffsetX === 'function' ? shape.shadowOffsetX() : 0
+          const oy = typeof shape.shadowOffsetY === 'function' ? shape.shadowOffsetY() : 0
+          const d = Math.max(Math.abs(ox || 0), Math.abs(oy || 0))
+          return d || undefined
+        })(),
+      borderRadius: (shape.getAttr('borderRadius') as number | undefined) ?? undefined,
+      borderStyle: (shape.getAttr('borderStyle') as any) ?? undefined,
     }
   }
   static updateSelectedData(updates: Partial<PathData>): boolean {
     if (!this.selectedShape) {
-      // console.warn('❌ 没有选中任何图形，无法更新')
       return false
     }
 
     const shape = this.selectedShape
+    // removed unused snapshot to satisfy eslint no-unused-vars
 
     // 执行更新（只更新传入的字段）
     if (updates.x !== undefined) shape.x(updates.x)
@@ -313,6 +893,7 @@ export class Path {
     if (updates.stroke !== undefined) shape.stroke(updates.stroke)
     if (updates.strokeWidth !== undefined) shape.strokeWidth(updates.strokeWidth)
     if (updates.opacity !== undefined) shape.opacity(updates.opacity)
+    // 名称由外部控制，不在此处更新
 
     // 特别注意：width / height 是通过 scaleX/scaleY 控制的
     // 原始 path 宽60 高52，所以我们要反推 scale
@@ -330,24 +911,651 @@ export class Path {
     }
 
     // 如果更新了 data（SVG路径），支持动态修改形状
-    if (updates.data !== undefined) {
-      shape.data(updates.data)
+    if (updates.data !== undefined && this.isKonvaPath(shape)) {
+      ;(shape as Konva.Path).data(updates.data)
     }
+    if (updates.locked !== undefined) {
+      this.setLocked(updates.locked, shape)
+    }
+    if (updates.visible !== undefined) {
+      shape.visible(updates.visible)
+    }
+
+    // 🔽 扩展：阴影
+    if (updates.shadowBlur !== undefined) {
+      shape.shadowBlur(updates.shadowBlur)
+    }
+    if (updates.shadowColor !== undefined) {
+      shape.shadowColor(updates.shadowColor)
+      shape.shadowOpacity(1)
+    }
+    if (updates.shadowDistance !== undefined) {
+      shape.setAttr('shadowDistance', updates.shadowDistance)
+      shape.shadowOffset({ x: updates.shadowDistance, y: updates.shadowDistance })
+    }
+
+    // 🔽 扩展：边框样式
+    if (updates.borderStyle !== undefined) {
+      shape.setAttr('borderStyle', updates.borderStyle)
+      this.applyBorderStyle(shape, updates.borderStyle)
+    }
+
+    // 🔽 扩展：圆角（仅对矩形基形生效）
+    if (updates.borderRadius !== undefined) {
+      shape.setAttr('borderRadius', updates.borderRadius)
+      if (shape.id().includes('rectangle')) {
+        const nextPath = this.generateRoundedRectPath(60, 52, updates.borderRadius)
+        shape.data(nextPath)
+      }
+    }
+
+    // 🔽 扩展：渐变
+    if (updates.gradientType !== undefined) {
+      shape.setAttr('gradientType', updates.gradientType)
+      // 切换类型时，清理两种渐变配置
+      if (updates.gradientType === 'none') {
+        shape.fillLinearGradientColorStops(undefined as any)
+        shape.fillRadialGradientColorStops(undefined as any)
+      }
+    }
+    if (updates.gradientColors !== undefined) {
+      shape.setAttr('gradientColors', updates.gradientColors)
+    }
+    // 根据当前（或更新后的）类型与颜色应用渐变
+    const gType = (updates.gradientType ?? (shape.getAttr('gradientType') as any)) || 'none'
+    const gColors = (updates.gradientColors ?? (shape.getAttr('gradientColors') as any)) as
+      | string[]
+      | undefined
+    if (gType !== 'none' && gColors && gColors.length >= 2) {
+      this.applyGradient(shape, gType, gColors)
+    } else if (gType === 'none') {
+      // 回到纯色
+      shape.fill(shape.fill() || '#000000')
+    }
+    // 处理pathOffset属性
+    if (updates.pathOffset !== undefined) {
+      const newPathOffset = updates.pathOffset
+      const oldPathOffset = (shape as any).pathOffset || 0
+
+      // 更新pathOffset值
+      ;(shape as any).pathOffset = newPathOffset
+
+      // 如果pathOffset发生变化，重新计算路径
+      if (newPathOffset !== oldPathOffset) {
+        this.applyPathOffset(shape, newPathOffset)
+      }
+    }
+
+    // 注意：现在不再维护偏移路径预览，因为我们直接创建新的实体图形
+    // 如果用户想要基于当前图形再次生成偏移，需要重新调用偏移功能
 
     // 触发重绘
     shape.getLayer()?.batchDraw()
 
-    // console.log('✅ 图形已更新:', updates)
     this.emitDataChange()
     return true
   }
 
+  static setLocked(locked: boolean, shape: Konva.Shape): void {
+    shape.setAttr('locked', locked)
+    shape.draggable(!locked)
+    shape.getLayer()?.batchDraw()
+    this.emitDataChange()
+  }
+  static setVisible(visible: boolean, shape: Konva.Shape): void {
+    shape.visible(visible)
+    shape.getLayer()?.batchDraw()
+    this.emitDataChange()
+  }
+  static setName(name: string, shape: Konva.Path): void {
+    shape.name(name)
+    shape.getLayer()?.batchDraw()
+    this.emitDataChange()
+  }
+
   /**
-   * 设置选中的图形（供Canvas调用）
+   * 设置鼠标样式
    */
-  static setSelectedShape(shape: Konva.Path | null) {
-    this.selectedShape = shape
+  private static setCursor(cursor: string) {
+    if (this.stage) {
+      this.stage.container().style.cursor = cursor
+    }
+    document.body.style.cursor = cursor
+  }
+
+  /**
+   * 停止绘制模式（供Canvas工具切换时调用）
+   */
+  // static stopDrawing() {
+  //   if (this.currentTool === 'draw' && this.stage) {
+  //     this.stage.container().style.cursor = 'default'
+  //     document.body.style.cursor = 'default'
+  //     this.currentTool = 'select'
+  //     // 移除所有绘制相关的事件监听器
+  //     this.stage.off('mousedown mousemove mouseup')
+  //   }
+  // }
+
+  /**
+   * 设置锁定状态（外部调用）
+   */
+  // static setLocked(locked: boolean): boolean {
+  //   if (!this.selectedShape) return false
+  //
+  //   this.selectedShape.setAttr('locked', locked)
+  //   this.selectedShape.draggable(!locked)
+  //   this.selectedShape.opacity(locked ? 0.6 : 1)
+  //
+  //   // 视觉反馈：可加边框或滤镜
+  //   if (locked) {
+  //     this.selectedShape.stroke('#999')
+  //   } else {
+  //     // 恢复原 stroke，这里可扩展保存原值
+  //   }
+  //
+  //   this.selectedShape.getLayer()?.batchDraw()
+  //   this.emitDataChange()
+  //   return true
+  // }
+
+  /**
+   * 判断当前选中是否锁定
+   */
+  static isLocked(): boolean {
+    return this.selectedShape?.getAttr('locked') === true
+  }
+
+  /**
+   * 应用路径偏移 - 创建偏移预览图形，保留原图形
+   * @param shape 原始图形（现在支持多种类型）
+   * @param offset 偏移量
+   * @param isPreview 是否为预览模式（默认true）
+   * @returns 新创建的图形实例（仅在非预览模式下）
+   */
+  private static applyPathOffset(
+    shape: Konva.Shape,
+    offset: number,
+    isPreview: boolean = true
+  ): Konva.Path | undefined {
+    try {
+      const pathId = shape.id() || shape._id.toString()
+      const originalPath = this.originalPathData.get(pathId)
+
+      if (!originalPath) {
+        console.warn('❌ 未找到原始路径数据，无法进行偏移操作')
+        return
+      }
+
+      // 移除旧的偏移路径
+      this.removeOffsetPath(pathId)
+
+      // 获取原始图形的描边宽度
+      const strokeWidth = shape.strokeWidth() || 0
+
+      // 计算偏移路径数据
+      let offsetPathData = PathOffsetUtils.offsetPath(originalPath, offset, strokeWidth)
+
+      if (offset === 0) {
+        // 偏移为0时，移除预览图形并恢复原图形
+
+        // 检查当前是否是偏移图形
+        const currentOriginalShapeId = (shape as any).originalShapeId
+        if (currentOriginalShapeId) {
+          // 当前是偏移图形，需要删除它并恢复原图形
+          const realOriginalShape = this.layer?.findOne(`#${currentOriginalShapeId}`)
+          if (realOriginalShape && realOriginalShape instanceof Konva.Shape) {
+            // 恢复原图形状态
+            realOriginalShape.draggable(true)
+            realOriginalShape.listening(true)
+            realOriginalShape.name('shape')
+
+            // 恢复原始填充色
+            const originalFill = (realOriginalShape as any).originalFill
+            if (originalFill !== undefined) {
+              realOriginalShape.fill(originalFill)
+            }
+
+            // 确保原图形在正确的层级
+            realOriginalShape.moveToTop()
+
+            // 选中原图形
+            this.transformer?.nodes([realOriginalShape])
+            this.selectedShape = realOriginalShape
+
+            // 删除偏移图形
+            shape.destroy()
+            this.removeOffsetPath(currentOriginalShapeId)
+
+            // 触发事件
+            this.emitSelectionChange()
+          }
+        }
+        return undefined
+      }
+
+      if (isPreview) {
+        // 预览模式：创建可编辑的偏移图形，原图形变为显示状态
+
+        let actualOriginalShape = shape
+        let actualOriginalPath = originalPath
+        let actualOriginalPathId = pathId
+
+        // 检查当前图形是否已经是偏移图形
+        const currentOriginalShapeId = (shape as any).originalShapeId
+        if (currentOriginalShapeId) {
+          // 如果当前选中的是偏移图形，需要找到真正的原图形
+
+          const realOriginalShape = this.layer?.findOne(`#${currentOriginalShapeId}`)
+          if (realOriginalShape && realOriginalShape instanceof Konva.Shape) {
+            actualOriginalShape = realOriginalShape
+            actualOriginalPathId = currentOriginalShapeId
+            actualOriginalPath =
+              this.originalPathData.get(actualOriginalPathId) || actualOriginalPath
+
+            // 删除当前的偏移图形
+            shape.destroy()
+            this.removeOffsetPath(currentOriginalShapeId)
+          }
+        }
+
+        // 重新计算基于真正原图形的偏移路径
+        if (actualOriginalPath !== offsetPathData) {
+          const strokeWidth = actualOriginalShape.strokeWidth() || 0
+          offsetPathData = PathOffsetUtils.offsetPath(actualOriginalPath, offset, strokeWidth)
+        }
+
+        // 1. 保存原图形的原始填充色并设置为透明
+        let originalFill = actualOriginalShape.fill()
+        if (actualOriginalShape.name() !== 'original-shape') {
+          // 保存原始填充色
+          ;(actualOriginalShape as any).originalFill = originalFill
+
+          // 将原图形设置为不可选择状态
+          actualOriginalShape.draggable(false)
+          actualOriginalShape.listening(false)
+          actualOriginalShape.fill('transparent') // 设置填充为透明，只保留边框
+          actualOriginalShape.name('original-shape') // 标记为原图形
+        } else {
+          // 如果已经是原图形状态，从保存的数据中获取原始填充
+          originalFill = (actualOriginalShape as any).originalFill || originalFill
+        }
+
+        // 确保原图形在最上层显示
+        actualOriginalShape.moveToTop()
+
+        // 2. 创建可编辑的偏移图形 - 修复位置计算
+        const offsetShape = new Konva.Path({
+          id: `${actualOriginalPathId}_offset_${Date.now()}`,
+          x: actualOriginalShape.x(), // 与原图形保持相同位置
+          y: actualOriginalShape.y(), // 与原图形保持相同位置
+          data: offsetPathData,
+          fill: originalFill, // 继承原图形的原始填充色
+          stroke: actualOriginalShape.stroke(), // 继承原图形的描边
+          strokeWidth: actualOriginalShape.strokeWidth(), // 继承原图形的描边宽度
+          opacity: actualOriginalShape.opacity(), // 使用原图形的透明度
+          scaleX: actualOriginalShape.scaleX(),
+          scaleY: actualOriginalShape.scaleY(),
+          rotation: actualOriginalShape.rotation(),
+          name: 'shape', // 正常图形名称，可被选择
+          draggable: true, // 可拖拽
+          listening: true, // 可响应鼠标事件
+        })
+
+        // 设置偏移属性
+        ;(offsetShape as any).pathOffset = offset
+        ;(offsetShape as any).originalShapeId = actualOriginalPathId
+
+        // 为偏移图形绑定事件
+        this.bindEvents(offsetShape)
+
+        // 添加到图层
+        this.layer!.add(offsetShape)
+
+        // 确保原图形始终在偏移图形之上
+        actualOriginalShape.moveToTop()
+
+        // 4. 选中新的偏移图形
+        this.transformer?.nodes([offsetShape])
+        this.selectedShape = offsetShape
+
+        // 保存偏移图形引用
+        this.offsetPaths.set(actualOriginalPathId, offsetShape)
+
+        // 保存偏移图形的原始路径数据
+        const offsetShapeId = offsetShape.id() || offsetShape._id.toString()
+        this.originalPathData.set(offsetShapeId, actualOriginalPath)
+
+        // 触发选择变化事件
+        this.emitSelectionChange()
+
+        return undefined
+      } else {
+        // 非预览模式：创建实体图形
+
+        const newShape = new Konva.Path({
+          id: `${pathId}_offset_${Date.now()}`,
+          x: shape.x(),
+          y: shape.y(),
+          data: offsetPathData,
+          fill: shape.fill(),
+          stroke: shape.stroke(),
+          strokeWidth: shape.strokeWidth(),
+          opacity: shape.opacity(),
+          scaleX: shape.scaleX(),
+          scaleY: shape.scaleY(),
+          rotation: shape.rotation(),
+          name: 'shape',
+          draggable: true,
+          listening: true,
+        })
+
+        // 为新图形绑定事件
+        this.bindEvents(newShape)
+
+        // 保存新图形的原始路径数据
+        const newPathId = newShape.id() || newShape._id.toString()
+        this.originalPathData.set(newPathId, originalPath)
+
+        // 设置新图形的pathOffset属性
+        ;(newShape as any).pathOffset = offset
+
+        // 添加到图层
+        this.layer!.add(newShape)
+
+        return newShape
+      }
+    } catch {
+      return undefined
+    }
+  }
+
+  /**
+   * 移除偏移路径（现在主要用于清理，因为我们创建实体图形而不是预览）
+   */
+  private static removeOffsetPath(pathId: string) {
+    const existingOffsetPath = this.offsetPaths.get(pathId)
+    if (existingOffsetPath) {
+      existingOffsetPath.destroy()
+      this.offsetPaths.delete(pathId)
+    }
+  }
+
+  /**
+   * Type guard to check if a shape is a Konva.Path
+   */
+  private static isKonvaPath(shape: Konva.Shape): shape is Konva.Path {
+    return shape instanceof Konva.Path && typeof shape.data === 'function'
+  }
+
+  /**
+   * 设置选中的图形（供Canvas调用）- 现在支持所有图形类型
+   */
+  static setSelectedShape(shape: Konva.Shape | null) {
+    // 现在接受所有支持的Konva图形类型
+    if (shape && ShapeToPathConverter.isSupportedShape(shape)) {
+      this.selectedShape = shape
+      console.log(`✅ 选中了${ShapeToPathConverter.getShapeTypeName(shape)}，偏移功能已启用`)
+    } else if (shape) {
+      console.warn(`⚠️ 不支持的图形类型: ${shape.getClassName()}，偏移功能不可用`)
+      this.selectedShape = null
+    } else {
+      this.selectedShape = null
+    }
+
+    // 如果选中了图形，准备路径数据
+    if (this.selectedShape) {
+      const pathId = this.selectedShape.id() || this.selectedShape._id.toString()
+
+      if (!this.originalPathData.has(pathId)) {
+        // 根据图形类型获取或生成路径数据
+        let pathData: string = ''
+
+        if (this.isKonvaPath(this.selectedShape)) {
+          // 如果是Path类型，直接获取路径数据
+          pathData = (this.selectedShape as Konva.Path).data()
+        } else {
+          // 其他类型图形，转换为路径数据
+          const shapePathData = ShapeToPathConverter.convertShapeToPath(this.selectedShape)
+          if (shapePathData) {
+            pathData = shapePathData.pathData
+          }
+        }
+
+        if (pathData) {
+          this.originalPathData.set(pathId, pathData)
+          console.log(
+            `📝 保存了${ShapeToPathConverter.getShapeTypeName(this.selectedShape)}的路径数据`
+          )
+        }
+      }
+
+      // 确保pathOffset属性存在
+      if ((this.selectedShape as any).pathOffset === undefined) {
+        ;(this.selectedShape as any).pathOffset = 0
+      }
+    }
+
     this.emitSelectionChange()
+  }
+  static setSelectedPath(shape: Konva.Path | null) {
+    if (!shape || !this.transformer) return
+    this.transformer.nodes([shape])
+  }
+  // ✅ 新增：获取当前工具模式
+  static getCurrentTool(): string | null {
+    return this.currentTool
+  }
+
+  // ===== 辅助：应用边框样式 =====
+  private static applyBorderStyle(shape: Konva.Path, style: PathData['borderStyle']) {
+    switch (style) {
+      case 'dashed':
+        shape.dash([8, 4])
+        break
+      case 'dotted':
+        shape.dash([2, 4])
+        break
+      case 'double':
+        // Konva 不直接支持双线，这里保持实线，保留样式标记
+        shape.dash([])
+        break
+      default:
+        shape.dash([])
+        break
+    }
+  }
+
+  // ===== 辅助：应用渐变 =====
+  private static applyGradient(shape: Konva.Path, type: 'linear' | 'radial', colors: string[]) {
+    const c1 = colors[0]
+    const c2 = colors[1]
+    if (type === 'linear') {
+      // 基于基准宽高 60x52，水平线性渐变
+      shape.fillLinearGradientStartPoint({ x: 0, y: 0 })
+      shape.fillLinearGradientEndPoint({ x: 60, y: 0 })
+      shape.fillLinearGradientColorStops([0, c1, 1, c2])
+      // 优先使用渐变
+      shape.fillPriority('linear-gradient')
+    } else {
+      // 径向渐变，以中心为起点
+      shape.fillRadialGradientStartPoint({ x: 30, y: 26 })
+      shape.fillRadialGradientEndPoint({ x: 30, y: 26 })
+      const radius = Math.max(30, 26)
+      shape.fillRadialGradientStartRadius(0)
+      shape.fillRadialGradientEndRadius(radius)
+      shape.fillRadialGradientColorStops([0, c1, 1, c2])
+      shape.fillPriority('radial-gradient')
+    }
+  }
+
+  // ===== 辅助：生成圆角矩形 Path（基于 60x52 基准尺寸） =====
+  private static generateRoundedRectPath(
+    width: number,
+    height: number,
+    radiusInput?: number
+  ): string {
+    const maxR = Math.min(width, height) / 2
+    const r = Math.max(0, Math.min(radiusInput || 0, maxR))
+    if (r === 0) return `M0 0 H${width} V${height} H0 Z`
+    // 使用绝对命令，顺时针
+    return [
+      `M${r} 0`,
+      `H${width - r}`,
+      `A ${r} ${r} 0 0 1 ${width} ${r}`,
+      `V${height - r}`,
+      `A ${r} ${r} 0 0 1 ${width - r} ${height}`,
+      `H${r}`,
+      `A ${r} ${r} 0 0 1 0 ${height - r}`,
+      `V${r}`,
+      `A ${r} ${r} 0 0 1 ${r} 0`,
+      'Z',
+    ].join(' ')
+  }
+  /**
+   * 提交偏移：将偏移图形转换为新的原图形
+   */
+  static commitOffset(): boolean {
+    if (!this.selectedShape) {
+      return false
+    }
+
+    // 当前选中的应该是偏移图形
+    const originalShapeId = (this.selectedShape as any).originalShapeId
+
+    if (!originalShapeId) {
+      return false
+    }
+
+    try {
+      // 查找原图形
+      const originalShape = this.layer?.findOne(`#${originalShapeId}`)
+
+      if (originalShape) {
+        // 删除原图形
+        originalShape.destroy()
+
+        // 清理原图形的数据
+        this.originalPathData.delete(originalShapeId)
+      }
+
+      // 将当前偏移图形转换为新的原图形
+      const currentOffsetShape = this.selectedShape
+
+      // 清理偏移相关的属性，使其成为正常的原图形
+      ;(currentOffsetShape as any).originalShapeId = undefined
+      ;(currentOffsetShape as any).pathOffset = 0
+
+      // 保存新的原图形的路径数据供未来偏移使用
+      const newShapeId = currentOffsetShape.id() || currentOffsetShape._id.toString()
+      const currentPathData = (currentOffsetShape as Konva.Path).data()
+      this.originalPathData.set(newShapeId, currentPathData)
+
+      // 清理偏移引用
+      this.offsetPaths.delete(originalShapeId)
+
+      // 触发重绘和事件
+      this.layer?.batchDraw()
+      this.emitDataChange()
+
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  /**
+   * 撤销偏移：删除偏移图形，恢复原图形
+   */
+  static cancelOffset(): boolean {
+    if (!this.selectedShape) {
+      return false
+    }
+
+    // 当前选中的应该是偏移图形
+    const offsetShapeId = this.selectedShape.id() || this.selectedShape._id.toString()
+    const originalShapeId = (this.selectedShape as any).originalShapeId
+
+    if (!originalShapeId) {
+      return false
+    }
+
+    try {
+      // 查找原图形
+      const originalShape = this.layer?.findOne(`#${originalShapeId}`)
+
+      if (originalShape) {
+        // 恢复原图形的正常状态
+        originalShape.draggable(true)
+        originalShape.listening(true)
+        originalShape.name('shape') // 恢复正常名称
+
+        // 恢复原始填充色
+        const originalFill = (originalShape as any).originalFill
+        if (originalFill !== undefined) {
+          ;(originalShape as Konva.Shape).fill(originalFill)
+        }
+
+        // 确保原图形在正确的层级
+        originalShape.moveToTop()
+
+        // 选中原图形
+        this.transformer?.nodes([originalShape])
+
+        // 删除偏移图形
+        this.selectedShape.destroy()
+
+        // 更新选中的图形引用
+        this.selectedShape = originalShape as Konva.Shape
+      } else {
+        // 如果找不到原图形，直接删除偏移图形
+        this.selectedShape.destroy()
+        this.selectedShape = null as any
+      }
+
+      // 清理偏移图形的数据
+      this.originalPathData.delete(offsetShapeId)
+      this.offsetPaths.delete(originalShapeId)
+
+      // 触发重绘和事件
+      this.layer?.batchDraw()
+      this.emitSelectionChange()
+
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  /**
+   * 检查是否有偏移预览
+   */
+  static hasOffsetPreview(): boolean {
+    if (!this.selectedShape) return false
+
+    // 检查当前选中的图形是否是偏移图形
+    const originalShapeId = (this.selectedShape as any).originalShapeId
+    return !!originalShapeId
+  }
+
+  /**
+   * 获取当前偏移值
+   */
+  static getCurrentOffset(): number {
+    if (!this.selectedShape) return 0
+
+    // 如果当前选中的是偏移图形，直接返回其pathOffset属性
+    return (this.selectedShape as any).pathOffset || 0
+  }
+
+  /**
+   * 清理图形相关的所有数据（在图形删除时调用）
+   */
+  static cleanupShape(pathId: string) {
+    // 移除原始路径数据
+    this.originalPathData.delete(pathId)
+
+    // 移除偏移路径
+    this.removeOffsetPath(pathId)
   }
 }
 

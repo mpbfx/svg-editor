@@ -72,7 +72,9 @@ import {
   penDashArray,
   penHandlesSymmetryMode,
   setPenToolInstance,
+  rightPanel,
 } from '@/store'
+import { recordPerf } from '@/utils/localPerf'
 
 interface PenToolState {
   isActive: boolean
@@ -178,6 +180,7 @@ export default class PenTool extends Component<PenToolProps> {
     drawScheduled: false,
   }
   private disposeStyleEffect?: () => void
+  private disposeRightPanelEffect?: () => void
   private unbindKeyboard?: () => void
   private unsubscribeToolbar?: () => void
   private handleGlobalKeyDown?: (e: KeyboardEvent) => void
@@ -293,6 +296,43 @@ export default class PenTool extends Component<PenToolProps> {
       this.applyStrokeStyle()
     })
 
+    // 监听右侧面板切换：离开“属性”时，若处于编辑态则退出编辑
+    this.disposeRightPanelEffect = effect(() => {
+      const panel = rightPanel.value
+      if (panel !== 'properties') {
+        const isEditingState =
+          !!this.editingNode ||
+          this.mode.value === 'edit' ||
+          this.pathPoints.value.length > 0 ||
+          this.isDrawing.value
+        if (isEditingState) {
+          // 先恢复被隐藏的节点
+          if (this.editingNode) {
+            try {
+              this.editingNode.visible(true)
+              const layerOfNode = this.editingNode.getLayer ? this.editingNode.getLayer() : null
+              ;(layerOfNode || this.layer)?.draw()
+            } finally {
+              this.editingNode = null
+            }
+          }
+
+          // 清理内部编辑状态
+          this.mode.value = 'create'
+          this.selectedPointIndex.value = null
+          this.clearPathHover()
+          this.pathPoints.value = []
+          this.pathClosed.value = false
+          this.updateMainPathData()
+          this.updateVisualization()
+          this.requestDraw()
+
+          // 切回移动工具，触发统一的隐藏/解绑逻辑
+          toolbarState.setActiveTool('move')
+        }
+      }
+    })
+
     // 工具栏订阅
     const currentTool = toolbarState.getActiveTool()
     this.state.isActive = currentTool === 'pen'
@@ -387,6 +427,11 @@ export default class PenTool extends Component<PenToolProps> {
 
       if (e.key !== 'Enter') return
 
+      // 非属性面板时，禁止通过 Enter 进入钢笔编辑
+      if (rightPanel.value !== 'properties') {
+        return
+      }
+
       // 仅在非钢笔激活时处理（选择工具下）
       if (this.state.isActive) return
       if (!this.layer) return
@@ -438,6 +483,7 @@ export default class PenTool extends Component<PenToolProps> {
     // 只需要清理键盘事件监听
     this.unbindKeyboard?.()
     this.disposeStyleEffect?.()
+    this.disposeRightPanelEffect?.()
     this.unbindStageEvents()
     if (this.unsubscribeToolbar) this.unsubscribeToolbar()
     document.removeEventListener('canvas-ready', this.handleCanvasReadyEvent)
@@ -516,16 +562,24 @@ export default class PenTool extends Component<PenToolProps> {
 
   /** 处理来自画布的鼠标按下事件 */
   handleCanvasMouseDown = (_pos: { x: number; y: number }, evt: MouseEvent) => {
+    this.drawStartTime = performance.now()
+    this.moveCount = 0
     handleCanvasMouseDown(this.createContext(), _pos, evt)
   }
 
   /** 处理来自画布的鼠标移动事件 */
   handleCanvasMouseMove = (_pos: { x: number; y: number }, evt: MouseEvent) => {
+    this.moveCount++
     handleCanvasMouseMove(this.createContext(), _pos, evt)
   }
 
   /** 处理来自画布的鼠标释放事件 */
   handleCanvasMouseUp = (_pos: { x: number; y: number }, evt: MouseEvent) => {
+    if (this.drawStartTime) {
+      const duration = performance.now() - this.drawStartTime
+      recordPerf('interaction.draw', duration, { tool: 'pen', moved_points: this.moveCount })
+      this.drawStartTime = undefined
+    }
     handleCanvasMouseUp(this.createContext(), _pos, evt)
   }
 
@@ -1239,7 +1293,7 @@ export default class PenTool extends Component<PenToolProps> {
   }
 
   /** 派发完成事件 */
-  private emitPathFinished(closed: boolean) {
+  private async emitPathFinished(closed: boolean) {
     const payload = {
       points: this.pathPoints.value,
       closed,
@@ -1357,8 +1411,11 @@ export default class PenTool extends Component<PenToolProps> {
         // 附加可编辑元数据，存储相对于节点原点的坐标（因为节点创建时position为(0,0)）
         ;(node as any).setAttrs({ penPoints: payload.points, penClosed: payload.closed })
 
-        // 双击进入编辑模式
+        // 双击进入编辑模式（仅当右侧为属性面板时允许）
         node.on('dblclick dbltap', () => {
+          if (rightPanel.value !== 'properties') {
+            return
+          }
           const attrs = (node as any).attrs || {}
           const points = (attrs.penPoints as PathPoint[]) || []
           const closed = !!attrs.penClosed
@@ -1399,8 +1456,11 @@ export default class PenTool extends Component<PenToolProps> {
           }
         })
 
-        // 已选中状态下再次点击进入编辑模式
+        // 已选中状态下再次点击进入编辑模式（仅当右侧为属性面板时允许）
         node.on('click tap', () => {
+          if (rightPanel.value !== 'properties') {
+            return
+          }
           const transformer = this.layer!.findOne<Konva.Transformer>('Transformer')
           if (!transformer) return
           const isSelected = transformer.nodes().some(n => n === node)
@@ -1441,6 +1501,53 @@ export default class PenTool extends Component<PenToolProps> {
         })
         this.layer.add(node)
         this.layer.draw()
+
+        // 更新allElements以同步到图层面板
+        const { allElements } = await import('@/store/shapesState')
+        if (this.stage && this.stage.children[1]) {
+          const konvaNodes = this.stage.children[1].children.filter((child, index) => index >= 9)
+          const elementDataArray = konvaNodes.map(node => {
+            const scaleX = node.scaleX()
+            const scaleY = node.scaleY()
+
+            // 检查节点是否为Shape类型（有fill、stroke等属性）
+            const isShape = 'fill' in node && 'stroke' in node && 'strokeWidth' in node
+            return {
+              id: node.id(),
+              type: node.getClassName().toLowerCase(),
+              name: node.id(),
+              attrs: {
+                width: 60 * Math.abs(scaleX),
+                height: 52 * Math.abs(scaleY),
+                fill: isShape ? (node as any).fill() || '#000000' : '#000000',
+                stroke: isShape ? (node as any).stroke() || 'transparent' : 'transparent',
+                strokeWidth: isShape ? (node as any).strokeWidth() || 0 : 0,
+                ...(node.getClassName() === 'Path' ? { d: (node as Konva.Path).data() } : {}),
+              },
+              style: {
+                opacity: node.opacity() || 1,
+              },
+              transform: {
+                x: node.x(),
+                y: node.y(),
+                rotation: node.rotation(),
+                scaleX,
+                scaleY,
+              },
+              layerId: 'default-layer',
+              locked: false,
+              visible: true,
+            }
+          })
+
+          allElements.value = elementDataArray
+
+          // 触发图层面板更新
+          const layerPanelUpdateEvent = new CustomEvent('layer-panel-update', {
+            detail: { elements: elementDataArray },
+          })
+          document.dispatchEvent(layerPanelUpdateEvent)
+        }
 
         // 通知 Canvas 选择该节点（统一由 Canvas 管理 Transformer 与选择状态）
         const selectEvent = new CustomEvent('external-select', { detail: { nodeId: node.id() } })

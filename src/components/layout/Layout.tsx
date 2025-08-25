@@ -1,21 +1,116 @@
-import { tag, Component } from 'omi'
+import { tag, Component, createRef } from 'omi'
+
 import '../canvas/Canvas'
+import { setRightPanel } from '@/store'
+import { allElements } from '@/store/shapesState'
+import '@/components/panels/LayerPanel/LayerPanel'
 
 interface LayoutState {
-  activePanel: 'properties' | 'import-export' | 'boolean-ops'
+  activePanel: 'properties' | 'import-export' | 'boolean-ops' | 'layer'
 }
 
 @tag('svg-layout')
-export default class Layout extends Component<Record<string, never>, LayoutState> {
+export default class Layout extends (Component as any) {
   state: LayoutState = {
     activePanel: 'properties',
   }
-  override render() {
+  canvasRef = createRef()
+
+  // 监听图层面板更新事件
+  installed() {
+    // 监听图层面板更新事件
+    const handleLayerPanelUpdate = (event: any) => {
+      if (this.state.activePanel === 'layer') {
+        this.update()
+      }
+    }
+
+    document.addEventListener('layer-panel-update', handleLayerPanelUpdate)
+
+    // 保存事件监听器引用以便清理
+    this.layerPanelUpdateHandler = handleLayerPanelUpdate
+  }
+
+  // 清理事件监听器
+  uninstall() {
+    if (this.layerPanelUpdateHandler) {
+      document.removeEventListener('layer-panel-update', this.layerPanelUpdateHandler)
+    }
+  }
+
+  handlePanelChange = (panel: LayoutState['activePanel']) => {
+    this.state.activePanel = panel
+    this.update()
+    setRightPanel(panel) // 合并 feature 的全局 store 调用
+  }
+
+  // 图层选择处理函数
+  handleLayerSelect = (layerId: string) => {
+    console.log('图层选择:', layerId)
+    // 这里可以添加图层选择的逻辑
+  }
+
+  // 图层可见性切换处理函数
+  handleLayerToggleVisibility = (layerId: string, visible: boolean) => {
+    console.log('图层可见性切换:', layerId, visible)
+    // 这里可以添加图层可见性切换的逻辑
+  }
+
+  // 图层锁定切换处理函数
+  handleLayerToggleLock = (layerId: string, locked: boolean) => {
+    console.log('图层锁定切换:', layerId, locked)
+    // 这里可以添加图层锁定切换的逻辑
+  }
+
+  // 将ElementData转换为Layer格式
+  convertElementsToLayers(elements: any[]): any[] {
+    if (!elements || elements.length === 0) {
+      return []
+    }
+    // 按图层ID分组
+    const layerGroups = new Map<string, any[]>()
+
+    elements.forEach(element => {
+      const layerId = element.layerId || 'default-layer'
+      if (!layerGroups.has(layerId)) {
+        layerGroups.set(layerId, [])
+      }
+      layerGroups.get(layerId)!.push(element)
+    })
+
+    // 转换为Layer格式
+    const layers: any[] = []
+    layerGroups.forEach((groupElements, layerId) => {
+      const layerElements = groupElements.map(element => ({
+        attrs: {
+          id: element.id,
+          name: element.name || element.id,
+          x: element.transform?.x || 0,
+          y: element.transform?.y || 0,
+          width: element.attrs?.width || 0,
+          height: element.attrs?.height || 0,
+          fill: element.attrs?.fill || '#000000',
+          stroke: element.attrs?.stroke || 'transparent',
+          strokeWidth: element.attrs?.strokeWidth || 0,
+          locked: element.locked || false,
+          visible: element.visible !== false,
+          opacity: element.style?.opacity ? parseFloat(element.style.opacity) : 1,
+        },
+        className: element.type || 'path',
+        children: element.children ? this.convertElementsToLayers(element.children) : [],
+      }))
+
+      layers.push(...layerElements)
+    })
+    return layers
+  }
+
+  render() {
     return (
       <div style="display: flex; flex-direction: column; min-height: 100vh;">
         {/* 顶部区域 */}
-        <header style="background-color:rgb(52, 88, 129); color: white; padding: 0.8rem; display: flex; align-items: center;">
-          <h1 style="margin: 0; display: flex; align-items: center; font-size: 1.5rem; font-weight: 700; background: linear-gradient(135deg, #ffffff, #e3f2fd); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; text-shadow: 0 2px 4px rgba(0,0,0,0.3); letter-spacing: 0.5px;">
+        <header style="background-color:rgb(52, 88, 129); color: white; padding: 0.8rem; display: flex; align-items: center; justify-content: space-between;">
+          <h1 style="margin: 0; display: flex; align-items: center; font-size: 1.5rem; font-weight: 700; background: linear-gradient(135deg, #ffffff, #e3f2fd); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; text-shadow: 0 1px 2px rgba(0,0,0,0.2); letter-spacing: 0.5px;">
             ✨ SVG 编辑器
           </h1>
         </header>
@@ -27,7 +122,7 @@ export default class Layout extends Component<Record<string, never>, LayoutState
           </aside>
           {/* 中间画布 */}
           <section style="flex: 1; background-color: #ffffff; position: relative;">
-            <svg-canvas></svg-canvas>
+            <svg-canvas ref={this.canvasRef}></svg-canvas>
           </section>
           {/* 右侧面板 */}
           <aside style="width: 16rem; background-color: #ffffff; border-left: 1px solid #e5e7eb; display: flex; flex-direction: column;">
@@ -41,7 +136,7 @@ export default class Layout extends Component<Record<string, never>, LayoutState
                 }; font-size: 13px; font-weight: 500; cursor: pointer; border-bottom: 2px solid ${
                   this.state.activePanel === 'properties' ? '#3b82f6' : 'transparent'
                 }; transition: all 0.15s ease;`}
-                onClick={() => this.setState({ activePanel: 'properties' })}
+                onClick={() => this.handlePanelChange('properties')}
               >
                 ⚙️ 属性
               </button>
@@ -53,7 +148,7 @@ export default class Layout extends Component<Record<string, never>, LayoutState
                 }; font-size: 13px; font-weight: 500; cursor: pointer; border-bottom: 2px solid ${
                   this.state.activePanel === 'import-export' ? '#3b82f6' : 'transparent'
                 }; transition: all 0.15s ease;`}
-                onClick={() => this.setState({ activePanel: 'import-export' })}
+                onClick={() => this.handlePanelChange('import-export')}
               >
                 📁 导入导出
               </button>
@@ -65,9 +160,21 @@ export default class Layout extends Component<Record<string, never>, LayoutState
                 }; font-size: 13px; font-weight: 500; cursor: pointer; border-bottom: 2px solid ${
                   this.state.activePanel === 'boolean-ops' ? '#3b82f6' : 'transparent'
                 }; transition: all 0.15s ease;`}
-                onClick={() => this.setState({ activePanel: 'boolean-ops' })}
+                onClick={() => this.handlePanelChange('boolean-ops')}
               >
                 🔧 布尔运算
+              </button>
+              <button
+                style={`flex: 1; padding: 12px 16px; border: none; background: ${
+                  this.state.activePanel === 'layer' ? '#ffffff' : 'transparent'
+                }; color: ${
+                  this.state.activePanel === 'layer' ? '#1f2937' : '#6b7280'
+                }; font-size: 13px; font-weight: 500; cursor: pointer; border-bottom: 2px solid ${
+                  this.state.activePanel === 'layer' ? '#3b82f6' : 'transparent'
+                }; transition: all 0.15s ease;`}
+                onClick={() => this.setState({ activePanel: 'layer' })}
+              >
+                📁 图层
               </button>
             </div>
             {/* 面板内容 */}
@@ -77,9 +184,27 @@ export default class Layout extends Component<Record<string, never>, LayoutState
                 <import-export-panel></import-export-panel>
               )}
               {this.state.activePanel === 'boolean-ops' && <boolean-ops-panel></boolean-ops-panel>}
+              {this.state.activePanel === 'layer' && (
+                <layer-panel
+                  // layers={allElements.value}
+                  onGroup-selected={() => this.canvasRef.current?.groupSelected()}
+                  onUngroup={() => this.canvasRef.current?.ungroup()}
+                  onLayerSelect={layer => this.canvasRef.current?.setSelectedPath(layer)}
+                  onMoveUp={layer => this.canvasRef.current?.moveUp(layer)}
+                  onMoveDown={layer => this.canvasRef.current?.moveDown(layer)}
+                  onMoveToBottom={layer => this.canvasRef.current?.moveToBottom(layer)}
+                  onMoveToTop={layer => this.canvasRef.current?.moveToTop(layer)}
+                  onUpdateLayer={() => this.canvasRef.current?.undateLayer()}
+                  layers={this.convertElementsToLayers(allElements.value)}
+                  onLayerSelect={this.handleLayerSelect}
+                  onLayerToggleVisibility={this.handleLayerToggleVisibility}
+                  onLayerToggleLock={this.handleLayerToggleLock}
+                />
+              )}
             </div>
           </aside>
         </main>
+        <perf-panel />
       </div>
     )
   }

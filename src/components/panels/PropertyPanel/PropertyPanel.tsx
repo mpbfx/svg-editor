@@ -1,5 +1,7 @@
 import { tag, Component, effect } from 'omi'
 
+import shapePropertyCssString from '../ShapePropertyPanel/ShapePropertyPanel.css?raw'
+
 import cssString from './PropertyPanel.css?raw'
 
 import Path, { PathData } from '@/components/ShapeCanvas/Path/path'
@@ -32,8 +34,11 @@ interface Shape {
   [key: string]: string | number | boolean | undefined
 }
 
+type PropertyTab = 'basic' | 'fill' | 'geometry'
+
 interface PropertyPanelState {
   selectedShape: Shape | PathData | null
+  activeTab: PropertyTab
   penState: {
     points: any[]
     completedPaths: any[]
@@ -42,6 +47,7 @@ interface PropertyPanelState {
     selectedPointIndex: number | null
     isDrawing: boolean
     strokeWidth: number
+    pathOffset: number
     dashPreset: 'solid' | 'dashed' | 'dotted'
     handlesSymmetryMode: 'full' | 'angle' | 'length' | 'independent'
   } | null
@@ -49,12 +55,13 @@ interface PropertyPanelState {
 
 @tag('property-panel')
 export default class PropertyPanel extends Component<Record<string, never>, PropertyPanelState> {
-  static css = cssString
+  static css = cssString + '\n' + shapePropertyCssString
   private disposePenEffect?: () => void
   private unsubscribeSelection?: () => void
   private unsubscribeData?: () => void
   state: PropertyPanelState = {
     selectedShape: null,
+    activeTab: 'basic',
     penState: null,
   }
 
@@ -75,6 +82,7 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
         selectedPointIndex: sel,
         isDrawing: penIsDrawing.value,
         strokeWidth: penStrokeWidth.value,
+        pathOffset: 0, // 添加默认pathOffset值
         dashPreset: penDashPreset.value,
         handlesSymmetryMode: selectedPointMode,
       }
@@ -111,11 +119,17 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
       stroke: typeof data.stroke === 'string' ? data.stroke : '#000000',
       strokeWidth: Number.isFinite(data.strokeWidth) ? data.strokeWidth : 1,
       opacity: Number.isFinite(data.opacity) ? data.opacity : 1,
+      pathOffset: Number.isFinite(data.pathOffset) ? data.pathOffset : 0,
     }
   }
 
   private handleNumberInput =
-    (key: keyof Pick<PathData, 'x' | 'y' | 'width' | 'height' | 'rotation' | 'strokeWidth'>) =>
+    (
+      key: keyof Pick<
+        PathData,
+        'x' | 'y' | 'width' | 'height' | 'rotation' | 'strokeWidth' | 'pathOffset'
+      >
+    ) =>
     (e: Event) => {
       const target = e.target as HTMLInputElement
       const value = Number(target.value)
@@ -144,9 +158,148 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
     Path.updateSelectedData({ [key]: value } as Partial<PathData>)
   }
 
+  private handleTabChange = (tab: PropertyTab) => {
+    this.setState({ activeTab: tab })
+  }
+
+  private handleShadowBlurChange = (e: Event) => {
+    const target = e.target as HTMLInputElement
+    const value = Number(target.value)
+    if (!this.state.selectedShape) return
+    const next = { ...this.state.selectedShape, shadowBlur: value }
+    this.setState({ selectedShape: next })
+    Path.updateSelectedData({ shadowBlur: value } as Partial<PathData>)
+  }
+
+  private handleShadowDistanceChange = (e: Event) => {
+    const target = e.target as HTMLInputElement
+    const value = Number(target.value)
+    if (!this.state.selectedShape) return
+    const next = { ...this.state.selectedShape, shadowDistance: value }
+    this.setState({ selectedShape: next })
+    Path.updateSelectedData({ shadowDistance: value } as Partial<PathData>)
+  }
+
+  private handleShadowColorChange = (e: Event) => {
+    const target = e.target as HTMLInputElement
+    const value = target.value
+    if (!this.state.selectedShape) return
+    const next = { ...this.state.selectedShape, shadowColor: value }
+    this.setState({ selectedShape: next })
+    Path.updateSelectedData({ shadowColor: value } as Partial<PathData>)
+  }
+
+  private handleBorderRadiusChange = (e: Event) => {
+    const target = e.target as HTMLInputElement
+    const value = Number(target.value)
+    if (!this.state.selectedShape) return
+    const next = { ...this.state.selectedShape, borderRadius: value }
+    this.setState({ selectedShape: next })
+    Path.updateSelectedData({ borderRadius: value } as Partial<PathData>)
+  }
+
+  private handleBorderStyleChange = (e: Event) => {
+    const target = e.target as HTMLSelectElement
+    const value = target.value
+    if (!this.state.selectedShape) return
+    const next = { ...this.state.selectedShape, borderStyle: value }
+    this.setState({ selectedShape: next })
+    Path.updateSelectedData({ borderStyle: value } as Partial<PathData>)
+  }
+
+  private handleGradientTypeChange = (e: Event) => {
+    const target = e.target as HTMLSelectElement
+    const value = target.value
+    if (!this.state.selectedShape) return
+    const next = { ...this.state.selectedShape, gradientType: value }
+    this.setState({ selectedShape: next })
+    Path.updateSelectedData({ gradientType: value } as Partial<PathData>)
+  }
+
+  private handleGradientColorChange = (index: number) => (e: Event) => {
+    const target = e.target as HTMLInputElement
+    const value = target.value
+    if (!this.state.selectedShape) return
+    const gradientColors = [
+      ...((this.state.selectedShape as any).gradientColors || ['#ffffff', '#000000']),
+    ]
+    gradientColors[index] = value
+    const next = { ...this.state.selectedShape, gradientColors }
+    this.setState({ selectedShape: next })
+    Path.updateSelectedData({ gradientColors } as Partial<PathData>)
+  }
+
+  private handleTextInput = (key: string) => (e: Event) => {
+    const target = e.target as HTMLInputElement
+    const value = target.value
+    if (!this.state.selectedShape) return
+    const next = { ...this.state.selectedShape, [key]: value }
+    this.setState({ selectedShape: next })
+    Path.updateSelectedData({ [key]: value } as Partial<PathData>)
+  }
+
+  private getShapeType(data: PathData): string {
+    // 先依据 id/name 线索
+    const id = (data.id || '').toLowerCase()
+    if (id.includes('rectangle') || id.includes('rect')) return '矩形'
+    if (id.includes('circle')) return '圆形'
+    if (id.includes('ellipse')) return '椭圆'
+    if (id.includes('triangle')) return '三角形'
+    if (id.includes('line')) return '直线'
+    if (id.includes('polygon')) return '多边形'
+    if (!data.data) return '未知'
+    const d = data.data.trim().toUpperCase()
+    // 再基于 path 命令判断
+    // 矩形（常见为只包含 M/H/V/Z 的闭合路径）
+    const noCurves = !d.match(/[CQAST]/)
+    const hasHV = /H|V/.test(d)
+    const isClosed = d.includes('Z')
+    if (noCurves && hasHV && isClosed) return '矩形'
+    // 矩形（使用 L 的闭合四边形，且仅两种 X 与两种 Y）
+    if (!/[CQAST]/.test(d) && /L/.test(d) && isClosed) {
+      try {
+        const nums = d
+          .replace(/[MLZHVCSQTA]/g, ' ')
+          .trim()
+          .split(/[ ,]+/)
+          .map(v => Number(v))
+          .filter(v => Number.isFinite(v))
+        const points: Array<{ x: number; y: number }> = []
+        for (let i = 0; i + 1 < nums.length; i += 2) {
+          points.push({ x: nums[i], y: nums[i + 1] })
+        }
+        if (points.length >= 4) {
+          const xs = Array.from(new Set(points.map(p => p.x)))
+          const ys = Array.from(new Set(points.map(p => p.y)))
+          if (xs.length === 2 && ys.length === 2) return '矩形'
+        }
+      } catch (_) {
+        // ignore parse error fallback below
+      }
+    }
+    if (d.includes('A') && d.includes('Z')) return '圆形/椭圆'
+    if (d.includes('C') || d.includes('Q')) return '曲线'
+    if (d.match(/^M[\d .-]+L[\d .-]+$/) && !isClosed) return '直线'
+    if (d.includes('L') && isClosed) return '多边形'
+    return '路径'
+  }
+
   private isLineShape(data: PathData | null): boolean {
     if (!data) return false
-    const d = (data.data || '').replace(/\s+/g, ' ').trim().toUpperCase()
+    // 检查 data.data 是否为字符串，如果是函数则调用它
+    let dataValue: string
+    if (typeof data.data === 'function') {
+      dataValue = data.data() || ''
+    } else {
+      dataValue = data.data || ''
+    }
+
+    // 确保 dataValue 是字符串
+    if (typeof dataValue !== 'string') {
+      return false
+    }
+
+    const d = dataValue.replace(/\s+/g, ' ').trim().toUpperCase()
     return d === 'M0 0 L60 52' || d.startsWith('M0 0 L')
   }
 
@@ -286,13 +439,15 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
   override render() {
     const isPenActive = globalActiveTool.value === 'pen'
     return (
-      <div class="property-panel">
-        <div class="panel-content">
-          {isPenActive
-            ? this.renderPenProperties()
-            : this.state.selectedShape
-            ? this.renderShapeProperties()
-            : this.renderCanvasSettings()}
+      <div>
+        <div class="property-panel">
+          <div class="panel-content">
+            {isPenActive
+              ? this.renderPenProperties()
+              : this.state.selectedShape
+              ? this.renderShapeProperties()
+              : this.renderCanvasSettings()}
+          </div>
         </div>
       </div>
     )
@@ -304,10 +459,66 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
     const opacityPercent = Math.round((data.opacity ?? 1) * 100)
     const fillColor = typeof data.fill === 'string' ? data.fill : '#000000'
     const strokeColor = typeof data.stroke === 'string' ? data.stroke : '#000000'
+
     return (
-      <div class="properties-container">
+      <div class="shape-property-panel">
+        {/* Tab选项卡导航 */}
+        <div class="property-tabs">
+          <button
+            class={`tab-button ${this.state.activeTab === 'basic' ? 'active' : ''}`}
+            onClick={() => this.handleTabChange('basic')}
+          >
+            基础
+          </button>
+          <button
+            class={`tab-button ${this.state.activeTab === 'fill' ? 'active' : ''}`}
+            onClick={() => this.handleTabChange('fill')}
+          >
+            填充
+          </button>
+          <button
+            class={`tab-button ${this.state.activeTab === 'geometry' ? 'active' : ''}`}
+            onClick={() => this.handleTabChange('geometry')}
+          >
+            几何
+          </button>
+        </div>
+
+        {/* Tab内容 */}
+        <div class="tab-content">
+          {this.state.activeTab === 'basic' && this.renderBasicTab(data, isLine)}
+          {this.state.activeTab === 'fill' &&
+            this.renderFillTab(data, fillColor, strokeColor, opacityPercent)}
+          {this.state.activeTab === 'geometry' && this.renderGeometryTab(data)}
+        </div>
+      </div>
+    )
+  }
+
+  private renderBasicTab(data: PathData, isLine: boolean) {
+    return (
+      <div class="tab-panel">
         <div class="property-group">
-          <div class="group-title">位置和大小</div>
+          <div class="group-title">图形信息</div>
+          <div class="property-row">
+            <div class="property-item">
+              <label class="property-label">ID</label>
+              <input
+                type="text"
+                class="property-input"
+                value={data.id || ''}
+                onInput={this.handleTextInput('id')}
+              />
+            </div>
+            <div class="property-item">
+              <label class="property-label">类型</label>
+              <input type="text" class="property-input" readonly value={this.getShapeType(data)} />
+            </div>
+          </div>
+        </div>
+
+        <div class="property-group">
+          <div class="group-title">位置</div>
           <div class="property-row">
             <div class="property-item">
               <label class="property-label">X</label>
@@ -328,6 +539,10 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
               />
             </div>
           </div>
+        </div>
+
+        <div class="property-group">
+          <div class="group-title">大小</div>
           <div class="property-row">
             <div class="property-item">
               <label class="property-label">宽度</label>
@@ -365,70 +580,6 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
             </div>
           )}
         </div>
-        <div class="property-group">
-          <div class="group-title">外观</div>
-          <div class="property-row">
-            <div class="property-item full-width">
-              <label class="property-label">填充颜色</label>
-              <div class="color-input-wrapper">
-                <input
-                  type="color"
-                  class="color-input"
-                  value={fillColor}
-                  onInput={this.handleColorChange('fill')}
-                />
-                <input
-                  type="text"
-                  class="color-text"
-                  value={fillColor}
-                  onInput={this.handleColorChange('fill')}
-                />
-              </div>
-            </div>
-          </div>
-          <div class="property-row">
-            <div class="property-item full-width">
-              <label class="property-label">边框颜色</label>
-              <div class="color-input-wrapper">
-                <input
-                  type="color"
-                  class="color-input"
-                  value={strokeColor}
-                  onInput={this.handleColorChange('stroke')}
-                />
-                <input
-                  type="text"
-                  class="color-text"
-                  value={strokeColor}
-                  onInput={this.handleColorChange('stroke')}
-                />
-              </div>
-            </div>
-          </div>
-          <div class="property-row">
-            <div class="property-item">
-              <label class="property-label">边框粗细</label>
-              <input
-                type="number"
-                class="property-input"
-                min="0"
-                value={String(Math.max(0, Math.round(data.strokeWidth ?? 0)))}
-                onInput={this.handleNumberInput('strokeWidth')}
-              />
-            </div>
-            <div class="property-item">
-              <label class="property-label">透明度</label>
-              <input
-                type="range"
-                class="property-slider"
-                min="0"
-                max="100"
-                value={String(opacityPercent)}
-                onInput={this.handleOpacityChange}
-              />
-            </div>
-          </div>
-        </div>
 
         <div class="property-group">
           <div class="group-title">变换</div>
@@ -461,6 +612,257 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
                 disabled
                 value={String(Number(data.scaleY.toFixed?.(2) ?? data.scaleY))}
               />
+            </div>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  private renderFillTab(
+    data: PathData,
+    fillColor: string,
+    strokeColor: string,
+    opacityPercent: number
+  ) {
+    const gradientType = (data as any).gradientType || 'none'
+    const gradientColors = (data as any).gradientColors || ['#ffffff', '#000000']
+
+    return (
+      <div class="tab-panel">
+        <div class="property-group">
+          <div class="group-title">填充类型</div>
+          <div class="property-row">
+            <div class="property-item full-width">
+              <label class="property-label">填充方式</label>
+              <select
+                class="property-input"
+                value={gradientType}
+                onchange={this.handleGradientTypeChange}
+              >
+                <option value="none">纯色</option>
+                <option value="linear">线性渐变</option>
+                <option value="radial">径向渐变</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="property-group">
+          <div class="group-title">颜色</div>
+          {gradientType === 'none' && (
+            <>
+              <div class="property-row">
+                <div class="property-item full-width">
+                  <label class="property-label">填充颜色</label>
+                  <div class="color-input-wrapper">
+                    <input
+                      type="color"
+                      class="color-input"
+                      value={fillColor}
+                      onInput={this.handleColorChange('fill')}
+                    />
+                    <input
+                      type="text"
+                      class="color-text"
+                      value={fillColor}
+                      onInput={this.handleColorChange('fill')}
+                    />
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
+
+          {(gradientType === 'linear' || gradientType === 'radial') && (
+            <>
+              <div class="property-row">
+                <div class="property-item full-width">
+                  <label class="property-label">起始颜色</label>
+                  <div class="color-input-wrapper">
+                    <input
+                      type="color"
+                      class="color-input"
+                      value={gradientColors[0]}
+                      onInput={this.handleGradientColorChange(0)}
+                    />
+                    <input
+                      type="text"
+                      class="color-text"
+                      value={gradientColors[0]}
+                      onInput={this.handleGradientColorChange(0)}
+                    />
+                  </div>
+                </div>
+              </div>
+              <div class="property-row">
+                <div class="property-item full-width">
+                  <label class="property-label">结束颜色</label>
+                  <div class="color-input-wrapper">
+                    <input
+                      type="color"
+                      class="color-input"
+                      value={gradientColors[1]}
+                      onInput={this.handleGradientColorChange(1)}
+                    />
+                    <input
+                      type="text"
+                      class="color-text"
+                      value={gradientColors[1]}
+                      onInput={this.handleGradientColorChange(1)}
+                    />
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
+
+          <div class="property-row">
+            <div class="property-item full-width">
+              <label class="property-label">边框颜色</label>
+              <div class="color-input-wrapper">
+                <input
+                  type="color"
+                  class="color-input"
+                  value={strokeColor}
+                  onInput={this.handleColorChange('stroke')}
+                />
+                <input
+                  type="text"
+                  class="color-text"
+                  value={strokeColor}
+                  onInput={this.handleColorChange('stroke')}
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="property-group">
+          <div class="group-title">透明度</div>
+          <div class="property-row">
+            <div class="property-item full-width">
+              <label class="property-label">透明度</label>
+              <input
+                type="range"
+                class="property-slider"
+                min="0"
+                max="100"
+                value={String(opacityPercent)}
+                onInput={this.handleOpacityChange}
+              />
+              <span class="property-value">{opacityPercent}%</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="property-group">
+          <div class="group-title">阴影</div>
+          <div class="property-row">
+            <div class="property-item">
+              <label class="property-label">阴影模糊</label>
+              <input
+                type="number"
+                class="property-input"
+                min="0"
+                value={String(Math.max(0, Math.round((data as any).shadowBlur ?? 0)))}
+                onInput={this.handleShadowBlurChange}
+              />
+            </div>
+            <div class="property-item">
+              <label class="property-label">阴影距离</label>
+              <input
+                type="number"
+                class="property-input"
+                min="0"
+                value={String(Math.max(0, Math.round((data as any).shadowDistance ?? 0)))}
+                onInput={this.handleShadowDistanceChange}
+              />
+            </div>
+          </div>
+          <div class="property-row">
+            <div class="property-item full-width">
+              <label class="property-label">阴影颜色</label>
+              <div class="color-input-wrapper">
+                <input
+                  type="color"
+                  class="color-input"
+                  value={(data as any).shadowColor ?? '#000000'}
+                  onInput={this.handleShadowColorChange}
+                />
+                <input
+                  type="text"
+                  class="color-text"
+                  value={(data as any).shadowColor ?? '#000000'}
+                  onInput={this.handleShadowColorChange}
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  private renderGeometryTab(data: PathData) {
+    return (
+      <div class="tab-panel">
+        <div class="property-group">
+          <div class="group-title">边框</div>
+          <div class="property-row">
+            <div class="property-item">
+              <label class="property-label">边框外粗细</label>
+              <input
+                type="number"
+                class="property-input"
+                min="0"
+                value={String(Math.max(0, Math.round(data.strokeWidth ?? 0)))}
+                onInput={this.handleNumberInput('strokeWidth')}
+              />
+            </div>
+            <div class="property-item">
+              <label class="property-label">边框内宽细</label>
+              <input
+                type="number"
+                class="property-input"
+                min="0"
+                value={String(Math.max(0, Math.round((data as any).innerStrokeWidth ?? 0)))}
+              />
+            </div>
+          </div>
+        </div>
+
+        <div class="property-group">
+          <div class="group-title">圆角</div>
+          <div class="property-row">
+            <div class="property-item full-width">
+              <label class="property-label">圆角半径</label>
+              <input
+                type="number"
+                class="property-input"
+                min="0"
+                value={String(Math.max(0, Math.round((data as any).borderRadius ?? 0)))}
+                onInput={this.handleBorderRadiusChange}
+              />
+            </div>
+          </div>
+        </div>
+
+        <div class="property-group">
+          <div class="group-title">边框样式</div>
+          <div class="property-row">
+            <div class="property-item full-width">
+              <label class="property-label">边框类型</label>
+              <select
+                class="property-input"
+                value={(data as any).borderStyle ?? 'solid'}
+                onchange={this.handleBorderStyleChange}
+              >
+                <option value="solid">实线</option>
+                <option value="dashed">虚线</option>
+                <option value="dotted">点线</option>
+                <option value="double">双线</option>
+              </select>
             </div>
           </div>
         </div>

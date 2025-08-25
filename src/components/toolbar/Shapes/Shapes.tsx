@@ -10,46 +10,50 @@ interface ShapesState {
   selectedShape: string
 }
 const RECTANGLE_SHAPE = {
-  id: 'rectangle-1',
+  id: 'rectangle',
+  name: 'rectangle',
   type: 'path',
   attrs: {
     d: 'M0 0 H60 V52 H0 Z',
-    fill: 'lightblue',
-    stroke: 'blue',
+    fill: '#add8e6',
+    stroke: '#0000ff',
     strokeWidth: 3,
   },
 }
 
 const CIRCLE_SHAPE = {
-  id: 'circle-1',
+  id: 'circle',
+  name: 'circle',
   type: 'path',
   // 使用椭圆近似，基准宽60高52，方便与 Path 模块的缩放计算对齐
   attrs: {
-    d: 'M30 0 A30 26 0 1 0 29.99 0 Z',
-    fill: 'lightgreen',
-    stroke: 'green',
+    d: 'M30,26 m-30,0 a30,26 0 1,0 60,0 a30,26 0 1,0 -60,0',
+    fill: '#90ee90',
+    stroke: '#008000',
     strokeWidth: 3,
   },
 }
 
 const LINE_SHAPE = {
-  id: 'line-1',
+  id: 'line',
+  name: 'line',
   type: 'path',
   // 基准对角线，从原点到(60,52)，方便按 dx/dy 缩放成任意角度
   attrs: {
     d: 'M0 0 L60 52',
-    fill: 'transparent',
-    stroke: '#333',
+    fill: '#000000',
+    stroke: '#333333',
     strokeWidth: 3,
   },
 }
 const TRIANGLE_SHAPE = {
-  id: 'triangle-1',
+  id: 'triangle',
+  name: 'triangle',
   type: 'path',
   attrs: {
     d: 'M30 0 L60 52 L0 52 Z',
-    fill: 'blue',
-    stroke: 'darkblue',
+    fill: '#0000ff',
+    stroke: '#00008b',
     strokeWidth: 3,
     shadowColor: 'rgba(0,0,0,0.2)',
     shadowBlur: 4,
