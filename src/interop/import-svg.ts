@@ -179,21 +179,6 @@ function shapeToElement(shape: Shape, layerId: string): ElementData | null {
     }
   }
 
-  // 4) metadata
-  const metadata: ElementData['metadata'] = {}
-  const source = getString(a, '__source')
-  if (shape.type === 'path' && source === 'ellipse') {
-    const rx = getNumber(a, '__rx')
-    const ry = getNumber(a, '__ry')
-    if (rx !== undefined && ry !== undefined) {
-      metadata.source = 'ellipse'
-      metadata.ellipseR = { rx, ry }
-    }
-  }
-  if (matrix) {
-    metadata.matrix = matrix
-  }
-
   // 4) metadata：放置 bbox / 椭圆半径 / 完整矩阵等“附加信息”
   const metadata: ElementData['metadata'] = {}
 
