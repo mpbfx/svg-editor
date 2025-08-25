@@ -198,11 +198,20 @@ function getElementCenterForTransform(el: ElementData): { cx: number; cy: number
     }
   }
   if (el.type === 'path') {
-    const d = typeof el.attrs.d === 'string' ? el.attrs.d : ''
+    const d = getAttrStr(el.attrs, 'd') ?? getAttrStr(el.attrs, 'data') ?? ''
     const bb = getPathBBox(d)
     return { cx: (bb.minX + bb.maxX) / 2, cy: (bb.minY + bb.maxY) / 2 }
   }
   return { cx: 0, cy: 0 }
+}
+// 安全读取 attrs 上的字符串属性（无 any）
+function getAttrStr(attrs: ElementData['attrs'], key: string): string | undefined {
+  if (attrs && typeof attrs === 'object') {
+    const rec: Record<string, unknown> = attrs as Record<string, unknown>
+    const v = rec[key]
+    if (typeof v === 'string') return v
+  }
+  return undefined
 }
 
 function getElementLocalBBox(el: ElementData): {
@@ -235,7 +244,7 @@ function getElementLocalBBox(el: ElementData): {
       }
     }
     case 'path': {
-      const d = typeof el.attrs.d === 'string' ? el.attrs.d : ''
+      const d = getAttrStr(el.attrs, 'd') ?? getAttrStr(el.attrs, 'data') ?? ''
       return getPathBBox(d)
     }
     default:
@@ -318,7 +327,7 @@ function elementToSVGString(el: ElementData): string {
       break
     }
     case 'path': {
-      const d = typeof el.attrs.d === 'string' ? el.attrs.d : ''
+      const d = getAttrStr(el.attrs, 'd') ?? getAttrStr(el.attrs, 'data') ?? ''
       attrs.push(`d="${d}"`)
       break
     }
