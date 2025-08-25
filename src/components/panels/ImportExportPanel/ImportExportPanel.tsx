@@ -93,10 +93,6 @@ export default class ImportExportPanel extends Component<
 
   // 导出为SVG文件
   handleExportFile = () => {
-    if (elements.value.length === 0) {
-      alert('画布为空，无法导出')
-      return
-    }
     this.setState({ exporting: { ...this.state.exporting, downloading: true } }) // NEW
     try {
       const filename = `canvas-${new Date().toISOString().slice(0, 19).replace(/:/g, '-')}.svg`
@@ -108,10 +104,6 @@ export default class ImportExportPanel extends Component<
 
   // 复制SVG到剪贴板
   handleCopyToClipboard = async () => {
-    if (elements.value.length === 0) {
-      alert('画布为空，无法复制')
-      return
-    }
     this.setState({ exporting: { ...this.state.exporting, copying: true } }) // NEW
     try {
       const success = await copySVGToClipboard(this.state.exportOptions)
@@ -123,10 +115,6 @@ export default class ImportExportPanel extends Component<
 
   // 预览SVG代码
   handlePreviewSVG = () => {
-    if (elements.value.length === 0) {
-      alert('画布为空，无法预览')
-      return
-    }
     this.setState({ exporting: { ...this.state.exporting, previewing: true } }) // NEW
     try {
       const svgContent = exportCanvasToSVG(this.state.exportOptions)
