@@ -994,7 +994,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     this.undateLayer()
   }
   setSelectedPath(shape: Konva.Path | null) {
-    Path.setSelectedPath(shape)
+    Path.setSelectedPath(shape.detail)
   }
   moveUp() {
     this.transformer?.nodes()[0].moveUp()
