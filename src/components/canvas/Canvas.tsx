@@ -486,17 +486,26 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
    * 更新选择状态并通知布尔运算面板
    */
   private updateSelectionStatus(selectedNodes: Konva.Node[]) {
-    console.log(selectedNodes)
+    console.log('🔍 Canvas.updateSelectionStatus - 选中的节点:', selectedNodes)
+    console.log('🔍 Canvas.updateSelectionStatus - 选中节点数量:', selectedNodes.length)
+
+    // 提取图形信息用于调试
+    const extractedShapes = selectedNodes.map(node => this.extractShapeInfo(node))
+    console.log('🔍 Canvas.updateSelectionStatus - 提取的图形信息:', extractedShapes)
 
     // 创建自定义事件，通知布尔运算面板选择状态变化
+    const eventDetail = {
+      selectedShapes: extractedShapes,
+      canPerformBoolean: selectedNodes.length >= 2, // 修复：支持2个或更多图形进行布尔运算
+      selectedShapeCount: selectedNodes.length,
+    }
+    console.log('🔍 Canvas.updateSelectionStatus - 事件详情:', eventDetail)
+    
     const event = new CustomEvent('selection-changed', {
-      detail: {
-        selectedShapes: selectedNodes.map(node => this.extractShapeInfo(node)),
-        canPerformBoolean: selectedNodes.length >= 2, // 修复：支持2个或更多图形进行布尔运算
-        selectedShapeCount: selectedNodes.length,
-      },
+      detail: eventDetail,
     })
     document.dispatchEvent(event)
+    console.log('🔍 Canvas.updateSelectionStatus - 已派发 selection-changed 事件')
 
     // 同步到布尔运算全局状态（用于在切换到布尔面板时保留选择）
     // 暂时注释掉，避免类型错误

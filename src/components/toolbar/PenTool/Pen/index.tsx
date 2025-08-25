@@ -1451,25 +1451,8 @@ export default class PenTool extends Component<PenToolProps> {
         }
 
         // 通知 Canvas 更新选择状态（让侧边面板等联动）
-        const selEvent = new CustomEvent('selection-changed', {
-          detail: {
-            selectedShapes: [{
-              id: node.id(),
-              type: 'path',
-              x: node.x(),
-              y: node.y(),
-              width: 60 * Math.abs(node.scaleX()),
-              height: 52 * Math.abs(node.scaleY()),
-              rotation: node.rotation(),
-              scaleX: node.scaleX(),
-              scaleY: node.scaleY(),
-              pathData: (node as Konva.Path).data()
-            }],
-            canPerformBoolean: false,
-            selectedShapeCount: 1,
-          },
-        })
-        document.dispatchEvent(selEvent)
+        // 注意：不再直接派发 selection-changed 事件，而是让 Canvas 通过 external-select 事件来处理
+        // 这样可以确保选择状态的一致性，避免多个组件派发冲突的事件
 
         // 切换到选择工具
         toolbarState.setActiveTool('move')

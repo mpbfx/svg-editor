@@ -1822,7 +1822,7 @@ class BooleanOpsWorking extends Component {
     })
 
     // 使用精确的布尔运算库
-    const result = PrecisionBooleanUtils.performPrecisionBooleanOperation(shape1, shape2, opType)
+    const result = await PrecisionBooleanUtils.performPrecisionBooleanOperation(shape1, shape2, opType)
 
     console.log('✅ 精确布尔运算完成:', result)
 
