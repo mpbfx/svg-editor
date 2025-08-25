@@ -1,6 +1,9 @@
 // Group.ts
 
 import Konva from 'konva'
+
+import { activeTool } from '@/store'
+import { penMode } from '@/store/penState'
 // import { allElements } from '@/store/shapesState'
 
 export default class Group {
@@ -26,6 +29,10 @@ export default class Group {
 
       const pos = this.stage.getPointerPosition()
       if (!pos) return
+
+      // 当前工具为 pen 且处于创建模式时禁止启动矩形框选
+      // 编辑模式下允许框选
+      if (activeTool.value === 'pen' && penMode.value === 'create') return
 
       this.startSelection(pos)
     })
