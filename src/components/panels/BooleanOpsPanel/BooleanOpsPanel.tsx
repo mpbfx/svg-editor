@@ -242,7 +242,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
 
   private keydownHandler?: (e: KeyboardEvent) => void
   // 新增：布尔运算模式（realtime/high-precision）
-  private booleanMode: 'realtime' | 'high-precision' = 'realtime'
+  private booleanMode: 'realtime' | 'high-precision' = 'high-precision'
 
   // 新增：路径细节保留选项
 
@@ -469,7 +469,9 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
 
     this.state.isOperating = true
     this.state.operationStartTime = performance.now()
-    this.state.message = `正在执行${this.getOperationName(operationType)}运算... (${selectedShapes.length}个图形, ${this.booleanMode === 'realtime' ? '极速模式' : '高精度模式'})`
+    this.state.message = `正在执行${this.getOperationName(operationType)}运算... (${
+      selectedShapes.length
+    }个图形, ${this.booleanMode === 'realtime' ? '极速模式' : '高精度模式'})`
     this.update()
 
     // 性能监控标记
@@ -488,10 +490,14 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
         // 转换为 PathSegment 格式
         const pathA = this.convertShapeToPathSegments(extractedShapes[0])
         const pathB = this.convertShapeToPathSegments(extractedShapes[1])
-        
+
         // 调用实时预览模式
-        const newResult = await booleanOps.previewOperation(pathA, pathB, this.mapOperationType(operationType))
-        
+        const newResult = await booleanOps.previewOperation(
+          pathA,
+          pathB,
+          this.mapOperationType(operationType)
+        )
+
         // 转换为兼容的 BooleanResult 格式
         result = {
           success: newResult.success,
@@ -501,7 +507,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
           timestamp: Date.now(),
           timeout: false,
           complexityScore: newResult.metadata?.inputComplexity || 0,
-          cacheHit: newResult.metadata?.cacheHit || false
+          cacheHit: newResult.metadata?.cacheHit || false,
         }
       } else {
         console.log('🎯 使用高精度模式执行布尔运算')
@@ -535,7 +541,9 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
       }
 
       this.state.operationHistory.unshift({
-        operation: `${this.getOperationName(operationType)} (x${selectedShapes.length}, ${this.booleanMode})`,
+        operation: `${this.getOperationName(operationType)} (x${selectedShapes.length}, ${
+          this.booleanMode
+        })`,
         duration: duration,
         timestamp: Date.now(),
         complexityScore: result.complexityScore,
@@ -568,7 +576,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
           // 🔥 有效结果处理
           // 直接使用 pathData
           const pathData = result.pathData
-          
+
           // 交由 historyState 管理布尔结果与历史
           try {
             const resultId = addBooleanResult(pathData)
@@ -603,8 +611,10 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
             message += ` 已自动创建布尔组用于实时编辑。`
           }
 
-          message += ` (${duration.toFixed(0)}ms, ${this.booleanMode === 'realtime' ? '极速模式' : '高精度模式'})`
-          
+          message += ` (${duration.toFixed(0)}ms, ${
+            this.booleanMode === 'realtime' ? '极速模式' : '高精度模式'
+          })`
+
           if (result.timeout) {
             message += ` (超时简化)`
           }
@@ -633,7 +643,9 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
         }
       } else {
         console.error('❌ 布尔运算失败:', result.error)
-        let errorMessage = `${this.getOperationName(operationType)}运算失败: ${result.error || '未知错误'}`
+        let errorMessage = `${this.getOperationName(operationType)}运算失败: ${
+          result.error || '未知错误'
+        }`
         if (result.timeout) {
           errorMessage += ` (${duration.toFixed(0)}ms - 超时)`
         }
@@ -718,7 +730,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
   // 🔥 新增：将 PathSegment 数组转换为 SVG pathData 字符串
   private pathsToPathData(paths: any[]): string {
     if (!paths || paths.length === 0) return ''
-    
+
     let pathData = ''
     for (const segment of paths) {
       switch (segment.type) {
@@ -1034,7 +1046,9 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
 
   private handleTaskComplete(result: EvaluationResult) {
     console.log('任务完成:', result)
-    this.loadBooleanGroups()
+    // 🔥 修复：避免无限循环 - 只在必要时更新UI
+    // 移除自动调用 loadBooleanGroups()，改为手动触发更新
+    this.update()
   }
 
   private createBooleanGroup = () => {
@@ -1439,18 +1453,13 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
   }
 
   private renderOperationsTab() {
-    console.log('🔍 BooleanOpsPanel.renderOperationsTab - 渲染状态:', {
-      selectedShapeCount: this.state.selectedShapeCount,
-      canPerformBoolean: this.state.canPerformBoolean,
-      message: this.state.message,
-      selectedShapes: this.state.selectedShapes
-    })
-    
     return (
       <div style="padding: 16px; height: 100%; overflow-y: auto;">
-        <h2 style="font-size: 18px; font-weight: 600; margin-bottom: 16px; color: #1f2937;">
-          🔧 布尔运算 - 完整版
-        </h2>
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+          <h2 style="font-size: 18px; font-weight: 600; color: #1f2937; margin: 0;">
+            🔧 布尔运算 - 完整版
+          </h2>
+        </div>
 
         {/* 模式切换下拉框 */}
         <div style={{ marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -1502,7 +1511,8 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
           <div style="font-size: 14px; color: #6b7280; margin-bottom: 8px;">当前状态</div>
           <div style="font-size: 16px; color: #1f2937; font-weight: 500;">{this.state.message}</div>
           <div style="font-size: 14px; color: #6b7280; margin-top: 4px;">
-            已选择: {this.state.selectedShapeCount} 个图形 (调试: canPerformBoolean={this.state.canPerformBoolean ? 'true' : 'false'})
+            已选择: {this.state.selectedShapeCount} 个图形 (调试: canPerformBoolean=
+            {this.state.canPerformBoolean ? 'true' : 'false'})
           </div>
           <div style="font-size: 12px; color: #6b7280; margin-top: 2px;">
             历史记录: {historyInfo.value.total} 个快照 | 位置: {historyInfo.value.current} /{' '}
@@ -2692,12 +2702,12 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
       console.log('🔍 BooleanOpsPanel.selectionChangeHandler - 接收到事件:', e)
       console.log('🔍 BooleanOpsPanel.selectionChangeHandler - 事件详情:', e.detail)
       console.log('🔍 BooleanOpsPanel.selectionChangeHandler - 当前时间戳:', Date.now())
-      
+
       const { selectedShapes, selectedShapeCount, canPerformBoolean } = e.detail
       console.log('🔍 BooleanOpsPanel.selectionChangeHandler - 解析的数据:', {
         selectedShapes,
         selectedShapeCount,
-        canPerformBoolean
+        canPerformBoolean,
       })
 
       // 添加防抖逻辑，避免快速连续的事件覆盖
@@ -2711,11 +2721,11 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
       this.state.canPerformBoolean = selectedShapeCount >= 2
       this.state.selectedShapeCount = selectedShapeCount
       this.state.selectedShapes = selectedShapes || [] // 保存选中的图形数据
-      
+
       console.log('🔍 BooleanOpsPanel.selectionChangeHandler - 更新后的状态:', {
         canPerformBoolean: this.state.canPerformBoolean,
         selectedShapeCount: this.state.selectedShapeCount,
-        selectedShapesCount: this.state.selectedShapes.length
+        selectedShapesCount: this.state.selectedShapes.length,
       })
 
       // 如果选择了单个图形，保存其ID用于变换监听
@@ -3784,10 +3794,10 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
   private startPerformanceMonitoring() {
     // 启动FPS监控
     this.updateFPS()
-    
+
     // 启动内存监控
     this.updateMemoryUsage()
-    
+
     // 启动定期性能更新
     this.performanceUpdateTimer = window.setInterval(() => {
       this.updateMemoryUsage()
@@ -3831,7 +3841,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
   private triggerCacheHitFlash() {
     this.state.cacheHitFlash = true
     this.update()
-    
+
     // 1秒后关闭闪烁效果
     setTimeout(() => {
       this.state.cacheHitFlash = false

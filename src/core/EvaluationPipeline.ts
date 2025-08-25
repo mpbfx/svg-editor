@@ -431,6 +431,13 @@ export class EvaluationPipeline {
         throw new Error(`布尔组不存在: ${task.groupId}`)
       }
 
+      // 🔥 防止无限循环：检查任务是否已被处理
+      const node = this.dependencyGraph.get(task.groupId)
+      if (node && !node.isDirty) {
+        console.log(`⚠️ 跳过已处理的任务: ${task.groupId}`)
+        return
+      }
+
       // 执行求值
       const pathData = await group.evaluate()
       const endTime = performance.now()
@@ -453,7 +460,6 @@ export class EvaluationPipeline {
       this.stats.peakComputeTime = Math.max(this.stats.peakComputeTime, computeTime)
 
       // 清理脏标记
-      const node = this.dependencyGraph.get(task.groupId)
       if (node) {
         node.isDirty = false
       }
@@ -496,6 +502,19 @@ export class EvaluationPipeline {
   private cancelTasksForGroup(groupId: string) {
     this.taskQueue = this.taskQueue.filter(task => task.groupId !== groupId)
     this.updateStats()
+  }
+
+  // 🔥 紧急停止所有任务
+  clearAllTasks() {
+    this.taskQueue = []
+    this.isProcessing = false
+    this.stats.isProcessing = false
+    if (this.frameId) {
+      cancelAnimationFrame(this.frameId)
+      this.frameId = null
+    }
+    this.updateStats()
+    console.log('🚨 已清空所有任务队列')
   }
 
   // ===== 统计信息 =====

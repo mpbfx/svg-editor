@@ -6,7 +6,11 @@ std::string booleanOpJSON(int op, int fillRule, const std::string& aJson, const 
     // 阶段1：简单返回，确保编译和调用成功
     // TODO: 后续实现真正的 JSON 解析和 Clipper2 运算
     
-    std::string result = "{\"paths\":[{\"points\":[{\"x\":0,\"y\":0},{\"x\":100,\"y\":0},{\"x\":100,\"y\":100},{\"x\":0,\"y\":100}]}]}";
+    // 🔥 临时修复：返回空结果，避免无限循环
+    // TODO: 后续实现真正的 JSON 解析和 Clipper2 运算
+    
+    // 返回空结果，让系统使用 polygon-clipping 作为 fallback
+    std::string result = "{\"paths\":[]}";
     return result;
 }
 
