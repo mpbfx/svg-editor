@@ -86,7 +86,12 @@ export const elementsStats = computed(() => {
 export const addElement = (element: ElementData) => {
   // 确保元素有有效的图层ID
   if (!element.layerId) {
-    element.layerId = activeLayerId.value
+    element.layerId = activeLayerId.value;
+  }
+
+  // 自动修正：如果元素有路径数据(d)但没有类型，则将其设置为'path'
+  if (element.attrs?.d && !element.type) {
+    element.type = 'path';
   }
 
   // 确保元素有默认的transform
@@ -97,7 +102,7 @@ export const addElement = (element: ElementData) => {
       rotation: 0,
       scaleX: 1,
       scaleY: 1,
-    }
+    };
   }
 
   elements.value = [...elements.value, element]
@@ -395,3 +400,60 @@ export const getSelectionBounds = () => {
     centerY: (minY + maxY) / 2,
   }
 }
+
+// --- BEGIN: Added for Path Cleaning ---
+import { cleanPath } from '@/utils/boolean-ops/pathCleanup';
+import { SvgPath, ShapeObject } from '@/types';
+import { selectionManager } from '@/utils/selectionManager';
+
+// 应用路径清理到选中的图形
+export const applyCleanToSelectedShapes = (selectedShapes: ShapeObject[]) => {
+  if (!selectedShapes || selectedShapes.length === 0) {
+    return;
+  }
+
+  const currentElements = elements.value;
+  const elementsToRemove: string[] = [];
+  const elementsToAdd: SvgPath[] = [];
+
+  selectedShapes.forEach(shapeToProcess => {
+    // @ts-ignore
+    const pathData = shapeToProcess.pathData || shapeToProcess.attrs?.d;
+
+    if (pathData && typeof pathData === 'string') {
+      const pathObject: SvgPath = {
+        ...shapeToProcess,
+        type: 'path',
+        attrs: {
+          ...shapeToProcess.attrs,
+          d: pathData,
+        },
+      };
+
+      const cleanedResultPaths = cleanPath(pathObject);
+
+      if (cleanedResultPaths.length > 0 && cleanedResultPaths.some(p => p.d)) {
+        elementsToRemove.push(pathObject.id);
+        
+        const newPaths = cleanedResultPaths.map((cleanedPart, index) => ({
+          ...pathObject,
+          id: `${pathObject.id}-cleaned-${index}`,
+          type: 'path',
+          attrs: {
+            ...pathObject.attrs,
+            d: cleanedPart.d, // 将新的路径数据正确地放入 attrs 对象中
+          },
+        }));
+
+        elementsToAdd.push(...newPaths);
+      }
+    }
+  });
+
+  if (elementsToRemove.length > 0) {
+    const newElements = currentElements.filter(el => !elementsToRemove.includes(el.id));
+    elements.value = [...newElements, ...elementsToAdd];
+    selectionManager.selectMultipleShapes(elementsToAdd);
+  }
+};
+// --- END: Added for Path Cleaning ---

@@ -11,6 +11,9 @@ importers:
       '@sentry/browser':
         specifier: ^10.5.0
         version: 10.5.0
+      clipper-lib:
+        specifier: ^6.4.2
+        version: 6.4.2
       konva:
         specifier: ^9.3.6
         version: 9.3.22

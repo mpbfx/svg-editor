@@ -19,7 +19,16 @@ export class SelectionManager {
 
   // 通知所有监听器
   private notifyListeners() {
-    this.listeners.forEach(listener => listener())
+    this.listeners.forEach(listener => listener());
+
+    // Dispatch a global event for other components to listen to
+    const event = new CustomEvent('selection-changed', {
+      detail: {
+        selectedShapes: this.getState().selectedShapes,
+        selectedShapeCount: this.getState().selectionCount,
+      },
+    });
+    document.dispatchEvent(event);
   }
 
   // 选择单个图形

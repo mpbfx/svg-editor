@@ -18,6 +18,7 @@ import {
   redo as storeRedo,
   historyInfo,
   elements,
+  applyCleanToSelectedShapes,
 } from '@/store'
 import { selectedShapes as booleanSelectedShapes } from '@/store/booleanState'
 import { PipelineStats, EvaluationResult } from '@/store/types'
@@ -1767,6 +1768,29 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
           </div>
           <div style="margin-top: 8px; font-size: 12px; color: #6b7280;">
             提示：按 Ctrl/Cmd 的同时按 U / I / S / X 可触发并集 / 交集 / 差集 / 异或
+          </div>
+        </div>
+
+        {/* Path Cleanup Section */}
+        <div style="margin-bottom: 20px;">
+          <h3 style="font-size: 16px; font-weight: 600; margin-bottom: 12px; color: #374151;">
+            路径工具
+          </h3>
+          <div style="display: grid; grid-template-columns: 1fr; gap: 8px;">
+            <button
+              style={`padding: 10px; border-radius: 6px; border: none; font-size: 14px; font-weight: 500; cursor: pointer; transition: all 0.2s; ${
+                this.state.selectedShapeCount > 0
+                  ? 'background: #10b981; color: white; hover:background: #059669'
+                  : 'background: #e5e7eb; color: #9ca3af; cursor: not-allowed'
+              }`}
+              disabled={this.state.selectedShapeCount === 0}
+              onClick={() => applyCleanToSelectedShapes(this.state.selectedShapes)}
+            >
+              清理路径 (消除自相交)
+            </button>
+          </div>
+           <div style="margin-top: 8px; font-size: 12px; color: #6b7280;">
+            提示：用于修复导入的或复杂的自相交路径。
           </div>
         </div>
 
