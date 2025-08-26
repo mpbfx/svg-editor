@@ -4,22 +4,53 @@ import '../canvas/Canvas'
 import { setRightPanel } from '@/store'
 import { allElements } from '@/store/shapesState'
 import '@/components/panels/LayerPanel/LayerPanel'
+import '@/components/panels/HistoryPanel/HistoryPanel'
+import '@/components/testing/HistoryDemo'
 
 interface LayoutState {
   activePanel: 'properties' | 'import-export' | 'boolean-ops' | 'layer'
+  showDemo: boolean
 }
 
 @tag('svg-layout')
 export default class Layout extends (Component as any) {
   state: LayoutState = {
     activePanel: 'properties',
+    showDemo: false,
   }
   canvasRef = createRef()
+
+  installed() {
+    // 监听HistoryPanel的事件
+    this.host?.addEventListener('history-item-selected', this.handleHistoryItemSelected)
+    this.host?.addEventListener('history-panel-toggled', this.handleHistoryPanelToggled)
+  }
+
+  uninstalled() {
+    // 移除事件监听
+    this.host?.removeEventListener('history-item-selected', this.handleHistoryItemSelected)
+    this.host?.removeEventListener('history-panel-toggled', this.handleHistoryPanelToggled)
+  }
+
+  handleHistoryItemSelected = (event: CustomEvent) => {
+    // 当用户点击历史记录项时显示demo区域
+    this.setState({ showDemo: true })
+  }
+
+  handleHistoryPanelToggled = (event: CustomEvent) => {
+    // 可以根据需要处理面板展开/收起事件
+    // 这里我们暂时不做什么特殊处理
+  }
 
   handlePanelChange = (panel: LayoutState['activePanel']) => {
     this.state.activePanel = panel
     this.update()
     setRightPanel(panel) // 合并 feature 的全局 store 调用
+  }
+
+  // 添加切换demo显示的方法
+  toggleDemo = () => {
+    this.setState({ showDemo: !this.state.showDemo })
   }
 
   render() {
@@ -30,7 +61,24 @@ export default class Layout extends (Component as any) {
           <h1 style="margin: 0; display: flex; align-items: center; font-size: 1.5rem; font-weight: 700; background: linear-gradient(135deg, #ffffff, #e3f2fd); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; text-shadow: 0 1px 2px rgba(0,0,0,0.2); letter-spacing: 0.5px;">
             ✨ SVG 编辑器
           </h1>
+          <div style="display: flex; align-items: center; gap: 10px;">
+            <div style="position: relative; width: 300px;">
+              <history-panel></history-panel>
+            </div>
+            <button
+              onClick={this.toggleDemo}
+              style="background-color: #4a90e2; color: white; border: none; border-radius: 4px; padding: 6px 12px; cursor: pointer; font-size: 14px;"
+            >
+              {this.state.showDemo ? '隐藏演示' : '显示演示'}
+            </button>
+          </div>
         </header>
+        {/* 演示区域 - 只在需要时显示 */}
+        {this.state.showDemo && (
+          <div style="padding: 10px; background-color: #f8fafc; border-bottom: 1px solid #e2e8f0;">
+            <history-demo></history-demo>
+          </div>
+        )}
         {/* 主体区域：左中右三栏布局 */}
         <main style="display: flex; flex-direction: row; flex: 1; min-height: 0;">
           {/* 左侧工具栏 */}
@@ -104,14 +152,14 @@ export default class Layout extends (Component as any) {
               {this.state.activePanel === 'layer' && (
                 <layer-panel
                   layers={allElements.value}
-                  onGroup-selected={() => this.canvasRef.current?.groupSelected()}
-                  onUngroup={() => this.canvasRef.current?.ungroup()}
-                  onLayerSelect={layer => this.canvasRef.current?.setSelectedPath(layer)}
-                  onMoveUp={layer => this.canvasRef.current?.moveUp(layer)}
-                  onMoveDown={layer => this.canvasRef.current?.moveDown(layer)}
-                  onMoveToBottom={layer => this.canvasRef.current?.moveToBottom(layer)}
-                  onMoveToTop={layer => this.canvasRef.current?.moveToTop(layer)}
-                  onUpdateLayer={() => this.canvasRef.current?.undateLayer()}
+                  onGroup-selected={() => this.canvasRef.current?.groupSelected?.()}
+                  onUngroup={() => this.canvasRef.current?.ungroup?.()}
+                  onLayerSelect={(layer: any) => this.canvasRef.current?.setSelectedPath?.(layer)}
+                  onMoveUp={(layer: any) => this.canvasRef.current?.moveUp?.(layer)}
+                  onMoveDown={(layer: any) => this.canvasRef.current?.moveDown?.(layer)}
+                  onMoveToBottom={(layer: any) => this.canvasRef.current?.moveToBottom?.(layer)}
+                  onMoveToTop={(layer: any) => this.canvasRef.current?.moveToTop?.(layer)}
+                  onUpdateLayer={() => this.canvasRef.current?.undateLayer?.()}
                 />
               )}
             </div>
