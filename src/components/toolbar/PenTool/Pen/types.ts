@@ -167,4 +167,16 @@ export interface PenContext {
   emitPathUpdated: () => void
   emitPathFinished: (closed: boolean) => void
   emitPathCleared: () => void
+
+  // 对齐辅助线
+  showGuideLines: (info: AlignmentSnapInfo) => void
+  clearGuideLines: () => void
+}
+
+/** 对齐吸附信息（舞台坐标系） */
+export interface AlignmentSnapInfo {
+  hasHorizontal: boolean
+  hasVertical: boolean
+  horizontal?: { stageY: number }
+  vertical?: { stageX: number }
 }

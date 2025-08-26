@@ -35,6 +35,8 @@ import {
   updateControlGrips,
   requestDraw,
   scheduleRebuildSegmentHitShapes,
+  showGuideLines as viewShowGuideLines,
+  clearGuideLines as viewClearGuideLines,
   type PenViewShapes,
   type PenViewStyle,
   type ViewRenderCache,
@@ -292,6 +294,16 @@ export default class PenTool extends Component<PenToolProps> {
       emitPathUpdated: () => this.emitPathUpdated(),
       emitPathFinished: (closed: boolean) => this.emitPathFinished(closed),
       emitPathCleared: () => this.emitPathCleared(),
+
+      // 对齐辅助线
+      showGuideLines: info => {
+        if (this.shapes && this.layer && this.stage) {
+          viewShowGuideLines(this.shapes, this.layer, this.stage, info)
+        }
+      },
+      clearGuideLines: () => {
+        if (this.shapes) viewClearGuideLines(this.shapes)
+      },
     }
   }
 
@@ -405,6 +417,14 @@ export default class PenTool extends Component<PenToolProps> {
             this.pathClosed.value = false
             this.updateMainPathData()
             this.requestDraw()
+          }
+          // 清理辅助线
+          if (this.shapes) {
+            try {
+              viewClearGuideLines(this.shapes)
+            } catch (error) {
+              console.warn('清理辅助线时出错:', error)
+            }
           }
           // 强制隐藏所有钢笔工具的覆盖形状，避免残留
           if (this.shapes) {
