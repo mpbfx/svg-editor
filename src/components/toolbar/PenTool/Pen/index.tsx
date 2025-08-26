@@ -54,6 +54,7 @@ import type {
   HoverPreviewPoint,
   HoveredPathIndex,
 } from './types'
+import type { ElementType } from '@/store/types'
 
 import cssString from '@/components/toolbar/PenTool/PenTool.css?raw'
 import { toolbarState, type LocalToolType } from '@/components/toolbar/ToolbarState'
@@ -109,6 +110,10 @@ export default class PenTool extends Component<PenToolProps> {
   state: PenToolState = {
     isActive: false,
   }
+
+  // 交互计时与计数
+  private drawStartTime?: number
+  private moveCount: number = 0
 
   // 状态信号
   pathPoints = penPathPoints
@@ -302,7 +307,6 @@ export default class PenTool extends Component<PenToolProps> {
       void this.dashPreset.value
       this.applyStrokeStyle()
     })
-
     // 监听右侧面板切换：离开“属性”时，若处于编辑态则退出编辑
     this.disposeRightPanelEffect = effect(() => {
       const panel = rightPanel.value
@@ -1533,16 +1537,28 @@ export default class PenTool extends Component<PenToolProps> {
         // 更新allElements以同步到图层面板
         const { allElements } = await import('@/store/shapesState')
         if (this.stage && this.stage.children[1]) {
-          const konvaNodes = this.stage.children[1].children.filter((child, index) => index >= 9)
+          const konvaNodes = this.stage.children[1].children.filter((_, index) => index >= 9)
           const elementDataArray = konvaNodes.map(node => {
             const scaleX = node.scaleX()
             const scaleY = node.scaleY()
 
             // 检查节点是否为Shape类型（有fill、stroke等属性）
             const isShape = 'fill' in node && 'stroke' in node && 'strokeWidth' in node
+            const className = node.getClassName().toLowerCase()
+            const typeMap: Record<string, ElementType> = {
+              path: 'path',
+              rect: 'rectangle',
+              rectangle: 'rectangle',
+              circle: 'circle',
+              line: 'line',
+              text: 'text',
+              group: 'group',
+              image: 'image',
+            }
+            const elementType: ElementType = typeMap[className] ?? 'path'
             return {
               id: node.id(),
-              type: node.getClassName().toLowerCase(),
+              type: elementType,
               name: node.id(),
               attrs: {
                 width: 60 * Math.abs(scaleX),
@@ -1648,7 +1664,8 @@ export default class PenTool extends Component<PenToolProps> {
     this.dashPreset.value = preset
   }
   handlePropertyPanelHandlesSymmetryModeChange = (mode: HandlesSymmetryMode) => {
-    this.handlesSymmetryMode.value = mode
+    // 优先作用于当前选中点；若无选中，则更新全局默认模式
+    this.setPointHandlesSymmetryMode(mode)
   }
   handleClick = () => {
     const newTool: LocalToolType = this.state.isActive ? null : 'pen'

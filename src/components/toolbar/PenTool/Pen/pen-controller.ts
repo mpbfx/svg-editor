@@ -71,7 +71,6 @@ export function handleCanvasMouseMove(
   if (ctx.mode.value === 'create' || ctx.isDrawing.value) {
     handleCreateModeMouseMove(ctx, pos, evt)
   } else {
-    const dragState = ctx.dragState.value
     // 不复用内部框选逻辑
     handleEditModeMouseMove(ctx, pos, evt)
   }
@@ -396,21 +395,24 @@ function handleEditModeMouseDown(
   // 检查是否点击在控制点上
   const controlInfo = findClickedControl(ctx, pos)
   if (controlInfo) {
+    // 同步当前选中的锚点索引，供属性面板与快捷键使用
+    ctx.selectedPointIndex.value = controlInfo.pointIndex
     const inMulti = ctx.selectedHandles.value.some(
       h => h.index === controlInfo.pointIndex && h.controlType === controlInfo.controlType
     )
     if (!inMulti) {
-      // 对齐 suika：点击控制柄若不在当前集合，则以该控制柄为新的多选集合（清空锚点）
+      // 点击控制柄：以该控制柄为新的选择（清空锚点）
       ctx.selectedAnchors.value = []
       ctx.selectedHandles.value = [
         { index: controlInfo.pointIndex, controlType: controlInfo.controlType },
       ]
     }
+    // 进入控制柄拖拽模式，启用对称模式逻辑
     ctx.dragState.value = {
-      mode: 'multi',
+      mode: 'control',
+      pointIndex: controlInfo.pointIndex,
+      controlType: controlInfo.controlType,
       startPos: pos,
-      multiAnchorsIndices: ctx.selectedAnchors.value.slice(),
-      multiHandles: ctx.selectedHandles.value.slice(),
     }
     return
   }
@@ -418,6 +420,8 @@ function handleEditModeMouseDown(
   // 检查是否点击在路径点上
   const pointIndex = findClickedPoint(ctx, pos)
   if (pointIndex !== -1) {
+    // 同步当前选中的锚点索引
+    ctx.selectedPointIndex.value = pointIndex
     if (!ctx.selectedAnchors.value.includes(pointIndex)) {
       // 若不在多选集合：根据 Shift 决定叠加或重置
       if (evt.shiftKey) {
@@ -1391,7 +1395,7 @@ export function togglePointType(ctx: PenContext, pointIndex: number) {
   // Alt创建的点通常只有cp2没有cp1，应该被视为"corner"状态，可以转换为smooth
   const isSmoothPoint = !!(prevPoint?.cp2 && endPoint?.cp1)
 
-  console.log('Toggle point type:', {
+  console.warn('Toggle point type:', {
     pointIndex,
     prevIndex,
     prevPoint: { type: prevPoint?.type, cp1: !!prevPoint?.cp1, cp2: !!prevPoint?.cp2 },
@@ -1401,11 +1405,11 @@ export function togglePointType(ctx: PenContext, pointIndex: number) {
 
   if (isSmoothPoint) {
     // 当前点为平滑点 => 转尖角（仅影响 prev->current）
-    console.log('Converting smooth to corner')
+    console.warn('Converting smooth to corner')
     convertToCorner(updatedPoints, pointIndex, ctx.pathClosed.value)
   } else {
     // 当前点为尖角 => 转平滑（仅影响 prev->current）
-    console.log('Converting corner to smooth')
+    console.warn('Converting corner to smooth')
     convertToSmooth(updatedPoints, pointIndex, ctx.pathClosed.value)
   }
 
