@@ -1749,14 +1749,13 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
           </div>
         )}
 
-        {/* 性能监控面板 */}
+        {/* 统一性能监控面板 */}
         <div style="margin-bottom: 20px; padding: 12px; background: #f8fafc; border-radius: 8px; border: 1px solid #e2e8f0;">
           <h3 style="font-size: 16px; font-weight: 600; margin-bottom: 12px; color: #374151;">
-            📊 性能监控
+            📊 统一性能监控
           </h3>
 
-          {/* 实时状态 */}
-          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px;">
+          <div style="display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 8px; margin-bottom: 12px;">
             <div style="background: white; padding: 8px; border-radius: 6px; border: 1px solid #e2e8f0;">
               <div style="font-size: 11px; color: #64748b; font-weight: 600;">状态</div>
               <div
@@ -1781,33 +1780,29 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
                 {this.state.fps}
               </div>
             </div>
-          </div>
-
-          {/* 运算指标 */}
-          {this.state.lastOperationDuration && (
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px;">
-              <div style="background: white; padding: 8px; border-radius: 6px; border: 1px solid #e2e8f0;">
-                <div style="font-size: 11px; color: #64748b; font-weight: 600;">上次耗时</div>
-                <div
-                  style={`font-size: 14px; font-weight: 600; ${
-                    this.state.lastOperationDuration > 500
-                      ? 'color: #ef4444;'
-                      : this.state.lastOperationDuration > 300
-                      ? 'color: #f59e0b;'
-                      : 'color: #10b981;'
-                  }`}
-                >
-                  {this.state.lastOperationDuration.toFixed(1)}ms
-                </div>
-              </div>
-              <div style="background: white; padding: 8px; border-radius: 6px; border: 1px solid #e2e8f0;">
-                <div style="font-size: 11px; color: #64748b; font-weight: 600;">内存使用</div>
-                <div style="font-size: 14px; font-weight: 600; color: #374151;">
-                  {this.state.memoryUsage ? `${this.state.memoryUsage.toFixed(1)}MB` : 'N/A'}
-                </div>
+            <div style="background: white; padding: 8px; border-radius: 6px; border: 1px solid #e2e8f0;">
+              <div style="font-size: 11px; color: #64748b; font-weight: 600;">上次耗时</div>
+              <div
+                style={`font-size: 14px; font-weight: 600; ${
+                  this.state.lastOperationDuration && this.state.lastOperationDuration > 500
+                    ? 'color: #ef4444;'
+                    : this.state.lastOperationDuration && this.state.lastOperationDuration > 300
+                    ? 'color: #f59e0b;'
+                    : 'color: #10b981;'
+                }`}
+              >
+                {this.state.lastOperationDuration
+                  ? `${this.state.lastOperationDuration.toFixed(1)}ms`
+                  : '-'}
               </div>
             </div>
-          )}
+            <div style="background: white; padding: 8px; border-radius: 6px; border: 1px solid #e2e8f0;">
+              <div style="font-size: 11px; color: #64748b; font-weight: 600;">内存使用</div>
+              <div style="font-size: 14px; font-weight: 600; color: #374151;">
+                {this.state.memoryUsage ? `${this.state.memoryUsage.toFixed(1)}MB` : 'N/A'}
+              </div>
+            </div>
+          </div>
 
           {/* 操作历史 */}
           {this.state.operationHistory.length > 0 && (
@@ -1845,6 +1840,10 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
               </div>
             </div>
           )}
+
+          <div style="font-size: 12px; color: #64748b; text-align: center;">
+            所有性能数据已整合到统一监控系统中，详细日志请查看控制台
+          </div>
         </div>
 
         {/* 布尔运算按钮 */}

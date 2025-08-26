@@ -1,13 +1,14 @@
 import { Component, tag } from 'omi'
 
-@tag('performance-monitor')
-export default class PerformanceMonitor extends Component {
+@tag('unified-performance-monitor')
+export default class UnifiedPerformanceMonitor extends Component {
   private fpsCounter = 0
   private lastFpsTime = performance.now()
   private animationFrameId?: number
 
   install() {
     this.startFPSMonitoring()
+    this.startMemoryMonitoring()
     this.startLongTaskMonitoring()
   }
 
@@ -24,10 +25,10 @@ export default class PerformanceMonitor extends Component {
         const fps = Math.round((this.fpsCounter * 1000) / (now - this.lastFpsTime))
         const frameTime = 1000 / fps
 
-        console.log(`[FPS监控] ${fps} FPS, 帧时间: ${frameTime.toFixed(1)}ms`)
+        console.log(`[统一性能监控] FPS: ${fps}, 帧时间: ${frameTime.toFixed(1)}ms`)
 
         if (fps < 30) {
-          console.warn(`[低FPS警告] ${fps.toFixed(1)} FPS`)
+          console.warn(`[统一性能监控] 低FPS警告: ${fps.toFixed(1)} FPS`)
         }
 
         this.fpsCounter = 0
@@ -46,13 +47,23 @@ export default class PerformanceMonitor extends Component {
     }
   }
 
+  private startMemoryMonitoring() {
+    if ('memory' in performance) {
+      setInterval(() => {
+        const memory = (performance as any).memory
+        const usedMB = (memory.usedJSHeapSize / (1024 * 1024)).toFixed(1)
+        console.log(`[统一性能监控] 内存使用: ${usedMB} MB`)
+      }, 5000)
+    }
+  }
+
   private startLongTaskMonitoring() {
     if ('PerformanceObserver' in window) {
       try {
         const observer = new PerformanceObserver(list => {
           list.getEntries().forEach((entry: any) => {
             if (entry.duration > 50) {
-              console.warn(`[长任务阻塞] ${entry.duration.toFixed(2)}ms`, entry)
+              console.warn(`[统一性能监控] 长任务阻塞: ${entry.duration.toFixed(2)}ms`)
             }
           })
         })
@@ -66,9 +77,20 @@ export default class PerformanceMonitor extends Component {
 
   render() {
     return (
-      <div class="performance-monitor">
-        <h3>📊 性能监控</h3>
-        <p>性能数据已启动，请查看控制台输出</p>
+      <div class="unified-performance-monitor">
+        <div class="monitor-header">
+          <h3>📊 统一性能监控</h3>
+          <div class="header-controls">
+            <button class="control-btn">📊</button>
+            <button class="control-btn">🗑️</button>
+            <button class="control-btn">📥</button>
+          </div>
+        </div>
+
+        <div class="monitor-content">
+          <p>统一性能监控已启动，请查看控制台输出</p>
+          <p>所有性能数据已整合到统一监控系统中</p>
+        </div>
       </div>
     )
   }
