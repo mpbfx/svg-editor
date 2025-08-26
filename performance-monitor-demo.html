@@ -1,0 +1,556 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>性能监控演示</title>
+    <style>
+      body {
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        margin: 0;
+        padding: 20px;
+        background: #f8fafc;
+      }
+
+      .container {
+        max-width: 1200px;
+        margin: 0 auto;
+      }
+
+      .header {
+        text-align: center;
+        margin-bottom: 30px;
+      }
+
+      .header h1 {
+        color: #1e293b;
+        margin-bottom: 10px;
+      }
+
+      .header p {
+        color: #64748b;
+        font-size: 16px;
+      }
+
+      .monitor-panel {
+        background: white;
+        border-radius: 12px;
+        padding: 24px;
+        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        margin-bottom: 24px;
+      }
+
+      .monitor-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+        gap: 16px;
+        margin-bottom: 24px;
+      }
+
+      .metric-card {
+        background: #f8fafc;
+        border-radius: 8px;
+        padding: 16px;
+        border: 1px solid #e2e8f0;
+      }
+
+      .metric-label {
+        font-size: 12px;
+        color: #64748b;
+        font-weight: 600;
+        margin-bottom: 4px;
+      }
+
+      .metric-value {
+        font-size: 24px;
+        font-weight: 700;
+        color: #1e293b;
+      }
+
+      .metric-value.good {
+        color: #10b981;
+      }
+      .metric-value.warning {
+        color: #f59e0b;
+      }
+      .metric-value.error {
+        color: #ef4444;
+      }
+
+      .console-output {
+        background: #1e293b;
+        color: #e2e8f0;
+        border-radius: 8px;
+        padding: 16px;
+        font-family: 'SF Mono', Monaco, 'Cascadia Code', monospace;
+        font-size: 14px;
+        line-height: 1.5;
+        max-height: 400px;
+        overflow-y: auto;
+        margin-bottom: 24px;
+      }
+
+      .console-line {
+        margin-bottom: 4px;
+      }
+
+      .console-line.info {
+        color: #60a5fa;
+      }
+      .console-line.warn {
+        color: #fbbf24;
+      }
+      .console-line.error {
+        color: #f87171;
+      }
+      .console-line.success {
+        color: #34d399;
+      }
+
+      .control-panel {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+        gap: 12px;
+        margin-bottom: 24px;
+      }
+
+      .btn {
+        padding: 12px 16px;
+        border: none;
+        border-radius: 6px;
+        font-size: 14px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.2s;
+      }
+
+      .btn-primary {
+        background: #3b82f6;
+        color: white;
+      }
+
+      .btn-primary:hover {
+        background: #2563eb;
+      }
+
+      .btn-secondary {
+        background: #6b7280;
+        color: white;
+      }
+
+      .btn-secondary:hover {
+        background: #4b5563;
+      }
+
+      .btn-success {
+        background: #10b981;
+        color: white;
+      }
+
+      .btn-success:hover {
+        background: #059669;
+      }
+
+      .btn-warning {
+        background: #f59e0b;
+        color: white;
+      }
+
+      .btn-warning:hover {
+        background: #d97706;
+      }
+
+      .btn-danger {
+        background: #ef4444;
+        color: white;
+      }
+
+      .btn-danger:hover {
+        background: #dc2626;
+      }
+
+      .status-indicator {
+        display: inline-block;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        margin-right: 8px;
+      }
+
+      .status-active {
+        background: #10b981;
+        animation: pulse 2s infinite;
+      }
+
+      .status-inactive {
+        background: #6b7280;
+      }
+
+      @keyframes pulse {
+        0%,
+        100% {
+          opacity: 1;
+        }
+        50% {
+          opacity: 0.5;
+        }
+      }
+
+      .history-list {
+        max-height: 200px;
+        overflow-y: auto;
+      }
+
+      .history-item {
+        background: #f8fafc;
+        border-radius: 6px;
+        padding: 12px;
+        margin-bottom: 8px;
+        border: 1px solid #e2e8f0;
+      }
+
+      .history-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 4px;
+      }
+
+      .history-operation {
+        font-weight: 600;
+        color: #1e293b;
+      }
+
+      .history-duration {
+        font-weight: 600;
+      }
+
+      .history-duration.good {
+        color: #10b981;
+      }
+      .history-duration.warning {
+        color: #f59e0b;
+      }
+      .history-duration.error {
+        color: #ef4444;
+      }
+
+      .history-details {
+        font-size: 12px;
+        color: #64748b;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <div class="header">
+        <h1>📊 布尔运算性能监控演示</h1>
+        <p>实时监控FPS、内存使用、长任务检测和布尔运算性能</p>
+      </div>
+
+      <div class="monitor-panel">
+        <h2>实时性能指标</h2>
+        <div class="monitor-grid">
+          <div class="metric-card">
+            <div class="metric-label">FPS</div>
+            <div id="fps-value" class="metric-value">60</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-label">帧时间</div>
+            <div id="frame-time-value" class="metric-value">16.7ms</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-label">内存使用</div>
+            <div id="memory-value" class="metric-value">0 MB</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-label">长任务数</div>
+            <div id="long-task-value" class="metric-value">0</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-label">运算状态</div>
+            <div id="operation-status" class="metric-value">
+              <span class="status-indicator status-inactive"></span>
+              空闲
+            </div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-label">上次耗时</div>
+            <div id="last-duration" class="metric-value">-</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="monitor-panel">
+        <h2>控制台输出</h2>
+        <div id="console-output" class="console-output">
+          <div class="console-line info">🚀 性能监控已启动</div>
+          <div class="console-line info">📊 FPS监控: 60 FPS, 帧时间: 16.7ms</div>
+          <div class="console-line info">
+            💾 内存监控: 使用: 45.2 MB, 总量: 67.8 MB, 限制: 2.1 GB
+          </div>
+        </div>
+      </div>
+
+      <div class="monitor-panel">
+        <h2>测试操作</h2>
+        <div class="control-panel">
+          <button class="btn btn-primary" onclick="simulateBooleanOperation('union', 50)">
+            快速并集 (50ms)
+          </button>
+          <button class="btn btn-warning" onclick="simulateBooleanOperation('intersect', 200)">
+            中等交集 (200ms)
+          </button>
+          <button class="btn btn-danger" onclick="simulateBooleanOperation('subtract', 800)">
+            复杂差集 (800ms)
+          </button>
+          <button class="btn btn-secondary" onclick="simulateLongTask()">模拟长任务</button>
+          <button class="btn btn-success" onclick="clearConsole()">清空控制台</button>
+        </div>
+      </div>
+
+      <div class="monitor-panel">
+        <h2>操作历史</h2>
+        <div id="history-list" class="history-list">
+          <div class="history-item">
+            <div class="history-header">
+              <span class="history-operation">并集运算</span>
+              <span class="history-duration good">45.2ms</span>
+            </div>
+            <div class="history-details">输入复杂度: 128, 输出复杂度: 96, 缓存: 命中 ✅</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      // 性能监控类
+      class PerformanceMonitor {
+        constructor() {
+          this.fpsCounter = 0
+          this.lastFpsTime = performance.now()
+          this.longTaskCount = 0
+          this.operationHistory = []
+          this.isOperating = false
+
+          this.startFPSMonitoring()
+          this.startMemoryMonitoring()
+          this.startLongTaskMonitoring()
+        }
+
+        startFPSMonitoring() {
+          const measureFPS = () => {
+            const now = performance.now()
+            this.fpsCounter++
+
+            if (now - this.lastFpsTime >= 1000) {
+              const fps = Math.round((this.fpsCounter * 1000) / (now - this.lastFpsTime))
+              const frameTime = 1000 / fps
+
+              this.updateMetric(
+                'fps-value',
+                fps,
+                fps < 30 ? 'error' : fps < 50 ? 'warning' : 'good'
+              )
+              this.updateMetric('frame-time-value', `${frameTime.toFixed(1)}ms`)
+
+              this.log(`📊 FPS监控: ${fps} FPS, 帧时间: ${frameTime.toFixed(1)}ms`, 'info')
+
+              if (fps < 30) {
+                this.log(`⚠️ 低FPS警告: ${fps.toFixed(1)} FPS`, 'warn')
+              }
+
+              this.fpsCounter = 0
+              this.lastFpsTime = now
+            }
+
+            requestAnimationFrame(measureFPS)
+          }
+
+          requestAnimationFrame(measureFPS)
+        }
+
+        startMemoryMonitoring() {
+          if ('memory' in performance) {
+            setInterval(() => {
+              const memory = performance.memory
+              const usedMB = (memory.usedJSHeapSize / (1024 * 1024)).toFixed(1)
+              const totalMB = (memory.totalJSHeapSize / (1024 * 1024)).toFixed(1)
+              const limitMB = (memory.jsHeapSizeLimit / (1024 * 1024)).toFixed(1)
+
+              this.updateMetric('memory-value', `${usedMB} MB`)
+              this.log(
+                `💾 内存监控: 使用: ${usedMB} MB, 总量: ${totalMB} MB, 限制: ${limitMB} MB`,
+                'info'
+              )
+            }, 5000)
+          }
+        }
+
+        startLongTaskMonitoring() {
+          if ('PerformanceObserver' in window) {
+            try {
+              const observer = new PerformanceObserver(list => {
+                list.getEntries().forEach(entry => {
+                  if (entry.duration > 50) {
+                    this.longTaskCount++
+                    this.updateMetric('long-task-value', this.longTaskCount)
+                    this.log(`⚠️ 长任务阻塞: ${entry.duration.toFixed(2)}ms`, 'warn')
+                  }
+                })
+              })
+
+              observer.observe({ entryTypes: ['longtask'] })
+            } catch (error) {
+              this.log('长任务监控不可用', 'warn')
+            }
+          }
+        }
+
+        simulateBooleanOperation(operation, duration) {
+          const startTime = performance.now()
+          const inputComplexity = Math.floor(Math.random() * 200) + 50
+          const outputComplexity = Math.floor(inputComplexity * 0.8)
+          const cacheHit = Math.random() > 0.7
+
+          this.isOperating = true
+          this.updateOperationStatus()
+          this.log(`🚀 [布尔运算开始] ${operation}, 输入复杂度: ${inputComplexity}`, 'info')
+
+          setTimeout(() => {
+            const endTime = performance.now()
+            const actualDuration = endTime - startTime
+
+            this.isOperating = false
+            this.updateOperationStatus()
+
+            this.log(`✅ [布尔运算完成] ${operation}`, 'success')
+            this.log(`⏱️ [运算耗时] ${actualDuration.toFixed(2)}ms`, 'info')
+            this.log(`📊 [复杂度] 输入: ${inputComplexity}, 输出: ${outputComplexity}`, 'info')
+            this.log(`💾 [缓存] ${cacheHit ? '命中 ✅' : '未命中 ❌'}`, 'info')
+
+            if (actualDuration > 500) {
+              this.log(
+                `🚨 [性能问题] 运算耗时 ${actualDuration.toFixed(2)}ms 超过500ms阈值`,
+                'error'
+              )
+            } else if (actualDuration > 300) {
+              this.log(
+                `⚠️ [性能警告] 运算耗时 ${actualDuration.toFixed(2)}ms 超过300ms警告阈值`,
+                'warn'
+              )
+            }
+
+            this.updateMetric(
+              'last-duration',
+              `${actualDuration.toFixed(1)}ms`,
+              actualDuration > 500 ? 'error' : actualDuration > 300 ? 'warning' : 'good'
+            )
+
+            this.addToHistory(
+              operation,
+              actualDuration,
+              inputComplexity,
+              outputComplexity,
+              cacheHit
+            )
+          }, duration)
+        }
+
+        simulateLongTask() {
+          this.log('🔄 开始模拟长任务...', 'info')
+          const startTime = performance.now()
+
+          // 模拟CPU密集型任务
+          let result = 0
+          for (let i = 0; i < 10000000; i++) {
+            result += Math.sqrt(i)
+          }
+
+          const duration = performance.now() - startTime
+          this.log(`⏱️ 长任务完成: ${duration.toFixed(2)}ms, 结果: ${result.toFixed(2)}`, 'info')
+        }
+
+        updateMetric(elementId, value, className = '') {
+          const element = document.getElementById(elementId)
+          if (element) {
+            element.textContent = value
+            element.className = `metric-value ${className}`
+          }
+        }
+
+        updateOperationStatus() {
+          const element = document.getElementById('operation-status')
+          if (element) {
+            if (this.isOperating) {
+              element.innerHTML = '<span class="status-indicator status-active"></span>运算中'
+              element.className = 'metric-value warning'
+            } else {
+              element.innerHTML = '<span class="status-indicator status-inactive"></span>空闲'
+              element.className = 'metric-value good'
+            }
+          }
+        }
+
+        log(message, type = 'info') {
+          const consoleOutput = document.getElementById('console-output')
+          const line = document.createElement('div')
+          line.className = `console-line ${type}`
+          line.textContent = `[${new Date().toLocaleTimeString()}] ${message}`
+          consoleOutput.appendChild(line)
+          consoleOutput.scrollTop = consoleOutput.scrollHeight
+        }
+
+        addToHistory(operation, duration, inputComplexity, outputComplexity, cacheHit) {
+          const historyList = document.getElementById('history-list')
+          const item = document.createElement('div')
+          item.className = 'history-item'
+
+          const durationClass = duration > 500 ? 'error' : duration > 300 ? 'warning' : 'good'
+
+          item.innerHTML = `
+                    <div class="history-header">
+                        <span class="history-operation">${operation}运算</span>
+                        <span class="history-duration ${durationClass}">${duration.toFixed(
+                          1
+                        )}ms</span>
+                    </div>
+                    <div class="history-details">
+                        输入复杂度: ${inputComplexity}, 输出复杂度: ${outputComplexity}, 缓存: ${
+                          cacheHit ? '命中 ✅' : '未命中 ❌'
+                        }
+                    </div>
+                `
+
+          historyList.insertBefore(item, historyList.firstChild)
+
+          // 限制历史记录数量
+          while (historyList.children.length > 10) {
+            historyList.removeChild(historyList.lastChild)
+          }
+        }
+      }
+
+      // 全局函数
+      let performanceMonitor
+
+      function simulateBooleanOperation(operation, duration) {
+        performanceMonitor.simulateBooleanOperation(operation, duration)
+      }
+
+      function simulateLongTask() {
+        performanceMonitor.simulateLongTask()
+      }
+
+      function clearConsole() {
+        const consoleOutput = document.getElementById('console-output')
+        consoleOutput.innerHTML = '<div class="console-line info">🚀 控制台已清空</div>'
+      }
+
+      // 初始化
+      document.addEventListener('DOMContentLoaded', () => {
+        performanceMonitor = new PerformanceMonitor()
+      })
+    </script>
+  </body>
+</html>
