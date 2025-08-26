@@ -728,7 +728,7 @@ export class Path {
     }
     return toInt32ShapeObject(raw)
   }
-  static updateSelectedData(updates: Partial<PathData>): boolean {
+  static async updateSelectedData(updates: Partial<PathData>): Promise<boolean> {
     if (!this.selectedShape) return false
     const shape = this.selectedShape
 
@@ -779,7 +779,7 @@ export class Path {
 
       // 如果pathOffset发生变化，重新计算路径
       if (newPathOffset !== oldPathOffset) {
-        this.applyPathOffset(shape, newPathOffset)
+        await this.applyPathOffset(shape, newPathOffset)
       }
     }
 
@@ -863,11 +863,11 @@ export class Path {
    * @param isPreview 是否为预览模式（默认true）
    * @returns 新创建的图形实例（仅在非预览模式下）
    */
-  private static applyPathOffset(
+  private static async applyPathOffset(
     shape: Konva.Shape,
     offset: number,
     isPreview: boolean = true
-  ): Konva.Path | undefined {
+  ): Promise<Konva.Path | undefined> {
     try {
       const pathId = shape.id() || shape._id.toString()
       const originalPath = this.originalPathData.get(pathId)
@@ -884,7 +884,7 @@ export class Path {
       const strokeWidth = shape.strokeWidth() || 0
 
       // 计算偏移路径数据
-      let offsetPathData = PathOffsetUtils.offsetPath(originalPath, offset, strokeWidth)
+      let offsetPathData = await PathOffsetUtils.offsetPath(originalPath, offset, strokeWidth)
 
       if (offset === 0) {
         // 偏移为0时，移除预览图形并恢复原图形
@@ -952,7 +952,7 @@ export class Path {
         // 重新计算基于真正原图形的偏移路径
         if (actualOriginalPath !== offsetPathData) {
           const strokeWidth = actualOriginalShape.strokeWidth() || 0
-          offsetPathData = PathOffsetUtils.offsetPath(actualOriginalPath, offset, strokeWidth)
+          offsetPathData = await PathOffsetUtils.offsetPath(actualOriginalPath, offset, strokeWidth)
         }
 
         // 1. 保存原图形的原始填充色并设置为透明
