@@ -15,6 +15,12 @@ interface ImportExportPanelState {
     height: number
     includeInvisible: boolean
   }
+
+  exporting: {
+    downloading: boolean
+    copying: boolean
+    previewing: boolean
+  }
 }
 
 @tag('import-export-panel')
@@ -32,6 +38,7 @@ export default class ImportExportPanel extends Component<
       height: 600,
       includeInvisible: false,
     },
+    exporting: { downloading: false, copying: false, previewing: false }, // NEW
   }
 
   // 处理文件选择
@@ -86,54 +93,52 @@ export default class ImportExportPanel extends Component<
 
   // 导出为SVG文件
   handleExportFile = () => {
-    if (elements.value.length === 0) {
-      alert('画布为空，无法导出')
-      return
+    this.setState({ exporting: { ...this.state.exporting, downloading: true } }) // NEW
+    try {
+      const filename = `canvas-${new Date().toISOString().slice(0, 19).replace(/:/g, '-')}.svg`
+      downloadSVG(filename, this.state.exportOptions)
+    } finally {
+      this.setState({ exporting: { ...this.state.exporting, downloading: false } }) // NEW
     }
-
-    const filename = `canvas-${new Date().toISOString().slice(0, 19).replace(/:/g, '-')}.svg`
-    downloadSVG(filename, this.state.exportOptions)
   }
 
   // 复制SVG到剪贴板
   handleCopyToClipboard = async () => {
-    if (elements.value.length === 0) {
-      alert('画布为空，无法复制')
-      return
-    }
-
-    const success = await copySVGToClipboard(this.state.exportOptions)
-    if (success) {
-      alert('SVG已复制到剪贴板')
-    } else {
-      alert('复制失败，请重试')
+    this.setState({ exporting: { ...this.state.exporting, copying: true } }) // NEW
+    try {
+      const success = await copySVGToClipboard(this.state.exportOptions)
+      alert(success ? 'SVG已复制到剪贴板' : '复制失败，请重试')
+    } finally {
+      this.setState({ exporting: { ...this.state.exporting, copying: false } }) // NEW
     }
   }
 
   // 预览SVG代码
   handlePreviewSVG = () => {
-    if (elements.value.length === 0) {
-      alert('画布为空，无法预览')
-      return
-    }
-
-    const svgContent = exportCanvasToSVG(this.state.exportOptions)
-    const newWindow = window.open('', '_blank')
-    if (newWindow) {
-      newWindow.document.write(`
-        <html>
-          <head><title>SVG预览</title></head>
-          <body>
-            <h3>SVG代码预览</h3>
-            <textarea readonly style="width:100%;height:300px;font-family:monospace;">${svgContent}</textarea>
-            <h3>SVG渲染预览</h3>
-            <div style="border:1px solid #ccc;padding:20px;">
-              ${svgContent}
-            </div>
-          </body>
-        </html>
-      `)
-      newWindow.document.close()
+    this.setState({ exporting: { ...this.state.exporting, previewing: true } }) // NEW
+    try {
+      const svgContent = exportCanvasToSVG(this.state.exportOptions)
+      // 去掉 XML 声明（只删第一行的 <?xml ...?>）
+      const inlineSVG = svgContent.replace(/^\s*<\?xml[^>]*\?>\s*/, '')
+      const newWindow = window.open('', '_blank')
+      if (newWindow) {
+        newWindow.document.write(`
+    <html>
+      <head><title>SVG预览</title></head>
+      <body>
+        <h3>SVG代码预览</h3>
+        <textarea readonly style="width:100%;height:300px;font-family:monospace;">${svgContent}</textarea>
+        <h3>SVG渲染预览</h3>
+        <div style="border:1px solid #ccc;padding:20px;">
+          ${inlineSVG}
+        </div>
+      </body>
+    </html>
+  `)
+        newWindow.document.close()
+      }
+    } finally {
+      this.setState({ exporting: { ...this.state.exporting, previewing: false } }) // NEW
     }
   }
 
@@ -263,14 +268,34 @@ export default class ImportExportPanel extends Component<
 
                 <div class="export-actions">
                   <div class="button-grid">
-                    <button class="action-button primary" onClick={this.handleExportFile}>
-                      💾 下载文件
+                    <button
+                      class={`action-button import-button ${
+                        this.state.exporting.downloading ? 'loading' : ''
+                      }`}
+                      onClick={this.handleExportFile}
+                      disabled={this.state.exporting.downloading}
+                    >
+                      {this.state.exporting.downloading ? '⏳ 下载中...' : '💾 下载文件'}
                     </button>
-                    <button class="action-button" onClick={this.handleCopyToClipboard}>
-                      📋 复制代码
+
+                    <button
+                      class={`action-button import-button ${
+                        this.state.exporting.copying ? 'loading' : ''
+                      }`}
+                      onClick={this.handleCopyToClipboard}
+                      disabled={this.state.exporting.copying}
+                    >
+                      {this.state.exporting.copying ? '⏳ 复制中...' : '📋 复制代码'}
                     </button>
-                    <button class="action-button" onClick={this.handlePreviewSVG}>
-                      👁️ 预览
+
+                    <button
+                      class={`action-button import-button ${
+                        this.state.exporting.previewing ? 'loading' : ''
+                      }`}
+                      onClick={this.handlePreviewSVG}
+                      disabled={this.state.exporting.previewing}
+                    >
+                      {this.state.exporting.previewing ? '⏳ 预览中...' : '👁️ 预览'}
                     </button>
                   </div>
                 </div>
