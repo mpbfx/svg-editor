@@ -38,7 +38,7 @@ emcc clipper2-wasm-wrapper.cpp \
     -s EXPORT_ES6=1 \
     -s ENVIRONMENT="web" \
     -s ALLOW_MEMORY_GROWTH=1 \
-    -s EXPORTED_FUNCTIONS="['_booleanOpJSON','_testClipper2']" \
+    -s EXPORTED_FUNCTIONS="['_booleanOpJSON','_testClipper2','_offsetPaths']" \
     -s EXPORTED_RUNTIME_METHODS="['UTF8ToString']" \
     -std=c++17 \
     -o public/clipper2.js
