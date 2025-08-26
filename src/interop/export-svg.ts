@@ -1,14 +1,9 @@
-// export-svg.ts
-// ✅ “契合画布”的导出：优先从 Konva 画布读取绝对矩阵（与画布显示 1:1），
-//    若没有 Konva（如 SSR 或独立测试），则回退到基于 store 的导出。
-
+import { getKonva } from './export-context'
 import { exportStageToSVG } from './export-konva-svg'
 
 import type { ElementData, Transform } from '@/store/types'
 
 import { elements } from '@/store'
-
-// 优先使用基于 Konva 的严格导出（你已添加 ./export-konva-svg.ts）
 
 /* ---------------------------------- 基础 ---------------------------------- */
 
@@ -33,6 +28,16 @@ function mapElementTypeToSVG(type: ElementData['type']): string {
 // 文本转义（<text> 内使用）
 function escapeXML(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+}
+
+// 安全读取 attrs 上的字符串属性（无 any）
+function getAttrStr(attrs: ElementData['attrs'], key: string): string | undefined {
+  if (attrs && typeof attrs === 'object') {
+    const rec: Record<string, unknown> = attrs as Record<string, unknown>
+    const v = rec[key]
+    if (typeof v === 'string') return v
+  }
+  return undefined
 }
 
 /* ----------------------------- 矩阵与几何工具 ----------------------------- */
@@ -61,7 +66,7 @@ function mul(m1: Mat, m2: Mat): Mat {
   }
 }
 
-// 用“原点”为枢轴重建交互 TRS（和多数渲染管线一致）
+// 用“原点”为枢轴重建交互 TRS（和 Konva 默认 offset(0,0) 一致）
 function matrixFromTransformOrigin(t: Transform): Mat {
   let M = I
   if (t.scaleX !== 1 || t.scaleY !== 1) M = mul(S(t.scaleX, t.scaleY), M)
@@ -103,6 +108,8 @@ function getFinalTransformString(el: ElementData): string {
   return `matrix(${f(M.a)} ${f(M.b)} ${f(M.c)} ${f(M.d)} ${f(M.e)} ${f(M.f)})`
 }
 
+/* ------------------------------ BBox 工具 ------------------------------ */
+
 // 精确版 path bbox：优先用 DOM getBBox，退化到简版
 function getPathBBox(d: string): { minX: number; minY: number; maxX: number; maxY: number } {
   if (typeof document !== 'undefined') {
@@ -127,6 +134,7 @@ function getPathBBox(d: string): { minX: number; minY: number; maxX: number; max
     }
   }
 
+  // 极简降级（仅 M/L/H/V）
   const cmds = d.match(/[MmLlHhVv][^MmLlHhVv]*/g)
   if (!cmds) return { minX: 0, minY: 0, maxX: 0, maxY: 0 }
   let x = 0,
@@ -179,39 +187,9 @@ function getPathBBox(d: string): { minX: number; minY: number; maxX: number; max
 
 /* ----------------------- 本地几何/中心/变换字符串 ----------------------- */
 
-function getElementCenterForTransform(el: ElementData): { cx: number; cy: number } {
-  if (el.type === 'rectangle') {
-    const w = Number(el.attrs.width) || 0
-    const h = Number(el.attrs.height) || 0
-    return { cx: w / 2, cy: h / 2 }
-  }
-  if (el.type === 'circle') {
-    return { cx: 0, cy: 0 }
-  }
-  if (el.type === 'line') {
-    const pts = Array.isArray(el.attrs.points) ? el.attrs.points : []
-    if (pts.length >= 4) {
-      return {
-        cx: (Number(pts[0]) + Number(pts[2])) / 2,
-        cy: (Number(pts[1]) + Number(pts[3])) / 2,
-      }
-    }
-  }
-  if (el.type === 'path') {
-    const d = getAttrStr(el.attrs, 'd') ?? getAttrStr(el.attrs, 'data') ?? ''
-    const bb = getPathBBox(d)
-    return { cx: (bb.minX + bb.maxX) / 2, cy: (bb.minY + bb.maxY) / 2 }
-  }
+// 与 Konva 默认一致：大多数形状绕 (0,0) 变换
+function getElementCenterForTransform(_el: ElementData): { cx: number; cy: number } {
   return { cx: 0, cy: 0 }
-}
-// 安全读取 attrs 上的字符串属性（无 any）
-function getAttrStr(attrs: ElementData['attrs'], key: string): string | undefined {
-  if (attrs && typeof attrs === 'object') {
-    const rec: Record<string, unknown> = attrs as Record<string, unknown>
-    const v = rec[key]
-    if (typeof v === 'string') return v
-  }
-  return undefined
 }
 
 function getElementLocalBBox(el: ElementData): {
@@ -420,7 +398,7 @@ function computeSceneBBoxMath(
 /* ---------------------------------- 导出 ---------------------------------- */
 /**
  * 导出 SVG（与画布一致）：
- * 1) 如果页面上有 Konva 的 stage（window.globalStage），将使用严格的“基于 Konva 的导出”，输出与画布显示 1:1。
+ * 1) 如果通过 getKonva() 能拿到 stage/layer，将使用严格的“基于 Konva 的导出”，输出与画布显示 1:1。
  * 2) 否则，回退到 store-based 导出（使用元素的 transform/metadata）。
  */
 export function exportCanvasToSVG(
@@ -435,12 +413,13 @@ export function exportCanvasToSVG(
   const { width = 800, height = 600, viewBox, includeInvisible = true, padding = 0 } = options
 
   // —— 路径 A：Konva —— //
-  if (typeof window !== 'undefined' && (window as any).globalStage) {
+  const { stage, layer } = getKonva()
+  if (stage) {
     try {
-      const stage = (window as any).globalStage
-      const layer = stage?.getLayers?.()[1] || stage?.getLayers?.()[0]
       // exportStageToSVG 会自己计算 viewBox 并去除 stage 的平移缩放，保证与画布一致
-      return exportStageToSVG(stage, layer, {
+      const effectiveLayer =
+        layer ?? (stage.getLayers?.()[1] || stage.getLayers?.()[0] || undefined)
+      return exportStageToSVG(stage, effectiveLayer, {
         width,
         height,
         includeInvisible, // 默认 true：避免因为虚拟化 visible(false) 而“丢图”
