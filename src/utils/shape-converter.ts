@@ -1,4 +1,5 @@
 import { ShapeObject } from '@/types'
+import { AffineTransform, Point2D } from './affineTransform'
 
 // Clipper2 路径格式
 export interface ClipperPath {
@@ -49,6 +50,72 @@ function calculateSafeScale(shapes: ShapeObject[]): number {
   console.log('🔍 计算出的安全缩放因子:', SCALE)
 
   return SCALE
+}
+
+/**
+ * 应用图形变换到点坐标
+ */
+function applyShapeTransform(points: Point2D[], shape: ShapeObject): Point2D[] {
+  console.log('🔄 应用图形变换:', {
+    shapeId: shape.id,
+    scaleX: shape.scaleX,
+    scaleY: shape.scaleY,
+    rotation: shape.rotation,
+    x: shape.x,
+    y: shape.y
+  })
+
+  // 检查是否需要变换
+  const needsTransform = 
+    (shape.scaleX && shape.scaleX !== 1) ||
+    (shape.scaleY && shape.scaleY !== 1) ||
+    (shape.rotation && shape.rotation !== 0) ||
+    shape.x !== 0 ||
+    shape.y !== 0
+
+  if (!needsTransform) {
+    console.log('🚫 无需变换，返回原始坐标')
+    return points
+  }
+
+  // 计算图形中心点（用于旋转）
+  let centerX = 0, centerY = 0
+  if (points.length > 0) {
+    const bounds = points.reduce(
+      (acc, point) => ({
+        minX: Math.min(acc.minX, point.x),
+        maxX: Math.max(acc.maxX, point.x),
+        minY: Math.min(acc.minY, point.y),
+        maxY: Math.max(acc.maxY, point.y)
+      }),
+      { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity }
+    )
+    centerX = (bounds.minX + bounds.maxX) / 2
+    centerY = (bounds.minY + bounds.maxY) / 2
+  }
+
+  // 创建仿射变换
+  const transform = AffineTransform.fromShapeObject({
+    ...shape,
+    centerX,
+    centerY
+  })
+
+  console.log('🔧 变换矩阵:', transform.debug())
+
+  // 应用变换
+  const transformedPoints = transform.transformPoints(points)
+  
+  console.log('✅ 变换完成:', {
+    原始点数: points.length,
+    变换后点数: transformedPoints.length,
+    示例变换: points.length > 0 ? {
+      原始: points[0],
+      变换后: transformedPoints[0]
+    } : null
+  })
+
+  return transformedPoints
 }
 
 /**
@@ -109,48 +176,86 @@ export function shapeToClipperPaths(shape: ShapeObject, scale: number = 1000): C
 
 // 椭圆转多边形
 function ellipseToClipperPaths(shape: ShapeObject, scale: number): ClipperPaths {
-  const centerX = shape.x
-  const centerY = shape.y
   const rx = shape.radiusX || (shape.width || 0) / 2
   const ry = shape.radiusY || (shape.height || 0) / 2
+  
+  // 生成椭圆的原始点（相对于中心）
+  const originalPoints: Point2D[] = []
   const segments = 32
-  const points = []
   for (let i = 0; i <= segments; i++) {
     const angle = (i / segments) * 2 * Math.PI
-    const x = centerX + rx * Math.cos(angle)
-    const y = centerY + ry * Math.sin(angle)
-    points.push({ x: Math.round(x * scale), y: Math.round(y * scale) })
+    const x = rx * Math.cos(angle)
+    const y = ry * Math.sin(angle)
+    originalPoints.push({ x, y })
   }
+
+  // 应用变换（如果有）
+  const transformedPoints = applyShapeTransform(originalPoints, shape)
+
+  // 应用缩放因子并转换为整数
+  const points = transformedPoints.map(point => ({
+    x: Math.round(point.x * scale),
+    y: Math.round(point.y * scale)
+  }))
+
   return { paths: [{ points }] }
 }
 
 // 多边形（点集）
 function polygonToClipperPaths(shape: ShapeObject, scale: number): ClipperPaths {
   if (!shape.points || shape.points.length < 6) return { paths: [] }
-  const points = []
+  
+  // 将点数组转换为Point2D数组（相对于原点）
+  const originalPoints: Point2D[] = []
   for (let i = 0; i < shape.points.length; i += 2) {
-    points.push({ x: Math.round(shape.points[i] * scale), y: Math.round(shape.points[i + 1] * scale) })
+    originalPoints.push({ 
+      x: shape.points[i], 
+      y: shape.points[i + 1] 
+    })
   }
+
+  // 应用变换（如果有）
+  const transformedPoints = applyShapeTransform(originalPoints, shape)
+
+  // 应用缩放因子并转换为整数
+  const points = transformedPoints.map(point => ({
+    x: Math.round(point.x * scale),
+    y: Math.round(point.y * scale)
+  }))
+
   // 闭合
   if (points.length > 0 && (points[0].x !== points[points.length - 1].x || points[0].y !== points[points.length - 1].y)) {
     points.push({ ...points[0] })
   }
+  
   return { paths: [{ points }] }
 }
 
 // 正多边形（如三角形、五边形、六边形）
 function regularPolygonToClipperPaths(shape: ShapeObject, scale: number, sides: number): ClipperPaths {
-  const cx = shape.x
-  const cy = shape.y
   const r = Math.min(shape.width || 0, shape.height || 0) / 2
-  const points = []
+  
+  // 生成正多边形的原始点（相对于中心）
+  const originalPoints: Point2D[] = []
   for (let i = 0; i < sides; i++) {
     const angle = (i * 2 * Math.PI) / sides - Math.PI / 2
-    const x = cx + r * Math.cos(angle)
-    const y = cy + r * Math.sin(angle)
-    points.push({ x: Math.round(x * scale), y: Math.round(y * scale) })
+    const x = r * Math.cos(angle)
+    const y = r * Math.sin(angle)
+    originalPoints.push({ x, y })
   }
+
+  // 应用变换（如果有）
+  const transformedPoints = applyShapeTransform(originalPoints, shape)
+
+  // 应用缩放因子并转换为整数
+  const points = transformedPoints.map(point => ({
+    x: Math.round(point.x * scale),
+    y: Math.round(point.y * scale)
+  }))
+
+  // 闭合多边形
   points.push({ ...points[0] })
+  
   return { paths: [{ points }] }
 }
 
@@ -358,11 +463,224 @@ function lineToClipperPaths(shape: ShapeObject, scale: number): ClipperPaths {
   return { paths: [{ points }] }
 }
 
-// 路径 pathData 转多边形（简单近似，仅支持 M/L/Z）
+// 路径 pathData 转多边形（支持复杂SVG路径命令）
 function pathDataToClipperPaths(shape: ShapeObject, scale: number): ClipperPaths {
   if (!shape.pathData) return { paths: [] }
-  // 只解析 M/L/Z 命令
-  const cmds = shape.pathData.match(/[MLZmlz][^MLZmlz]*/g)
+  
+  console.log('🔄 转换pathData到Clipper格式:', shape.pathData)
+  
+  try {
+    // 使用更复杂的路径解析器
+    const paths = parseComplexPathData(shape.pathData, scale)
+    console.log('✅ pathData转换完成:', paths.length, '个路径')
+    return { paths }
+  } catch (error) {
+    console.warn('⚠️ 复杂路径解析失败，回退到简单解析:', error)
+    return parseSimplePathData(shape.pathData, scale)
+  }
+}
+
+// 解析复杂SVG路径数据（支持曲线命令）
+export function parseComplexPathData(pathData: string, scale: number): ClipperPath[] {
+  const paths: ClipperPath[] = []
+  let currentPath: Array<{ x: number; y: number }> = []
+  let x = 0, y = 0, startX = 0, startY = 0
+  // let lastControlX = 0, lastControlY = 0  // 保留用于未来的S/T命令支持
+  
+  // 规范化路径字符串
+  const normalized = pathData
+    .replace(/([MLHVCSQTAZmlhvcsqtaz])/g, ' $1 ')
+    .replace(/,/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+  
+  const tokens = normalized.split(' ')
+  let i = 0
+  
+  while (i < tokens.length) {
+    const cmd = tokens[i]
+    if (!cmd) { i++; continue }
+    
+    switch (cmd.toUpperCase()) {
+      case 'M': {
+        const newX = parseFloat(tokens[i + 1]) || 0
+        const newY = parseFloat(tokens[i + 2]) || 0
+        
+        if (cmd === 'M') {
+          // 绝对移动 - 完成当前路径并开始新路径
+          if (currentPath.length > 0) {
+            paths.push({ points: [...currentPath] })
+          }
+          currentPath = []
+          x = newX; y = newY
+          startX = x; startY = y
+          currentPath.push({ x: Math.round(x * scale), y: Math.round(y * scale) })
+        } else {
+          // 相对移动 - 在当前路径中移动
+          x += newX; y += newY
+          currentPath.push({ x: Math.round(x * scale), y: Math.round(y * scale) })
+        }
+        
+        i += 3
+        break
+      }
+      
+      case 'L': {
+        const newX = parseFloat(tokens[i + 1]) || 0
+        const newY = parseFloat(tokens[i + 2]) || 0
+        
+        if (cmd === 'L') {
+          x = newX; y = newY
+        } else {
+          x += newX; y += newY
+        }
+        
+        currentPath.push({ x: Math.round(x * scale), y: Math.round(y * scale) })
+        i += 3
+        break
+      }
+      
+      case 'H': {
+        const newX = parseFloat(tokens[i + 1]) || 0
+        x = (cmd === 'H') ? newX : x + newX
+        currentPath.push({ x: Math.round(x * scale), y: Math.round(y * scale) })
+        i += 2
+        break
+      }
+      
+      case 'V': {
+        const newY = parseFloat(tokens[i + 1]) || 0
+        y = (cmd === 'V') ? newY : y + newY
+        currentPath.push({ x: Math.round(x * scale), y: Math.round(y * scale) })
+        i += 2
+        break
+      }
+      
+      case 'C': {
+        // 三次贝塞尔曲线 - 近似为多个线段
+        const cp1x = parseFloat(tokens[i + 1]) || 0
+        const cp1y = parseFloat(tokens[i + 2]) || 0
+        const cp2x = parseFloat(tokens[i + 3]) || 0
+        const cp2y = parseFloat(tokens[i + 4]) || 0
+        const endX = parseFloat(tokens[i + 5]) || 0
+        const endY = parseFloat(tokens[i + 6]) || 0
+        
+        let actualCp1x, actualCp1y, actualCp2x, actualCp2y, actualEndX, actualEndY
+        
+        if (cmd === 'C') {
+          actualCp1x = cp1x; actualCp1y = cp1y
+          actualCp2x = cp2x; actualCp2y = cp2y
+          actualEndX = endX; actualEndY = endY
+        } else {
+          actualCp1x = x + cp1x; actualCp1y = y + cp1y
+          actualCp2x = x + cp2x; actualCp2y = y + cp2y
+          actualEndX = x + endX; actualEndY = y + endY
+        }
+        
+        // 近似贝塞尔曲线为多个线段
+        const bezierPoints = approximateBezierCurve(
+          x, y, actualCp1x, actualCp1y, actualCp2x, actualCp2y, actualEndX, actualEndY, 16
+        )
+        
+        bezierPoints.slice(1).forEach(point => {
+          currentPath.push({ x: Math.round(point.x * scale), y: Math.round(point.y * scale) })
+        })
+        
+        x = actualEndX; y = actualEndY
+        // lastControlX = actualCp2x; lastControlY = actualCp2y  // 保留用于S命令
+        i += 7
+        break
+      }
+      
+      case 'Q': {
+        // 二次贝塞尔曲线 - 近似为多个线段
+        const cpx = parseFloat(tokens[i + 1]) || 0
+        const cpy = parseFloat(tokens[i + 2]) || 0
+        const endX = parseFloat(tokens[i + 3]) || 0
+        const endY = parseFloat(tokens[i + 4]) || 0
+        
+        let actualCpx, actualCpy, actualEndX, actualEndY
+        
+        if (cmd === 'Q') {
+          actualCpx = cpx; actualCpy = cpy
+          actualEndX = endX; actualEndY = endY
+        } else {
+          actualCpx = x + cpx; actualCpy = y + cpy
+          actualEndX = x + endX; actualEndY = y + endY
+        }
+        
+        // 近似二次贝塞尔曲线为多个线段
+        const quadPoints = approximateQuadraticBezier(x, y, actualCpx, actualCpy, actualEndX, actualEndY, 12)
+        
+        quadPoints.slice(1).forEach(point => {
+          currentPath.push({ x: Math.round(point.x * scale), y: Math.round(point.y * scale) })
+        })
+        
+        x = actualEndX; y = actualEndY
+        // lastControlX = actualCpx; lastControlY = actualCpy  // 保留用于T命令
+        i += 5
+        break
+      }
+      
+      case 'A': {
+        // 椭圆弧 - 近似为多个线段
+        const rx = parseFloat(tokens[i + 1]) || 0
+        const ry = parseFloat(tokens[i + 2]) || 0
+        const xAxisRotation = parseFloat(tokens[i + 3]) || 0
+        const largeArcFlag = parseFloat(tokens[i + 4]) || 0
+        const sweepFlag = parseFloat(tokens[i + 5]) || 0
+        const endX = parseFloat(tokens[i + 6]) || 0
+        const endY = parseFloat(tokens[i + 7]) || 0
+        
+        let actualEndX, actualEndY
+        if (cmd === 'A') {
+          actualEndX = endX; actualEndY = endY
+        } else {
+          actualEndX = x + endX; actualEndY = y + endY
+        }
+        
+        // 近似椭圆弧为多个线段
+        const arcPoints = approximateEllipticalArc(
+          x, y, rx, ry, xAxisRotation, largeArcFlag, sweepFlag, actualEndX, actualEndY, 16
+        )
+        
+        arcPoints.slice(1).forEach(point => {
+          currentPath.push({ x: Math.round(point.x * scale), y: Math.round(point.y * scale) })
+        })
+        
+        x = actualEndX; y = actualEndY
+        i += 8
+        break
+      }
+      
+      case 'Z':
+      case 'z': {
+        // 闭合路径
+        if (currentPath.length > 0 && (currentPath[0].x !== Math.round(x * scale) || currentPath[0].y !== Math.round(y * scale))) {
+          currentPath.push({ x: Math.round(startX * scale), y: Math.round(startY * scale) })
+        }
+        x = startX; y = startY
+        i += 1
+        break
+      }
+      
+      default:
+        i += 1
+        break
+    }
+  }
+  
+  // 完成最后一个路径
+  if (currentPath.length > 0) {
+    paths.push({ points: currentPath })
+  }
+  
+  return paths
+}
+
+// 简单路径解析（原有逻辑，仅支持M/L/Z）
+function parseSimplePathData(pathData: string, scale: number): ClipperPaths {
+  const cmds = pathData.match(/[MLZmlz][^MLZmlz]*/g)
   if (!cmds) return { paths: [] }
   let x = 0, y = 0, startX = 0, startY = 0
   const points = []
@@ -379,10 +697,153 @@ function pathDataToClipperPaths(shape: ShapeObject, scale: number): ClipperPaths
       y = (type === 'L' ? nums[1] : y + nums[1])
       points.push({ x: Math.round(x * scale), y: Math.round(y * scale) })
     } else if (type === 'Z' || type === 'z') {
-      points.push({ x: Math.round(startX * scale), y: Math.round(startY * scale) })
+      if (points.length > 0) {
+        points.push({ x: Math.round(startX * scale), y: Math.round(startY * scale) })
+      }
     }
   }
   return { paths: [{ points }] }
+}
+
+// 近似三次贝塞尔曲线
+function approximateBezierCurve(
+  x0: number, y0: number, x1: number, y1: number, 
+  x2: number, y2: number, x3: number, y3: number, steps: number
+): Array<{ x: number; y: number }> {
+  const points = []
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps
+    const t2 = t * t
+    const t3 = t2 * t
+    const mt = 1 - t
+    const mt2 = mt * mt
+    const mt3 = mt2 * mt
+    
+    const x = mt3 * x0 + 3 * mt2 * t * x1 + 3 * mt * t2 * x2 + t3 * x3
+    const y = mt3 * y0 + 3 * mt2 * t * y1 + 3 * mt * t2 * y2 + t3 * y3
+    
+    points.push({ x, y })
+  }
+  return points
+}
+
+// 近似二次贝塞尔曲线
+function approximateQuadraticBezier(
+  x0: number, y0: number, x1: number, y1: number, x2: number, y2: number, steps: number
+): Array<{ x: number; y: number }> {
+  const points = []
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps
+    const t2 = t * t
+    const mt = 1 - t
+    const mt2 = mt * mt
+    
+    const x = mt2 * x0 + 2 * mt * t * x1 + t2 * x2
+    const y = mt2 * y0 + 2 * mt * t * y1 + t2 * y2
+    
+    points.push({ x, y })
+  }
+  return points
+}
+
+// 近似椭圆弧 - 使用标准SVG椭圆弧算法
+function approximateEllipticalArc(
+  x1: number, y1: number, rx: number, ry: number, xAxisRotation: number,
+  largeArcFlag: number, sweepFlag: number, x2: number, y2: number, steps: number
+): Array<{ x: number; y: number }> {
+  // 如果起点和终点相同，返回起点
+  if (Math.abs(x2 - x1) < 1e-6 && Math.abs(y2 - y1) < 1e-6) {
+    return [{ x: x1, y: y1 }]
+  }
+  
+  // 如果任一半径为0，返回直线
+  if (rx === 0 || ry === 0) {
+    const points = []
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps
+      const x = x1 + (x2 - x1) * t
+      const y = y1 + (y2 - y1) * t
+      points.push({ x, y })
+    }
+    return points
+  }
+  
+  // 确保半径为正数
+  rx = Math.abs(rx)
+  ry = Math.abs(ry)
+  
+  // 转换为弧度
+  const xAxisRotationRad = (xAxisRotation * Math.PI) / 180
+  const cosXAxisRotation = Math.cos(xAxisRotationRad)
+  const sinXAxisRotation = Math.sin(xAxisRotationRad)
+  
+  // 计算椭圆中心点（使用标准SVG算法）
+  const dx = (x1 - x2) / 2
+  const dy = (y1 - y2) / 2
+  
+  const x1Prime = cosXAxisRotation * dx + sinXAxisRotation * dy
+  const y1Prime = -sinXAxisRotation * dx + cosXAxisRotation * dy
+  
+  // 修正半径
+  const rxSq = rx * rx
+  const rySq = ry * ry
+  const x1PrimeSq = x1Prime * x1Prime
+  const y1PrimeSq = y1Prime * y1Prime
+  
+  let radiusCheck = x1PrimeSq / rxSq + y1PrimeSq / rySq
+  if (radiusCheck > 1) {
+    rx = rx * Math.sqrt(radiusCheck)
+    ry = ry * Math.sqrt(radiusCheck)
+  }
+  
+  // 计算椭圆中心
+  const sign = largeArcFlag === sweepFlag ? -1 : 1
+  const sq = Math.max(0, (rxSq * rySq - rxSq * y1PrimeSq - rySq * x1PrimeSq) / (rxSq * y1PrimeSq + rySq * x1PrimeSq))
+  const coeff = sign * Math.sqrt(sq)
+  
+  const cxPrime = coeff * ((rx * y1Prime) / ry)
+  const cyPrime = coeff * (-(ry * x1Prime) / rx)
+  
+  const cx = cosXAxisRotation * cxPrime - sinXAxisRotation * cyPrime + (x1 + x2) / 2
+  const cy = sinXAxisRotation * cxPrime + cosXAxisRotation * cyPrime + (y1 + y2) / 2
+  
+  // 计算起始角度和结束角度
+  const ux = (x1Prime - cxPrime) / rx
+  const uy = (y1Prime - cyPrime) / ry
+  const vx = (-x1Prime - cxPrime) / rx
+  const vy = (-y1Prime - cyPrime) / ry
+  
+  const n = Math.sqrt(ux * ux + uy * uy)
+  const p = ux
+  const angleStart = Math.acos(p / n) * (uy < 0 ? -1 : 1)
+  
+  const n2 = Math.sqrt((ux * ux + uy * uy) * (vx * vx + vy * vy))
+  const p2 = ux * vx + uy * vy
+  let angleExtent = Math.acos(p2 / n2) * (ux * vy - uy * vx < 0 ? -1 : 1)
+  
+  if (sweepFlag === 0 && angleExtent > 0) {
+    angleExtent -= 2 * Math.PI
+  } else if (sweepFlag === 1 && angleExtent < 0) {
+    angleExtent += 2 * Math.PI
+  }
+  
+  // 生成弧上的点
+  const points = []
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps
+    const angle = angleStart + angleExtent * t
+    
+    const x = rx * Math.cos(angle)
+    const y = ry * Math.sin(angle)
+    
+    // 应用旋转和平移
+    const finalX = cosXAxisRotation * x - sinXAxisRotation * y + cx
+    const finalY = sinXAxisRotation * x + cosXAxisRotation * y + cy
+    
+    points.push({ x: finalX, y: finalY })
+  }
+  
+  return points
 }
 
 /**
@@ -392,18 +853,22 @@ function rectangleToClipperPaths(shape: ShapeObject, scale: number): ClipperPath
   const width = shape.width || 0
   const height = shape.height || 0
 
-  // 应用缩放因子
-  const scaledX = Math.round(shape.x * scale)
-  const scaledY = Math.round(shape.y * scale)
-  const scaledWidth = Math.round(width * scale)
-  const scaledHeight = Math.round(height * scale)
-
-  const points = [
-    { x: scaledX, y: scaledY },
-    { x: scaledX + scaledWidth, y: scaledY },
-    { x: scaledX + scaledWidth, y: scaledY + scaledHeight },
-    { x: scaledX, y: scaledY + scaledHeight },
+  // 创建原始矩形顶点（相对于原点）
+  const originalPoints: Point2D[] = [
+    { x: 0, y: 0 },
+    { x: width, y: 0 },
+    { x: width, y: height },
+    { x: 0, y: height },
   ]
+
+  // 应用变换（如果有）
+  const transformedPoints = applyShapeTransform(originalPoints, shape)
+
+  // 应用缩放因子并转换为整数
+  const points = transformedPoints.map(point => ({
+    x: Math.round(point.x * scale),
+    y: Math.round(point.y * scale)
+  }))
 
   return {
     paths: [{ points }],
@@ -414,28 +879,30 @@ function rectangleToClipperPaths(shape: ShapeObject, scale: number): ClipperPath
  * 圆形转换为 Clipper2 路径（带缩放）
  */
 function circleToClipperPaths(shape: ShapeObject, scale: number): ClipperPaths {
-  // 修正：x/y 直接为圆心
-  const centerX = shape.x
-  const centerY = shape.y
   // 优先 radius 字段，否则 width/height 推断
   let radius = shape.radius
   if (typeof radius !== 'number' || radius <= 0) {
     radius = Math.min((shape.width || 0) / 2, (shape.height || 0) / 2)
   }
-  // 应用缩放因子
-  const scaledCenterX = Math.round(centerX * scale)
-  const scaledCenterY = Math.round(centerY * scale)
-  const scaledRadius = Math.round((radius || 0) * scale)
 
-  // 生成圆形的近似多边形（32个点）
-  const points = []
+  // 生成圆形的原始点（相对于圆心）
+  const originalPoints: Point2D[] = []
   const segments = 32
   for (let i = 0; i <= segments; i++) {
     const angle = (i / segments) * 2 * Math.PI
-    const x = scaledCenterX + scaledRadius * Math.cos(angle)
-    const y = scaledCenterY + scaledRadius * Math.sin(angle)
-    points.push({ x: Math.round(x), y: Math.round(y) })
+    const x = radius * Math.cos(angle)
+    const y = radius * Math.sin(angle)
+    originalPoints.push({ x, y })
   }
+
+  // 应用变换（如果有）
+  const transformedPoints = applyShapeTransform(originalPoints, shape)
+
+  // 应用缩放因子并转换为整数
+  const points = transformedPoints.map(point => ({
+    x: Math.round(point.x * scale),
+    y: Math.round(point.y * scale)
+  }))
 
   return {
     paths: [{ points }],

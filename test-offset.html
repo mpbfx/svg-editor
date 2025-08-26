@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>测试Clipper2偏移功能</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; }
+        .test-section { margin: 20px 0; padding: 15px; border: 1px solid #ddd; border-radius: 5px; }
+        .success { background-color: #d4edda; border-color: #c3e6cb; }
+        .error { background-color: #f8d7da; border-color: #f5c6cb; }
+        button { padding: 8px 16px; margin: 5px; cursor: pointer; }
+        pre { background: #f8f9fa; padding: 10px; border-radius: 3px; overflow-x: auto; }
+        svg { border: 1px solid #ccc; margin: 10px 0; }
+    </style>
+</head>
+<body>
+    <h1>Clipper2 偏移功能测试</h1>
+    
+    <div class="test-section">
+        <h2>步骤1：加载偏移模块</h2>
+        <button onclick="testModuleLoad()">测试模块加载</button>
+        <div id="moduleResult"></div>
+    </div>
+
+    <div class="test-section">
+        <h2>步骤2：测试基本偏移功能</h2>
+        <button onclick="testBasicOffset()">测试基本偏移</button>
+        <div id="basicResult"></div>
+    </div>
+
+    <div class="test-section">
+        <h2>步骤3：测试矩形偏移</h2>
+        <button onclick="testRectangleOffset()">测试矩形偏移</button>
+        <div id="rectangleResult"></div>
+        <svg width="400" height="200" id="rectangleSvg"></svg>
+    </div>
+
+    <div class="test-section">
+        <h2>步骤4：测试复杂路径偏移</h2>
+        <button onclick="testComplexPathOffset()">测试复杂路径偏移</button>
+        <div id="complexResult"></div>
+        <svg width="400" height="200" id="complexSvg"></svg>
+    </div>
+
+    <script type="module">
+        // 测试模块加载
+        window.testModuleLoad = async function() {
+            const resultDiv = document.getElementById('moduleResult');
+            try {
+                resultDiv.innerHTML = '<p>🔄 正在加载偏移模块...</p>';
+                
+                // 动态导入偏移模块
+                const { loadClipper2OffsetModule, testClipper2Offset } = await import('./src/utils/clipper-offset-loader.ts');
+                
+                // 测试模块加载
+                const module = await loadClipper2OffsetModule();
+                console.log('模块加载成功:', module);
+                
+                // 测试基础功能
+                const testResult = await testClipper2Offset();
+                console.log('测试结果:', testResult);
+                
+                resultDiv.innerHTML = `
+                    <div class="success">
+                        <h3>✅ 模块加载成功</h3>
+                        <p><strong>可用函数:</strong> ${Object.keys(module).join(', ')}</p>
+                        <p><strong>测试结果:</strong></p>
+                        <pre>${testResult}</pre>
+                    </div>
+                `;
+                resultDiv.className = 'test-section success';
+            } catch (error) {
+                console.error('模块加载失败:', error);
+                resultDiv.innerHTML = `
+                    <div class="error">
+                        <h3>❌ 模块加载失败</h3>
+                        <pre>${error.message}</pre>
+                    </div>
+                `;
+                resultDiv.className = 'test-section error';
+            }
+        };
+
+        // 测试基本偏移
+        window.testBasicOffset = async function() {
+            const resultDiv = document.getElementById('basicResult');
+            try {
+                resultDiv.innerHTML = '<p>🔄 正在测试基本偏移...</p>';
+                
+                const { executePathOffset, JoinType, EndType } = await import('./src/utils/clipper-offset-loader.ts');
+                
+                // 创建一个简单的矩形路径
+                const rectPath = {
+                    paths: [{
+                        points: [
+                            { x: 1000, y: 1000 },
+                            { x: 3000, y: 1000 },
+                            { x: 3000, y: 2000 },
+                            { x: 1000, y: 2000 }
+                        ]
+                    }]
+                };
+                
+                const pathJson = JSON.stringify(rectPath);
+                console.log('输入路径:', pathJson);
+                
+                // 执行外偏移
+                const outResult = await executePathOffset(
+                    pathJson,
+                    500, // 偏移500个单位
+                    JoinType.Round,
+                    EndType.Polygon,
+                    2.0,
+                    0.25
+                );
+                
+                console.log('外偏移结果:', outResult);
+                
+                // 执行内偏移
+                const inResult = await executePathOffset(
+                    pathJson,
+                    -300, // 内偏移300个单位
+                    JoinType.Round,
+                    EndType.Polygon,
+                    2.0,
+                    0.25
+                );
+                
+                console.log('内偏移结果:', inResult);
+                
+                resultDiv.innerHTML = `
+                    <div class="success">
+                        <h3>✅ 基本偏移测试成功</h3>
+                        <p><strong>外偏移结果:</strong></p>
+                        <pre>${outResult}</pre>
+                        <p><strong>内偏移结果:</strong></p>
+                        <pre>${inResult}</pre>
+                    </div>
+                `;
+                resultDiv.className = 'test-section success';
+            } catch (error) {
+                console.error('基本偏移测试失败:', error);
+                resultDiv.innerHTML = `
+                    <div class="error">
+                        <h3>❌ 基本偏移测试失败</h3>
+                        <pre>${error.message}</pre>
+                    </div>
+                `;
+                resultDiv.className = 'test-section error';
+            }
+        };
+
+        // 测试矩形偏移（带可视化）
+        window.testRectangleOffset = async function() {
+            const resultDiv = document.getElementById('rectangleResult');
+            const svg = document.getElementById('rectangleSvg');
+            
+            try {
+                resultDiv.innerHTML = '<p>🔄 正在测试矩形偏移...</p>';
+                svg.innerHTML = '';
+                
+                const { PathOffsetUtils } = await import('./src/utils/pathOffset.ts');
+                
+                // 创建一个矩形路径
+                const rectPath = 'M50,50 L150,50 L150,100 L50,100 Z';
+                console.log('原始矩形路径:', rectPath);
+                
+                // 测试外偏移
+                const outResult = await PathOffsetUtils.offsetPath(rectPath, 20, 0);
+                console.log('外偏移结果:', outResult);
+                
+                // 测试内偏移
+                const inResult = await PathOffsetUtils.offsetPath(rectPath, -10, 0);
+                console.log('内偏移结果:', inResult);
+                
+                // 在SVG中可视化
+                svg.innerHTML = `
+                    <!-- 原始矩形 -->
+                    <path d="${rectPath}" fill="none" stroke="blue" stroke-width="2" />
+                    <text x="100" y="45" text-anchor="middle" fill="blue" font-size="12">原始</text>
+                    
+                    <!-- 外偏移矩形 -->
+                    <path d="${outResult}" fill="none" stroke="red" stroke-width="2" />
+                    <text x="100" y="35" text-anchor="middle" fill="red" font-size="12">外偏移</text>
+                    
+                    <!-- 内偏移矩形 -->
+                    <path d="${inResult}" fill="none" stroke="green" stroke-width="2" />
+                    <text x="100" y="125" text-anchor="middle" fill="green" font-size="12">内偏移</text>
+                `;
+                
+                resultDiv.innerHTML = `
+                    <div class="success">
+                        <h3>✅ 矩形偏移测试成功</h3>
+                        <p><strong>原始路径:</strong> <code>${rectPath}</code></p>
+                        <p><strong>外偏移结果:</strong> <code>${outResult}</code></p>
+                        <p><strong>内偏移结果:</strong> <code>${inResult}</code></p>
+                    </div>
+                `;
+                resultDiv.className = 'test-section success';
+            } catch (error) {
+                console.error('矩形偏移测试失败:', error);
+                resultDiv.innerHTML = `
+                    <div class="error">
+                        <h3>❌ 矩形偏移测试失败</h3>
+                        <pre>${error.message}</pre>
+                    </div>
+                `;
+                resultDiv.className = 'test-section error';
+            }
+        };
+
+        // 测试复杂路径偏移
+        window.testComplexPathOffset = async function() {
+            const resultDiv = document.getElementById('complexResult');
+            const svg = document.getElementById('complexSvg');
+            
+            try {
+                resultDiv.innerHTML = '<p>🔄 正在测试复杂路径偏移...</p>';
+                svg.innerHTML = '';
+                
+                const { PathOffsetUtils } = await import('./src/utils/pathOffset.ts');
+                
+                // 创建一个复杂路径（心形）
+                const heartPath = 'M100,150 C80,120 40,120 40,160 C40,200 100,230 100,230 C100,230 160,200 160,160 C160,120 120,120 100,150 Z';
+                console.log('原始心形路径:', heartPath);
+                
+                // 测试偏移
+                const outResult = await PathOffsetUtils.offsetPath(heartPath, 10, 0);
+                console.log('外偏移结果:', outResult);
+                
+                const inResult = await PathOffsetUtils.offsetPath(heartPath, -5, 0);
+                console.log('内偏移结果:', inResult);
+                
+                // 在SVG中可视化
+                svg.innerHTML = `
+                    <!-- 原始心形 -->
+                    <path d="${heartPath}" fill="rgba(255,0,0,0.3)" stroke="red" stroke-width="2" />
+                    <text x="100" y="250" text-anchor="middle" fill="red" font-size="12">原始心形</text>
+                    
+                    <!-- 外偏移心形 -->
+                    <path d="${outResult}" fill="none" stroke="blue" stroke-width="2" />
+                    <text x="200" y="190" text-anchor="middle" fill="blue" font-size="12">外偏移</text>
+                    
+                    <!-- 内偏移心形 -->
+                    <path d="${inResult}" fill="none" stroke="green" stroke-width="2" />
+                    <text x="100" y="190" text-anchor="middle" fill="green" font-size="12">内偏移</text>
+                `;
+                
+                resultDiv.innerHTML = `
+                    <div class="success">
+                        <h3>✅ 复杂路径偏移测试成功</h3>
+                        <p><strong>原始路径:</strong> <code>${heartPath.substring(0, 50)}...</code></p>
+                        <p><strong>外偏移结果:</strong> <code>${outResult.substring(0, 50)}...</code></p>
+                        <p><strong>内偏移结果:</strong> <code>${inResult.substring(0, 50)}...</code></p>
+                    </div>
+                `;
+                resultDiv.className = 'test-section success';
+            } catch (error) {
+                console.error('复杂路径偏移测试失败:', error);
+                resultDiv.innerHTML = `
+                    <div class="error">
+                        <h3>❌ 复杂路径偏移测试失败</h3>
+                        <pre>${error.message}</pre>
+                    </div>
+                `;
+                resultDiv.className = 'test-section error';
+            }
+        };
+    </script>
+</body>
+</html>

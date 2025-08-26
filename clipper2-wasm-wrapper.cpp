@@ -2,6 +2,7 @@
 #include <iostream>
 #include <emscripten/bind.h>
 #include "Clipper2/CPP/Clipper2Lib/include/clipper2/clipper.h"
+#include "Clipper2/CPP/Clipper2Lib/include/clipper2/clipper.offset.h"
 
 using namespace Clipper2Lib;
 using namespace emscripten;
@@ -109,6 +110,51 @@ std::string BooleanOp(const std::string& subjJson,
     }
 }
 
+// 路径偏移函数
+// delta: 偏移距离（可为正负）
+// joinType: 连接类型 0=Square, 1=Round, 2=Miter, 3=Bevel
+// endType: 端点类型 0=Polygon, 1=Joined, 2=Butt, 3=Square, 4=Round
+// miterLimit: 斜接限制
+// arcTolerance: 圆弧容差
+std::string offsetPaths(const std::string& pathsJson,
+                        double delta,
+                        int joinType,
+                        int endType,
+                        double miterLimit,
+                        double arcTolerance) {
+    try {
+        Paths64 inputPaths = JSONToPaths(pathsJson);
+        
+        if (inputPaths.empty()) {
+            return "{\"paths\":[]}";
+        }
+        
+        ClipperOffset co;
+        
+        // 设置参数
+        co.MiterLimit(miterLimit);
+        co.ArcTolerance(arcTolerance);
+        
+        // 转换枚举类型
+        JoinType jt = (JoinType)joinType;
+        EndType et = (EndType)endType;
+        
+        // 添加路径
+        co.AddPaths(inputPaths, jt, et);
+        
+        // 执行偏移
+        Paths64 solution;
+        co.Execute(delta, solution);
+        
+        std::string result = PathsToJSON(solution);
+        std::cout << "Clipper2 Offset result: " << solution.size() << " paths" << std::endl;
+        
+        return result;
+    } catch (const std::exception& e) {
+        return "{\"error\":\"Path offset failed: " + std::string(e.what()) + "\"}";
+    }
+}
+
 // 测试函数
 std::string testClipper2() {
     try {
@@ -131,5 +177,6 @@ std::string testClipper2() {
 // 使用 embind 绑定函数
 EMSCRIPTEN_BINDINGS(clipper2_module) {
     function("testClipper2", &testClipper2);
-    function("BooleanOp", &BooleanOp);
+    function("booleanOpJSON", &booleanOpJSON);
+    function("offsetPaths", &offsetPaths);
 }

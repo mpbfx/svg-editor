@@ -15,6 +15,22 @@ export const FillRule = {
   Negative: 3,
 }
 
+// 定义偏移相关的枚举
+export const JoinType = {
+  Square: 0,
+  Round: 1,
+  Miter: 2,
+  Bevel: 3,
+}
+
+export const EndType = {
+  Polygon: 0,
+  Joined: 1,
+  Butt: 2,
+  Square: 3,
+  Round: 4,
+}
+
 let clipper2Module: any = null
 
 // 加载 Clipper2 WASM 模块
@@ -104,6 +120,46 @@ export async function executeBooleanOp(
     return result
   } catch (error) {
     console.error('❌ 执行布尔运算失败:', error)
+    throw error
+  }
+}
+
+// 执行路径偏移
+export async function executePathOffset(
+  pathsJson: string,
+  delta: number,
+  joinType: number = 1, // Round
+  endType: number = 0,  // Polygon
+  miterLimit: number = 2.0,
+  arcTolerance: number = 0.0
+): Promise<string> {
+  try {
+    const module = await loadClipper2Module()
+
+    console.log('🔧 执行 Clipper2 路径偏移:', {
+      delta,
+      joinType,
+      endType,
+      miterLimit,
+      arcTolerance,
+    })
+    console.log('📊 输入路径:', pathsJson)
+
+    // 检查 WASM 函数是否存在
+    if (!module.offsetPaths) {
+      console.error('❌ WASM 模块中没有 offsetPaths 函数')
+      console.log('🔍 可用的函数:', Object.keys(module))
+      throw new Error('WASM 模块中没有 offsetPaths 函数')
+    }
+
+    // 调用 WASM 偏移函数
+    console.log('🔍 准备调用 module.offsetPaths...')
+    const result = module.offsetPaths(pathsJson, delta, joinType, endType, miterLimit, arcTolerance)
+
+    console.log('📊 Clipper2 偏移结果:', result)
+    return result
+  } catch (error) {
+    console.error('❌ 执行路径偏移失败:', error)
     throw error
   }
 }

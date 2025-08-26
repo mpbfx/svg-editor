@@ -1,22 +1,34 @@
 /**
- * 路径偏移工具 - 生成等距内外轮廓
- * 支持SVG路径的内偏移和外偏移
+ * 路径偏移工具 - 使用Clipper2库生成等距内外轮廓
+ * 支持SVG路径的内偏移和外偏移，包括复杂图形：矩形、星形、心形、菱形、箭头、多边形等
  */
+
+// import { executePathOffset, JoinType, EndType } from './clipper-wasm-loader'
 
 interface Point {
   x: number
   y: number
 }
 
+interface ShapeInfo {
+  type: 'rectangle' | 'circle' | 'ellipse' | 'triangle' | 'star' | 'heart' | 'diamond' | 'arrow' | 'polygon' | 'line' | 'complex_path' | 'unknown'
+  bounds?: { minX: number; maxX: number; minY: number; maxY: number }
+  center?: { x: number; y: number }
+  params?: any
+}
+
 export class PathOffsetUtils {
+  // 偏移缩放系数：调整UI偏移值(-100到100)到实际像素偏移的比例
+  // 可以根据实际视觉效果调整这个值
+  private static readonly OFFSET_SCALE = 0.3
   /**
-   * 生成路径的偏移轮廓
+   * 生成路径的偏移轮廓 - 使用Clipper2库
    * @param pathData SVG路径数据
    * @param offset 偏移距离 (正数=外偏移，负数=内偏移)
    * @param strokeWidth 描边宽度，用于计算实际边界
    * @returns 偏移后的路径数据
    */
-  static offsetPath(pathData: string, offset: number, strokeWidth: number = 0): string {
+  static async offsetPath(pathData: string, offset: number, strokeWidth: number = 0): Promise<string> {
     if (!pathData || typeof pathData !== 'string') {
       return pathData || ''
     }
@@ -24,213 +36,990 @@ export class PathOffsetUtils {
     if (offset === 0) return pathData
 
     try {
-      console.log(`🔧 PathOffset 开始处理: pathData="${pathData}", offset=${offset}`)
+      console.log(`🔧 PathOffset 开始处理 (Clipper2): pathData="${pathData}", offset=${offset}`)
 
-      // 首先检查是否为椭圆路径（直接解析路径命令）
-      const isEllipticalArc = this.containsEllipticalArc(pathData)
-      console.log(`🔧 椭圆弧检测结果: ${isEllipticalArc}`)
+      // 识别图形类型
+      const shapeInfo = this.identifyShapeType(pathData)
+      console.log(`🔍 识别到图形类型: ${shapeInfo.type}`)
 
-      if (isEllipticalArc) {
-        // 先解析椭圆参数
-        const ellipseParams = this.parseEllipseParameters(pathData)
-        console.log(`🔧 椭圆参数解析结果:`, ellipseParams)
+      // 根据图形类型选择处理方法
+      return await this.offsetByShapeType(pathData, offset, strokeWidth, shapeInfo)
 
-        if (ellipseParams) {
-          const { centerX, centerY, rx, ry } = ellipseParams
-          const halfStroke = strokeWidth / 2
-          const actualOffset = offset > 0 ? offset + halfStroke : offset - halfStroke
-
-          const newRx = Math.max(0.1, rx + actualOffset)
-          const newRy = Math.max(0.1, ry + actualOffset)
-
-          console.log(`🔧 椭圆偏移计算: rx=${rx}->${newRx}, ry=${ry}->${newRy}`)
-
-          // 重新构建椭圆路径
-          const result = this.rebuildEllipsePath(centerX, centerY, newRx, newRy)
-          console.log(`🔧 椭圆偏移结果: "${result}"`)
-          return result
-        }
-
-        console.log(`🔧 椭圆参数解析失败，尝试特定格式处理`)
-        return this.offsetSpecificEllipsePath(pathData, offset, strokeWidth)
-      }
-
-      // 原有普通路径处理逻辑...
-      console.log(`🔧 使用通用路径偏移算法`)
-      const points = this.parsePathToPoints(pathData)
-      if (points.length < 2) {
-        return pathData
-      }
-
-      const maxInnerOffset = this.calculateMaxInnerOffset(points, strokeWidth)
-      const minOffset = Math.max(-100, -maxInnerOffset)
-      const clampedOffset = Math.max(minOffset, Math.min(100, offset))
-
-      const halfStroke = strokeWidth / 2
-      const actualOffset =
-        clampedOffset > 0 ? clampedOffset + halfStroke : clampedOffset - halfStroke
-
-      const offsetPoints = this.generateOffsetPoints(points, actualOffset)
-      if (offsetPoints.length < 3) {
-        return pathData
-      }
-
-      const result = this.pointsToPath(offsetPoints)
-      return result && result.length > 10 ? result : pathData
     } catch (error) {
-      console.warn('Path offset error:', error)
+      console.error('❌ 路径偏移错误:', error)
       return pathData
     }
   }
-  /**
-   * 解析椭圆参数
-   */
-  private static parseEllipseParameters(
-    pathData: string
-  ): { centerX: number; centerY: number; rx: number; ry: number } | null {
-    const match = pathData.match(
-      /M([\d.-]+),([\d.-]+)\s+m([\d.-]+),([\d.-]+)\s+a([\d.-]+),([\d.-]+)/
-    )
-    if (match) {
-      const centerX = parseFloat(match[1])
-      const centerY = parseFloat(match[2])
-      const moveX = parseFloat(match[3])
-      const rx = parseFloat(match[5])
-      const ry = parseFloat(match[6])
 
-      // 验证移动距离是否匹配半径
-      if (Math.abs(moveX + rx) < 1) {
-        return { centerX, centerY, rx, ry }
+  /**
+   * 识别SVG路径的图形类型
+   */
+  private static identifyShapeType(pathData: string): ShapeInfo {
+    console.log(`🔧 图形识别开始`)
+    
+    // 心形检测 - 优先检测，避免被其他检测覆盖
+    if (this.isHeart(pathData)) {
+      console.log(`🔧 返回心形类型`)
+      return { 
+        type: 'heart',
+        bounds: this.calculateBounds(pathData)
       }
     }
-    return null
-  }
-  /**
-   * 检查路径是否包含椭圆弧线命令
-   */
-  private static containsEllipticalArc(pathData: string): boolean {
-    // 匹配椭圆弧命令 A/a，椭圆弧有7个参数：rx ry x-axis-rotation large-arc-flag sweep-flag x y
-    return /[aA][\s\d.,-]+/i.test(pathData)
-  }
+    console.log(`🔧 心形检测未通过，继续其他检测`)
 
-  /**
-   * 专门处理您的特定椭圆路径格式
-   */
-  private static offsetSpecificEllipsePath(
-    pathData: string,
-    offset: number,
-    strokeWidth: number
-  ): string {
-    // 您的路径格式: "M30,26 m-30,0 a30,26 0 1,0 60,0 a30,26 0 1,0 -60,0"
-
-    const match = pathData.match(
-      /M([\d.-]+),([\d.-]+)\s+m([\d.-]+),([\d.-]+)\s+a([\d.-]+),([\d.-]+)\s+([\d.-]+)\s+([\d.-]+),([\d.-]+)\s+([\d.-]+),([\d.-]+)\s+a([\d.-]+),([\d.-]+)\s+([\d.-]+)\s+([\d.-]+),([\d.-]+)\s+([\d.-]+),([\d.-]+)/
-    )
-
-    if (match) {
-      const [
-        _, // 完整匹配
-        startX,
-        startY, // M30,26 - 椭圆中心点
-        moveX,
-        moveY, // m-30,0 - 相对移动到左顶点
-        rx1,
-        ry1, // a30,26 - 第一个弧线的半径
-        rotation1, // 0
-        largeArc1,
-        sweep1, // 1,0
-        endX1,
-        endY1, // 60,0 - 第一个弧线终点（右顶点）
-        rx2,
-        ry2, // a30,26 - 第二个弧线的半径
-        rotation2, // 0
-        largeArc2,
-        sweep2, // 1,0
-        endX2,
-        endY2, // -60,0 - 第二个弧线终点（回到左顶点）
-      ] = match
-
-      const halfStroke = strokeWidth / 2
-      const actualOffset = offset > 0 ? offset + halfStroke : offset - halfStroke
-
-      const centerX = parseFloat(startX)
-      const centerY = parseFloat(startY)
-      const originalRx = parseFloat(rx1)
-      const originalRy = parseFloat(ry1)
-
-      // 计算新的椭圆半径
-      const newRx = Math.max(0.1, originalRx + actualOffset)
-      const newRy = Math.max(0.1, originalRy + actualOffset)
-
-      // 关键修复：两个弧线使用相同的半径，但保持顶点位置不变
-      // 第一个弧线：从左顶点到右顶点（上半椭圆）
-      // 第二个弧线：从右顶点回到左顶点（下半椭圆）
-
-      // 计算新的移动距离（保持顶点位置）
-      const newMoveX = -newRx // 新的左顶点：centerX - newRx
-      const newMoveY = 0
-
-      // 第一个弧线的终点（右顶点）：centerX + newRx, centerY
-      const newEndX1 = newRx * 2 // 相对移动：从左顶点到右顶点的水平距离
-      const newEndY1 = 0
-
-      // 第二个弧线的终点（回到左顶点）：centerX - newRx, centerY
-      const newEndX2 = -newRx * 2 // 相对移动：从右顶点回到左顶点的水平距离
-      const newEndY2 = 0
-
-      return `M${centerX},${centerY} m${newMoveX},${newMoveY} a${newRx},${newRy} ${rotation1} ${largeArc1},${sweep1} ${newEndX1},${newEndY1} a${newRx},${newRy} ${rotation2} ${largeArc2},${sweep2} ${newEndX2},${newEndY2}`
+    // 椭圆弧检测
+    if (/[Aa]/.test(pathData)) {
+      // 检查是否为标准圆形 (连续椭圆弧)
+      if (this.isStandardCircle(pathData)) {
+        return { 
+          type: 'circle',
+          ...this.extractCircleInfo(pathData)
+        }
+      }
+      // 检查是否为标准椭圆
+      if (this.isStandardEllipse(pathData)) {
+        return { 
+          type: 'ellipse',
+          ...this.extractEllipseInfo(pathData)
+        }
+      }
     }
 
-    // 如果格式不匹配，回退到调整中心点的方法
-    return this.offsetEllipseByCenterAdjust(pathData, offset, strokeWidth)
-  }
-  /**
-   * 替代方法：通过调整中心点来实现椭圆偏移
-   */
-  private static offsetEllipseByCenterAdjust(
-    pathData: string,
-    offset: number,
-    strokeWidth: number
-  ): string {
-    const match = pathData.match(
-      /M([\d.-]+),([\d.-]+)\s+m([\d.-]+),([\d.-]+)\s+a([\d.-]+),([\d.-]+)\s+([\d.-]+)\s+([\d.-]+),([\d.-]+)\s+([\d.-]+),([\d.-]+)\s+a([\d.-]+),([\d.-]+)\s+([\d.-]+)\s+([\d.-]+),([\d.-]+)\s+([\d.-]+),([\d.-]+)/
-    )
-
-    if (match) {
-      const centerX = parseFloat(match[1])
-      const centerY = parseFloat(match[2])
-      const originalRx = parseFloat(match[5])
-      const originalRy = parseFloat(match[6])
-
-      const halfStroke = strokeWidth / 2
-      const actualOffset = offset > 0 ? offset + halfStroke : offset - halfStroke
-
-      const newRx = Math.max(0.1, originalRx + actualOffset)
-      const newRy = Math.max(0.1, originalRy + actualOffset)
-
-      // 保持相同的路径结构，只修改半径
-      // 这种方法不会改变顶点位置，但会改变椭圆形状
-      return `M${centerX},${centerY} m-${newRx},0 a${newRx},${newRy} 0 1,0 ${
-        newRx * 2
-      },0 a${newRx},${newRy} 0 1,0 -${newRx * 2},0`
+    // 矩形检测 (M x y H/L V/L H/L V/L Z 或类似模式)
+    if (this.isRectangle(pathData)) {
+      return { 
+        type: 'rectangle',
+        ...this.extractRectangleInfo(pathData)
+      }
     }
 
-    return pathData
+    // 三角形检测 (3个顶点)
+    if (this.isTriangle(pathData)) {
+      return { 
+        type: 'triangle',
+        bounds: this.calculateBounds(pathData)
+      }
+    }
+
+    // 星形检测 (10个顶点，内外半径交替)
+    if (this.isStar(pathData)) {
+      return { 
+        type: 'star',
+        bounds: this.calculateBounds(pathData)
+      }
+    }
+
+    // 菱形检测 (4个顶点，对称)
+    if (this.isDiamond(pathData)) {
+      return { 
+        type: 'diamond',
+        bounds: this.calculateBounds(pathData)
+      }
+    }
+
+    // 箭头检测
+    if (this.isArrow(pathData)) {
+      return { 
+        type: 'arrow',
+        bounds: this.calculateBounds(pathData)
+      }
+    }
+
+    // 直线检测
+    if (this.isLine(pathData)) {
+      return { 
+        type: 'line',
+        bounds: this.calculateBounds(pathData)
+      }
+    }
+
+    // 多边形检测 (多个L命令组成的闭合图形)
+    if (this.isPolygon(pathData)) {
+      return { 
+        type: 'polygon',
+        bounds: this.calculateBounds(pathData)
+      }
+    }
+
+    // 复杂路径 (包含曲线但不是已知形状的路径)
+    if (/[CSQTcsqt]/.test(pathData)) {
+      console.log(`🔍 发现曲线命令，但不是已知的特殊形状，归类为复杂路径`)
+      return { 
+        type: 'complex_path',
+        bounds: this.calculateBounds(pathData)
+      }
+    }
+
+    return { 
+      type: 'unknown',
+      bounds: this.calculateBounds(pathData)
+    }
   }
 
   /**
-   * 更简单的方法：重新构建椭圆路径
+   * 根据图形类型进行偏移处理
    */
-  private static rebuildEllipsePath(
-    centerX: number,
-    centerY: number,
-    rx: number,
-    ry: number
-  ): string {
-    // 标准椭圆路径：M cx,cy m -rx,0 a rx,ry 0 1,0 rx*2,0 a rx,ry 0 1,0 -rx*2,0
-    return `M${centerX},${centerY} m-${rx},0 a${rx},${ry} 0 1,0 ${rx * 2},0 a${rx},${ry} 0 1,0 -${
-      rx * 2
-    },0`
+  private static async offsetByShapeType(
+    pathData: string,
+    offset: number,
+    strokeWidth: number, 
+    shapeInfo: ShapeInfo
+  ): Promise<string> {
+    switch (shapeInfo.type) {
+      case 'circle':
+        return await this.offsetCircle(pathData, offset, strokeWidth)
+      
+      case 'ellipse':
+        return await this.offsetEllipse(pathData, offset, strokeWidth)
+      
+      case 'rectangle':
+        return await this.offsetRectangle(pathData, offset, strokeWidth)
+      
+      case 'triangle':
+      case 'polygon':
+        return await this.offsetPolygon(pathData, offset, strokeWidth)
+      
+      case 'star':
+        return await this.offsetStar(pathData, offset, strokeWidth)
+      
+      case 'heart':
+        return await this.offsetHeart(pathData, offset, strokeWidth)
+      
+      case 'diamond':
+        return await this.offsetDiamond(pathData, offset, strokeWidth)
+      
+      case 'arrow':
+        return await this.offsetArrow(pathData, offset, strokeWidth)
+      
+      case 'line':
+        return this.offsetLine(pathData, offset, strokeWidth)
+      
+      case 'complex_path':
+      case 'unknown':
+      default:
+        return await this.offsetComplexPath(pathData, offset, strokeWidth)
+    }
+  }
+
+
+
+    // ========== 图形类型识别方法 ==========
+
+  /**
+   * 检查是否为标准圆形
+   */
+  private static isStandardCircle(pathData: string): boolean {
+    // 检查是否包含椭圆弧命令
+    if (!/[Aa]/.test(pathData)) return false
+    
+    // 提取所有椭圆弧参数 A rx,ry
+    const arcMatches = pathData.match(/[Aa]\s*([\d.-]+)[,\s]+([\d.-]+)/g)
+    if (!arcMatches) return false
+    
+    // 检查所有椭圆弧的 rx 和 ry 是否相等
+    for (const match of arcMatches) {
+      const params = match.match(/[Aa]\s*([\d.-]+)[,\s]+([\d.-]+)/)
+      if (params) {
+        const rx = parseFloat(params[1])
+        const ry = parseFloat(params[2])
+        // 如果 rx 和 ry 不相等（允许小的误差），则不是圆形
+        if (Math.abs(rx - ry) > 0.001) {
+          console.log(`🔍 椭圆弧检测: rx=${rx}, ry=${ry}, 差值=${Math.abs(rx - ry)} > 0.001 -> 椭圆`)
+          return false
+        }
+      }
+    }
+    
+    console.log(`🔍 椭圆弧检测: 所有弧的rx==ry -> 圆形`)
+    return true
+  }
+
+  /**
+   * 检查是否为标准椭圆
+   */
+  private static isStandardEllipse(pathData: string): boolean {
+    // 椭圆模式: M cx+rx,cy A rx,ry ... (两个椭圆弧，rx!=ry)
+    return /[Aa]/.test(pathData) && !this.isStandardCircle(pathData)
+  }
+
+  /**
+   * 检查是否为矩形
+   */
+  private static isRectangle(pathData: string): boolean {
+    // 矩形模式: M x y H/L V/L H/L V/L Z 或 M x y L L L L Z (4个顶点)
+    const rectPattern1 = /M[\d.-]+[\s,][\d.-]+\s*H[\d.-]+\s*V[\d.-]+\s*H[\d.-]+\s*Z/i
+    const rectPattern2 = /M[\d.-]+[\s,][\d.-]+\s*L[\d.-]+[\s,][\d.-]+\s*L[\d.-]+[\s,][\d.-]+\s*L[\d.-]+[\s,][\d.-]+\s*Z/i
+    const rectPattern3 = /M[\d.-]+[\s,][\d.-]+\s*H[\d.-]+\s*V[\d.-]+\s*H[\d.-]+\s*V[\d.-]+\s*Z/i
+    
+    return rectPattern1.test(pathData) || rectPattern2.test(pathData) || rectPattern3.test(pathData)
+  }
+
+  /**
+   * 检查是否为三角形
+   */
+  private static isTriangle(pathData: string): boolean {
+    // 三角形: M + 2个L + Z (3个顶点)
+    const points = this.parsePathToPoints(pathData)
+    return points.length >= 3 && points.length <= 4
+  }
+
+  /**
+   * 检查是否为星形
+   */
+  private static isStar(pathData: string): boolean {
+    // 星形: 通常有10个顶点 (5个外顶点 + 5个内顶点)
+    const points = this.parsePathToPoints(pathData)
+    if (points.length < 8 || points.length > 12) return false
+
+    // 检查是否有内外半径交替的模式
+    if (points.length >= 10) {
+      const center = this.calculateCenter(points)
+      const distances = points.map(p => Math.hypot(p.x - center.x, p.y - center.y))
+      
+      // 检查距离是否呈现交替模式
+      let hasAlternating = true
+      for (let i = 1; i < distances.length - 1; i += 2) {
+        if (distances[i] >= distances[i-1] || distances[i] >= distances[i+1]) {
+          hasAlternating = false
+          break
+        }
+      }
+      return hasAlternating
+    }
+    return false
+  }
+
+  /**
+   * 检查是否为心形
+   */
+  private static isHeart(pathData: string): boolean {
+    console.log(`🔧 心形检测: 开始检查`)
+    
+    // 检查是否包含贝塞尔曲线命令
+    const curveMatcher = /C\s*[\d\s,.-]+/gi
+    const curves = pathData.match(curveMatcher) || []
+    const curveCount = curves.length
+    
+    console.log(`🔧 心形检测: 发现${curveCount}个贝塞尔曲线`)
+    
+    // 心形特征：包含3-4个贝塞尔曲线
+    if (curveCount >= 3 && curveCount <= 5) {
+      console.log(`🔧 心形检测: 曲线数量符合条件`)
+      
+      // 检查是否有心形的大致轮廓特征
+      const bounds = this.calculateBounds(pathData)
+      if (bounds) {
+        const width = bounds.maxX - bounds.minX
+        const height = bounds.maxY - bounds.minY
+        const aspectRatio = height / width
+        
+        console.log(`🔧 心形检测: 宽=${width.toFixed(1)}, 高=${height.toFixed(1)}, 比例=${aspectRatio.toFixed(2)}`)
+        
+        // 心形高宽比通常在0.7-1.5之间（放宽条件）
+        if (aspectRatio > 0.7 && aspectRatio < 1.5) {
+          console.log(`✅ 心形识别成功: ${curveCount}个曲线，高宽比=${aspectRatio.toFixed(2)}`)
+          return true
+        } else {
+          console.log(`❌ 心形检测: 高宽比不符合 ${aspectRatio.toFixed(2)} (需要0.7-1.5)`)
+        }
+      } else {
+        console.log(`❌ 心形检测: 无法计算边界`)
+      }
+    } else {
+      console.log(`❌ 心形检测: 曲线数量不符合 ${curveCount} (需要3-5个)`)
+    }
+    
+    console.log(`❌ 心形检测: 失败`)
+    return false
+  }
+
+  /**
+   * 检查是否为菱形
+   */
+  private static isDiamond(pathData: string): boolean {
+    // 菱形: 4个顶点，呈对称分布
+    const points = this.parsePathToPoints(pathData)
+    if (points.length !== 4 && points.length !== 5) return false
+
+    const validPoints = points.length === 5 ? points.slice(0, 4) : points
+    const center = this.calculateCenter(validPoints)
+    
+    // 检查4个顶点是否大致等距
+    const distances = validPoints.map(p => Math.hypot(p.x - center.x, p.y - center.y))
+    const avgDistance = distances.reduce((a, b) => a + b) / distances.length
+    const maxDeviation = Math.max(...distances.map(d => Math.abs(d - avgDistance)))
+    
+    return maxDeviation / avgDistance < 0.1 // 允许10%的偏差
+  }
+
+  /**
+   * 检查是否为箭头
+   */
+  private static isArrow(pathData: string): boolean {
+    // 箭头通常有7-8个顶点，包含箭头杆和箭头
+    const points = this.parsePathToPoints(pathData)
+    return points.length >= 7 && points.length <= 9
+  }
+
+  /**
+   * 检查是否为直线
+   */
+  private static isLine(pathData: string): boolean {
+    // 直线: M + L (只有两个点，无Z)
+    const hasZ = /[Zz]/.test(pathData)
+    const points = this.parsePathToPoints(pathData)
+    return !hasZ && points.length === 2
+  }
+
+  /**
+   * 检查是否为多边形
+   */
+  private static isPolygon(pathData: string): boolean {
+    // 多边形: M + 多个L + Z，且不符合其他特殊形状
+    const points = this.parsePathToPoints(pathData)
+    const hasZ = /[Zz]/.test(pathData)
+    return hasZ && points.length >= 3 && !/[CSQTcsqtAa]/.test(pathData)
+  }
+
+  // ========== 信息提取方法 ==========
+
+  /**
+   * 提取圆形信息
+   */
+  private static extractCircleInfo(pathData: string): any {
+    // 从椭圆弧命令中提取圆心和半径
+    // 格式: M cx,cy m-r,0 a r,r ... 表示中心在(cx,cy)，半径为r
+    const match = pathData.match(/M([\d.-]+),([\d.-]+)\s+[Mm]([+-]?[\d.-]+),([+-]?[\d.-]+)\s+[Aa]([\d.-]+),([\d.-]+)/)
+    if (match) {
+      const startX = parseFloat(match[1])
+      const startY = parseFloat(match[2])
+      const moveX = parseFloat(match[3])
+      const moveY = parseFloat(match[4])
+      const radius = parseFloat(match[5])
+      
+      // 对于标准圆形，M 是中心点，m 移动到圆周上的起始点
+      // 所以中心点就是 M 的坐标，半径从 m 的偏移量计算
+      const centerX = startX
+      const centerY = startY
+      const actualRadius = Math.abs(moveX) || Math.abs(moveY) || radius
+      
+      console.log(`🔍 圆形信息解析: center=(${centerX},${centerY}), radius=${actualRadius}`)
+      return {
+        center: { x: centerX, y: centerY },
+        params: { radius: actualRadius }
+      }
+    }
+    return {}
+  }
+
+  /**
+   * 提取椭圆信息
+   */
+  private static extractEllipseInfo(pathData: string): any {
+    // 格式: M cx,cy m-rx,0 a rx,ry ... 表示中心在(cx,cy)，长短轴为rx,ry
+    const match = pathData.match(/M([\d.-]+),([\d.-]+)\s+[Mm]([+-]?[\d.-]+),([+-]?[\d.-]+)\s+[Aa]([\d.-]+),([\d.-]+)/)
+    if (match) {
+      const startX = parseFloat(match[1])
+      const startY = parseFloat(match[2])
+      const moveX = parseFloat(match[3])
+      const moveY = parseFloat(match[4])
+      const rx = parseFloat(match[5])
+      const ry = parseFloat(match[6])
+      
+      // 对于标准椭圆，M 是中心点，m 移动到椭圆周上的起始点
+      // 所以中心点就是 M 的坐标，半径从 a 命令的参数获取
+      const centerX = startX
+      const centerY = startY
+      const actualRx = Math.abs(moveX) || rx  // 优先使用移动距离，否则使用弧参数
+      const actualRy = Math.abs(moveY) || ry  // 同样处理Y方向的移动
+      
+      console.log(`🔍 椭圆信息解析: center=(${centerX},${centerY}), rx=${actualRx}, ry=${actualRy}`)
+      return {
+        center: { x: centerX, y: centerY },
+        params: { rx: actualRx, ry: actualRy }
+      }
+    }
+    return {}
+  }
+
+  /**
+   * 提取矩形信息
+   */
+  private static extractRectangleInfo(pathData: string): any {
+    const bounds = this.calculateBounds(pathData)
+    return {
+      bounds,
+      params: bounds ? {
+        width: bounds.maxX - bounds.minX,
+        height: bounds.maxY - bounds.minY
+      } : {}
+    }
+  }
+
+  // ========== 各类型图形偏移方法 ==========
+
+  /**
+   * 圆形偏移 - 统一使用Clipper2算法
+   */
+  private static async offsetCircle(pathData: string, offset: number, strokeWidth: number): Promise<string> {
+    console.log(`🔧 圆形偏移: 使用Clipper2统一算法，offset=${offset}`)
+    return await this.offsetComplexPath(pathData, offset, strokeWidth)
+  }
+
+  /**
+   * 椭圆偏移 - 统一使用Clipper2算法
+   */
+  private static async offsetEllipse(pathData: string, offset: number, strokeWidth: number): Promise<string> {
+    console.log(`🔧 椭圆偏移: 使用Clipper2统一算法，offset=${offset}`)
+    return await this.offsetComplexPath(pathData, offset, strokeWidth)
+  }
+
+  /**
+   * 矩形偏移 - 使用通用Clipper2方法
+   */
+  private static async offsetRectangle(pathData: string, offset: number, strokeWidth: number): Promise<string> {
+    return await this.offsetPolygon(pathData, offset, strokeWidth)
+  }
+
+  /**
+   * 多边形偏移 - 使用通用Clipper2方法
+   */
+  private static async offsetPolygon(pathData: string, offset: number, strokeWidth: number): Promise<string> {
+    return await this.offsetComplexPath(pathData, offset, strokeWidth)
+  }
+
+  /**
+   * 星形偏移 - 使用Clipper2
+   */
+  private static async offsetStar(pathData: string, offset: number, strokeWidth: number): Promise<string> {
+    return await this.offsetComplexPath(pathData, offset, strokeWidth)
+  }
+
+  /**
+   * 心形偏移 - 统一使用Clipper2算法
+   */
+  private static async offsetHeart(pathData: string, offset: number, strokeWidth: number): Promise<string> {
+    console.log(`🔧 心形偏移: 使用Clipper2统一算法，offset=${offset}`)
+    return await this.offsetComplexPath(pathData, offset, strokeWidth)
+  }
+
+  /**
+   * 菱形偏移 - 使用Clipper2
+   */
+  private static async offsetDiamond(pathData: string, offset: number, strokeWidth: number): Promise<string> {
+    return await this.offsetComplexPath(pathData, offset, strokeWidth)
+  }
+
+  /**
+   * 箭头偏移 - 使用Clipper2
+   */
+  private static async offsetArrow(pathData: string, offset: number, strokeWidth: number): Promise<string> {
+    return await this.offsetComplexPath(pathData, offset, strokeWidth)
+  }
+
+  /**
+   * 直线偏移 - 转换为矩形
+   */
+  private static offsetLine(pathData: string, offset: number, strokeWidth: number): string {
+    try {
+      const points = this.parsePathToPoints(pathData)
+      if (points.length < 2) return pathData
+
+      const [p1, p2] = points
+      const dx = p2.x - p1.x
+      const dy = p2.y - p1.y
+      const length = Math.hypot(dx, dy)
+      
+      if (length === 0) return pathData
+
+      // 计算线段的法向量
+      const nx = -dy / length
+      const ny = dx / length
+      
+      // 应用统一的偏移缩放系数
+      const scaledOffset = offset * this.OFFSET_SCALE
+      
+      // 计算偏移距离，保持正负号以确保方向正确
+      const halfStroke = strokeWidth / 2
+      const totalOffset = Math.abs(scaledOffset) + halfStroke
+      
+      // 构建矩形路径
+      const hw = totalOffset / 2
+      const rectPoints = [
+        { x: p1.x + nx * hw, y: p1.y + ny * hw },
+        { x: p2.x + nx * hw, y: p2.y + ny * hw },
+        { x: p2.x - nx * hw, y: p2.y - ny * hw },
+        { x: p1.x - nx * hw, y: p1.y - ny * hw }
+      ]
+      
+      return this.pointsToPath(rectPoints)
+    } catch (error) {
+      console.warn('⚠️ 直线偏移失败:', error)
+      return pathData
+    }
+  }
+
+  /**
+   * 复杂路径偏移 - 统一使用Clipper2算法
+   */
+  private static async offsetComplexPath(pathData: string, offset: number, strokeWidth: number): Promise<string> {
+    try {
+      console.log(`🔧 使用Clipper2进行复杂路径偏移: pathData="${pathData}", offset=${offset}`)
+      
+      // 使用shape-converter中的复杂路径解析器，支持贝塞尔曲线
+      const { parseComplexPathData } = await import('./shape-converter')
+      const scale = 1 // 暂时不缩放，保持原始精度
+      const clipperPaths = parseComplexPathData(pathData, scale)
+      
+      console.log(`🔧 路径解析结果: 找到${clipperPaths.length}个路径`)
+      clipperPaths.forEach((path, index) => {
+        console.log(`🔧 路径${index}: ${path.points?.length || 0}个点`)
+      })
+      
+      if (clipperPaths.length === 0) {
+        console.warn(`⚠️ 路径解析失败: 未找到有效路径`)
+        return pathData
+      }
+      
+      // 找到包含最多点的路径
+      let bestPath = clipperPaths[0]
+      for (let i = 1; i < clipperPaths.length; i++) {
+        if (clipperPaths[i].points && clipperPaths[i].points.length > (bestPath.points?.length || 0)) {
+          bestPath = clipperPaths[i]
+        }
+      }
+      
+      if (!bestPath.points || bestPath.points.length < 3) {
+        console.warn(`⚠️ 最佳路径点数不足: ${bestPath.points?.length || 0}个点（需要至少3个）`)
+        // 尝试合并所有路径的点
+        const allPathPoints = clipperPaths.flatMap(p => p.points || [])
+        if (allPathPoints.length >= 3) {
+          console.log(`🔧 尝试使用合并的路径点: ${allPathPoints.length}个点`)
+          bestPath = { points: allPathPoints }
+        } else {
+          return pathData
+        }
+      }
+      
+      // 转换为Point[]格式
+      const allPoints = bestPath.points.map(p => ({ x: p.x, y: p.y }))
+      console.log(`🔧 使用复杂路径解析器: 解析出${allPoints.length}个顶点`)
+      
+      // 过滤重复的顶点
+      const points = this.removeDuplicatePoints(allPoints)
+      if (points.length < 3) {
+        console.warn(`⚠️ 去重后顶点不足: ${allPoints.length} -> ${points.length}`)
+        return pathData
+      }
+      
+      console.log(`🔧 顶点处理: ${allPoints.length} -> ${points.length}个顶点`)
+
+      // 调整偏移值
+      const scaledOffset = offset * this.OFFSET_SCALE
+      const halfStroke = strokeWidth / 2
+      const actualOffset = scaledOffset > 0 ? scaledOffset + halfStroke : scaledOffset - halfStroke
+      
+      console.log(`🔧 偏移参数: offset=${offset} -> scaledOffset=${scaledOffset.toFixed(1)} -> actualOffset=${actualOffset.toFixed(1)}`)
+
+      // 使用Clipper2进行偏移
+      try {
+        const result = await this.executeClipper2Offset(points, actualOffset)
+        if (result && result.trim()) {
+          console.log(`✅ Clipper2偏移成功: ${result.substring(0, 100)}...`)
+          return result
+        }
+      } catch (clipperError) {
+        console.warn('⚠️ Clipper2偏移失败，回退到简单算法:', clipperError)
+      }
+
+      // 回退到简单偏移算法
+      const offsetPoints = this.generateSimpleOffset(points, actualOffset)
+      return this.pointsToPath(offsetPoints)
+    } catch (error) {
+      console.warn('⚠️ 复杂路径偏移失败:', error)
+      return pathData
+    }
+  }
+
+    // ========== 辅助函数 ==========
+
+  /**
+   * 计算路径边界框
+   */
+  private static calculateBounds(pathData: string): { minX: number; maxX: number; minY: number; maxY: number } | undefined {
+    try {
+      const points = this.parsePathToPoints(pathData)
+      if (points.length === 0) return undefined
+
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity
+      
+      points.forEach(p => {
+        minX = Math.min(minX, p.x)
+        maxX = Math.max(maxX, p.x)
+        minY = Math.min(minY, p.y)
+        maxY = Math.max(maxY, p.y)
+      })
+
+      return { minX, maxX, minY, maxY }
+    } catch (error) {
+      console.warn('⚠️ 计算边界框失败:', error)
+      return undefined
+    }
+  }
+
+  /**
+   * 计算点集的几何中心
+   */
+  private static calculateCenter(points: Point[]): Point {
+    if (points.length === 0) return { x: 0, y: 0 }
+    
+    const sum = points.reduce((acc, p) => ({
+      x: acc.x + p.x,
+      y: acc.y + p.y
+    }), { x: 0, y: 0 })
+
+    return {
+      x: sum.x / points.length,
+      y: sum.y / points.length
+    }
+  }
+
+  /**
+   * 构建圆形路径
+   */
+  // private static buildCirclePath(centerX: number, centerY: number, radius: number): string {
+  //   return `M${centerX + radius},${centerY} A${radius},${radius} 0 1,0 ${centerX - radius},${centerY} A${radius},${radius} 0 1,0 ${centerX + radius},${centerY}Z`
+  // }
+
+  /**
+   * 构建椭圆路径
+   */
+  // private static buildEllipsePath(centerX: number, centerY: number, rx: number, ry: number): string {
+  //   return `M${centerX + rx},${centerY} A${rx},${ry} 0 1,0 ${centerX - rx},${centerY} A${rx},${ry} 0 1,0 ${centerX + rx},${centerY}Z`
+  // }
+
+
+
+  /**
+   * 计算多边形的有向面积，用于判断绘制方向
+   * 正值=逆时针，负值=顺时针
+   */
+  private static calculateSignedArea(points: Point[]): number {
+    if (points.length < 3) return 0
+    
+    let area = 0
+    for (let i = 0; i < points.length; i++) {
+      const j = (i + 1) % points.length
+      area += points[i].x * points[j].y
+      area -= points[j].x * points[i].y
+    }
+    return area / 2
+  }
+
+  /**
+   * 优化的偏移算法 - 修复方向问题
+   */
+  private static generateSimpleOffset(points: Point[], offset: number): Point[] {
+    if (points.length < 3) return points
+
+    const offsetPoints: Point[] = []
+    const n = points.length
+
+    // 检测多边形的绘制方向
+    const signedArea = this.calculateSignedArea(points)
+    // 在SVG坐标系中（Y轴向下），有向面积的含义与数学坐标系相反
+    // 正值 = 视觉上的顺时针，负值 = 视觉上的逆时针
+    const isClockwise = signedArea > 0
+    
+    console.log(`🌟 偏移算法: 处理 ${n} 个顶点，偏移距离 ${offset}`)
+    console.log(`🌟 多边形方向: ${isClockwise ? '顺时针' : '逆时针'}, 有向面积=${signedArea.toFixed(2)}`)
+    console.log(`🌟 法向量计算: ${isClockwise ? '顺时针用右转90度' : '逆时针用左转90度'} 确保指向外部`)
+    console.log(`🌟 验证: 正偏移值应该让图形外扩，负偏移值应该让图形内缩`)
+
+    for (let i = 0; i < n; i++) {
+      const prev = points[(i - 1 + n) % n]
+      const curr = points[i]
+      const next = points[(i + 1) % n]
+
+      console.log(`🌟 顶点 ${i}: 当前(${curr.x.toFixed(2)}, ${curr.y.toFixed(2)})`)
+
+      // 计算两个边的向量
+      const v1 = { x: curr.x - prev.x, y: curr.y - prev.y }
+      const v2 = { x: next.x - curr.x, y: next.y - curr.y }
+
+      const len1 = Math.sqrt(v1.x * v1.x + v1.y * v1.y)
+      const len2 = Math.sqrt(v2.x * v2.x + v2.y * v2.y)
+
+      // 如果存在零长度边，跳过该顶点避免算法错误
+      if (len1 === 0 || len2 === 0) {
+        console.log(`🌟 顶点 ${i}: 存在零长度边，跳过该顶点`)
+        continue
+      }
+
+      // 计算法向量 - 在SVG坐标系中确保指向外部
+      // SVG坐标系Y轴向下，需要重新分析法向量方向
+      let n1x, n1y, n2x, n2y
+      
+      if (isClockwise) {
+        // 顺时针多边形：在SVG坐标系中，外法向量是右转90度 (dx,dy) -> (dy, -dx)
+        n1x = v1.y / len1
+        n1y = -v1.x / len1
+        n2x = v2.y / len2
+        n2y = -v2.x / len2
+      } else {
+        // 逆时针多边形：在SVG坐标系中，外法向量是左转90度 (dx,dy) -> (-dy, dx)
+        n1x = -v1.y / len1
+        n1y = v1.x / len1
+        n2x = -v2.y / len2
+        n2y = v2.x / len2
+      }
+
+      // 计算角度和凹凸性
+      const cross = v1.x * v2.y - v1.y * v2.x
+      let isConvex
+      
+      if (isClockwise) {
+        isConvex = cross < 0  // 顺时针：负叉积为凸角（右转）
+      } else {
+        isConvex = cross > 0  // 逆时针：正叉积为凸角（左转）
+      }
+
+      const angle = Math.atan2(cross, v1.x * v2.x + v1.y * v2.y)
+
+      console.log(`🌟 顶点 ${i}: ${isConvex ? '凸角' : '凹角'}, 角度=${(angle * 180 / Math.PI).toFixed(1)}°, 叉积=${cross.toFixed(2)}`)
+
+      // 使用角平分线方法计算偏移方向
+      let bisectorX = n1x + n2x
+      let bisectorY = n1y + n2y
+      
+      const bisectorLen = Math.sqrt(bisectorX * bisectorX + bisectorY * bisectorY)
+      
+      if (bisectorLen < 1e-10) {
+        // 角平分线为零（180度角），使用垂直于边的方向
+        bisectorX = n1x
+        bisectorY = n1y
+        console.log(`🌟 顶点 ${i}: 使用边法向量`)
+      } else {
+        // 标准化角平分线
+        bisectorX /= bisectorLen
+        bisectorY /= bisectorLen
+        
+        // 先使用简单的角平分线偏移，不做复杂的缩放计算
+        console.log(`🌟 顶点 ${i}: 角平分线方向=(${bisectorX.toFixed(3)}, ${bisectorY.toFixed(3)}) - 应指向外部`)
+        console.log(`🌟 顶点 ${i}: 外法向量1=(${n1x.toFixed(3)}, ${n1y.toFixed(3)}), 外法向量2=(${n2x.toFixed(3)}, ${n2y.toFixed(3)})`)
+        
+        const offsetDist = offset
+        const newX = curr.x + bisectorX * offsetDist
+        const newY = curr.y + bisectorY * offsetDist
+        console.log(`🌟 顶点 ${i}: 原位置(${curr.x.toFixed(2)}, ${curr.y.toFixed(2)}) -> 新位置(${newX.toFixed(2)}, ${newY.toFixed(2)})`)
+        
+            offsetPoints.push({
+          x: curr.x + bisectorX * offset,
+          y: curr.y + bisectorY * offset
+            })
+        continue
+          }
+
+      // 应用基本偏移
+          offsetPoints.push({
+        x: curr.x + bisectorX * offset,
+        y: curr.y + bisectorY * offset
+      })
+    }
+
+    console.log(`🌟 偏移完成: 输入 ${n} 个顶点，输出 ${offsetPoints.length} 个顶点`)
+      return offsetPoints
+  }
+
+  /**
+   * 生成心形偏移轮廓
+   */
+  /* private static generateHeartOffset(centerX: number, centerY: number, width: number, height: number, offset: number): Point[] {
+    const points: Point[] = []
+    const segments = 64 // 使用足够的段数来获得平滑的心形
+    
+    // 限制偏移距离，避免过度变形
+    const maxOffset = Math.min(width, height) * 0.45 // 最大偏移为较小边的45%
+    const limitedOffset = Math.max(-maxOffset, Math.min(maxOffset, offset))
+    
+    if (Math.abs(offset) !== Math.abs(limitedOffset)) {
+      console.log(`⚠️ 心形偏移距离${offset.toFixed(1)}过大，限制为${limitedOffset.toFixed(1)}`)
+    }
+    
+    console.log(`🔧 心形偏移: 开始生成 中心(${centerX}, ${centerY}), 尺寸${width}x${height}, 偏移${limitedOffset.toFixed(1)}`)
+    
+    // 心形参数方程：
+    // x = 16 * sin³(t)  
+    // y = 13*cos(t) - 5*cos(2t) - 2*cos(3t) - cos(4t)
+    
+    // 首先生成标准心形点
+    const basePoints: Point[] = []
+    for (let i = 0; i < segments; i++) {
+      const t = (i * 2 * Math.PI) / segments
+      
+      // 标准心形参数方程
+      const x = 16 * Math.pow(Math.sin(t), 3)
+      const y = -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t))
+      
+      basePoints.push({ x, y })
+    }
+    
+    // 计算标准心形的边界
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity
+    basePoints.forEach(p => {
+      minX = Math.min(minX, p.x)
+      maxX = Math.max(maxX, p.x)
+      minY = Math.min(minY, p.y)  
+      maxY = Math.max(maxY, p.y)
+    })
+    
+    const standardWidth = maxX - minX
+    const standardHeight = maxY - minY
+    const standardCenterX = (minX + maxX) / 2
+    const standardCenterY = (minY + maxY) / 2
+    
+    // 计算缩放比例
+    const scaleX = width / standardWidth
+    const scaleY = height / standardHeight
+    
+    console.log(`🔧 心形参数: 标准尺寸${standardWidth.toFixed(1)}x${standardHeight.toFixed(1)}, 缩放${scaleX.toFixed(2)}x${scaleY.toFixed(2)}`)
+    
+    // 先将标准心形缩放并平移到目标位置，再计算偏移
+    const targetPoints: Point[] = []
+    for (let i = 0; i < segments; i++) {
+      const curr = basePoints[i]
+      const targetX = centerX + (curr.x - standardCenterX) * scaleX
+      const targetY = centerY + (curr.y - standardCenterY) * scaleY
+      targetPoints.push({ x: targetX, y: targetY })
+    }
+    
+    // 首先确定心形的绘制方向（通过计算有向面积）
+    let signedArea = 0
+    for (let i = 0; i < segments; i++) {
+      const curr = targetPoints[i]
+      const next = targetPoints[(i + 1) % segments]
+      signedArea += curr.x * next.y - next.x * curr.y
+    }
+    signedArea /= 2
+    const isClockwise = signedArea < 0 // SVG坐标系中，负面积表示顺时针
+    
+    console.log(`🔧 心形方向: ${isClockwise ? '顺时针' : '逆时针'}, 有向面积=${signedArea.toFixed(2)}`)
+    
+    // 在目标尺寸下计算偏移
+    for (let i = 0; i < segments; i++) {
+      const curr = targetPoints[i]
+      const next = targetPoints[(i + 1) % segments]
+      const prev = targetPoints[(i - 1 + segments) % segments]
+      
+      // 计算切向量（前向差分）
+      const tx = next.x - prev.x  
+      const ty = next.y - prev.y
+      const tLen = Math.sqrt(tx * tx + ty * ty)
+      
+      if (tLen > 0) {
+        // 计算法向量，确保指向外部
+        let nx, ny
+        if (isClockwise) {
+          // 顺时针：右转90度得到外法向量
+          nx = ty / tLen
+          ny = -tx / tLen
+        } else {
+          // 逆时针：左转90度得到外法向量  
+          nx = -ty / tLen
+          ny = tx / tLen
+        }
+        
+        // 验证法向量方向：应该指向远离心形几何中心的方向
+        const toCenterX = centerX - curr.x
+        const toCenterY = centerY - curr.y
+        const dotProduct = nx * toCenterX + ny * toCenterY
+        
+        // 如果点积为正，说明法向量指向中心，需要翻转
+        if (dotProduct > 0) {
+          nx = -nx
+          ny = -ny
+        }
+        
+        // 应用限制后的偏移
+        const finalX = curr.x + nx * limitedOffset
+        const finalY = curr.y + ny * limitedOffset
+        
+        points.push({ x: finalX, y: finalY })
+        
+        // 输出前几个点的调试信息
+        if (i < 3) {
+          console.log(`🔧 点${i}: (${curr.x.toFixed(1)}, ${curr.y.toFixed(1)}) 法向量(${nx.toFixed(3)}, ${ny.toFixed(3)}) -> (${finalX.toFixed(1)}, ${finalY.toFixed(1)})`)
+        }
+      } else {
+        // 如果切向量为零，沿径向偏移
+        const radialX = curr.x - centerX
+        const radialY = curr.y - centerY
+        const radialLen = Math.sqrt(radialX * radialX + radialY * radialY)
+        
+        if (radialLen > 0) {
+          const finalX = curr.x + (radialX / radialLen) * limitedOffset
+          const finalY = curr.y + (radialY / radialLen) * limitedOffset
+          points.push({ x: finalX, y: finalY })
+        } else {
+          points.push({ x: curr.x, y: curr.y })
+        }
+      }
+    }
+    
+    console.log(`🔧 心形偏移: 生成${points.length}个偏移点，实际偏移距离=${limitedOffset.toFixed(1)}`)
+    return points
+  } */
+
+  /**
+   * 移除重复的点，避免零长度边
+   */
+  private static removeDuplicatePoints(points: Point[], tolerance = 0.001): Point[] {
+    if (points.length <= 1) return points
+    
+    const uniquePoints: Point[] = []
+    
+    for (let i = 0; i < points.length; i++) {
+      const curr = points[i]
+      const next = points[(i + 1) % points.length]
+      
+      // 检查当前点与下一个点是否重复
+      const dx = Math.abs(curr.x - next.x)
+      const dy = Math.abs(curr.y - next.y)
+      
+      if (dx > tolerance || dy > tolerance) {
+        uniquePoints.push(curr)
+      }
+    }
+    
+    // 额外检查：如果首尾点重复，移除最后一个点
+    if (uniquePoints.length > 1) {
+      const first = uniquePoints[0]
+      const last = uniquePoints[uniquePoints.length - 1]
+      const dx = Math.abs(first.x - last.x)
+      const dy = Math.abs(first.y - last.y)
+      
+      if (dx <= tolerance && dy <= tolerance) {
+        uniquePoints.pop()
+      }
+    }
+    
+    return uniquePoints
+  }
+
+  /**
+   * 将点数组转换为SVG路径
+   */
+  private static pointsToPath(points: Point[]): string {
+    if (points.length === 0) return ''
+
+    let path = `M${points[0].x.toFixed(2)},${points[0].y.toFixed(2)}`
+    
+    for (let i = 1; i < points.length; i++) {
+      path += `L${points[i].x.toFixed(2)},${points[i].y.toFixed(2)}`
+    }
+    
+    path += 'Z'
+    return path
   }
 
   /**
@@ -240,41 +1029,41 @@ export class PathOffsetUtils {
     const points: Point[] = []
 
     // 规范化路径数据
-    const normalizedPath = pathData
-      .replace(/[MLHVCSQTAZmlhvcsqtaz]/g, ' $& ')
-      .replace(/,/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim()
+      const normalizedPath = pathData
+        .replace(/[MLHVCSQTAZmlhvcsqtaz]/g, ' $& ')
+        .replace(/,/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
 
-    const tokens = normalizedPath.split(' ')
-    let currentX = 0
-    let currentY = 0
+      const tokens = normalizedPath.split(' ')
+      let currentX = 0
+      let currentY = 0
     let startX = 0
     let startY = 0
-    let i = 0
+      let i = 0
 
-    while (i < tokens.length) {
-      const command = tokens[i]
+      while (i < tokens.length) {
+        const command = tokens[i]
 
-      switch (command.toUpperCase()) {
-        case 'M': {
-          const x = parseFloat(tokens[i + 1]) || 0
-          const y = parseFloat(tokens[i + 2]) || 0
+        switch (command.toUpperCase()) {
+          case 'M': {
+            const x = parseFloat(tokens[i + 1]) || 0
+            const y = parseFloat(tokens[i + 2]) || 0
 
-          if (command === 'M') {
-            currentX = x
-            currentY = y
-          } else {
-            currentX += x
-            currentY += y
-          }
+            if (command === 'M') {
+              currentX = x
+              currentY = y
+            } else {
+              currentX += x
+              currentY += y
+            }
 
           startX = currentX
           startY = currentY
           points.push({ x: currentX, y: currentY })
-          i += 3
-          break
-        }
+            i += 3
+            break
+          }
 
         case 'L': {
           const x = parseFloat(tokens[i + 1]) || 0
@@ -295,7 +1084,11 @@ export class PathOffsetUtils {
 
         case 'H': {
           const x = parseFloat(tokens[i + 1]) || 0
-          currentX = command === 'H' ? x : currentX + x
+          if (command === 'H') {
+            currentX = x
+          } else {
+            currentX += x
+          }
           points.push({ x: currentX, y: currentY })
           i += 2
           break
@@ -303,999 +1096,40 @@ export class PathOffsetUtils {
 
         case 'V': {
           const y = parseFloat(tokens[i + 1]) || 0
-          currentY = command === 'V' ? y : currentY + y
+          if (command === 'V') {
+            currentY = y
+          } else {
+            currentY += y
+          }
           points.push({ x: currentX, y: currentY })
           i += 2
-          break
-        }
+            break
+          }
 
         case 'C': {
-          // 三次贝塞尔曲线，转换为线段近似
-          const x1 = parseFloat(tokens[i + 1]) || 0
-          const y1 = parseFloat(tokens[i + 2]) || 0
-          const x2 = parseFloat(tokens[i + 3]) || 0
-          const y2 = parseFloat(tokens[i + 4]) || 0
+          // 三次贝塞尔曲线，简化为直线处理
           const x = parseFloat(tokens[i + 5]) || 0
           const y = parseFloat(tokens[i + 6]) || 0
 
-          const cp1x = command === 'C' ? x1 : currentX + x1
-          const cp1y = command === 'C' ? y1 : currentY + y1
-          const cp2x = command === 'C' ? x2 : currentX + x2
-          const cp2y = command === 'C' ? y2 : currentY + y2
-          const endX = command === 'C' ? x : currentX + x
-          const endY = command === 'C' ? y : currentY + y
+          if (command === 'C') {
+            currentX = x
+            currentY = y
+          } else {
+            currentX += x
+            currentY += y
+          }
 
-          // 用线段近似贝塞尔曲线
-          const curvePoints = this.approximateBezier(
-            { x: currentX, y: currentY },
-            { x: cp1x, y: cp1y },
-            { x: cp2x, y: cp2y },
-            { x: endX, y: endY },
-            10
-          )
-
-          points.push(...curvePoints.slice(1)) // 跳过起点
-          currentX = endX
-          currentY = endY
+          points.push({ x: currentX, y: currentY })
           i += 7
           break
         }
 
         case 'Q': {
-          // 二次贝塞尔曲线
-          const cx = parseFloat(tokens[i + 1]) || 0
-          const cy = parseFloat(tokens[i + 2]) || 0
+          // 二次贝塞尔曲线，简化为直线处理
           const x = parseFloat(tokens[i + 3]) || 0
           const y = parseFloat(tokens[i + 4]) || 0
 
-          const cpx = command === 'Q' ? cx : currentX + cx
-          const cpy = command === 'Q' ? cy : currentY + cy
-          const endX = command === 'Q' ? x : currentX + x
-          const endY = command === 'Q' ? y : currentY + y
-
-          // 用线段近似二次贝塞尔曲线
-          const curvePoints = this.approximateQuadratic(
-            { x: currentX, y: currentY },
-            { x: cpx, y: cpy },
-            { x: endX, y: endY },
-            10
-          )
-
-          points.push(...curvePoints.slice(1))
-          currentX = endX
-          currentY = endY
-          i += 5
-          break
-        }
-
-        case 'A': {
-          // 弧线命令 - 用于圆形和椭圆
-          const rx = parseFloat(tokens[i + 1]) || 0
-          const ry = parseFloat(tokens[i + 2]) || 0
-          const rotation = parseFloat(tokens[i + 3]) || 0
-          const largeArc = parseFloat(tokens[i + 4]) || 0
-          const sweep = parseFloat(tokens[i + 5]) || 0
-          const x = parseFloat(tokens[i + 6]) || 0
-          const y = parseFloat(tokens[i + 7]) || 0
-
-          const endX = command === 'A' ? x : currentX + x
-          const endY = command === 'A' ? y : currentY + y
-
-          // 将弧线分解为多个点
-          const arcPoints = this.approximateArc(
-            { x: currentX, y: currentY },
-            { x: endX, y: endY },
-            rx,
-            ry,
-            rotation,
-            largeArc === 1,
-            sweep === 1,
-            20 // 使用更多点来近似弧线
-          )
-
-          points.push(...arcPoints.slice(1)) // 跳过起点
-          currentX = endX
-          currentY = endY
-          i += 8
-          break
-        }
-
-        case 'Z':
-          // 闭合路径
-          if (points.length > 0 && (currentX !== startX || currentY !== startY)) {
-            points.push({ x: startX, y: startY })
-          }
-          i += 1
-          break
-
-        default:
-          i += 1
-          break
-      }
-    }
-
-    return points
-  }
-
-  /**
-   * 判断点序列是否代表椭圆路径
-   */
-  private static isEllipsePath(points: Point[]): boolean {
-    if (points.length < 20) return false
-
-    // 1. 首先检查是否为闭合路径
-    const isClosed = this.distance(points[0], points[points.length - 1]) < 1
-    if (!isClosed) return false
-
-    // 2. 计算重心
-    const centroid = this.calculateCentroid(points)
-
-    // 3. 计算各点到重心的距离，找出最大最小距离（估算长短轴）
-    let minDist = Infinity
-    let maxDist = 0
-    const distances: number[] = []
-
-    for (const point of points) {
-      const dist = this.distance(point, centroid)
-      distances.push(dist)
-      minDist = Math.min(minDist, dist)
-      maxDist = Math.max(maxDist, dist)
-    }
-
-    // 4. 椭圆检测条件放宽
-    const distanceRatio = maxDist / minDist
-    const isLikelyEllipse = distanceRatio > 1.1 && distanceRatio < 10 // 放宽比例范围
-
-    // 5. 检查点的分布规律（椭圆应该相对均匀）
-    let angleVariance = 0
-    const angles: number[] = []
-
-    // 计算各点相对于重心的角度
-    for (const point of points) {
-      const dx = point.x - centroid.x
-      const dy = point.y - centroid.y
-      const angle = Math.atan2(dy, dx)
-      angles.push(angle)
-    }
-
-    // 计算角度分布的均匀性
-    angles.sort((a, b) => a - b)
-    for (let i = 1; i < angles.length; i++) {
-      angleVariance += Math.abs(angles[i] - angles[i - 1] - (2 * Math.PI) / angles.length)
-    }
-
-    const isUniformDistribution = angleVariance / angles.length < 0.5
-
-    // 6. 综合判断
-    return isLikelyEllipse && isUniformDistribution && points.length > 20
-  }
-
-  /**
-   * 椭圆路径偏移算法
-   */
-  private static offsetEllipsePath(points: Point[], offset: number): Point[] {
-    if (points.length < 3) return points
-
-    const centroid = this.calculateCentroid(points)
-
-    // 计算椭圆的主要特征
-    let minDist = Infinity
-    let maxDist = 0
-    let avgDist = 0
-
-    for (const point of points) {
-      const dist = this.distance(point, centroid)
-      minDist = Math.min(minDist, dist)
-      maxDist = Math.max(maxDist, dist)
-      avgDist += dist
-    }
-    avgDist /= points.length
-
-    // 对于椭圆，我们应该按椭圆方程来偏移，而不是简单缩放
-    // 这里使用改进的偏移算法
-
-    const offsetPoints: Point[] = []
-    for (const point of points) {
-      const dx = point.x - centroid.x
-      const dy = point.y - centroid.y
-      const currentDist = this.distance(point, centroid)
-
-      if (currentDist === 0) {
-        // 中心点，保持不变
-        offsetPoints.push({ ...point })
-      } else {
-        // 计算偏移方向上的单位向量
-        const unitX = dx / currentDist
-        const unitY = dy / currentDist
-
-        // 沿法线方向偏移
-        offsetPoints.push({
-          x: point.x + unitX * offset,
-          y: point.y + unitY * offset,
-        })
-      }
-    }
-
-    return offsetPoints
-  }
-
-  /**
-   * 生成偏移点序列 - 添加递归深度保护
-   */
-  private static generateOffsetPoints(
-    points: Point[],
-    offset: number,
-    recursionDepth: number = 0
-  ): Point[] {
-    // 防止无限递归
-    if (recursionDepth > 2) {
-      console.warn('🚫 递归深度过深，使用简化算法')
-      return points // 返回原始点，避免堆栈溢出
-    }
-
-    console.log(`检测路径类型，点数: ${points.length}, 递归深度: ${recursionDepth}`)
-    const isEllipse = this.isEllipsePath(points)
-    console.log('是否为椭圆路径:', isEllipse)
-
-    if (isEllipse) {
-      console.log('使用椭圆偏移算法')
-      return this.offsetEllipsePath(points, offset)
-    }
-
-    // 原有逻辑保持不变...
-    const offsetPoints: Point[] = []
-    const len = points.length
-
-    // 确保路径闭合
-    const isClosedPath = this.distance(points[0], points[len - 1]) < 1
-    const workingPoints = isClosedPath ? points.slice(0, -1) : points
-
-    // 对于开放路径，生成包围轮廓
-    if (!isClosedPath) {
-      return this.generateOpenPathOutline(workingPoints, offset, recursionDepth + 1)
-    }
-
-    for (let i = 0; i < workingPoints.length; i++) {
-      const prev = workingPoints[(i - 1 + workingPoints.length) % workingPoints.length]
-      const current = workingPoints[i]
-      const next = workingPoints[(i + 1) % workingPoints.length]
-
-      // 计算两条边的法向量
-      const normal1 = this.getNormal(prev, current, offset)
-      const normal2 = this.getNormal(current, next, offset)
-
-      // 计算偏移点
-      let offsetPoint: Point
-
-      if (i === 0 && !isClosedPath) {
-        offsetPoint = {
-          x: current.x + normal2.x,
-          y: current.y + normal2.y,
-        }
-      } else if (i === workingPoints.length - 1 && !isClosedPath) {
-        offsetPoint = {
-          x: current.x + normal1.x,
-          y: current.y + normal1.y,
-        }
-      } else {
-        offsetPoint = this.calculateCornerOffset(current, normal1, normal2, offset)
-      }
-
-      offsetPoints.push(offsetPoint)
-    }
-
-    if (isClosedPath && offsetPoints.length > 0) {
-      offsetPoints.push({ ...offsetPoints[0] })
-    }
-
-    return offsetPoints
-  }
-
-  /**
-   * 计算两点间的距离
-   */
-  private static distance(p1: Point, p2: Point): number {
-    const dx = p2.x - p1.x
-    const dy = p2.y - p1.y
-    return Math.sqrt(dx * dx + dy * dy)
-  }
-
-  /**
-   * 获取线段的法向量
-   */
-  private static getNormal(p1: Point, p2: Point, offset: number): Point {
-    const dx = p2.x - p1.x
-    const dy = p2.y - p1.y
-    const length = Math.sqrt(dx * dx + dy * dy)
-
-    if (length === 0) return { x: 0, y: 0 }
-
-    // 法向量 = 逆时针旋转90度 * 偏移距离（正值向外，负值向内）
-    return {
-      x: (dy / length) * offset,
-      y: (-dx / length) * offset,
-    }
-  }
-
-  /**
-   * 计算转角处的偏移点
-   */
-  private static calculateCornerOffset(
-    point: Point,
-    normal1: Point,
-    normal2: Point,
-    offset: number
-  ): Point {
-    // 简单平均法 - 适用于大多数情况
-    const avgNormalX = (normal1.x + normal2.x) / 2
-    const avgNormalY = (normal1.y + normal2.y) / 2
-
-    // 规范化
-    const length = Math.sqrt(avgNormalX * avgNormalX + avgNormalY * avgNormalY)
-    if (length === 0) {
-      return {
-        x: point.x + normal1.x,
-        y: point.y + normal1.y,
-      }
-    }
-
-    const scale = Math.abs(offset) / length
-
-    return {
-      x: point.x + avgNormalX * scale,
-      y: point.y + avgNormalY * scale,
-    }
-  }
-
-  /**
-   * 将点序列转换为SVG路径
-   */
-  private static pointsToPath(points: Point[]): string {
-    if (points.length === 0) return ''
-
-    let path = `M ${points[0].x.toFixed(2)} ${points[0].y.toFixed(2)}`
-
-    for (let i = 1; i < points.length; i++) {
-      path += ` L ${points[i].x.toFixed(2)} ${points[i].y.toFixed(2)}`
-    }
-
-    // 如果路径闭合，添加Z命令
-    if (points.length > 2 && this.distance(points[0], points[points.length - 1]) < 1) {
-      path += ' Z'
-    }
-
-    return path
-  }
-
-  /**
-   * 贝塞尔曲线近似为线段
-   */
-  private static approximateBezier(
-    p0: Point,
-    p1: Point,
-    p2: Point,
-    p3: Point,
-    segments: number
-  ): Point[] {
-    const points: Point[] = []
-
-    for (let i = 0; i <= segments; i++) {
-      const t = i / segments
-      const x =
-        Math.pow(1 - t, 3) * p0.x +
-        3 * Math.pow(1 - t, 2) * t * p1.x +
-        3 * (1 - t) * Math.pow(t, 2) * p2.x +
-        Math.pow(t, 3) * p3.x
-      const y =
-        Math.pow(1 - t, 3) * p0.y +
-        3 * Math.pow(1 - t, 2) * t * p1.y +
-        3 * (1 - t) * Math.pow(t, 2) * p2.y +
-        Math.pow(t, 3) * p3.y
-
-      points.push({ x, y })
-    }
-
-    return points
-  }
-
-  /**
-   * 二次贝塞尔曲线近似为线段
-   */
-  private static approximateQuadratic(p0: Point, p1: Point, p2: Point, segments: number): Point[] {
-    const points: Point[] = []
-
-    for (let i = 0; i <= segments; i++) {
-      const t = i / segments
-      const x = Math.pow(1 - t, 2) * p0.x + 2 * (1 - t) * t * p1.x + Math.pow(t, 2) * p2.x
-      const y = Math.pow(1 - t, 2) * p0.y + 2 * (1 - t) * t * p1.y + Math.pow(t, 2) * p2.y
-
-      points.push({ x, y })
-    }
-
-    return points
-  }
-
-  /**
-   * 弧线近似为线段 - 修复椭圆处理版本
-   */
-  private static approximateArc(
-    start: Point,
-    end: Point,
-    rx: number,
-    ry: number,
-    rotation: number,
-    largeArc: boolean,
-    sweep: boolean,
-    segments: number
-  ): Point[] {
-    const points: Point[] = [start]
-
-    // 计算起点和终点之间的距离
-    const dx = end.x - start.x
-    const dy = end.y - start.y
-    const distance = Math.sqrt(dx * dx + dy * dy)
-
-    // 对于接近完整椭圆的情况（起点终点很接近）
-    if (distance < 0.1 && rx > 0 && ry > 0) {
-      // 使用椭圆参数方程生成点
-      const centerX = start.x
-      const centerY = start.y
-      const rotationRad = (rotation * Math.PI) / 180
-
-      for (let i = 0; i <= segments; i++) {
-        const angle = (i / segments) * 2 * Math.PI
-        // 椭圆参数方程
-        const x = centerX + rx * Math.cos(angle)
-        const y = centerY + ry * Math.sin(angle)
-
-        // 应用旋转
-        if (rotation !== 0) {
-          const rotatedX =
-            centerX + (x - centerX) * Math.cos(rotationRad) - (y - centerY) * Math.sin(rotationRad)
-          const rotatedY =
-            centerY + (x - centerX) * Math.sin(rotationRad) + (y - centerY) * Math.cos(rotationRad)
-          points.push({ x: rotatedX, y: rotatedY })
-        } else {
-          points.push({ x, y })
-        }
-      }
-      return points
-    }
-
-    // 对于普通弧线，使用改进的近似方法
-    // 保持原有逻辑但使用更多段数提高精度
-    const improvedSegments = Math.max(segments, 20)
-
-    const midX = (start.x + end.x) / 2
-    const midY = (start.y + end.y) / 2
-
-    // 计算弧线高度，考虑椭圆特性
-    const arcHeight = Math.min(rx, ry) * 0.5
-
-    // 计算方向向量
-    const dirX = dx / Math.max(distance, 0.001)
-    const dirY = dy / Math.max(distance, 0.001)
-
-    // 计算法向量（垂直于方向向量）
-    const normalX = -dirY
-    const normalY = dirX
-
-    // 弧线控制点
-    const controlX = midX + normalX * arcHeight * (sweep ? 1 : -1)
-    const controlY = midY + normalY * arcHeight * (sweep ? 1 : -1)
-
-    // 使用二次贝塞尔曲线近似弧线
-    for (let i = 1; i <= improvedSegments; i++) {
-      const t = i / improvedSegments
-      const x = Math.pow(1 - t, 2) * start.x + 2 * (1 - t) * t * controlX + Math.pow(t, 2) * end.x
-      const y = Math.pow(1 - t, 2) * start.y + 2 * (1 - t) * t * controlY + Math.pow(t, 2) * end.y
-      points.push({ x, y })
-    }
-
-    return points
-  }
-
-  /**
-   * 计算图形的最大内偏移量
-   * 基于图形的最小内接圆半径来估算
-   */
-  private static calculateMaxInnerOffset(points: Point[], strokeWidth: number): number {
-    if (points.length < 2) return 10 // 默认最小值
-
-    // 检查是否为闭合路径
-    const isClosedPath =
-      points.length >= 3 && this.distance(points[0], points[points.length - 1]) < 1
-
-    if (!isClosedPath) {
-      // 对于开放路径（如直线），内偏移概念不同
-      // 我们限制为一个合理的值，避免轮廓过宽
-      const pathLength = this.calculatePathLength(points)
-      const reasonableLimit = Math.min(50, pathLength / 4) // 不超过路径长度的1/4
-
-      return reasonableLimit
-    }
-
-    // 对于闭合路径，使用原有逻辑
-    const centroid = this.calculateCentroid(points)
-
-    // 计算从重心到各边的最小距离
-    let minDistanceToEdge = Infinity
-
-    for (let i = 0; i < points.length; i++) {
-      const p1 = points[i]
-      const p2 = points[(i + 1) % points.length]
-
-      // 计算点到线段的距离
-      const distance = this.pointToLineDistance(centroid, p1, p2)
-      minDistanceToEdge = Math.min(minDistanceToEdge, distance)
-    }
-
-    // 考虑描边宽度，实际可用的内偏移空间要减去描边的一半
-    const availableSpace = minDistanceToEdge - strokeWidth / 2
-
-    // 保留一定安全边距，防止完全消失
-    const safeLimit = Math.max(5, availableSpace * 0.9)
-
-    return safeLimit
-  }
-
-  /**
-   * 计算路径总长度
-   */
-  private static calculatePathLength(points: Point[]): number {
-    let length = 0
-    for (let i = 0; i < points.length - 1; i++) {
-      length += this.distance(points[i], points[i + 1])
-    }
-    return length
-  }
-
-  /**
-   * 计算多边形重心
-   */
-  private static calculateCentroid(points: Point[]): Point {
-    let x = 0,
-      y = 0
-    for (const point of points) {
-      x += point.x
-      y += point.y
-    }
-    return {
-      x: x / points.length,
-      y: y / points.length,
-    }
-  }
-
-  /**
-   * 计算点到线段的距离
-   */
-  private static pointToLineDistance(point: Point, lineStart: Point, lineEnd: Point): number {
-    const dx = lineEnd.x - lineStart.x
-    const dy = lineEnd.y - lineStart.y
-    const length = Math.sqrt(dx * dx + dy * dy)
-
-    if (length === 0) {
-      // 线段退化为点
-      return this.distance(point, lineStart)
-    }
-
-    // 计算点到直线的垂直距离
-    const t = Math.max(
-      0,
-      Math.min(1, ((point.x - lineStart.x) * dx + (point.y - lineStart.y) * dy) / (length * length))
-    )
-    const projection = {
-      x: lineStart.x + t * dx,
-      y: lineStart.y + t * dy,
-    }
-
-    return this.distance(point, projection)
-  }
-
-  /**
-   * 为开放路径生成偏移轮廓 - 改进版本，添加递归保护
-   * 对于直线等开放路径，生成胶囊形状（圆角端点+平行线段）
-   * 支持正负偏移（外扩和内缩）
-   */
-  private static generateOpenPathOutline(
-    points: Point[],
-    offset: number,
-    recursionDepth: number = 0
-  ): Point[] {
-    console.log(
-      `🔧 开放路径偏移: ${points.length}个点, offset=${offset}, 递归深度=${recursionDepth}`
-    )
-
-    if (points.length < 2) return points
-
-    // 如果偏移为0，返回原始路径
-    if (offset === 0) {
-      return points
-    }
-
-    const radius = Math.abs(offset)
-
-    // 对于简单直线（两点），生成改进的胶囊形状
-    if (points.length === 2) {
-      return this.generateImprovedCapsuleShape(points[0], points[1], radius, offset > 0)
-    }
-
-    // 对于多段线，生成连续的偏移轮廓（不再递归调用）
-    return this.generateImprovedMultiSegmentOutline(points, radius, offset > 0)
-  }
-
-  /**
-   * 生成改进的胶囊形状 - 简化但准确的版本
-   * 支持外扩和内缩
-   */
-  private static generateImprovedCapsuleShape(
-    start: Point,
-    end: Point,
-    radius: number,
-    isOutward: boolean
-  ): Point[] {
-    if (start.x === end.x && start.y === end.y) {
-      // 退化为圆形
-      return this.generateCirclePoints(start, radius, 16)
-    }
-
-    console.log(
-      `🔧 生成胶囊形状: 起点(${start.x},${start.y}), 终点(${end.x},${end.y}), 半径=${radius}, 外扩=${isOutward}`
-    )
-
-    // 计算线段方向
-    const dx = end.x - start.x
-    const dy = end.y - start.y
-    const length = Math.sqrt(dx * dx + dy * dy)
-
-    // 单位方向向量
-    const unitX = dx / length
-    const unitY = dy / length
-
-    // 法向量（垂直方向）
-    const normalX = -unitY * radius
-    const normalY = unitX * radius
-
-    const resultPoints: Point[] = []
-
-    // 如果是内缩且半径过大，返回简化的线段
-    if (!isOutward && radius > length / 4) {
-      // 内缩过多时，生成细化的线段
-      const shrinkFactor = 0.3
-      resultPoints.push(
-        { x: start.x + unitX * radius * shrinkFactor, y: start.y + unitY * radius * shrinkFactor },
-        { x: end.x - unitX * radius * shrinkFactor, y: end.y - unitY * radius * shrinkFactor }
-      )
-      console.log(`🔧 内缩线段生成: 2个点`)
-      return resultPoints
-    }
-
-    // 生成标准胶囊形状：更简单的方法
-    const segments = 8 // 半圆分段数
-
-    // 计算平行线的四个端点
-    const leftStart = { x: start.x + normalX, y: start.y + normalY }
-    const leftEnd = { x: end.x + normalX, y: end.y + normalY }
-    const rightEnd = { x: end.x - normalX, y: end.y - normalY }
-    const rightStart = { x: start.x - normalX, y: start.y - normalY }
-
-    // 从右下角开始，逆时针构建轮廓
-    resultPoints.push(rightStart)
-
-    // 1. 起点处的半圆 (从rightStart到leftStart，经过起点后方)
-    const startAngle = Math.atan2(-normalY, -normalX) // 指向右侧的角度
-    for (let i = 1; i < segments; i++) {
-      // 跳过起点和终点避免重复
-      const angle = startAngle + (i * Math.PI) / segments
-      const px = start.x + radius * Math.cos(angle)
-      const py = start.y + radius * Math.sin(angle)
-      resultPoints.push({ x: px, y: py })
-    }
-
-    // 2. 左侧平行线
-    resultPoints.push(leftStart)
-    resultPoints.push(leftEnd)
-
-    // 3. 终点处的半圆 (从leftEnd到rightEnd，经过终点前方)
-    const endAngle = Math.atan2(normalY, normalX) // 指向左侧的角度
-    for (let i = 1; i < segments; i++) {
-      // 跳过起点和终点避免重复
-      const angle = endAngle + (i * Math.PI) / segments
-      const px = end.x + radius * Math.cos(angle)
-      const py = end.y + radius * Math.sin(angle)
-      resultPoints.push({ x: px, y: py })
-    }
-
-    // 4. 右侧平行线 (回到起点)
-    resultPoints.push(rightEnd)
-
-    console.log(`🔧 胶囊形状生成完成: ${resultPoints.length}个点`)
-    return resultPoints
-  }
-
-  /**
-   * 生成改进的多段线偏移轮廓 - 修复递归问题
-   */
-  private static generateImprovedMultiSegmentOutline(
-    points: Point[],
-    radius: number,
-    isOutward: boolean
-  ): Point[] {
-    console.log(`🔧 多段线偏移: ${points.length}个点, 半径=${radius}, 外扩=${isOutward}`)
-
-    if (points.length < 2) {
-      console.warn('🚫 多段线点数不足')
-      return points
-    }
-
-    // 对于简单直线（两点），使用胶囊算法
-    if (points.length === 2) {
-      console.log(`🔧 简单直线，使用胶囊算法`)
-      return this.generateImprovedCapsuleShape(points[0], points[1], radius, isOutward)
-    }
-
-    // 对于复杂多段线，使用简化的端点处理
-    console.log(`🔧 复杂多段线，使用简化端点处理`)
-
-    try {
-      const offset = isOutward ? radius : -radius
-      const offsetPoints: Point[] = []
-
-      // 为每个点计算偏移位置
-      for (let i = 0; i < points.length; i++) {
-        // 对于端点使用特殊处理
-        if (i === 0) {
-          // 起点：只考虑与下一个点的关系
-          if (i + 1 < points.length) {
-            const normal = this.getNormal(points[i], points[i + 1], offset)
-            offsetPoints.push({
-              x: points[i].x + normal.x,
-              y: points[i].y + normal.y,
-            })
-          } else {
-            offsetPoints.push(points[i])
-          }
-        } else if (i === points.length - 1) {
-          // 终点：只考虑与前一个点的关系
-          const normal = this.getNormal(points[i - 1], points[i], offset)
-          offsetPoints.push({
-            x: points[i].x + normal.x,
-            y: points[i].y + normal.y,
-          })
-        } else {
-          // 中间点：考虑前后两个点
-          const prev = points[i - 1]
-          const current = points[i]
-          const next = points[i + 1]
-
-          const normal1 = this.getNormal(prev, current, offset)
-          const normal2 = this.getNormal(current, next, offset)
-          const offsetPoint = this.calculateCornerOffset(current, normal1, normal2, offset)
-          offsetPoints.push(offsetPoint)
-        }
-      }
-
-      console.log(`🔧 多段线偏移完成: ${offsetPoints.length}个点`)
-      return offsetPoints
-    } catch (error) {
-      console.error('🚫 多段线偏移出错:', error)
-      return points // 出错时返回原始点
-    }
-  }
-
-  /**
-   * 生成标准胶囊形状（两点之间）- 原有方法保留作为备用
-   * 与generateMultiSegmentCapsule保持一致，生成两条平行线段并用直线连接端点
-   */
-  private static generateCapsuleShape(start: Point, end: Point, radius: number): Point[] {
-    if (start.x === end.x && start.y === end.y) {
-      // 退化为圆形
-      return this.generateCirclePoints(start, radius, 16)
-    }
-
-    // 计算线段方向
-    const dx = end.x - start.x
-    const dy = end.y - start.y
-    const length = Math.sqrt(dx * dx + dy * dy)
-
-    // 单位方向向量
-    const unitX = dx / length
-    const unitY = dy / length
-
-    // 法向量（垂直方向）
-    const normalX = -unitY * radius
-    const normalY = unitX * radius
-
-    // 计算平行线段的基础起点和终点
-    const leftStartBase = { x: start.x + normalX, y: start.y + normalY }
-    const leftEndBase = { x: end.x + normalX, y: end.y + normalY }
-    const rightStartBase = { x: start.x - normalX, y: start.y - normalY }
-    const rightEndBase = { x: end.x - normalX, y: end.y - normalY }
-
-    // 根据offset值扩展平行线段的长度
-    // 起点向后延伸offset距离，终点向前延伸offset距离
-    const extendedLeftStart = {
-      x: leftStartBase.x - unitX * radius,
-      y: leftStartBase.y - unitY * radius,
-    }
-    const extendedLeftEnd = {
-      x: leftEndBase.x + unitX * radius,
-      y: leftEndBase.y + unitY * radius,
-    }
-    const extendedRightStart = {
-      x: rightStartBase.x - unitX * radius,
-      y: rightStartBase.y - unitY * radius,
-    }
-    const extendedRightEnd = {
-      x: rightEndBase.x + unitX * radius,
-      y: rightEndBase.y + unitY * radius,
-    }
-
-    // 构建封闭图形：左侧线段 + 连接线 + 右侧线段（逆序）+ 连接线
-    const resultPoints: Point[] = []
-
-    // 1. 添加左侧平行线段：起点 -> 终点
-    resultPoints.push(extendedLeftStart)
-    resultPoints.push(extendedLeftEnd)
-
-    // 2. 连接左侧终点到右侧终点
-    resultPoints.push(extendedRightEnd)
-
-    // 3. 添加右侧平行线段：终点 -> 起点（逆序）
-    resultPoints.push(extendedRightStart)
-
-    // 4. 连接右侧起点到左侧起点（闭合）
-    resultPoints.push(extendedLeftStart)
-
-    return resultPoints
-  }
-
-  /**
-   * 生成圆形点
-   */
-  private static generateCirclePoints(center: Point, radius: number, segments: number): Point[] {
-    const points: Point[] = []
-
-    for (let i = 0; i <= segments; i++) {
-      const angle = (i / segments) * 2 * Math.PI
-      const x = center.x + radius * Math.cos(angle)
-      const y = center.y + radius * Math.sin(angle)
-      points.push({ x, y })
-    }
-
-    return points
-  }
-
-  /**
-   * 生成多段线的胶囊形轮廓
-   * 改为生成两条与原线段平行的线段，距离为offset，平行线在两端超出原始端点offset值的距离后再进行闭合
-   */
-  private static generateMultiSegmentCapsule(points: Point[], radius: number): Point[] {
-    if (points.length < 2) return points
-
-    const leftParallelPoints: Point[] = []
-    const rightParallelPoints: Point[] = []
-
-    // 为每个线段生成平行线段的点
-    for (let i = 0; i < points.length - 1; i++) {
-      const start = points[i]
-      const end = points[i + 1]
-
-      // 计算线段方向
-      const dx = end.x - start.x
-      const dy = end.y - start.y
-      const length = Math.sqrt(dx * dx + dy * dy)
-
-      if (length === 0) continue // 跳过长度为0的线段
-
-      // 单位方向向量
-      const unitX = dx / length
-      const unitY = dy / length
-
-      // 法向量（垂直方向）
-      const normalX = -unitY * radius
-      const normalY = unitX * radius
-
-      // 计算平行线段的基础起点和终点
-      const leftStartBase = { x: start.x + normalX, y: start.y + normalY }
-      const leftEndBase = { x: end.x + normalX, y: end.y + normalY }
-      const rightStartBase = { x: start.x - normalX, y: start.y - normalY }
-      const rightEndBase = { x: end.x - normalX, y: end.y - normalY }
-
-      // 根据offset值扩展平行线段的长度
-      // 起点向后延伸offset距离，终点向前延伸offset距离
-      const extendedLeftStart = {
-        x: leftStartBase.x - unitX * radius,
-        y: leftStartBase.y - unitY * radius,
-      }
-      const extendedLeftEnd = {
-        x: leftEndBase.x + unitX * radius,
-        y: leftEndBase.y + unitY * radius,
-      }
-      const extendedRightStart = {
-        x: rightStartBase.x - unitX * radius,
-        y: rightStartBase.y - unitY * radius,
-      }
-      const extendedRightEnd = {
-        x: rightEndBase.x + unitX * radius,
-        y: rightEndBase.y + unitY * radius,
-      }
-
-      // 第一个线段：添加扩展后的起点
-      if (i === 0) {
-        leftParallelPoints.push(extendedLeftStart)
-        rightParallelPoints.push(extendedRightStart)
-      }
-
-      // 添加扩展后的终点
-      leftParallelPoints.push(extendedLeftEnd)
-      rightParallelPoints.push(extendedRightEnd)
-    }
-
-    // 构建封闭图形：左侧线段 + 连接线 + 右侧线段（逆序）+ 连接线
-    const resultPoints: Point[] = []
-
-    // 1. 添加左侧平行线段的所有点
-    resultPoints.push(...leftParallelPoints)
-
-    // 2. 连接左侧终点到右侧终点
-    if (rightParallelPoints.length > 0) {
-      resultPoints.push(rightParallelPoints[rightParallelPoints.length - 1])
-    }
-
-    // 3. 添加右侧平行线段的所有点（逆序，不包括终点，因为已经添加过）
-    for (let i = rightParallelPoints.length - 2; i >= 0; i--) {
-      resultPoints.push(rightParallelPoints[i])
-    }
-
-    // 4. 连接右侧起点到左侧起点（闭合）
-    if (leftParallelPoints.length > 0) {
-      resultPoints.push(leftParallelPoints[0])
-    }
-
-    return resultPoints
-  }
-
-  /**
-   * 判断路径数据是否为圆形
-   * @param pathData SVG路径数据
-   * @returns 是否为圆形
-   */
-  /**
-   * 判断路径数据是否为圆形
-   */
-  static isCirclePath(pathData: string): boolean {
-    if (!pathData || typeof pathData !== 'string') {
-      return false
-    }
-
-    try {
-      const normalizedPath = pathData
-        .replace(/[MLHVCSQTAZmlhvcsqtaz]/g, ' $& ')
-        .replace(/,/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim()
-
-      const tokens = normalizedPath.split(' ')
-      let hasArcCommand = false
-      let arcStartPoint: Point | null = null
-      let arcEndPoint: Point | null = null
-      let rx = 0
-      let ry = 0
-
-      let currentX = 0
-      let currentY = 0
-      let i = 0
-
-      while (i < tokens.length) {
-        const command = tokens[i]
-
-        switch (command.toUpperCase()) {
-          case 'M': {
-            const x = parseFloat(tokens[i + 1]) || 0
-            const y = parseFloat(tokens[i + 2]) || 0
-
-            if (command === 'M') {
+          if (command === 'Q') {
               currentX = x
               currentY = y
             } else {
@@ -1303,65 +1137,510 @@ export class PathOffsetUtils {
               currentY += y
             }
 
-            if (!arcStartPoint) {
-              arcStartPoint = { x: currentX, y: currentY }
-            }
-            i += 3
+          points.push({ x: currentX, y: currentY })
+          i += 5
             break
           }
 
-          case 'A': {
-            hasArcCommand = true
-            rx = parseFloat(tokens[i + 1]) || 0
-            ry = parseFloat(tokens[i + 2]) || 0
-            const x = parseFloat(tokens[i + 6]) || 0
-            const y = parseFloat(tokens[i + 7]) || 0
-
-            const endX = command === 'A' ? x : currentX + x
-            const endY = command === 'A' ? y : currentY + y
-
-            arcEndPoint = { x: endX, y: endY }
-
-            // 检查是否为圆形：rx约等于ry（圆形半径相等）
-            const isCircular = Math.abs(rx - ry) < 0.1
-
-            if (isCircular && arcStartPoint && arcEndPoint) {
-              // 检查起点和终点是否很接近（完整圆形的特征）
-              const dx = arcEndPoint.x - arcStartPoint.x
-              const dy = arcEndPoint.y - arcStartPoint.y
-              const distance = Math.sqrt(dx * dx + dy * dy)
-
-              if (distance < 0.1) {
-                return true
-              }
-            }
-
-            currentX = endX
-            currentY = endY
-            i += 8
+        case 'Z':
+        case 'z':
+          // 对于闭合路径，通常不需要重复添加起始点，因为算法会自动处理循环
+          // 但是要记录这是一个闭合路径
+          console.log(`🔍 路径闭合: Z命令，当前点(${currentX.toFixed(2)}, ${currentY.toFixed(2)})，起始点(${startX.toFixed(2)}, ${startY.toFixed(2)})`)
+          i += 1
             break
-          }
 
           default:
-            // 跳过其他命令
-            if (command.toUpperCase() === 'L') {
-              i += 3
-            } else if (command.toUpperCase() === 'H' || command.toUpperCase() === 'V') {
-              i += 2
-            } else if (command.toUpperCase() === 'C') {
-              i += 7
-            } else if (command.toUpperCase() === 'Q') {
-              i += 5
-            } else {
-              i += 1
-            }
+          i += 1
             break
         }
       }
 
-      return false
-    } catch {
-      return false
+    console.log(`🔍 路径解析完成: 从 "${pathData}" 解析出 ${points.length} 个顶点`)
+    points.forEach((p, i) => {
+      console.log(`🔍 顶点 ${i}: (${p.x.toFixed(2)}, ${p.y.toFixed(2)})`)
+    })
+
+    return points
+  }
+
+  /**
+   * 使用Clipper2执行路径偏移
+   */
+  private static async executeClipper2Offset(points: Point[], offset: number): Promise<string> {
+    try {
+      // 动态导入Clipper2偏移模块
+      const { executePathOffset, JoinType, EndType } = await import('./clipper-offset-loader')
+      
+      // 转换点数据为Clipper2格式
+      const scale = 10000 // 使用更高的精度
+      const clipperPath = {
+        paths: [{
+          points: points.map(p => ({
+            x: Math.round(p.x * scale),
+            y: Math.round(p.y * scale)
+          }))
+        }]
+      }
+      
+      console.log(`🔧 Clipper2偏移输入: ${points.length}个点, offset=${offset}, scale=${scale}`)
+      
+      // 执行Clipper2偏移，使用极小的弧形容差保留所有几何细节
+      const resultJson = await executePathOffset(
+        JSON.stringify(clipperPath),
+        Math.round(offset * scale), // 偏移值也需要缩放
+        JoinType.Round,  // 圆角连接
+        EndType.Polygon, // 多边形端点
+        2.0,            // 斜接限制
+        0.01            // 极小弧形容差，保留最多细节
+      )
+      
+      console.log(`🔧 Clipper2偏移完成`)
+      
+      // 解析结果并统计点数变化
+      const result = JSON.parse(resultJson)
+      const outputPoints = result.paths && result.paths[0] && result.paths[0].points ? result.paths[0].points.length : 0
+      console.log(`📊 点数变化: 输入${points.length}个点 -> Clipper2输出${outputPoints}个点 (保留率: ${((outputPoints/points.length)*100).toFixed(1)}%)`)
+      if (!result.paths || result.paths.length === 0) {
+        throw new Error('Clipper2偏移返回空结果')
+      }
+      
+      // 转换回SVG路径格式，并进行曲线平滑处理
+      let pathData = ''
+      result.paths.forEach((path: any, pathIndex: number) => {
+        if (path.points && path.points.length > 0) {
+          // 反缩放点
+          const scaledPoints = path.points.map((point: any) => ({
+            x: point.x / scale,
+            y: point.y / scale
+          }))
+          
+          // 使用曲线拟合生成平滑路径
+          const smoothPath = this.generateSmoothPath(scaledPoints)
+          pathData += smoothPath
+          
+          // 多路径之间添加空格
+          if (pathIndex < result.paths.length - 1) {
+            pathData += ' '
+          }
+        }
+      })
+      
+      return pathData
+    } catch (error) {
+      console.error('❌ Clipper2偏移执行失败:', error)
+      throw error
     }
   }
+
+  /**
+   * 生成平滑的SVG路径 - 将密集的线段点拟合为贝塞尔曲线
+   */
+  private static generateSmoothPath(points: Point[]): string {
+    if (points.length < 3) {
+      // 点数太少，直接用直线连接
+      return this.pointsToPath(points)
+    }
+
+    console.log(`🔧 路径平滑: 保持原始细节，直接拟合${points.length}个点`)
+
+    // 不进行路径简化，直接使用所有原始点进行平滑拟合
+    // 这样可以保持心形的原始形状特征
+    return this.createDetailPreservingBezierPath(points)
+  }
+
+  /**
+   * 道格拉斯-普克算法简化路径
+   */
+  /* private static simplifyPath(points: Point[], tolerance: number): Point[] {
+    if (points.length <= 2) return points
+
+    // 找到距离起点和终点连线最远的点
+    const first = points[0]
+    const last = points[points.length - 1]
+    let maxDistance = 0
+    let maxIndex = 0
+
+    for (let i = 1; i < points.length - 1; i++) {
+      const distance = this.pointToLineDistance(points[i], first, last)
+      if (distance > maxDistance) {
+        maxDistance = distance
+        maxIndex = i
+      }
+    }
+
+    // 如果最大距离超过容差，递归简化
+    if (maxDistance > tolerance) {
+      const firstHalf = this.simplifyPath(points.slice(0, maxIndex + 1), tolerance)
+      const secondHalf = this.simplifyPath(points.slice(maxIndex), tolerance)
+      
+      // 合并结果，避免重复中间点
+      return firstHalf.slice(0, -1).concat(secondHalf)
+    } else {
+      // 距离在容差内，只保留起点和终点
+      return [first, last]
+    }
+  } */
+
+  /**
+   * 计算点到直线的距离
+   */
+  /* private static pointToLineDistance(point: Point, lineStart: Point, lineEnd: Point): number {
+    const dx = lineEnd.x - lineStart.x
+    const dy = lineEnd.y - lineStart.y
+    
+    if (dx === 0 && dy === 0) {
+      // 线段退化为点
+      return Math.hypot(point.x - lineStart.x, point.y - lineStart.y)
+    }
+    
+    const t = ((point.x - lineStart.x) * dx + (point.y - lineStart.y) * dy) / (dx * dx + dy * dy)
+    const clampedT = Math.max(0, Math.min(1, t))
+    
+    const closestX = lineStart.x + clampedT * dx
+    const closestY = lineStart.y + clampedT * dy
+    
+    return Math.hypot(point.x - closestX, point.y - closestY)
+  } */
+
+  /**
+   * 保持细节的贝塞尔曲线拟合 - 使用所有原始点生成最平滑的曲线
+   */
+  private static createDetailPreservingBezierPath(points: Point[]): string {
+    if (points.length < 3) return this.pointsToPath(points)
+    
+    // 完全不进行采样，保留所有原始点以确保不丢失任何几何特征
+    // 特别是心形底部尖顶这样的关键特征点
+    console.log(`🔧 完全保持细节: 直接使用所有${points.length}个原始点`)
+    
+    return this.createSuperSmoothBezierPath(points)
+  }
+
+  /**
+   * 自适应采样 - 保持重要特征点的同时适度减少密度
+   */
+  /* private static adaptiveSample(points: Point[], step: number): Point[] {
+    if (points.length <= step * 2) return points
+    
+    const sampledPoints = [points[0]] // 起点
+    
+    // 均匀采样，保持形状特征
+    for (let i = step; i < points.length - step; i += step) {
+      sampledPoints.push(points[i])
+    }
+    
+    // 确保包含终点
+    if (sampledPoints[sampledPoints.length - 1] !== points[points.length - 1]) {
+      sampledPoints.push(points[points.length - 1])
+    }
+    
+    return sampledPoints
+  } */
+
+  /**
+   * 超平滑贝塞尔路径生成 - 专门为心形等有尖锐特征的形状优化
+   */
+  private static createSuperSmoothBezierPath(points: Point[]): string {
+    if (points.length < 2) return ''
+    if (points.length === 2) return `M${points[0].x.toFixed(2)},${points[0].y.toFixed(2)}L${points[1].x.toFixed(2)},${points[1].y.toFixed(2)}Z`
+
+    let path = `M${points[0].x.toFixed(2)},${points[0].y.toFixed(2)}`
+    
+    // 检查是否为闭合路径
+    const isClosedPath = Math.hypot(points[0].x - points[points.length - 1].x, points[0].y - points[points.length - 1].y) < 3.0
+    let workingPoints = [...points]
+    
+    if (isClosedPath && workingPoints.length > 3) {
+      // 移除最后的重复点
+      workingPoints = workingPoints.slice(0, -1)
+      
+      // 为闭合路径添加少量扩展点以确保平滑连接
+      const extension = Math.min(2, Math.floor(workingPoints.length / 8))
+      workingPoints = [
+        ...workingPoints.slice(-extension),
+        ...workingPoints,
+        ...workingPoints.slice(0, extension)
+      ]
+      
+      // 自适应张力：根据局部曲率调整平滑度
+      for (let i = extension; i < workingPoints.length - extension; i++) {
+        if (i === extension) continue // 跳过起点
+        
+        const p0 = workingPoints[i - 1]
+        const p1 = workingPoints[i]
+        const p2 = workingPoints[i + 1]
+        const p3 = i + 2 < workingPoints.length ? workingPoints[i + 2] : workingPoints[i + 1]
+        
+        // 计算局部曲率，判断是否为尖锐特征（如心形底部）
+        const curvature = this.calculateLocalCurvature(p0, p1, p2)
+        
+        // 自适应张力：尖锐区域用更低张力保持特征，平滑区域用适中张力
+        let tension = curvature > 0.1 ? 0.08 : 0.18 // 尖锐处更低张力
+        
+        // 使用改进的控制点计算，更好地保持几何特征
+        const cp1x = p1.x + (p2.x - p0.x) * tension / 3
+        const cp1y = p1.y + (p2.y - p0.y) * tension / 3
+        const cp2x = p2.x - (p3.x - p1.x) * tension / 3  
+        const cp2y = p2.y - (p3.y - p1.y) * tension / 3
+        
+        path += `C${cp1x.toFixed(2)},${cp1y.toFixed(2)} ${cp2x.toFixed(2)},${cp2y.toFixed(2)} ${p2.x.toFixed(2)},${p2.y.toFixed(2)}`
+      }
+    } else {
+      // 开放路径的处理
+      for (let i = 1; i < workingPoints.length; i++) {
+        const p0 = i > 0 ? workingPoints[i - 1] : workingPoints[i]
+        const p1 = workingPoints[i]
+        const p2 = i < workingPoints.length - 1 ? workingPoints[i + 1] : workingPoints[i]
+        const prev = i > 1 ? workingPoints[i - 2] : p0
+        
+        // 计算自适应张力
+        const curvature = this.calculateLocalCurvature(prev, p0, p1)
+        const tension = curvature > 0.1 ? 0.08 : 0.18
+        
+        if (i === 1) {
+          // 第一段使用二次贝塞尔
+          const cpx = p0.x + (p1.x - prev.x) * tension
+          const cpy = p0.y + (p1.y - prev.y) * tension
+          path += `Q${cpx.toFixed(2)},${cpy.toFixed(2)} ${p1.x.toFixed(2)},${p1.y.toFixed(2)}`
+        } else {
+          // 中间段使用三次贝塞尔
+          const cp1x = p0.x + (p1.x - prev.x) * tension / 3
+          const cp1y = p0.y + (p1.y - prev.y) * tension / 3
+          const cp2x = p1.x - (p2.x - p0.x) * tension / 3
+          const cp2y = p1.y - (p2.y - p0.y) * tension / 3
+          
+          path += `C${cp1x.toFixed(2)},${cp1y.toFixed(2)} ${cp2x.toFixed(2)},${cp2y.toFixed(2)} ${p1.x.toFixed(2)},${p1.y.toFixed(2)}`
+        }
+      }
+    }
+    
+    path += 'Z'
+    return path
+  }
+
+  /**
+   * 计算局部曲率（简化版）- 用于自适应张力计算
+   */
+  private static calculateLocalCurvature(p1: Point, p2: Point, p3: Point): number {
+    // 使用向量角度变化来近似曲率
+    const v1 = { x: p2.x - p1.x, y: p2.y - p1.y }
+    const v2 = { x: p3.x - p2.x, y: p3.y - p2.y }
+    
+    const len1 = Math.hypot(v1.x, v1.y)
+    const len2 = Math.hypot(v2.x, v2.y)
+    
+    if (len1 === 0 || len2 === 0) return 0
+    
+    // 计算标准化向量的点积
+    const dotProduct = (v1.x * v2.x + v1.y * v2.y) / (len1 * len2)
+    const clampedDot = Math.max(-1, Math.min(1, dotProduct))
+    
+    // 角度变化越大，曲率越大
+    return Math.abs(Math.acos(clampedDot))
+  }
+
+  /**
+   * 高精度贝塞尔曲线拟合 - 直接从密集点生成平滑曲线
+   */
+  /* private static createHighPrecisionBezierPath(points: Point[]): string {
+    if (points.length < 3) return this.pointsToPath(points)
+    
+    // 使用更智能的采样策略，保留曲线的关键特征点
+    const keyPoints = this.extractKeyPoints(points)
+    console.log(`🔧 高精度拟合: ${points.length}个点 -> ${keyPoints.length}个特征点`)
+    
+    return this.createSmoothBezierFromKeyPoints(keyPoints)
+  } */
+
+  /**
+   * 提取曲线的关键特征点（曲率变化大的点）
+   */
+  /* private static extractKeyPoints(points: Point[]): Point[] {
+    if (points.length <= 6) return points
+    
+    const keyPoints = [points[0]] // 起点
+    
+    // 计算每个点的曲率，保留曲率变化较大的点
+    for (let i = 2; i < points.length - 2; i++) {
+      const curvature = this.calculateCurvature(
+        points[i - 2], points[i - 1], points[i], points[i + 1], points[i + 2]
+      )
+      
+      // 如果曲率变化较大，或者距离上个关键点较远，则保留
+      const distanceFromLast = Math.hypot(
+        points[i].x - keyPoints[keyPoints.length - 1].x,
+        points[i].y - keyPoints[keyPoints.length - 1].y
+      )
+      
+      if (curvature > 0.01 || distanceFromLast > 5) {
+        keyPoints.push(points[i])
+      }
+    }
+    
+    keyPoints.push(points[points.length - 1]) // 终点
+    return keyPoints
+  } */
+
+  /**
+   * 计算点的曲率（使用5点法）
+   */
+  /* private static calculateCurvature(p1: Point, p2: Point, p3: Point, p4: Point, p5: Point): number {
+    // 简化的曲率计算：使用相邻向量的夹角变化
+    const v1 = { x: p2.x - p1.x, y: p2.y - p1.y }
+    const v2 = { x: p3.x - p2.x, y: p3.y - p2.y }
+    const v3 = { x: p4.x - p3.x, y: p4.y - p3.y }
+    const v4 = { x: p5.x - p4.x, y: p5.y - p4.y }
+    
+    const angle1 = Math.atan2(v1.y, v1.x)
+    const angle2 = Math.atan2(v2.y, v2.x)
+    const angle3 = Math.atan2(v3.y, v3.x)
+    const angle4 = Math.atan2(v4.y, v4.x)
+    
+    // 计算角度变化
+    const deltaAngle1 = Math.abs(this.angleDiff(angle1, angle2))
+    const deltaAngle2 = Math.abs(this.angleDiff(angle2, angle3))
+    const deltaAngle3 = Math.abs(this.angleDiff(angle3, angle4))
+    
+    return (deltaAngle1 + deltaAngle2 + deltaAngle3) / 3
+  } */
+
+  /**
+   * 计算两个角度之间的最小差值
+   */
+  /* private static angleDiff(a1: number, a2: number): number {
+    let diff = a2 - a1
+    while (diff > Math.PI) diff -= 2 * Math.PI
+    while (diff < -Math.PI) diff += 2 * Math.PI
+    return diff
+  } */
+
+  /**
+   * 从关键点创建平滑的贝塞尔曲线
+   */
+  /* private static createSmoothBezierFromKeyPoints(points: Point[]): string {
+    if (points.length < 2) return ''
+    if (points.length === 2) return `M${points[0].x.toFixed(2)},${points[0].y.toFixed(2)}L${points[1].x.toFixed(2)},${points[1].y.toFixed(2)}Z`
+
+    let path = `M${points[0].x.toFixed(2)},${points[0].y.toFixed(2)}`
+    
+    // 检查是否为闭合路径
+    const isClosedPath = Math.hypot(points[0].x - points[points.length - 1].x, points[0].y - points[points.length - 1].y) < 2.0
+    let workingPoints = [...points]
+    
+    if (isClosedPath && workingPoints.length > 3) {
+      // 移除最后的重复点
+      workingPoints = workingPoints.slice(0, -1)
+      
+      // 为闭合路径添加虚拟点以确保平滑连接
+      workingPoints = [
+        workingPoints[workingPoints.length - 2], // 前置倒数第二个点
+        workingPoints[workingPoints.length - 1], // 前置最后一个点
+        ...workingPoints,
+        workingPoints[0], // 后置第一个点
+        workingPoints[1], // 后置第二个点
+        workingPoints[2]  // 后置第三个点
+      ]
+      
+      // 调整起始点索引
+      for (let i = 2; i < workingPoints.length - 3; i++) {
+        const p0 = workingPoints[i - 1]
+        const p1 = workingPoints[i]
+        const p2 = workingPoints[i + 1]
+        const p3 = workingPoints[i + 2]
+        
+        // 使用更平滑的控制点计算
+        const tension = 0.3 // 减小张力，增加平滑度
+        
+        const cp1x = p1.x + (p2.x - p0.x) * tension / 3
+        const cp1y = p1.y + (p2.y - p0.y) * tension / 3
+        const cp2x = p2.x - (p3.x - p1.x) * tension / 3
+        const cp2y = p2.y - (p3.y - p1.y) * tension / 3
+        
+        // 只处理原始关键点范围内的曲线
+        if (i >= 2 && i < workingPoints.length - 3) {
+          path += `C${cp1x.toFixed(2)},${cp1y.toFixed(2)} ${cp2x.toFixed(2)},${cp2y.toFixed(2)} ${p2.x.toFixed(2)},${p2.y.toFixed(2)}`
+        }
+      }
+    } else {
+      // 开放路径处理
+      for (let i = 1; i < workingPoints.length; i++) {
+        const p0 = i > 0 ? workingPoints[i - 1] : workingPoints[i]
+        const p1 = workingPoints[i]
+        const p2 = i < workingPoints.length - 1 ? workingPoints[i + 1] : workingPoints[i]
+        
+        if (i === 1) {
+          // 第一段，使用二次贝塞尔或直线
+          if (workingPoints.length > 2) {
+            const cpx = (p0.x + p1.x) / 2
+            const cpy = (p0.y + p1.y) / 2
+            path += `Q${cpx.toFixed(2)},${cpy.toFixed(2)} ${p1.x.toFixed(2)},${p1.y.toFixed(2)}`
+          } else {
+            path += `L${p1.x.toFixed(2)},${p1.y.toFixed(2)}`
+          }
+        } else {
+          // 中间段，使用平滑的三次贝塞尔
+          const prevP = workingPoints[i - 2]
+          const tension = 0.3
+          
+          const cp1x = p0.x + (p1.x - prevP.x) * tension / 3
+          const cp1y = p0.y + (p1.y - prevP.y) * tension / 3
+          const cp2x = p1.x - (p2.x - p0.x) * tension / 3
+          const cp2y = p1.y - (p2.y - p0.y) * tension / 3
+          
+          path += `C${cp1x.toFixed(2)},${cp1y.toFixed(2)} ${cp2x.toFixed(2)},${cp2y.toFixed(2)} ${p1.x.toFixed(2)},${p1.y.toFixed(2)}`
+        }
+      }
+    }
+    
+    path += 'Z'
+    return path
+  } */
+
+  /**
+   * 使用优化的Catmull-Rom样条创建平滑路径
+   */
+  /* private static createCatmullRomPath(points: Point[]): string {
+    if (points.length < 2) return ''
+    if (points.length === 2) return `M${points[0].x.toFixed(2)},${points[0].y.toFixed(2)}L${points[1].x.toFixed(2)},${points[1].y.toFixed(2)}Z`
+
+    let path = `M${points[0].x.toFixed(2)},${points[0].y.toFixed(2)}`
+    
+    // 对于闭合路径，我们需要特殊处理
+    const isClosedPath = Math.hypot(points[0].x - points[points.length - 1].x, points[0].y - points[points.length - 1].y) < 1.0
+    let workingPoints = [...points]
+    
+    if (isClosedPath) {
+      // 移除最后的重复点
+      workingPoints = workingPoints.slice(0, -1)
+      // 为了计算平滑曲线，在数组前后添加虚拟点
+      workingPoints = [
+        workingPoints[workingPoints.length - 1], // 前置最后一个点
+        ...workingPoints,
+        workingPoints[0], // 后置第一个点
+        workingPoints[1] // 后置第二个点
+      ]
+    }
+
+    // 生成平滑的贝塞尔曲线段
+    for (let i = 1; i < workingPoints.length - 2; i++) {
+      const p0 = workingPoints[i - 1]
+      const p1 = workingPoints[i]
+      const p2 = workingPoints[i + 1]
+      const p3 = workingPoints[i + 2]
+      
+      // 计算控制点（优化的Catmull-Rom到贝塞尔曲线转换）
+      const tension = 0.3 // 降低张力，增加平滑度
+      
+      const cp1x = p1.x + (p2.x - p0.x) * tension / 6
+      const cp1y = p1.y + (p2.y - p0.y) * tension / 6
+      const cp2x = p2.x - (p3.x - p1.x) * tension / 6
+      const cp2y = p2.y - (p3.y - p1.y) * tension / 6
+      
+      // 添加三次贝塞尔曲线
+      path += `C${cp1x.toFixed(2)},${cp1y.toFixed(2)} ${cp2x.toFixed(2)},${cp2y.toFixed(2)} ${p2.x.toFixed(2)},${p2.y.toFixed(2)}`
+    }
+    
+    path += 'Z'
+    return path
+  } */
 }
