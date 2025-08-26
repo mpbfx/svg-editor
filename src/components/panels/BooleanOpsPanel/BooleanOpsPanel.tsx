@@ -25,6 +25,7 @@ import { PipelineStats, EvaluationResult } from '@/store/types'
 import { isSimplificationEnabled, simplificationTolerance } from '@/store/uiState'
 import { BooleanOpType, BooleanResult } from '@/types'
 import { booleanOps } from '@/core/algorithms'
+import { performanceMonitor } from '@/utils/performance-monitor'
 
 // 与 service/booleanOps.ts 中 ExtractedShapeInfo 对齐的轻量类型声明
 type ExtractedShapeInfo = {
@@ -468,8 +469,18 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
       return this.createBooleanGroupFromOperation(operationType)
     }
 
+    // 性能监控开始
+    const operationStartTime = performance.now()
+    const memoryBefore = this.getMemoryUsage()
+
+    // 计算输入复杂度
+    const inputComplexity = this.calculateInputComplexity(selectedShapes)
+
+    console.log(`🚀 [布尔运算开始] ${operationType}, 输入复杂度: ${inputComplexity}`)
+    console.log(`💾 [内存使用] 运算前: ${this.formatMemory(memoryBefore)}`)
+
     this.state.isOperating = true
-    this.state.operationStartTime = performance.now()
+    this.state.operationStartTime = operationStartTime
     this.state.message = `正在执行${this.getOperationName(operationType)}运算... (${
       selectedShapes.length
     }个图形, ${this.booleanMode === 'realtime' ? '极速模式' : '高精度模式'})`
@@ -477,8 +488,8 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
 
     // 性能监控标记
     const uiStartTime = performance.now()
-    let workerStartTime: number = 0
-    let workerEndTime: number = 0
+    const workerStartTime: number = 0
+    const workerEndTime: number = 0
 
     try {
       let result: BooleanResult
@@ -530,6 +541,33 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
       const duration = this.state.operationStartTime ? endTime - this.state.operationStartTime : 0
       const workerTime = workerStartTime && workerEndTime ? workerEndTime - workerStartTime : 0
       const uiTime = uiStartTime && endTime ? endTime - uiStartTime : 0
+
+      // 性能监控结束
+      const memoryAfter = this.getMemoryUsage()
+      const memoryDelta = memoryAfter - memoryBefore
+      const outputComplexity = this.calculateOutputComplexity(result)
+
+      // 记录性能指标
+      performanceMonitor.recordBooleanOperation(
+        operationType,
+        duration,
+        inputComplexity,
+        outputComplexity,
+        result.cacheHit || false
+      )
+
+      console.log(`✅ [布尔运算完成] ${operationType}`)
+      console.log(`⏱️ [运算耗时] ${duration.toFixed(2)}ms`)
+      console.log(`📊 [复杂度] 输入: ${inputComplexity}, 输出: ${outputComplexity}`)
+      console.log(`💾 [内存变化] ${this.formatMemory(memoryDelta)}`)
+      console.log(`💾 [缓存] ${result.cacheHit ? '命中 ✅' : '未命中 ❌'}`)
+
+      // 性能警告
+      if (duration > 500) {
+        console.error(`🚨 [性能问题] 运算耗时 ${duration.toFixed(2)}ms 超过500ms阈值`)
+      } else if (duration > 300) {
+        console.warn(`⚠️ [性能警告] 运算耗时 ${duration.toFixed(2)}ms 超过300ms警告阈值`)
+      }
 
       this.state.lastOperationDuration = duration
       this.state.isOperating = false
@@ -1711,6 +1749,103 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
             </div>
           </div>
         )}
+
+        {/* 统一性能监控面板 */}
+        <div style="margin-bottom: 20px; padding: 12px; background: #f8fafc; border-radius: 8px; border: 1px solid #e2e8f0;">
+          <h3 style="font-size: 16px; font-weight: 600; margin-bottom: 12px; color: #374151;">
+            📊 统一性能监控
+          </h3>
+
+          <div style="display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 8px; margin-bottom: 12px;">
+            <div style="background: white; padding: 8px; border-radius: 6px; border: 1px solid #e2e8f0;">
+              <div style="font-size: 11px; color: #64748b; font-weight: 600;">状态</div>
+              <div
+                style={`font-size: 14px; font-weight: 600; ${
+                  this.state.isOperating ? 'color: #f59e0b;' : 'color: #10b981;'
+                }`}
+              >
+                {this.state.isOperating ? '🔄 运算中' : '✅ 空闲'}
+              </div>
+            </div>
+            <div style="background: white; padding: 8px; border-radius: 6px; border: 1px solid #e2e8f0;">
+              <div style="font-size: 11px; color: #64748b; font-weight: 600;">FPS</div>
+              <div
+                style={`font-size: 14px; font-weight: 600; ${
+                  this.state.fps < 30
+                    ? 'color: #ef4444;'
+                    : this.state.fps < 50
+                    ? 'color: #f59e0b;'
+                    : 'color: #10b981;'
+                }`}
+              >
+                {this.state.fps}
+              </div>
+            </div>
+            <div style="background: white; padding: 8px; border-radius: 6px; border: 1px solid #e2e8f0;">
+              <div style="font-size: 11px; color: #64748b; font-weight: 600;">上次耗时</div>
+              <div
+                style={`font-size: 14px; font-weight: 600; ${
+                  this.state.lastOperationDuration && this.state.lastOperationDuration > 500
+                    ? 'color: #ef4444;'
+                    : this.state.lastOperationDuration && this.state.lastOperationDuration > 300
+                    ? 'color: #f59e0b;'
+                    : 'color: #10b981;'
+                }`}
+              >
+                {this.state.lastOperationDuration
+                  ? `${this.state.lastOperationDuration.toFixed(1)}ms`
+                  : '-'}
+              </div>
+            </div>
+            <div style="background: white; padding: 8px; border-radius: 6px; border: 1px solid #e2e8f0;">
+              <div style="font-size: 11px; color: #64748b; font-weight: 600;">内存使用</div>
+              <div style="font-size: 14px; font-weight: 600; color: #374151;">
+                {this.state.memoryUsage ? `${this.state.memoryUsage.toFixed(1)}MB` : 'N/A'}
+              </div>
+            </div>
+          </div>
+
+          {/* 操作历史 */}
+          {this.state.operationHistory.length > 0 && (
+            <div style="margin-bottom: 12px;">
+              <div style="font-size: 11px; color: #64748b; font-weight: 600; margin-bottom: 6px;">
+                最近操作
+              </div>
+              <div style="max-height: 120px; overflow-y: auto;">
+                {this.state.operationHistory.slice(0, 3).map((op, index) => (
+                  <div
+                    key={index}
+                    style="background: white; padding: 6px 8px; border-radius: 4px; margin-bottom: 4px; border: 1px solid #e2e8f0; font-size: 12px;"
+                  >
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                      <span style="color: #374151;">{op.operation}</span>
+                      <span
+                        style={`font-weight: 600; ${
+                          op.duration > 500
+                            ? 'color: #ef4444;'
+                            : op.duration > 300
+                            ? 'color: #f59e0b;'
+                            : 'color: #10b981;'
+                        }`}
+                      >
+                        {op.duration.toFixed(1)}ms
+                      </span>
+                    </div>
+                    {op.complexityScore && (
+                      <div style="font-size: 10px; color: #64748b; margin-top: 2px;">
+                        复杂度: {op.complexityScore.toFixed(1)}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div style="font-size: 12px; color: #64748b; text-align: center;">
+            所有性能数据已整合到统一监控系统中，详细日志请查看控制台
+          </div>
+        </div>
 
         {/* 布尔运算按钮 */}
         <div style="margin-bottom: 20px;">
@@ -3871,5 +4006,44 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
       this.state.cacheHitFlash = false
       this.update()
     }, 1000)
+  }
+
+  // 性能监控辅助方法
+  private getMemoryUsage(): number {
+    if ('memory' in performance) {
+      return (performance as any).memory.usedJSHeapSize
+    }
+    return 0
+  }
+
+  private calculateInputComplexity(shapes: any[]): number {
+    let complexity = 0
+    shapes.forEach(shape => {
+      if (shape.pathData) {
+        // 简单估算：路径长度作为复杂度指标
+        complexity += shape.pathData.length
+      } else if (shape.type === 'rect') {
+        complexity += 4 // 矩形4个点
+      } else if (shape.type === 'circle') {
+        complexity += 32 // 圆形约32个点
+      }
+    })
+    return complexity
+  }
+
+  private calculateOutputComplexity(result: BooleanResult): number {
+    if (result.pathData) {
+      // 简单估算：路径长度作为复杂度指标
+      return result.pathData.length
+    }
+    return 0
+  }
+
+  private formatMemory(bytes: number): string {
+    if (bytes === 0) return '0 B'
+    const k = 1024
+    const sizes = ['B', 'KB', 'MB', 'GB']
+    const i = Math.floor(Math.log(bytes) / Math.log(k))
+    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i]
   }
 }
