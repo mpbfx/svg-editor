@@ -995,6 +995,9 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
   }
   setSelectedPath(shape: Konva.Path | null) {
     Path.setSelectedPath(shape.detail)
+
+    const evt = new CustomEvent('external-select', { detail: { nodeId: shape.detail.id() } })
+    document.dispatchEvent(evt)
   }
   moveUp() {
     this.transformer?.nodes()[0].moveUp()
@@ -1014,6 +1017,9 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
   }
   undateLayer() {
     allElements.value = this.stage.children[1].children.filter((child, index) => index >= 9)
+  }
+  makeComponent() {
+    this.group.makeComponent()
   }
 
   /**
