@@ -1,4 +1,3 @@
-// export-konva-svg.ts
 import Konva from 'konva'
 
 type Mat = [number, number, number, number, number, number] // [a,b,c,d,e,f]
