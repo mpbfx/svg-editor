@@ -159,7 +159,7 @@ export class Path {
       strokeWidth: snap.strokeWidth,
       opacity: snap.opacity,
       strokeScaleEnabled: false,
-      name: 'custom-path',
+      name: 'shape',
       draggable: true,
       scaleX: snap.scaleX,
       scaleY: snap.scaleY,
@@ -226,10 +226,10 @@ export class Path {
     this.pushHistory({ type: 'batch-update', beforeList, afterList })
   }
 
-  // 捕获一组 Konva.Path 的 PathData（只捕获 name=custom-path 的）
+  // 捕获一组 Konva.Path 的 PathData（只捕获 name=shape 的）
   static capturePathData(paths: Konva.Path[]): PathData[] {
     return paths
-      .filter(p => p instanceof Konva.Path && p.name() === 'custom-path')
+      .filter(p => p instanceof Konva.Path && p.name() === 'shape')
       .map(p => this.snapshot(p))
   }
 
@@ -539,7 +539,7 @@ export class Path {
         dash: [6, 4],
         scaleX: 0.1,
         scaleY: 0.1,
-        name: shape.name || 'custom-path',
+        name: 'shape',
       })
 
       // 设置pathOffset初始值
@@ -706,15 +706,16 @@ export class Path {
         document.dispatchEvent(evt)
       }
     })
-    path.on('click', () => {
-      if (!this.transformer) return
-      const nodes = this.transformer.nodes()
-      const alreadySelected = nodes.includes(path)
-      if (!alreadySelected) {
-        const evt = new CustomEvent('external-select', { detail: { nodeId: path.id() } })
-        document.dispatchEvent(evt)
-      }
-    })
+    // 移除点击事件处理，让Canvas统一处理多选逻辑
+    // path.on('click', () => {
+    //   if (!this.transformer) return
+    //   const nodes = this.transformer.nodes()
+    //   const alreadySelected = nodes.includes(path)
+    //   if (!alreadySelected) {
+    //     const evt = new CustomEvent('external-select', { detail: { nodeId: path.id() } })
+    //     document.dispatchEvent(evt)
+    //   }
+    // })
 
     // 拖拽更新历史：start 记录 before，end 记录 after
     path.on('dragstart', () => {
