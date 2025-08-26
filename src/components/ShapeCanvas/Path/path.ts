@@ -839,6 +839,73 @@ export class Path {
     if (updates.visible !== undefined) {
       shape.visible(updates.visible)
     }
+    // 🔽 扩展：阴影
+    if (updates.shadowBlur !== undefined) {
+      shape.shadowBlur(updates.shadowBlur)
+    }
+    if (updates.shadowColor !== undefined) {
+      shape.shadowColor(updates.shadowColor)
+      shape.shadowOpacity(1)
+    }
+    if (updates.shadowDistance !== undefined) {
+      shape.setAttr('shadowDistance', updates.shadowDistance)
+      shape.shadowOffset({ x: updates.shadowDistance, y: updates.shadowDistance })
+    }
+
+    // 🔽 扩展：边框样式
+    if (updates.borderStyle !== undefined) {
+      shape.setAttr('borderStyle', updates.borderStyle)
+      this.applyBorderStyle(shape, updates.borderStyle)
+    }
+
+    // 🔽 扩展：圆角（仅对矩形基形生效）
+    if (updates.borderRadius !== undefined) {
+      shape.setAttr('borderRadius', updates.borderRadius)
+      if (shape.id().includes('rectangle')) {
+        const nextPath = this.generateRoundedRectPath(60, 52, updates.borderRadius)
+        shape.data(nextPath)
+      }
+    }
+
+    // 🔽 扩展：渐变
+    if (updates.gradientType !== undefined) {
+      shape.setAttr('gradientType', updates.gradientType)
+      // 切换类型时，清理两种渐变配置
+      if (updates.gradientType === 'none') {
+        shape.fillLinearGradientColorStops(undefined as any)
+        shape.fillRadialGradientColorStops(undefined as any)
+      }
+    }
+    if (updates.gradientColors !== undefined) {
+      shape.setAttr('gradientColors', updates.gradientColors)
+    }
+    // 根据当前（或更新后的）类型与颜色应用渐变
+    const gType = (updates.gradientType ?? (shape.getAttr('gradientType') as any)) || 'none'
+    const gColors = (updates.gradientColors ?? (shape.getAttr('gradientColors') as any)) as
+      | string[]
+      | undefined
+    if (gType !== 'none' && gColors && gColors.length >= 2) {
+      this.applyGradient(shape, gType, gColors)
+    } else if (gType === 'none') {
+      // 回到纯色
+      shape.fill(shape.fill() || '#000000')
+    }
+    // 处理pathOffset属性
+    if (updates.pathOffset !== undefined) {
+      const newPathOffset = updates.pathOffset
+      const oldPathOffset = (shape as any).pathOffset || 0
+
+      // 更新pathOffset值
+      ;(shape as any).pathOffset = newPathOffset
+
+      // 如果pathOffset发生变化，重新计算路径
+      if (newPathOffset !== oldPathOffset) {
+        this.applyPathOffset(shape, newPathOffset)
+      }
+    }
+
+    // 注意：现在不再维护偏移路径预览，因为我们直接创建新的实体图形
+    // 如果用户想要基于当前图形再次生成偏移，需要重新调用偏移功能
 
     // 🔽 阴影、边框、圆角、渐变、pathOffset 等扩展属性（保持不变）
     // ...（你原有的代码，略）
