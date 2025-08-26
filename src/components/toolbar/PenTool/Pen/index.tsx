@@ -1180,7 +1180,7 @@ export default class PenTool extends Component<PenToolProps> {
   }
 
   /** 派发完成事件 */
-  private async emitPathFinished(closed: boolean) {
+  private emitPathFinished(closed: boolean) {
     const payload = {
       points: this.pathPoints.value,
       closed,
@@ -1388,54 +1388,6 @@ export default class PenTool extends Component<PenToolProps> {
         })
         this.layer.add(node)
         this.layer.draw()
-
-        // 更新allElements以同步到图层面板
-        const { allElements } = await import('@/store/shapesState')
-        if (this.stage && this.stage.children[1]) {
-          const konvaNodes = this.stage.children[1].children.filter((child, index) => index >= 8)
-          const elementDataArray = konvaNodes.map(node => {
-            const scaleX = node.scaleX()
-            const scaleY = node.scaleY()
-
-            // 检查节点是否为Shape类型（有fill、stroke等属性）
-            const isShape = 'fill' in node && 'stroke' in node && 'strokeWidth' in node
-
-            return {
-              id: node.id(),
-              type: node.getClassName().toLowerCase(),
-              name: node.id(),
-              attrs: {
-                width: 60 * Math.abs(scaleX),
-                height: 52 * Math.abs(scaleY),
-                fill: isShape ? (node as any).fill() || '#000000' : '#000000',
-                stroke: isShape ? (node as any).stroke() || 'transparent' : 'transparent',
-                strokeWidth: isShape ? (node as any).strokeWidth() || 0 : 0,
-                ...(node.getClassName() === 'Path' ? { d: (node as Konva.Path).data() } : {}),
-              },
-              style: {
-                opacity: node.opacity() || 1,
-              },
-              transform: {
-                x: node.x(),
-                y: node.y(),
-                rotation: node.rotation(),
-                scaleX,
-                scaleY,
-              },
-              layerId: 'default-layer',
-              locked: false,
-              visible: true,
-            }
-          })
-
-          allElements.value = elementDataArray
-
-          // 触发图层面板更新
-          const layerPanelUpdateEvent = new CustomEvent('layer-panel-update', {
-            detail: { elements: elementDataArray },
-          })
-          document.dispatchEvent(layerPanelUpdateEvent)
-        }
 
         // 通知 Canvas 选择该节点（统一由 Canvas 管理 Transformer 与选择状态）
         const selectEvent = new CustomEvent('external-select', { detail: { nodeId: node.id() } })

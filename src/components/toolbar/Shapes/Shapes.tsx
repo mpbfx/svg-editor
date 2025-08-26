@@ -107,32 +107,15 @@ export default class Shapes extends Component<Record<string, never>, ShapesState
   }
 
   handleClick = () => {
-    if (this.state.isActive) {
-      // 如果已激活，则取消激活
-      toolbarState.setActiveTool(null)
-      const event = new CustomEvent('tool-changed', {
-        detail: { tool: null },
-        bubbles: true,
-      })
-      document.dispatchEvent(event)
-    } else {
-      // 如果未激活，则激活并默认使用矩形
-      const defaultShape = this.state.selectedShape
-      toolbarState.setActiveTool(defaultShape as LocalToolType)
+    const newTool = this.state.isActive ? null : 'shapes'
+    toolbarState.setActiveTool(newTool)
 
-      // 触发工具变化事件
-      const event = new CustomEvent('tool-changed', {
-        detail: { tool: defaultShape },
-        bubbles: true,
-      })
-      document.dispatchEvent(event)
-
-      // 默认启动矩形绘制
-      const shapeData = SHAPE_DEFINITIONS[defaultShape as keyof typeof SHAPE_DEFINITIONS]
-      if (shapeData) {
-        Path.startDrawing(shapeData)
-      }
-    }
+    // 触发工具变化事件
+    const event = new CustomEvent('tool-changed', {
+      detail: { tool: newTool },
+      bubbles: true,
+    })
+    document.dispatchEvent(event)
   }
 
   handleDropdownClick = (e: Event) => {

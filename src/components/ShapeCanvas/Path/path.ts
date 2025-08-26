@@ -63,7 +63,7 @@ export class Path {
   private static layer: Konva.Layer | null = null
   private static transformer: Konva.Transformer | null = null
   private static stage: Konva.Stage | null = null
-  private static currentTool: 'draw' | 'select' | 'text' | null = 'select' // 默认选择模式
+  private static currentTool: 'draw' | 'select' | null = 'select' // 默认选择模式
   // 记录是否处于钢笔模式（通过全局 tool-changed 事件同步）
   private static isPenMode: boolean = false
 
@@ -507,10 +507,8 @@ export class Path {
 
     // ✅ 1. 如果已经在绘制模式，先退出，防止重复进入
     if (this.currentTool === 'draw') {
-      this.stage.off('mousedown.draw')
-      this.stage.off('mousemove.draw')
-      this.stage.off('mouseup.draw')
-      console.log('🔄 重新设置绘制模式以支持连续绘制')
+      // console.log('⚠️ 已在绘制模式，忽略重复点击')
+      return
     }
 
     this.currentTool = 'draw'
@@ -521,7 +519,7 @@ export class Path {
 
     // ✅ 2. 定义事件处理器
     const handleMouseDown = (e: Konva.KonvaEventObject<MouseEvent>) => {
-      if (e.evt.button !== 0 || this.currentTool !== 'draw') return // ✅ 确保仅在绘制模式下触发
+      if (e.evt.button !== 0) return
 
       const pos = this.stage!.getPointerPosition()!
       const startX = pos.x
@@ -668,15 +666,9 @@ export class Path {
         // 记录添加历史
         this.recordAdd(previewPath)
         // ✅ 清理当前拖拽事件
-        this.stage!.off('mousemove.draw', handleMouseMove)
-        this.stage!.off('mouseup.draw', handleMouseUp)
-
-        if (this.currentTool === 'draw') {
-          this.stage!.off('mousedown.draw', handleMouseDown)
-          this.stage!.on('mousedown.draw', handleMouseDown)
-        } else {
-          this.stopDrawing()
-        }
+        this.stage!.off('mousedown', handleMouseDown)
+        this.stage!.off('mousemove', handleMouseMove)
+        this.stage!.off('mouseup', handleMouseUp)
 
         // ✅ 重置状态
         this.stage!.container().style.cursor = 'default'
@@ -692,23 +684,13 @@ export class Path {
         }
       }
 
-      this.stage!.on('mousemove.draw', handleMouseMove)
-      this.stage!.on('mouseup.draw', handleMouseUp)
+      this.stage!.on('mousemove', handleMouseMove)
+      this.stage!.on('mouseup', handleMouseUp)
     }
 
     // ✅ 3. 绑定 mousedown —— 但先解绑防止重复
-    this.stage.off('mousedown.draw')
-    this.stage.on('mousedown.draw', handleMouseDown)
-
-    // ✅ 添加键盘事件监听以退出绘制模式
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && this.currentTool === 'draw') {
-        this.stopDrawing()
-        document.removeEventListener('keydown', handleKeyDown)
-      }
-    }
-    document.removeEventListener('keydown', handleKeyDown)
-    document.addEventListener('keydown', handleKeyDown)
+    this.stage.off('mousedown', handleMouseDown)
+    this.stage.on('mousedown', handleMouseDown)
   }
 
   private static bindEvents(path: Konva.Shape) {
@@ -768,30 +750,6 @@ export class Path {
       }
       this.emitDataChange()
     })
-  }
-
-  static stopDrawing() {
-    if (this.currentTool === 'draw' && this.stage) {
-      this.currentTool = 'select'
-      this.stage.container().style.cursor = 'default'
-      document.body.style.cursor = 'default'
-      this.stage.off('mousedown.draw')
-      this.stage.off('mousemove.draw')
-      this.stage.off('mouseup.draw')
-      console.log('🛑 Path绘制模式已停止')
-    }
-  }
-
-  // ✅ 新增：切换到文本模式
-  static startTextMode() {
-    if (!this.stage) return
-    this.stopDrawing() // 退出绘制模式，确保不干扰文本模式
-    this.currentTool = 'text'
-    this.stage.container().style.cursor = 'text'
-    document.body.style.cursor = 'text'
-    console.log('📝 进入文本创建模式')
-    // 文本创建逻辑应由其他模块（如 Canvas 或 Text 工具）处理
-    // 这里仅设置状态，确保不干扰其他事件
   }
 
   // ✅ 新增：对外暴露当前选中图形的数据

@@ -343,36 +343,21 @@ export const hasSelection = (): boolean => {
 }
 
 // 获取元素边界框
-// 获取元素边界框（考虑缩放；旋转外包见下方可选段）
 export const getElementBounds = (elementId: string) => {
-  const el = getElementById(elementId)
-  if (!el) return null
+  const element = getElementById(elementId)
+  if (!element) return null
 
-  const { x, y, scaleX = 1, scaleY = 1, rotation = 0 } = el.transform
-  const { width: w0, height: h0 } = _calcLocalSize(el)
-
-  // 先处理缩放
-  let width = Math.abs(w0 * scaleX)
-  let height = Math.abs(h0 * scaleY)
-
-  // （可选）粗略处理旋转后的外包：绕 (x,y) 旋转 rotation 度
-  if (rotation) {
-    const rad = (rotation * Math.PI) / 180
-    const cos = Math.abs(Math.cos(rad))
-    const sin = Math.abs(Math.sin(rad))
-    const wRot = width * cos + height * sin
-    const hRot = width * sin + height * cos
-    width = wRot
-    height = hRot
-  }
+  const { x, y } = element.transform
+  const width = Number(element.attrs.width) || 100
+  const height = Number(element.attrs.height) || 100
 
   return {
     x,
     y,
     width,
     height,
-    right: x + width,
-    bottom: y + height,
+    right: Number(x + width),
+    bottom: Number(y + height),
     centerX: x + width / 2,
     centerY: y + height / 2,
   }
@@ -388,67 +373,25 @@ export const getSelectionBounds = () => {
   let maxX = -Infinity,
     maxY = -Infinity
 
-  selected.forEach(el => {
-    const b = getElementBounds(el.id)
-    if (!b) return
-    minX = Math.min(minX, b.x)
-    minY = Math.min(minY, b.y)
-    maxX = Math.max(maxX, b.x + b.width)
-    maxY = Math.max(maxY, b.y + b.height)
+  selected.forEach(element => {
+    const { x, y } = element.transform
+    const width = Number(element.attrs.width) || 100
+    const height = Number(element.attrs.height) || 100
+
+    minX = Math.min(minX, x)
+    minY = Math.min(minY, y)
+    maxX = Math.max(maxX, x + width)
+    maxY = Math.max(maxY, y + height)
   })
-
-  if (!Number.isFinite(minX)) return null
-
-  const width = maxX - minX
-  const height = maxY - minY
 
   return {
     x: minX,
     y: minY,
-    width,
-    height,
+    width: maxX - minX,
+    height: maxY - minY,
     right: maxX,
     bottom: maxY,
     centerX: (minX + maxX) / 2,
     centerY: (minY + maxY) / 2,
-  }
-}
-
-const isFiniteNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
-
-// 计算元素在“自身局部坐标系”下的宽高（不含平移；旋转外包在 getElementBounds 再处理）
-function _calcLocalSize(el: ElementData): { width: number; height: number } {
-  switch (el.type) {
-    case 'rectangle': {
-      const w = Number(el.attrs.width) || 0
-      const h = Number(el.attrs.height) || 0
-      return { width: w, height: h }
-    }
-    case 'circle': {
-      const r = Number(el.attrs.radius) || 0
-      return { width: 2 * r, height: 2 * r }
-    }
-    case 'line': {
-      const pts = (el.attrs.points as number[]) || []
-      if (pts.length < 4) return { width: 0, height: 0 }
-      const xs = pts.filter((_, i) => i % 2 === 0)
-      const ys = pts.filter((_, i) => i % 2 === 1)
-      const w = Math.max(...xs) - Math.min(...xs)
-      const h = Math.max(...ys) - Math.min(...ys)
-      return { width: w, height: h }
-    }
-    case 'path': {
-      const bbox = el.metadata?.bbox
-      if (bbox && isFiniteNum(bbox.width) && isFiniteNum(bbox.height)) {
-        return { width: bbox.width, height: bbox.height }
-      }
-      const er = el.metadata?.ellipseR
-      if (er && isFiniteNum(er.rx) && isFiniteNum(er.ry)) {
-        return { width: 2 * er.rx, height: 2 * er.ry }
-      }
-      return { width: 0, height: 0 }
-    }
-    default:
-      return { width: 0, height: 0 }
   }
 }
