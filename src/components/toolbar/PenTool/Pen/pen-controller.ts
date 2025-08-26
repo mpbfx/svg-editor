@@ -406,6 +406,9 @@ function handleEditModeMouseDown(
       ctx.selectedHandles.value = [
         { index: controlInfo.pointIndex, controlType: controlInfo.controlType },
       ]
+
+      ctx.updateHighlightPath()
+      ctx.updateVisualization()
     }
     // 进入控制柄拖拽模式，启用对称模式逻辑
     ctx.dragState.value = {
@@ -432,6 +435,8 @@ function handleEditModeMouseDown(
         ctx.selectedAnchors.value = [pointIndex]
         ctx.selectedHandles.value = []
       }
+      ctx.updateHighlightPath()
+      ctx.updateVisualization()
     }
     // 对齐 suika：锚点拖拽采用 multi 路径编辑风格
     ctx.dragState.value = {
