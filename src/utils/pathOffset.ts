@@ -571,19 +571,39 @@ export class PathOffsetUtils {
       const scale = 1 // 暂时不缩放，保持原始精度
       const clipperPaths = parseComplexPathData(pathData, scale)
       
-      if (clipperPaths.length === 0 || !clipperPaths[0].points || clipperPaths[0].points.length < 3) {
-        console.warn(`⚠️ 路径解析失败或点数不足`)
+      console.log(`🔧 路径解析结果: 找到${clipperPaths.length}个路径`)
+      clipperPaths.forEach((path, index) => {
+        console.log(`🔧 路径${index}: ${path.points?.length || 0}个点`)
+      })
+      
+      if (clipperPaths.length === 0) {
+        console.warn(`⚠️ 路径解析失败: 未找到有效路径`)
         return pathData
+      }
+      
+      // 找到包含最多点的路径
+      let bestPath = clipperPaths[0]
+      for (let i = 1; i < clipperPaths.length; i++) {
+        if (clipperPaths[i].points && clipperPaths[i].points.length > (bestPath.points?.length || 0)) {
+          bestPath = clipperPaths[i]
+        }
+      }
+      
+      if (!bestPath.points || bestPath.points.length < 3) {
+        console.warn(`⚠️ 最佳路径点数不足: ${bestPath.points?.length || 0}个点（需要至少3个）`)
+        // 尝试合并所有路径的点
+        const allPathPoints = clipperPaths.flatMap(p => p.points || [])
+        if (allPathPoints.length >= 3) {
+          console.log(`🔧 尝试使用合并的路径点: ${allPathPoints.length}个点`)
+          bestPath = { points: allPathPoints }
+        } else {
+          return pathData
+        }
       }
       
       // 转换为Point[]格式
-      const allPoints = clipperPaths[0].points.map(p => ({ x: p.x, y: p.y }))
+      const allPoints = bestPath.points.map(p => ({ x: p.x, y: p.y }))
       console.log(`🔧 使用复杂路径解析器: 解析出${allPoints.length}个顶点`)
-      
-      if (allPoints.length < 3) {
-        console.warn(`⚠️ 点数不足，无法进行偏移: ${allPoints.length}`)
-        return pathData
-      }
       
       // 过滤重复的顶点
       const points = this.removeDuplicatePoints(allPoints)

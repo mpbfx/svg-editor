@@ -503,23 +503,24 @@ export function parseComplexPathData(pathData: string, scale: number): ClipperPa
     
     switch (cmd.toUpperCase()) {
       case 'M': {
-        // 完成当前路径
-        if (currentPath.length > 0) {
-          paths.push({ points: [...currentPath] })
-        }
-        currentPath = []
-        
         const newX = parseFloat(tokens[i + 1]) || 0
         const newY = parseFloat(tokens[i + 2]) || 0
         
         if (cmd === 'M') {
+          // 绝对移动 - 完成当前路径并开始新路径
+          if (currentPath.length > 0) {
+            paths.push({ points: [...currentPath] })
+          }
+          currentPath = []
           x = newX; y = newY
+          startX = x; startY = y
+          currentPath.push({ x: Math.round(x * scale), y: Math.round(y * scale) })
         } else {
+          // 相对移动 - 在当前路径中移动
           x += newX; y += newY
+          currentPath.push({ x: Math.round(x * scale), y: Math.round(y * scale) })
         }
         
-        startX = x; startY = y
-        currentPath.push({ x: Math.round(x * scale), y: Math.round(y * scale) })
         i += 3
         break
       }
@@ -745,38 +746,101 @@ function approximateQuadraticBezier(
   return points
 }
 
-// 近似椭圆弧
+// 近似椭圆弧 - 使用标准SVG椭圆弧算法
 function approximateEllipticalArc(
-  x1: number, y1: number, _rx: number, _ry: number, _xAxisRotation: number,
-  _largeArcFlag: number, sweepFlag: number, x2: number, y2: number, steps: number
+  x1: number, y1: number, rx: number, ry: number, xAxisRotation: number,
+  largeArcFlag: number, sweepFlag: number, x2: number, y2: number, steps: number
 ): Array<{ x: number; y: number }> {
-  // 简化实现：如果起点和终点相同，返回起点
+  // 如果起点和终点相同，返回起点
   if (Math.abs(x2 - x1) < 1e-6 && Math.abs(y2 - y1) < 1e-6) {
     return [{ x: x1, y: y1 }]
   }
   
-  // 对于简单情况，近似为椭圆的一段
+  // 如果任一半径为0，返回直线
+  if (rx === 0 || ry === 0) {
+    const points = []
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps
+      const x = x1 + (x2 - x1) * t
+      const y = y1 + (y2 - y1) * t
+      points.push({ x, y })
+    }
+    return points
+  }
+  
+  // 确保半径为正数
+  rx = Math.abs(rx)
+  ry = Math.abs(ry)
+  
+  // 转换为弧度
+  const xAxisRotationRad = (xAxisRotation * Math.PI) / 180
+  const cosXAxisRotation = Math.cos(xAxisRotationRad)
+  const sinXAxisRotation = Math.sin(xAxisRotationRad)
+  
+  // 计算椭圆中心点（使用标准SVG算法）
+  const dx = (x1 - x2) / 2
+  const dy = (y1 - y2) / 2
+  
+  const x1Prime = cosXAxisRotation * dx + sinXAxisRotation * dy
+  const y1Prime = -sinXAxisRotation * dx + cosXAxisRotation * dy
+  
+  // 修正半径
+  const rxSq = rx * rx
+  const rySq = ry * ry
+  const x1PrimeSq = x1Prime * x1Prime
+  const y1PrimeSq = y1Prime * y1Prime
+  
+  let radiusCheck = x1PrimeSq / rxSq + y1PrimeSq / rySq
+  if (radiusCheck > 1) {
+    rx = rx * Math.sqrt(radiusCheck)
+    ry = ry * Math.sqrt(radiusCheck)
+  }
+  
+  // 计算椭圆中心
+  const sign = largeArcFlag === sweepFlag ? -1 : 1
+  const sq = Math.max(0, (rxSq * rySq - rxSq * y1PrimeSq - rySq * x1PrimeSq) / (rxSq * y1PrimeSq + rySq * x1PrimeSq))
+  const coeff = sign * Math.sqrt(sq)
+  
+  const cxPrime = coeff * ((rx * y1Prime) / ry)
+  const cyPrime = coeff * (-(ry * x1Prime) / rx)
+  
+  const cx = cosXAxisRotation * cxPrime - sinXAxisRotation * cyPrime + (x1 + x2) / 2
+  const cy = sinXAxisRotation * cxPrime + cosXAxisRotation * cyPrime + (y1 + y2) / 2
+  
+  // 计算起始角度和结束角度
+  const ux = (x1Prime - cxPrime) / rx
+  const uy = (y1Prime - cyPrime) / ry
+  const vx = (-x1Prime - cxPrime) / rx
+  const vy = (-y1Prime - cyPrime) / ry
+  
+  const n = Math.sqrt(ux * ux + uy * uy)
+  const p = ux
+  const angleStart = Math.acos(p / n) * (uy < 0 ? -1 : 1)
+  
+  const n2 = Math.sqrt((ux * ux + uy * uy) * (vx * vx + vy * vy))
+  const p2 = ux * vx + uy * vy
+  let angleExtent = Math.acos(p2 / n2) * (ux * vy - uy * vx < 0 ? -1 : 1)
+  
+  if (sweepFlag === 0 && angleExtent > 0) {
+    angleExtent -= 2 * Math.PI
+  } else if (sweepFlag === 1 && angleExtent < 0) {
+    angleExtent += 2 * Math.PI
+  }
+  
+  // 生成弧上的点
   const points = []
-  const centerX = (x1 + x2) / 2
-  const centerY = (y1 + y2) / 2
-  const deltaX = x2 - x1
-  const deltaY = y2 - y1
-  const distance = Math.sqrt(deltaX * deltaX + deltaY * deltaY)
-  
-  // 计算弧度范围
-  const startAngle = Math.atan2(y1 - centerY, x1 - centerX)
-  const endAngle = Math.atan2(y2 - centerY, x2 - centerX)
-  
-  let angleDiff = endAngle - startAngle
-  if (sweepFlag === 0 && angleDiff > 0) angleDiff -= 2 * Math.PI
-  if (sweepFlag === 1 && angleDiff < 0) angleDiff += 2 * Math.PI
-  
   for (let i = 0; i <= steps; i++) {
     const t = i / steps
-    const angle = startAngle + angleDiff * t
-    const x = centerX + (distance / 2) * Math.cos(angle)
-    const y = centerY + (distance / 2) * Math.sin(angle)
-    points.push({ x, y })
+    const angle = angleStart + angleExtent * t
+    
+    const x = rx * Math.cos(angle)
+    const y = ry * Math.sin(angle)
+    
+    // 应用旋转和平移
+    const finalX = cosXAxisRotation * x - sinXAxisRotation * y + cx
+    const finalY = sinXAxisRotation * x + cosXAxisRotation * y + cy
+    
+    points.push({ x: finalX, y: finalY })
   }
   
   return points
