@@ -23,17 +23,30 @@ dist-ssr
 *.sln
 *.sw?
 
-# Emscripten SDK - 开发阶段保留，发布时忽略
-# emsdk/node_modules/
-# emsdk/downloads/
-# emsdk/upstream/
-# emsdk/cache/
-# emsdk/emsdk_env.sh
-# emsdk/emsdk_env.bat
-# emsdk/emsdk_env.ps1
+# Emscripten SDK - 忽略大文件，保留核心文件
+emsdk/node_modules/
+emsdk/downloads/
+emsdk/upstream/
+emsdk/cache/
+emsdk/.emscripten
+emsdk/test/
+emsdk/docker/
+emsdk/.circleci/
+emsdk/.github/
+emsdk/bazel/
+emsdk/python/
 
-# Clipper2 编译产物 - 开发阶段保留
-# *.wasm
-# *.js
-# !public/*.wasm
-# !public/*.js
+# Clipper2 源码 - 忽略，只保留编译产物
+Clipper2/
+
+# 保留编译好的 WASM 文件
+!public/*.wasm
+!public/*.js
+
+# 临时编译文件
+*.o
+*.obj
+*.a
+*.so
+*.dll
+*.dylib
