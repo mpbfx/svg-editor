@@ -112,6 +112,7 @@ export default class Layout extends (Component as any) {
                   onMoveToBottom={layer => this.canvasRef.current?.moveToBottom(layer)}
                   onMoveToTop={layer => this.canvasRef.current?.moveToTop(layer)}
                   onUpdateLayer={() => this.canvasRef.current?.undateLayer()}
+                  onMakeComponent={() => this.canvasRef.current?.makeComponent()}
                 />
               )}
             </div>
