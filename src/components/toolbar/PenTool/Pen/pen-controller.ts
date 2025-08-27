@@ -21,9 +21,178 @@ import type {
   ModifierKeys,
   HandlesSymmetryMode,
   HoverPreviewPoint,
+  AlignmentSnapInfo,
 } from './types'
 
 // =============== 画布事件处理 ===============
+
+// 吸附与对齐常量（以屏幕像素为单位；将根据缩放换算到舞台坐标）
+const SNAP_THRESHOLD_SCREEN = 8
+
+function getStageScale(ctx: PenContext): number {
+  const stage = ctx.stage
+  if (!stage) return 1
+  try {
+    const sx = typeof (stage as any).scaleX === 'function' ? (stage as any).scaleX() : 1
+    const sy = typeof (stage as any).scaleY === 'function' ? (stage as any).scaleY() : 1
+    const scale = Math.max(Math.abs(sx || 1), Math.abs(sy || 1)) || 1
+    return scale
+  } catch {
+    return 1
+  }
+}
+
+function getSnapThresholdInStage(ctx: PenContext): number {
+  const stageScale = getStageScale(ctx)
+  return SNAP_THRESHOLD_SCREEN / (stageScale || 1)
+}
+
+/**
+ * 收集舞台坐标系下的候选对齐线（垂直/水平）
+ */
+// 简易缓存：缓存场景中非钢笔覆盖节点的边/中心线，减少 getClientRect 开销
+let cachedSceneLines: { layerRef: any; xs: number[]; ys: number[]; ts: number } = {
+  layerRef: null,
+  xs: [],
+  ys: [],
+  ts: 0,
+}
+
+function collectSceneNodeLinesWithCache(ctx: PenContext): { xs: number[]; ys: number[] } {
+  const layer = ctx.layer
+  const stage = ctx.stage
+  if (!layer || !stage) return { xs: [], ys: [] }
+
+  const now = typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now()
+  // 16ms TTL；若层未变且在一个刷新周期内，复用缓存
+  if (cachedSceneLines.layerRef === layer && now - cachedSceneLines.ts < 16) {
+    return { xs: cachedSceneLines.xs, ys: cachedSceneLines.ys }
+  }
+
+  const xs: number[] = []
+  const ys: number[] = []
+  try {
+    const nodes = layer.getChildren(node => true) || []
+    nodes.forEach(node => {
+      const attr = (node as any).attrs || {}
+      if (attr.penOverlay) return
+      if (typeof (node as any).isVisible === 'function' && !(node as any).isVisible()) return
+      if (typeof (node as any).getClientRect !== 'function') return
+      const rect = (node as any).getClientRect({ relativeTo: stage })
+      if (!rect || !isFinite(rect.x) || !isFinite(rect.y)) return
+      const left = rect.x
+      const right = rect.x + rect.width
+      const top = rect.y
+      const bottom = rect.y + rect.height
+      const cx = rect.x + rect.width / 2
+      const cy = rect.y + rect.height / 2
+      if (isFinite(left)) xs.push(left)
+      if (isFinite(cx)) xs.push(cx)
+      if (isFinite(right)) xs.push(right)
+      if (isFinite(top)) ys.push(top)
+      if (isFinite(cy)) ys.push(cy)
+      if (isFinite(bottom)) ys.push(bottom)
+    })
+  } catch {
+    // 忽略异常
+  }
+
+  cachedSceneLines = { layerRef: layer, xs, ys, ts: now }
+  return { xs, ys }
+}
+
+function collectStageSnapLines(
+  ctx: PenContext,
+  excludePointIndices?: Set<number>
+): { xs: number[]; ys: number[] } {
+  const xs: number[] = []
+  const ys: number[] = []
+
+  const layer = ctx.layer
+  const stage = ctx.stage
+  if (!layer || !stage) return { xs, ys }
+
+  const toStage = layer.getAbsoluteTransform().copy()
+
+  // 1) 当前编辑路径与已完成路径的锚点（对齐到相同 x 或 y）
+  const pushPoint = (p?: { x: number; y: number }) => {
+    if (!p) return
+    const sp = toStage.point({ x: p.x, y: p.y })
+    xs.push(sp.x)
+    ys.push(sp.y)
+  }
+
+  ctx.pathPoints.value.forEach((p, idx) => {
+    if (excludePointIndices && excludePointIndices.has(idx)) return
+    pushPoint(p)
+  })
+  ctx.completedPaths.value.forEach(cp => {
+    cp.points.forEach(p => pushPoint(p))
+  })
+
+  // 2) 图层中已有的形状边界（左/中/右，上/中/下）
+  const cached = collectSceneNodeLinesWithCache(ctx)
+  xs.push(...cached.xs)
+  ys.push(...cached.ys)
+
+  return { xs, ys }
+}
+
+/**
+ * 计算给定“图层坐标”位置的吸附结果，返回吸附后的图层坐标与对齐线信息
+ */
+function calculateSnapForLayerPos(
+  ctx: PenContext,
+  layerPos: { x: number; y: number },
+  excludePointIndices?: Set<number>
+): { pos: { x: number; y: number }; snapped: boolean; info?: AlignmentSnapInfo } {
+  const layer = ctx.layer
+  const stage = ctx.stage
+  if (!layer || !stage) return { pos: layerPos, snapped: false }
+
+  const toStage = layer.getAbsoluteTransform().copy()
+  const toLayer = toStage.copy().invert()
+
+  const sp = toStage.point(layerPos)
+  const { xs, ys } = collectStageSnapLines(ctx, excludePointIndices)
+  const threshold = getSnapThresholdInStage(ctx)
+
+  let bestVX: { value: number; dist: number } | null = null
+  let bestHY: { value: number; dist: number } | null = null
+
+  for (const x of xs) {
+    const d = Math.abs(sp.x - x)
+    if (d <= threshold && (!bestVX || d < bestVX.dist)) {
+      bestVX = { value: x, dist: d }
+    }
+  }
+  for (const y of ys) {
+    const d = Math.abs(sp.y - y)
+    if (d <= threshold && (!bestHY || d < bestHY.dist)) {
+      bestHY = { value: y, dist: d }
+    }
+  }
+
+  const snappedX = !!bestVX
+  const snappedY = !!bestHY
+  if (!snappedX && !snappedY) return { pos: layerPos, snapped: false }
+
+  const snappedStage = {
+    x: snappedX ? bestVX!.value : sp.x,
+    y: snappedY ? bestHY!.value : sp.y,
+  }
+
+  const lp = toLayer.point(snappedStage)
+
+  const info: AlignmentSnapInfo = {
+    hasHorizontal: snappedY,
+    hasVertical: snappedX,
+    horizontal: snappedY ? { stageY: snappedStage.y } : undefined,
+    vertical: snappedX ? { stageX: snappedStage.x } : undefined,
+  }
+
+  return { pos: { x: lp.x, y: lp.y }, snapped: true, info }
+}
 
 /** 处理来自画布的鼠标按下事件 */
 export function handleCanvasMouseDown(
@@ -172,6 +341,7 @@ export function handleCanvasContextMenu(
 /** 处理来自画布的鼠标离开事件 */
 export function handleCanvasMouseLeave(ctx: PenContext) {
   ctx.clearPathHover()
+  ctx.clearGuideLines()
 }
 
 // =============== 创建模式事件 ===============
@@ -270,16 +440,22 @@ function handleCreateModeMouseDown(
 
   if (startingNewSubpath) {
     // 即使已有历史路径点，只要当前不在绘制流程，就以 M 开启新的子路径
+    const snap1 = calculateSnapForLayerPos(ctx, pos)
+    const usePos = snap1.pos
+    if (snap1.snapped && snap1.info) ctx.showGuideLines(snap1.info)
     newPoint = {
-      x: pos.x,
-      y: pos.y,
+      x: usePos.x,
+      y: usePos.y,
       type: 'M',
       id: generatePointId(),
     }
   } else if (updatedPoints.length === 0) {
+    const snap2 = calculateSnapForLayerPos(ctx, pos)
+    const usePos = snap2.pos
+    if (snap2.snapped && snap2.info) ctx.showGuideLines(snap2.info)
     newPoint = {
-      x: pos.x,
-      y: pos.y,
+      x: usePos.x,
+      y: usePos.y,
       type: 'M',
       id: generatePointId(),
     }
@@ -301,17 +477,23 @@ function handleCreateModeMouseDown(
       }
     }
 
+    const snap3 = calculateSnapForLayerPos(ctx, pos)
+    const usePos = snap3.pos
+    if (snap3.snapped && snap3.info) ctx.showGuideLines(snap3.info)
     newPoint = {
-      x: pos.x,
-      y: pos.y,
+      x: usePos.x,
+      y: usePos.y,
       type: 'C',
       cp1: cp1,
       id: generatePointId(),
     }
   } else {
+    const snap4 = calculateSnapForLayerPos(ctx, pos)
+    const usePos = snap4.pos
+    if (snap4.snapped && snap4.info) ctx.showGuideLines(snap4.info)
     newPoint = {
-      x: pos.x,
-      y: pos.y,
+      x: usePos.x,
+      y: usePos.y,
       type: 'L',
       id: generatePointId(),
     }
@@ -353,16 +535,23 @@ function handleCreateModeMouseMove(
       cmd: !!(evt?.metaKey || evt?.ctrlKey),
     }
 
+    let target = pos
     if (modifierKeys.shift && ctx.pathPoints.value.length > 0) {
       const lastPoint = ctx.pathPoints.value[ctx.pathPoints.value.length - 1]
-      const constrainedPos = applyShift45DegreeConstraint(
-        { x: lastPoint.x, y: lastPoint.y },
-        pos,
-        true
-      )
-      updatePreview(ctx, constrainedPos)
+      target = applyShift45DegreeConstraint({ x: lastPoint.x, y: lastPoint.y }, pos, true)
+    }
+
+    // 支持按住 Cmd/Ctrl 临时禁用吸附
+    if (modifierKeys.cmd) {
+      ctx.clearGuideLines()
+      updatePreview(ctx, target)
     } else {
-      updatePreview(ctx, pos)
+      const exclude = new Set<number>()
+      if (ctx.pathPoints.value.length > 0) exclude.add(ctx.pathPoints.value.length - 1)
+      const snap = calculateSnapForLayerPos(ctx, target, exclude)
+      if (snap.snapped && snap.info) ctx.showGuideLines(snap.info)
+      else ctx.clearGuideLines()
+      updatePreview(ctx, snap.pos)
     }
   }
 }
@@ -468,9 +657,25 @@ function handleEditModeMouseMove(ctx: PenContext, pos: { x: number; y: number },
         pos,
         true
       )
-      updatePointPosition(ctx, dragState.pointIndex, constrainedPos)
+      if (evt?.metaKey || evt?.ctrlKey) {
+        ctx.clearGuideLines()
+        updatePointPosition(ctx, dragState.pointIndex, constrainedPos)
+      } else {
+        const snap = calculateSnapForLayerPos(ctx, constrainedPos, new Set([dragState.pointIndex]))
+        if (snap.snapped && snap.info) ctx.showGuideLines(snap.info)
+        else ctx.clearGuideLines()
+        updatePointPosition(ctx, dragState.pointIndex, snap.pos)
+      }
     } else {
-      updatePointPosition(ctx, dragState.pointIndex, pos)
+      if (evt?.metaKey || evt?.ctrlKey) {
+        ctx.clearGuideLines()
+        updatePointPosition(ctx, dragState.pointIndex, pos)
+      } else {
+        const snap = calculateSnapForLayerPos(ctx, pos, new Set([dragState.pointIndex]))
+        if (snap.snapped && snap.info) ctx.showGuideLines(snap.info)
+        else ctx.clearGuideLines()
+        updatePointPosition(ctx, dragState.pointIndex, snap.pos)
+      }
     }
   } else if (
     dragState.mode === 'control' &&
@@ -493,6 +698,7 @@ function handleEditModeMouseMove(ctx: PenContext, pos: { x: number; y: number },
       targetPos = applyShift45DegreeConstraint({ x: anchorPoint.x, y: anchorPoint.y }, pos, true)
     }
 
+    // 控制柄拖拽不显示/参与辅助线吸附（Figma 行为）
     updateControlPosition(
       ctx,
       dragState.pointIndex,
@@ -517,8 +723,22 @@ function handleEditModeMouseMove(ctx: PenContext, pos: { x: number; y: number },
 
     // 以拖拽当前指针位置与初始中点差值作为位移量
     const startPos = dragState.startPos || { x: 0, y: 0 }
-    const deltaX = pos.x - startPos.x
-    const deltaY = pos.y - startPos.y
+    // 参考点：当前段的起点移动后的目标位置
+    const refTarget = {
+      x: points[startIdx].x + (pos.x - startPos.x),
+      y: points[startIdx].y + (pos.y - startPos.y),
+    }
+    let deltaX = refTarget.x - points[startIdx].x
+    let deltaY = refTarget.y - points[startIdx].y
+    if (evt?.metaKey || evt?.ctrlKey) {
+      ctx.clearGuideLines()
+    } else {
+      const refSnap = calculateSnapForLayerPos(ctx, refTarget, new Set([startIdx, endIdx]))
+      deltaX = refSnap.pos.x - points[startIdx].x
+      deltaY = refSnap.pos.y - points[startIdx].y
+      if (refSnap.snapped && refSnap.info) ctx.showGuideLines(refSnap.info)
+      else ctx.clearGuideLines()
+    }
 
     const movePoint = (p: PathPoint, dx: number, dy: number): PathPoint => {
       const moved: PathPoint = {
@@ -538,13 +758,32 @@ function handleEditModeMouseMove(ctx: PenContext, pos: { x: number; y: number },
     // 维持起点，更新当前拖拽位置为新的 startPos 以持续增量
     ctx.dragState.value = {
       ...dragState,
-      startPos: pos,
+      startPos: { x: startPos.x + deltaX, y: startPos.y + deltaY },
     }
     ctx.updateVisualization()
   } else if (dragState.mode === 'multi' && dragState.startPos) {
     // 多选拖拽：同时移动被选中的锚点与控制柄
-    const dx = pos.x - dragState.startPos.x
-    const dy = pos.y - dragState.startPos.y
+    // 以第一个锚点为参考进行吸附
+    const firstAnchorIndex =
+      (dragState.multiAnchorsIndices && dragState.multiAnchorsIndices[0]) ?? null
+    let dx = pos.x - dragState.startPos.x
+    let dy = pos.y - dragState.startPos.y
+    if (firstAnchorIndex !== null && firstAnchorIndex >= 0) {
+      const refPoint = ctx.pathPoints.value[firstAnchorIndex]
+      if (refPoint) {
+        const refTarget = { x: refPoint.x + dx, y: refPoint.y + dy }
+        if (evt?.metaKey || evt?.ctrlKey) {
+          ctx.clearGuideLines()
+        } else {
+          const exclude = new Set<number>(dragState.multiAnchorsIndices || [])
+          const snap = calculateSnapForLayerPos(ctx, refTarget, exclude)
+          if (snap.snapped && snap.info) ctx.showGuideLines(snap.info)
+          else ctx.clearGuideLines()
+          dx = snap.pos.x - refPoint.x
+          dy = snap.pos.y - refPoint.y
+        }
+      }
+    }
     const updated = ctx.pathPoints.value.map(p => ({ ...p }))
 
     const moveAnchor = (idx: number) => {
@@ -571,7 +810,10 @@ function handleEditModeMouseMove(ctx: PenContext, pos: { x: number; y: number },
     }
 
     ctx.pathPoints.value = updated
-    ctx.dragState.value = { ...dragState, startPos: pos }
+    ctx.dragState.value = {
+      ...dragState,
+      startPos: { x: dragState.startPos.x + dx, y: dragState.startPos.y + dy },
+    }
     ctx.updateVisualization()
   } else if (dragState.mode === 'bend' && dragState.segmentIndex !== undefined) {
     // Bend：根据当前指针位置在法线方向偏移，生成两端控制柄
@@ -634,6 +876,7 @@ function handleEditModeMouseMove(ctx: PenContext, pos: { x: number; y: number },
 function handleEditModeMouseUp(ctx: PenContext, _pos: { x: number; y: number }, _evt: MouseEvent) {
   ctx.dragState.value = { mode: 'none' }
   ctx.scheduleRebuildSegmentHitShapes()
+  ctx.clearGuideLines()
 }
 
 // =============== 辅助检测函数 ===============

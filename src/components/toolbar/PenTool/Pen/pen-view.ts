@@ -33,6 +33,7 @@ export interface PenViewShapes {
   pointGripsGroup: Konva.Group
   controlGripsGroup: Konva.Group
   segmentHitGroup: Konva.Group
+  snapGuideGroup: Konva.Group
 }
 
 /** 绘制样式配置 */
@@ -164,6 +165,11 @@ export function initializeShapes(layer: Konva.Layer, style: PenViewStyle): PenVi
   layer.add(pointGripsGroup)
   layer.add(controlGripsGroup)
 
+  // 对齐辅助线分组（位于最上层，不参与命中）
+  const snapGuideGroup = new Konva.Group({ listening: false })
+  snapGuideGroup.setAttr('penOverlay', true)
+  layer.add(snapGuideGroup)
+
   return {
     pathShape,
     highlightShape,
@@ -173,6 +179,7 @@ export function initializeShapes(layer: Konva.Layer, style: PenViewStyle): PenVi
     pointGripsGroup,
     controlGripsGroup,
     segmentHitGroup,
+    snapGuideGroup,
   }
 }
 
@@ -747,4 +754,66 @@ export function scheduleRebuildSegmentHitShapes(
     cache.segmentRebuildScheduled = false
     rebuildCallback()
   })
+}
+
+/** 显示辅助线（传入舞台坐标的对齐线位置） */
+export function showGuideLines(
+  shapes: PenViewShapes,
+  layer: Konva.Layer | null,
+  stage: Konva.Stage | null,
+  snapInfo: {
+    hasHorizontal: boolean
+    hasVertical: boolean
+    horizontal?: { stageY: number }
+    vertical?: { stageX: number }
+  }
+): void {
+  if (!shapes || !layer || !stage) return
+  const group = shapes.snapGuideGroup
+  group.destroyChildren()
+
+  const toLayer = layer.getAbsoluteTransform().copy().invert()
+  const stageWidth = stage.width() || 800
+  const stageHeight = stage.height() || 600
+
+  if (snapInfo.hasHorizontal && snapInfo.horizontal) {
+    const y = snapInfo.horizontal.stageY
+    const p1 = toLayer.point({ x: 0, y })
+    const p2 = toLayer.point({ x: stageWidth, y })
+    const line = new Konva.Line({
+      points: [p1.x, p1.y, p2.x, p2.y],
+      stroke: '#ff6b6b',
+      strokeWidth: 1,
+      dash: [5, 5],
+      opacity: 0.9,
+      listening: false,
+      name: 'pen-snap-horizontal',
+    })
+    group.add(line)
+  }
+
+  if (snapInfo.hasVertical && snapInfo.vertical) {
+    const x = snapInfo.vertical.stageX
+    const p1 = toLayer.point({ x, y: 0 })
+    const p2 = toLayer.point({ x, y: stageHeight })
+    const line = new Konva.Line({
+      points: [p1.x, p1.y, p2.x, p2.y],
+      stroke: '#ff6b6b',
+      strokeWidth: 1,
+      dash: [5, 5],
+      opacity: 0.9,
+      listening: false,
+      name: 'pen-snap-vertical',
+    })
+    group.add(line)
+  }
+
+  group.getLayer()?.batchDraw()
+}
+
+/** 清除辅助线 */
+export function clearGuideLines(shapes: PenViewShapes): void {
+  const group = shapes.snapGuideGroup
+  group.destroyChildren()
+  group.getLayer()?.batchDraw()
 }
