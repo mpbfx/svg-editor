@@ -2,8 +2,7 @@
 import Konva from 'konva'
 
 // 定义图形结构
-import { allElements } from '@/store/shapesState'
-import { ElementData, ElementType } from '@/store/types'
+import { allElements } from '@/store'
 import { PathOffsetUtils } from '@/utils/pathOffset'
 import { ShapeToPathConverter } from '@/utils/shapeToPath'
 
@@ -765,6 +764,15 @@ export class Path {
 
     // 开始拖拽时，若未被选中，则通知 Canvas 进行选择并附加 Transformer
     path.on('dragstart', () => {
+      if (!this.transformer) return
+      const nodes = this.transformer.nodes()
+      const alreadySelected = nodes.includes(path)
+      if (!alreadySelected) {
+        const evt = new CustomEvent('external-select', { detail: { nodeId: path.id() } })
+        document.dispatchEvent(evt)
+      }
+    })
+    path.on('click', () => {
       if (!this.transformer) return
       const nodes = this.transformer.nodes()
       const alreadySelected = nodes.includes(path)
