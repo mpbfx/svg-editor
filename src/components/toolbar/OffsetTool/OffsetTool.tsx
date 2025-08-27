@@ -48,15 +48,18 @@ export default class OffsetTool extends Component<Record<string, never>, OffsetT
 
     // 订阅图形选中变化
     this.unsubscribeSelection = Path.onSelectionChange(data => {
+      console.log(`🔧 OffsetTool 收到选择变化事件:`, data)
       this.setState({
         selectedShape: data,
         offsetValue: data?.pathOffset || 0,
         hasPreview: Path.hasOffsetPreview(),
       })
+      console.log(`🔧 OffsetTool 状态更新完成，selectedShape:`, data ? '有选中' : '无选中')
     })
 
     // 订阅图形数据变化
     this.unsubscribeData = Path.onDataChange(data => {
+      console.log(`🔧 OffsetTool 收到数据变化事件:`, data)
       this.setState({
         selectedShape: data,
         offsetValue: data?.pathOffset || 0,
@@ -85,7 +88,7 @@ export default class OffsetTool extends Component<Record<string, never>, OffsetT
     document.removeEventListener('click', this.handleDocumentClick)
   }
 
-  handleClick = (e: Event) => {
+  handleClick = async (e: Event) => {
     e.preventDefault()
     e.stopPropagation()
 
@@ -111,7 +114,7 @@ export default class OffsetTool extends Component<Record<string, never>, OffsetT
       } else {
         // 首次点击：创建外扩10px的新图形并显示控制器
 
-        const success = Path.updateSelectedData({ pathOffset: 10 })
+        const success = await Path.updateSelectedData({ pathOffset: 10 })
         if (success) {
           // 设置状态显示控制器
           this.setState(
@@ -175,14 +178,14 @@ export default class OffsetTool extends Component<Record<string, never>, OffsetT
     this.updateOffset(value)
   }
 
-  updateOffset = (value: number) => {
+  updateOffset = async (value: number) => {
     this.setState({
       offsetValue: value,
       hasPreview: value !== 0, // 当偏移值不为0时，应该有预览
     })
 
     if (this.state.selectedShape) {
-      const success = Path.updateSelectedData({ pathOffset: value })
+      const success = await Path.updateSelectedData({ pathOffset: value })
       if (success) {
         // 更新预览状态
         this.setState({ hasPreview: Path.hasOffsetPreview() })

@@ -84,10 +84,7 @@ function shapeToJSON(shape: ShapeObject, scale: number): string {
   return JSON.stringify(clipperPaths)
 }
 
-// 转换操作类型
-function convertOpType(opType: BooleanOpType): BooleanOpType {
-  return opType
-}
+
 
 // 路径预处理：网格量化和清理
 function snapAndCleanPaths(paths: any[], scale: number) {
@@ -238,7 +235,9 @@ export async function performPrecisionBooleanOperation(
     selected: false,
   }
 
-  console.log('🔧 转换后的图形对象:', { shapeObj1, shapeObj2 })
+  console.log('🔧 转换后的图形对象:')
+  console.log('📊 图形1:', shapeObj1)
+  console.log('📊 图形2:', shapeObj2)
 
   // 计算安全的缩放因子
   const scale = calculateSafeScale([shapeObj1, shapeObj2])
