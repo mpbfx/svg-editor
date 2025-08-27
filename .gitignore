@@ -27,6 +27,10 @@ dist-ssr
 emsdk/node_modules/
 emsdk/downloads/
 emsdk/upstream/
+emsdk/upstream/emscripten/
+emsdk/upstream/node/
+emsdk/upstream/binaryen/
+emsdk/upstream/llvm/
 emsdk/cache/
 emsdk/.emscripten
 emsdk/test/
@@ -35,6 +39,9 @@ emsdk/.circleci/
 emsdk/.github/
 emsdk/bazel/
 emsdk/python/
+emsdk/node/
+emsdk/emsdk_manifest.json
+emsdk/emscripten-releases-tags.json
 
 # Clipper2 - 只忽略大文件和编译产物，保留核心源码
 Clipper2/CPP/Examples/
