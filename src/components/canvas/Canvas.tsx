@@ -8,6 +8,7 @@ import type { ElementData } from '@/store/types'
 import type { ShapeObject } from '@/types'
 
 import cssString from '@/components/canvas/Canvas.css?raw'
+import { registerKonva } from '@/interop/export-context'
 import {
   elements,
   updateElement,
@@ -16,7 +17,6 @@ import {
 } from '@/store'
 import { setSelectedElements, allElements } from '@/store/shapesState'
 import { createBooleanResultTransformer } from '@/utils/boolean-ops/booleanResultTransformer'
-
 interface Shape {
   type: string
   startX: number
@@ -793,6 +793,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       detail: { stage: this.stage, layer: this.layer },
     })
     document.dispatchEvent(readyEvent)
+    registerKonva(this.stage!, this.layer!)
     console.log('✅ Konva 初始化完成')
   }
 
@@ -995,6 +996,9 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
   }
   setSelectedPath(shape: Konva.Path | null) {
     Path.setSelectedPath(shape.detail)
+
+    const evt = new CustomEvent('external-select', { detail: { nodeId: shape.detail.id() } })
+    document.dispatchEvent(evt)
   }
   moveUp() {
     this.transformer?.nodes()[0].moveUp()
@@ -1014,6 +1018,9 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
   }
   undateLayer() {
     allElements.value = this.stage.children[1].children.filter((child, index) => index >= 9)
+  }
+  makeComponent() {
+    this.group.makeComponent()
   }
 
   /**

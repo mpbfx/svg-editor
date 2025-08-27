@@ -152,14 +152,15 @@ export default class Layout extends (Component as any) {
               {this.state.activePanel === 'layer' && (
                 <layer-panel
                   layers={allElements.value}
-                  onGroup-selected={() => this.canvasRef.current?.groupSelected?.()}
-                  onUngroup={() => this.canvasRef.current?.ungroup?.()}
-                  onLayerSelect={(layer: any) => this.canvasRef.current?.setSelectedPath?.(layer)}
-                  onMoveUp={(layer: any) => this.canvasRef.current?.moveUp?.(layer)}
-                  onMoveDown={(layer: any) => this.canvasRef.current?.moveDown?.(layer)}
-                  onMoveToBottom={(layer: any) => this.canvasRef.current?.moveToBottom?.(layer)}
-                  onMoveToTop={(layer: any) => this.canvasRef.current?.moveToTop?.(layer)}
-                  onUpdateLayer={() => this.canvasRef.current?.undateLayer?.()}
+                  onGroup-selected={() => this.canvasRef.current?.groupSelected()}
+                  onUngroup={() => this.canvasRef.current?.ungroup()}
+                  onLayerSelect={layer => this.canvasRef.current?.setSelectedPath(layer)}
+                  onMoveUp={layer => this.canvasRef.current?.moveUp(layer)}
+                  onMoveDown={layer => this.canvasRef.current?.moveDown(layer)}
+                  onMoveToBottom={layer => this.canvasRef.current?.moveToBottom(layer)}
+                  onMoveToTop={layer => this.canvasRef.current?.moveToTop(layer)}
+                  onUpdateLayer={() => this.canvasRef.current?.undateLayer()}
+                  onMakeComponent={() => this.canvasRef.current?.makeComponent()}
                 />
               )}
             </div>
