@@ -36,8 +36,22 @@ emsdk/.github/
 emsdk/bazel/
 emsdk/python/
 
-# Clipper2 源码 - 忽略，只保留编译产物
-Clipper2/
+# Clipper2 - 只忽略大文件和编译产物，保留核心源码
+Clipper2/CPP/Examples/
+Clipper2/CPP/Tests/
+Clipper2/CPP/BenchMark/
+Clipper2/CSharp/
+Clipper2/Delphi/
+Clipper2/DLL/
+Clipper2/Tests/
+Clipper2/*.wasm
+Clipper2/*.js
+Clipper2/*.o
+Clipper2/*.obj
+Clipper2/*.a
+Clipper2/*.so
+Clipper2/*.dll
+Clipper2/*.dylib
 
 # 保留编译好的 WASM 文件
 !public/*.wasm
