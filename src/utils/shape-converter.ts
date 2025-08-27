@@ -11,7 +11,7 @@ export interface ClipperPaths {
 }
 
 // 动态计算安全的缩放因子
-function calculateSafeScale(shapes: ShapeObject[]): number {
+export function calculateSafeScale(shapes: ShapeObject[]): number {
   // 收集所有坐标
   const allCoords: number[] = []
 
@@ -58,11 +58,14 @@ function calculateSafeScale(shapes: ShapeObject[]): number {
 function applyShapeTransform(points: Point2D[], shape: ShapeObject): Point2D[] {
   console.log('🔄 应用图形变换:', {
     shapeId: shape.id,
+    shapeType: shape.type,
     scaleX: shape.scaleX,
     scaleY: shape.scaleY,
     rotation: shape.rotation,
     x: shape.x,
-    y: shape.y
+    y: shape.y,
+    width: shape.width,
+    height: shape.height
   })
 
   // 检查是否需要变换
@@ -78,20 +81,28 @@ function applyShapeTransform(points: Point2D[], shape: ShapeObject): Point2D[] {
     return points
   }
 
-  // 计算图形中心点（用于旋转）
+  // 为圆形和椭圆特殊处理中心点
   let centerX = 0, centerY = 0
-  if (points.length > 0) {
-    const bounds = points.reduce(
-      (acc, point) => ({
-        minX: Math.min(acc.minX, point.x),
-        maxX: Math.max(acc.maxX, point.x),
-        minY: Math.min(acc.minY, point.y),
-        maxY: Math.max(acc.maxY, point.y)
-      }),
-      { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity }
-    )
-    centerX = (bounds.minX + bounds.maxX) / 2
-    centerY = (bounds.minY + bounds.maxY) / 2
+  if (shape.type === 'circle' || shape.type === 'ellipse') {
+    // 对于圆形和椭圆，中心点就是shape.x + width/2, shape.y + height/2
+    centerX = (shape.width || 0) / 2
+    centerY = (shape.height || 0) / 2
+    console.log(`🔧 圆形/椭圆中心点: (${centerX}, ${centerY})`)
+  } else {
+    // 其他图形，计算边界框中心
+    if (points.length > 0) {
+      const bounds = points.reduce(
+        (acc, point) => ({
+          minX: Math.min(acc.minX, point.x),
+          maxX: Math.max(acc.maxX, point.x),
+          minY: Math.min(acc.minY, point.y),
+          maxY: Math.max(acc.maxY, point.y)
+        }),
+        { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity }
+      )
+      centerX = (bounds.minX + bounds.maxX) / 2
+      centerY = (bounds.minY + bounds.maxY) / 2
+    }
   }
 
   // 创建仿射变换
@@ -125,49 +136,58 @@ export function shapeToClipperPaths(shape: ShapeObject, scale: number = 1000): C
   console.log('🔄 开始转换图形:', shape, '缩放因子:', scale)
 
   let result: ClipperPaths = { paths: [] }
-  switch (shape.type) {
-    case 'rect':
-      result = rectangleToClipperPaths(shape, scale)
-      break
-    case 'circle':
-      result = circleToClipperPaths(shape, scale)
-      break
-    case 'ellipse':
-      result = ellipseToClipperPaths(shape, scale)
-      break
-    case 'polygon':
-      result = polygonToClipperPaths(shape, scale)
-      break
-    case 'triangle':
-      result = regularPolygonToClipperPaths(shape, scale, 3)
-      break
-    case 'pentagon':
-      result = regularPolygonToClipperPaths(shape, scale, 5)
-      break
-    case 'hexagon':
-      result = regularPolygonToClipperPaths(shape, scale, 6)
-      break
-    case 'star':
-      result = starToClipperPaths(shape, scale)
-      break
-    case 'heart':
-      result = heartToClipperPaths(shape, scale)
-      break
-    case 'diamond':
-      result = diamondToClipperPaths(shape, scale)
-      break
-    case 'arrow':
-      result = arrowToClipperPaths(shape, scale)
-      break
-    case 'line':
-      result = lineToClipperPaths(shape, scale)
-      break
-    case 'path':
-      result = pathDataToClipperPaths(shape, scale)
-      break
-    default:
-      // 默认转换为矩形
-      result = rectangleToClipperPaths(shape, scale)
+  
+  // 对于有pathData的图形，优先使用pathData（已经包含了正确的变换处理）
+  if (shape.pathData && shape.type === 'path') {
+    console.log('🔧 使用pathData转换（已包含变换）')
+    result = pathDataToClipperPaths(shape, scale)
+  } else {
+    // 对于几何图形，使用几何转换（需要额外应用变换）
+    console.log('🔧 使用几何转换（需要应用变换）')
+    switch (shape.type) {
+      case 'rect':
+        result = rectangleToClipperPaths(shape, scale)
+        break
+      case 'circle':
+        result = circleToClipperPaths(shape, scale)
+        break
+      case 'ellipse':
+        result = ellipseToClipperPaths(shape, scale)
+        break
+      case 'polygon':
+        result = polygonToClipperPaths(shape, scale)
+        break
+      case 'triangle':
+        result = regularPolygonToClipperPaths(shape, scale, 3)
+        break
+      case 'pentagon':
+        result = regularPolygonToClipperPaths(shape, scale, 5)
+        break
+      case 'hexagon':
+        result = regularPolygonToClipperPaths(shape, scale, 6)
+        break
+      case 'star':
+        result = starToClipperPaths(shape, scale)
+        break
+      case 'heart':
+        result = heartToClipperPaths(shape, scale)
+        break
+      case 'diamond':
+        result = diamondToClipperPaths(shape, scale)
+        break
+      case 'arrow':
+        result = arrowToClipperPaths(shape, scale)
+        break
+      case 'line':
+        result = lineToClipperPaths(shape, scale)
+        break
+      case 'path':
+        result = pathDataToClipperPaths(shape, scale)
+        break
+      default:
+        // 默认转换为矩形
+        result = rectangleToClipperPaths(shape, scale)
+    }
   }
 
   console.log('✅ 转换完成:', result)
@@ -468,15 +488,55 @@ function pathDataToClipperPaths(shape: ShapeObject, scale: number): ClipperPaths
   if (!shape.pathData) return { paths: [] }
   
   console.log('🔄 转换pathData到Clipper格式:', shape.pathData)
+  console.log('🔄 图形变换信息:', {
+    x: shape.x, y: shape.y,
+    scaleX: shape.scaleX, scaleY: shape.scaleY,
+    rotation: shape.rotation
+  })
   
   try {
-    // 使用更复杂的路径解析器
-    const paths = parseComplexPathData(shape.pathData, scale)
-    console.log('✅ pathData转换完成:', paths.length, '个路径')
-    return { paths }
+    // 使用更复杂的路径解析器（先解析路径，再应用变换）
+    const basePaths = parseComplexPathData(shape.pathData, 1) // 不缩放，保持原始坐标
+    console.log('🔧 解析得到基础路径:', basePaths.length, '个路径')
+    
+    // 应用图形变换到路径点
+    const transformedPaths: ClipperPath[] = basePaths.map(path => {
+      const transformedPoints = path.points.map(point => {
+        // 首先应用缩放
+        let x = point.x * (shape.scaleX || 1)
+        let y = point.y * (shape.scaleY || 1)
+        
+        // 然后应用旋转（如果有）
+        if (shape.rotation) {
+          const rad = (shape.rotation * Math.PI) / 180
+          const cos = Math.cos(rad)
+          const sin = Math.sin(rad)
+          const newX = x * cos - y * sin
+          const newY = x * sin + y * cos
+          x = newX
+          y = newY
+        }
+        
+        // 最后应用位移和最终缩放
+        x = (x + (shape.x || 0)) * scale
+        y = (y + (shape.y || 0)) * scale
+        
+        return {
+          x: Math.round(x),
+          y: Math.round(y)
+        }
+      })
+      
+      return { points: transformedPoints }
+    })
+    
+    console.log('✅ pathData转换和变换完成:', transformedPaths.length, '个路径')
+    console.log('🔧 第一个路径的前几个变换后点:', transformedPaths[0]?.points?.slice(0, 3))
+    
+    return { paths: transformedPaths }
   } catch (error) {
     console.warn('⚠️ 复杂路径解析失败，回退到简单解析:', error)
-    return parseSimplePathData(shape.pathData, scale)
+    return parseSimplePathData(shape.pathData, scale, shape)
   }
 }
 
@@ -632,6 +692,8 @@ export function parseComplexPathData(pathData: string, scale: number): ClipperPa
         const endX = parseFloat(tokens[i + 6]) || 0
         const endY = parseFloat(tokens[i + 7]) || 0
         
+        console.log(`🔧 解析椭圆弧: rx=${rx}, ry=${ry}, endX=${endX}, endY=${endY}, 当前位置=(${x},${y})`)
+        
         let actualEndX, actualEndY
         if (cmd === 'A') {
           actualEndX = endX; actualEndY = endY
@@ -639,10 +701,14 @@ export function parseComplexPathData(pathData: string, scale: number): ClipperPa
           actualEndX = x + endX; actualEndY = y + endY
         }
         
+        console.log(`🔧 椭圆弧终点: (${actualEndX},${actualEndY})`)
+        
         // 近似椭圆弧为多个线段
         const arcPoints = approximateEllipticalArc(
-          x, y, rx, ry, xAxisRotation, largeArcFlag, sweepFlag, actualEndX, actualEndY, 16
+          x, y, rx, ry, xAxisRotation, largeArcFlag, sweepFlag, actualEndX, actualEndY, 32
         )
+        
+        console.log(`🔧 椭圆弧生成 ${arcPoints.length} 个点`)
         
         arcPoints.slice(1).forEach(point => {
           currentPath.push({ x: Math.round(point.x * scale), y: Math.round(point.y * scale) })
@@ -679,11 +745,12 @@ export function parseComplexPathData(pathData: string, scale: number): ClipperPa
 }
 
 // 简单路径解析（原有逻辑，仅支持M/L/Z）
-function parseSimplePathData(pathData: string, scale: number): ClipperPaths {
+function parseSimplePathData(pathData: string, scale: number, shape?: ShapeObject): ClipperPaths {
   const cmds = pathData.match(/[MLZmlz][^MLZmlz]*/g)
   if (!cmds) return { paths: [] }
   let x = 0, y = 0, startX = 0, startY = 0
   const points = []
+  
   for (const cmd of cmds) {
     const type = cmd[0]
     const nums = cmd.slice(1).trim().split(/[ ,]+/).map(Number).filter(n => !isNaN(n))
@@ -691,18 +758,52 @@ function parseSimplePathData(pathData: string, scale: number): ClipperPaths {
       x = (type === 'M' ? nums[0] : x + nums[0])
       y = (type === 'M' ? nums[1] : y + nums[1])
       startX = x; startY = y
-      points.push({ x: Math.round(x * scale), y: Math.round(y * scale) })
+      points.push({ x, y })
     } else if (type === 'L' || type === 'l') {
       x = (type === 'L' ? nums[0] : x + nums[0])
       y = (type === 'L' ? nums[1] : y + nums[1])
-      points.push({ x: Math.round(x * scale), y: Math.round(y * scale) })
+      points.push({ x, y })
     } else if (type === 'Z' || type === 'z') {
       if (points.length > 0) {
-        points.push({ x: Math.round(startX * scale), y: Math.round(startY * scale) })
+        points.push({ x: startX, y: startY })
       }
     }
   }
-  return { paths: [{ points }] }
+  
+  // 如果有shape信息，应用变换
+  let transformedPoints = points
+  if (shape) {
+    transformedPoints = points.map(point => {
+      // 首先应用缩放
+      let x = point.x * (shape.scaleX || 1)
+      let y = point.y * (shape.scaleY || 1)
+      
+      // 然后应用旋转（如果有）
+      if (shape.rotation) {
+        const rad = (shape.rotation * Math.PI) / 180
+        const cos = Math.cos(rad)
+        const sin = Math.sin(rad)
+        const newX = x * cos - y * sin
+        const newY = x * sin + y * cos
+        x = newX
+        y = newY
+      }
+      
+      // 最后应用位移
+      x = x + (shape.x || 0)
+      y = y + (shape.y || 0)
+      
+      return { x, y }
+    })
+  }
+  
+  // 应用最终缩放
+  const scaledPoints = transformedPoints.map(point => ({
+    x: Math.round(point.x * scale),
+    y: Math.round(point.y * scale)
+  }))
+  
+  return { paths: [{ points: scaledPoints }] }
 }
 
 // 近似三次贝塞尔曲线
@@ -850,8 +951,19 @@ function approximateEllipticalArc(
  * 矩形转换为 Clipper2 路径（带缩放）
  */
 function rectangleToClipperPaths(shape: ShapeObject, scale: number): ClipperPaths {
+  console.log('🔧 转换矩形:', shape)
+  
+  // 优先使用pathData，如果存在
+  if (shape.pathData) {
+    console.log('🔧 矩形有pathData，使用pathData转换')
+    return pathDataToClipperPaths(shape, scale)
+  }
+
+  // 几何矩形转换
   const width = shape.width || 0
   const height = shape.height || 0
+
+  console.log(`🔧 矩形尺寸: ${width} x ${height}`)
 
   // 创建原始矩形顶点（相对于原点）
   const originalPoints: Point2D[] = [
@@ -870,6 +982,8 @@ function rectangleToClipperPaths(shape: ShapeObject, scale: number): ClipperPath
     y: Math.round(point.y * scale)
   }))
 
+  console.log('🔧 矩形转换完成，点数:', points.length)
+
   return {
     paths: [{ points }],
   }
@@ -879,30 +993,58 @@ function rectangleToClipperPaths(shape: ShapeObject, scale: number): ClipperPath
  * 圆形转换为 Clipper2 路径（带缩放）
  */
 function circleToClipperPaths(shape: ShapeObject, scale: number): ClipperPaths {
-  // 优先 radius 字段，否则 width/height 推断
-  let radius = shape.radius
-  if (typeof radius !== 'number' || radius <= 0) {
-    radius = Math.min((shape.width || 0) / 2, (shape.height || 0) / 2)
+  console.log('🔧 转换圆形到Clipper路径:', shape)
+  
+  // 检查是否有pathData，如果有，优先使用pathData解析
+  if (shape.pathData) {
+    console.log('🔧 使用pathData转换圆形:', shape.pathData)
+    try {
+      const pathResult = pathDataToClipperPaths(shape, scale)
+      console.log('✅ pathData转换成功，返回路径数:', pathResult.paths.length)
+      return pathResult
+    } catch (error) {
+      console.warn('⚠️ pathData转换失败，回退到几何转换:', error)
+    }
   }
 
-  // 生成圆形的原始点（相对于圆心）
+  // 几何圆形转换
+  console.log('🔧 使用几何方式转换圆形')
+  
+  // 计算半径 - 支持椭圆
+  let radiusX = shape.radiusX || (shape.width || 0) / 2
+  let radiusY = shape.radiusY || (shape.height || 0) / 2
+  
+  // 如果有radius字段，使用它作为圆形半径
+  if (typeof shape.radius === 'number' && shape.radius > 0) {
+    radiusX = radiusY = shape.radius
+  }
+  
+  console.log(`🔧 圆形半径: radiusX=${radiusX}, radiusY=${radiusY}`)
+
+  // 生成圆形/椭圆的原始点（相对于中心点）
   const originalPoints: Point2D[] = []
   const segments = 32
   for (let i = 0; i <= segments; i++) {
     const angle = (i / segments) * 2 * Math.PI
-    const x = radius * Math.cos(angle)
-    const y = radius * Math.sin(angle)
+    const x = radiusX * Math.cos(angle)
+    const y = radiusY * Math.sin(angle)
     originalPoints.push({ x, y })
   }
 
+  console.log(`🔧 生成了 ${originalPoints.length} 个原始点`)
+
   // 应用变换（如果有）
   const transformedPoints = applyShapeTransform(originalPoints, shape)
+
+  console.log(`🔧 变换后点数: ${transformedPoints.length}`)
 
   // 应用缩放因子并转换为整数
   const points = transformedPoints.map(point => ({
     x: Math.round(point.x * scale),
     y: Math.round(point.y * scale)
   }))
+
+  console.log(`🔧 最终Clipper点数: ${points.length}`)
 
   return {
     paths: [{ points }],

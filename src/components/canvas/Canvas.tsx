@@ -657,7 +657,53 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
     // 识别的图形类型
 
-    return { ...baseInfo, type: shapeType }
+    // 🔥 修复：为所有图形类型生成pathData，确保布尔组能正常工作
+    let pathData = ''
+    
+    try {
+      // 根据图形类型生成对应的pathData
+      if (className === 'Circle') {
+        // 圆形：生成椭圆路径
+        const radius = baseInfo.radius || Math.min(baseInfo.width, baseInfo.height) / 2
+        const cx = radius
+        const cy = radius
+        pathData = `M${cx},${cy} m-${radius},0 a${radius},${radius} 0 1,0 ${radius * 2},0 a${radius},${radius} 0 1,0 -${radius * 2},0`
+      } else if (className === 'Rect') {
+        // 矩形：生成矩形路径
+        const width = baseInfo.width || 60
+        const height = baseInfo.height || 52
+        pathData = `M0 0 H${width} V${height} H0 Z`
+      } else if (className === 'Ellipse') {
+        // 椭圆：生成椭圆路径
+        const radiusX = baseInfo.radiusX || baseInfo.width / 2 || 30
+        const radiusY = baseInfo.radiusY || baseInfo.height / 2 || 26
+        const cx = radiusX
+        const cy = radiusY
+        pathData = `M${cx},${cy} m-${radiusX},0 a${radiusX},${radiusY} 0 1,0 ${radiusX * 2},0 a${radiusX},${radiusY} 0 1,0 -${radiusX * 2},0`
+      } else if (className === 'RegularPolygon') {
+        // 正多边形：生成多边形路径
+        const sides = (node as KonvaNodeWithProps & { sides?: () => number }).sides
+          ? (node as KonvaNodeWithProps & { sides?: () => number }).sides()
+          : 3
+        const radius = Math.min(baseInfo.width, baseInfo.height) / 2 || 30
+        const points = []
+        for (let i = 0; i < sides; i++) {
+          const angle = (i * 2 * Math.PI) / sides - Math.PI / 2
+          const x = radius + radius * Math.cos(angle)
+          const y = radius + radius * Math.sin(angle)
+          points.push(`${x} ${y}`)
+        }
+        pathData = `M${points[0]} L${points.slice(1).join(' L')} Z`
+      }
+      
+      console.log(`🔧 为${shapeType}图形生成pathData:`, pathData)
+      
+    } catch (error) {
+      console.warn(`⚠️ 为${shapeType}生成pathData失败:`, error)
+      pathData = ''
+    }
+
+    return { ...baseInfo, type: shapeType, pathData }
   }
 
   backgroundLayer: Konva.Layer | null = null
@@ -3471,6 +3517,9 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       // 🔥 监听图形变化事件
       this.setupShapeChangeListeners()
 
+      // 🔥 设置Canvas数据提取监听器
+      this.setupCanvasExtractListener()
+
       console.log('✅ Shape Builder悬停探测已启用，等待区域数据...')
     }
   }
@@ -3786,6 +3835,49 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     console.log('🔍 图形变化监听器已设置（优化版）')
   }
 
+  // 🔥 修复：响应BooleanGroup请求Canvas实时图形数据
+  private canvasExtractHandler = ((e: CustomEvent) => {
+    const { requestedIds, callback } = e.detail
+    
+    if (!requestedIds || !callback || !this.layer) {
+      return
+    }
+    
+    console.log('🔍 Canvas接收到图形数据提取请求:', requestedIds)
+    
+    // 从Canvas图层中提取请求的图形数据
+    const elements: any[] = []
+    
+    for (const requestedId of requestedIds) {
+      // 在Canvas图层中查找对应ID的图形
+      const shape = this.layer.findOne(`#${requestedId}`) as Konva.Shape
+      
+      if (shape && shape.id()) {
+        // 提取图形信息
+        const elementData = this.extractShapeInfo(shape)
+        elements.push(elementData)
+        
+        console.log(`✅ 提取图形数据: ${shape.id()}`, {
+          type: elementData.type,
+          position: { x: elementData.x, y: elementData.y },
+          size: { width: elementData.width, height: elementData.height },
+          hasPathData: !!elementData.pathData
+        })
+      } else {
+        console.warn(`⚠️ 未找到图形: ${requestedId}`)
+      }
+    }
+    
+    // 同步返回提取的数据
+    callback(elements)
+    
+    console.log(`🔧 Canvas返回 ${elements.length} 个图形的实时数据`)
+  }) as EventListener
+
+  private setupCanvasExtractListener = () => {
+    document.addEventListener('extract-canvas-elements', this.canvasExtractHandler)
+  }
+
   // 🔥 清理图形变化监听器
   private cleanupShapeChangeListeners = () => {
     if (!this.stage) return
@@ -3805,6 +3897,9 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       this.layer.off('add', this.handleShapeChange)
       this.layer.off('remove', this.handleShapeChange)
     }
+
+    // 🔥 清理Canvas数据提取监听器
+    document.removeEventListener('extract-canvas-elements', this.canvasExtractHandler)
 
     console.log('🔍 图形变化监听器已清理（优化版）')
   }
@@ -3828,13 +3923,41 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
   // 🔥 监听图形变化，触发重新计算
   private handleShapeChange = () => {
+    // 🔥 修复：优先使用选中的图形，如果没有选中图形，则检查所有图形
+    let shapesToNotify: any[] = []
+    
     if (this.currentSelectedShapes.length > 0) {
-      console.log('🔄 检测到图形变化，触发重新计算...')
+      // 有选中图形时，只通知选中的图形变化
+      shapesToNotify = this.currentSelectedShapes
+      console.log('🔄 检测到选中图形变化，触发重新计算...', {
+        选中图形数: shapesToNotify.length,
+        变化图形IDs: shapesToNotify.map((s: any) => s.id)
+      })
+    } else {
+      // 没有选中图形时，获取所有图形（可能是程序化变化）
+      const allShapes = this.layer?.children?.filter(child => 
+        child !== this.transformer && 
+        child.getClassName() !== 'Group' &&
+        child.id() && // 只包含有ID的图形
+        !child.id().startsWith('boolean-group-') // 🔥 排除布尔组结果，避免循环依赖
+      ) || []
 
+      if (allShapes.length > 0) {
+        // 提取图形信息
+        shapesToNotify = allShapes.map(shape => this.extractShapeInfo(shape as Konva.Shape))
+        
+        console.log('🔄 检测到图形变化（无选中），触发重新计算...', {
+          总图形数: allShapes.length,
+          变化图形IDs: shapesToNotify.map(s => s.id)
+        })
+      }
+    }
+
+    if (shapesToNotify.length > 0) {
       // 通知面板重新计算区域
       const changeEvent = new CustomEvent('shape-change-detected', {
         detail: {
-          shapes: this.currentSelectedShapes,
+          shapes: shapesToNotify,
           timestamp: Date.now(),
           triggerType: 'property-change', // 标记触发类型
         },
