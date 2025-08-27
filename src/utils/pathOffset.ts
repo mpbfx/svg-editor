@@ -443,6 +443,15 @@ export class PathOffsetUtils {
   }
 
   /**
+   * 生成标准椭圆路径
+   */
+  private static generateEllipsePath(cx: number, cy: number, rx: number, ry: number): string {
+    // 生成标准椭圆路径: M cx+rx,cy A rx,ry 0 1,0 cx-rx,cy A rx,ry 0 1,0 cx+rx,cy Z
+    // 这是SVG标准的椭圆路径表示方法，使用两个半椭圆弧组成完整椭圆
+    return `M${(cx + rx).toFixed(2)},${cy.toFixed(2)} A${rx.toFixed(2)},${ry.toFixed(2)} 0 1,0 ${(cx - rx).toFixed(2)},${cy.toFixed(2)} A${rx.toFixed(2)},${ry.toFixed(2)} 0 1,0 ${(cx + rx).toFixed(2)},${cy.toFixed(2)} Z`
+  }
+
+  /**
    * 提取矩形信息
    */
   private static extractRectangleInfo(pathData: string): any {
@@ -459,19 +468,82 @@ export class PathOffsetUtils {
   // ========== 各类型图形偏移方法 ==========
 
   /**
-   * 圆形偏移 - 统一使用Clipper2算法
+   * 圆形偏移 - 使用数学公式直接计算圆形偏移
    */
   private static async offsetCircle(pathData: string, offset: number, strokeWidth: number): Promise<string> {
-    console.log(`🔧 圆形偏移: 使用Clipper2统一算法，offset=${offset}`)
-    return await this.offsetComplexPath(pathData, offset, strokeWidth)
+    console.log(`🔧 圆形偏移: 使用数学公式直接计算，offset=${offset}`)
+    
+    try {
+      // 提取圆形参数
+      const circleInfo = this.extractCircleInfo(pathData)
+      if (!circleInfo.center || !circleInfo.params) {
+        console.warn('⚠️ 无法提取圆形参数，回退到复杂路径处理')
+        return await this.offsetComplexPath(pathData, offset, strokeWidth)
+      }
+
+      const { center, params } = circleInfo
+      const { radius } = params
+      
+      // 计算实际偏移量
+      const scaledOffset = offset * this.OFFSET_SCALE
+      const halfStroke = strokeWidth / 2
+      const actualOffset = scaledOffset > 0 ? scaledOffset + halfStroke : scaledOffset - halfStroke
+      
+      // 计算新的圆形半径
+      const newRadius = Math.max(0.1, radius + actualOffset)  // 防止半径为负
+      
+      console.log(`📐 圆形偏移计算: center=(${center.x},${center.y}), radius=${radius}->${newRadius}`)
+      
+      // 生成新的标准圆形路径（圆形是特殊的椭圆，rx=ry=radius）
+      const newPathData = this.generateEllipsePath(center.x, center.y, newRadius, newRadius)
+      
+      console.log(`✅ 数学圆形偏移完成: ${newPathData}`)
+      return newPathData
+      
+    } catch (error) {
+      console.warn('⚠️ 数学圆形偏移失败，回退到复杂路径处理:', error)
+      return await this.offsetComplexPath(pathData, offset, strokeWidth)
+    }
   }
 
   /**
-   * 椭圆偏移 - 统一使用Clipper2算法
+   * 椭圆偏移 - 使用数学公式直接计算椭圆偏移
    */
   private static async offsetEllipse(pathData: string, offset: number, strokeWidth: number): Promise<string> {
-    console.log(`🔧 椭圆偏移: 使用Clipper2统一算法，offset=${offset}`)
-    return await this.offsetComplexPath(pathData, offset, strokeWidth)
+    console.log(`🔧 椭圆偏移: 使用数学公式直接计算，offset=${offset}`)
+    
+    try {
+      // 提取椭圆参数
+      const ellipseInfo = this.extractEllipseInfo(pathData)
+      if (!ellipseInfo.center || !ellipseInfo.params) {
+        console.warn('⚠️ 无法提取椭圆参数，回退到复杂路径处理')
+        return await this.offsetComplexPath(pathData, offset, strokeWidth)
+      }
+
+      const { center, params } = ellipseInfo
+      const { rx, ry } = params
+      
+      // 计算实际偏移量
+      const scaledOffset = offset * this.OFFSET_SCALE
+      const halfStroke = strokeWidth / 2
+      const actualOffset = scaledOffset > 0 ? scaledOffset + halfStroke : scaledOffset - halfStroke
+      
+      // 计算新的椭圆半径
+      const newRx = Math.max(0.1, rx + actualOffset)  // 防止半径为负
+      const newRy = Math.max(0.1, ry + actualOffset)  // 防止半径为负
+      
+      console.log(`📐 椭圆偏移计算: center=(${center.x},${center.y}), rx=${rx}->${newRx}, ry=${ry}->${newRy}`)
+      
+      // 生成新的标准椭圆路径
+      const newPathData = this.generateEllipsePath(center.x, center.y, newRx, newRy)
+      
+      console.log(`✅ 数学椭圆偏移完成: ${newPathData}`)
+      return newPathData
+      
+    } catch (error) {
+      console.warn('⚠️ 数学椭圆偏移失败，回退到复杂路径处理:', error)
+      return await this.offsetComplexPath(pathData, offset, strokeWidth)
+    }
   }
 
   /**

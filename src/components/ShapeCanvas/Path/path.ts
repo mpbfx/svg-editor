@@ -778,7 +778,7 @@ export class Path {
       stroke: (shape.stroke() as unknown as string | CanvasGradient) || '',
       strokeWidth: shape.strokeWidth(),
       opacity: shape.opacity(),
-      data: shape.data(), // 返回 SVG path d 属性
+      data: this.isKonvaPath(shape) ? (shape as Konva.Path).data() : '', // 只有Path类型才有data方法
       // 扩展样式（通过自定义 attr 存储）
       gradientType: (shape.getAttr('gradientType') as any) || 'none',
       gradientColors: (shape.getAttr('gradientColors') as any) || undefined,
@@ -796,7 +796,7 @@ export class Path {
       borderStyle: (shape.getAttr('borderStyle') as any) ?? undefined,
     }
   }
-  static updateSelectedData(updates: Partial<PathData>): boolean {
+  static async updateSelectedData(updates: Partial<PathData>): Promise<boolean> {
     if (!this.selectedShape) {
       return false
     }
@@ -862,9 +862,9 @@ export class Path {
     // 🔽 扩展：圆角（仅对矩形基形生效）
     if (updates.borderRadius !== undefined) {
       shape.setAttr('borderRadius', updates.borderRadius)
-      if (shape.id().includes('rectangle')) {
+      if (shape.id().includes('rectangle') && this.isKonvaPath(shape)) {
         const nextPath = this.generateRoundedRectPath(60, 52, updates.borderRadius)
-        shape.data(nextPath)
+        ;(shape as Konva.Path).data(nextPath)
       }
     }
 
@@ -901,7 +901,7 @@ export class Path {
 
       // 如果pathOffset发生变化，重新计算路径
       if (newPathOffset !== oldPathOffset) {
-        this.applyPathOffset(shape, newPathOffset)
+        await this.applyPathOffset(shape, newPathOffset)
       }
     }
 
@@ -985,24 +985,67 @@ export class Path {
   }
 
   /**
+   * 从路径ID中提取图形类型
+   */
+  private static extractShapeType(pathId: string): string | null {
+    // 尝试从ID中提取图形类型，如 'rectangle-1756257160355' -> 'rectangle'
+    const parts = pathId.split('-')
+    if (parts.length > 0) {
+      const shapeType = parts[0]
+      // 验证是否是已知的图形类型
+      const knownTypes = ['rectangle', 'circle', 'ellipse', 'polygon', 'star', 'line', 'path', 'text']
+      if (knownTypes.includes(shapeType)) {
+        return shapeType
+      }
+    }
+    return null
+  }
+
+  /**
    * 应用路径偏移 - 创建偏移预览图形，保留原图形
    * @param shape 原始图形（现在支持多种类型）
    * @param offset 偏移量
    * @param isPreview 是否为预览模式（默认true）
    * @returns 新创建的图形实例（仅在非预览模式下）
    */
-  private static applyPathOffset(
+  private static async applyPathOffset(
     shape: Konva.Shape,
     offset: number,
     isPreview: boolean = true
-  ): Konva.Path | undefined {
+  ): Promise<Konva.Path | undefined> {
     try {
       const pathId = shape.id() || shape._id.toString()
-      const originalPath = this.originalPathData.get(pathId)
+      console.log(`🔧 applyPathOffset: 查找图形 ${pathId} 的路径数据`)
+      console.log(`🔧 当前缓存的路径数据:`, Array.from(this.originalPathData.keys()))
+      
+      let originalPath = this.originalPathData.get(pathId)
+      let actualPathId = pathId
 
       if (!originalPath) {
-        console.warn('❌ 未找到原始路径数据，无法进行偏移操作')
-        return
+        console.warn(`❌ 未找到精确匹配的原始路径数据，查找的ID: ${pathId}`)
+        console.warn(`❌ 可用的路径数据ID:`, Array.from(this.originalPathData.keys()))
+        
+        // 尝试部分匹配：查找包含图形类型的键
+        const allKeys = Array.from(this.originalPathData.keys())
+        const shapeType = this.extractShapeType(pathId)
+        
+        if (shapeType) {
+          // 尝试匹配包含相同形状类型的键
+          const matchingKey = allKeys.find(key => 
+            key.includes(shapeType) || shapeType.includes(key.split('-')[0])
+          )
+          
+          if (matchingKey) {
+            console.log(`🔍 找到部分匹配的键: ${matchingKey}，使用它作为替代`)
+            originalPath = this.originalPathData.get(matchingKey)
+            actualPathId = matchingKey
+          }
+        }
+        
+        if (!originalPath) {
+          console.error('❌ 无法找到任何匹配的原始路径数据，偏移操作失败')
+          return
+        }
       }
 
       // 移除旧的偏移路径
@@ -1012,7 +1055,7 @@ export class Path {
       const strokeWidth = shape.strokeWidth() || 0
 
       // 计算偏移路径数据
-      let offsetPathData = PathOffsetUtils.offsetPath(originalPath, offset, strokeWidth)
+      let offsetPathData = await PathOffsetUtils.offsetPath(originalPath, offset, strokeWidth)
 
       if (offset === 0) {
         // 偏移为0时，移除预览图形并恢复原图形
@@ -1078,9 +1121,9 @@ export class Path {
         }
 
         // 重新计算基于真正原图形的偏移路径
-        if (actualOriginalPath !== offsetPathData) {
+        if (actualOriginalPath !== originalPath) {
           const strokeWidth = actualOriginalShape.strokeWidth() || 0
-          offsetPathData = PathOffsetUtils.offsetPath(actualOriginalPath, offset, strokeWidth)
+          offsetPathData = await PathOffsetUtils.offsetPath(actualOriginalPath, offset, strokeWidth)
         }
 
         // 1. 保存原图形的原始填充色并设置为透明
@@ -1460,6 +1503,51 @@ export class Path {
 
     // 如果当前选中的是偏移图形，直接返回其pathOffset属性
     return (this.selectedShape as any).pathOffset || 0
+  }
+
+  /**
+   * 为图形准备路径数据（供Canvas多选调用）
+   */
+  static prepareShapePathData(shape: Konva.Shape) {
+    console.log(`🔧 prepareShapePathData 被调用，图形类型: ${shape.getClassName()}, ID: ${shape.id()}`)
+    
+    if (!ShapeToPathConverter.isSupportedShape(shape)) {
+      console.warn(`⚠️ 不支持的图形类型: ${shape.getClassName()}，无法准备路径数据`)
+      return
+    }
+
+    const pathId = shape.id() || (shape as any)._id.toString()
+    console.log(`🔧 准备保存路径数据，pathId: ${pathId}`)
+    
+    if (!this.originalPathData.has(pathId)) {
+      // 根据图形类型获取或生成路径数据
+      let pathData: string = ''
+
+      if (this.isKonvaPath(shape)) {
+        // 如果是Path类型，直接获取路径数据
+        pathData = (shape as Konva.Path).data()
+        console.log(`🔧 从Path获取数据，长度: ${pathData.length}`)
+      } else {
+        // 其他类型图形，转换为路径数据
+        console.log(`🔧 转换非Path图形到路径数据`)
+        const shapePathData = ShapeToPathConverter.convertShapeToPath(shape)
+        if (shapePathData) {
+          pathData = shapePathData.pathData
+          console.log(`🔧 转换成功，路径数据长度: ${pathData.length}`)
+        } else {
+          console.log(`🔧 转换失败`)
+        }
+      }
+
+      if (pathData) {
+        this.originalPathData.set(pathId, pathData)
+        console.log(`📝 为图形 ${pathId} 保存了路径数据，当前缓存大小: ${this.originalPathData.size}`)
+      } else {
+        console.warn(`⚠️ 无法获取图形 ${pathId} 的路径数据`)
+      }
+    } else {
+      console.log(`🔧 图形 ${pathId} 的路径数据已存在`)
+    }
   }
 
   /**
