@@ -3,7 +3,7 @@
  * 包含路径点、完成路径、组件属性、工具模式、拖拽状态等核心类型
  */
 
-import type { PenViewShapes } from './Pen/pen-view'
+import type { PenViewShapes } from './pen-view'
 import type Konva from 'konva'
 
 /**
@@ -31,7 +31,15 @@ export interface CompletedPath {
 export type ToolMode = 'create' | 'edit'
 
 /** 拖拽模式 */
-export type DragMode = 'none' | 'point' | 'control' | 'creating_curve'
+export type DragMode =
+  | 'none'
+  | 'point'
+  | 'control'
+  | 'segment'
+  | 'bend'
+  | 'creating_curve'
+  | 'marquee'
+  | 'multi'
 
 /**
  * 拖拽状态
@@ -46,6 +54,18 @@ export interface DragState {
   startPos?: { x: number; y: number }
   currentPos?: { x: number; y: number }
   isCreatingNewPoint?: boolean
+  // 段拖拽/弯曲相关
+  pathIndex?: number
+  segmentIndex?: number
+  t?: number
+  // 框选相关
+  marqueeStart?: { x: number; y: number }
+  marqueeAdditive?: boolean
+  marqueeBaseAnchors?: number[]
+  marqueeBaseHandles?: { index: number; controlType: 'cp1' | 'cp2' }[]
+  // 多选拖拽
+  multiAnchorsIndices?: number[]
+  multiHandles?: { index: number; controlType: 'cp1' | 'cp2' }[]
 }
 
 /** 组件属性 */
@@ -119,6 +139,9 @@ export interface PenContext {
   strokeWidthState: { value: number }
   dashPreset: { value: DashPreset }
   handlesSymmetryMode: { value: HandlesSymmetryMode }
+  // 多选
+  selectedAnchors: { value: number[] }
+  selectedHandles: { value: { index: number; controlType: 'cp1' | 'cp2' }[] }
   // ESC 结束当前子路径后，下一次点击以 M 开启新子路径
   subpathBreakPending?: { value: boolean }
 
@@ -144,4 +167,16 @@ export interface PenContext {
   emitPathUpdated: () => void
   emitPathFinished: (closed: boolean) => void
   emitPathCleared: () => void
+
+  // 对齐辅助线
+  showGuideLines: (info: AlignmentSnapInfo) => void
+  clearGuideLines: () => void
+}
+
+/** 对齐吸附信息（舞台坐标系） */
+export interface AlignmentSnapInfo {
+  hasHorizontal: boolean
+  hasVertical: boolean
+  horizontal?: { stageY: number }
+  vertical?: { stageX: number }
 }

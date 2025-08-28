@@ -12,7 +12,7 @@ import {
   mirrorAround,
 } from './pen-geometry'
 
-import type { PathPoint, CompletedPath } from '../types'
+import type { PathPoint, CompletedPath } from './types'
 
 /**
  * 按点序列生成 SVG path 字符串
@@ -34,20 +34,29 @@ export function generateSVGPathFromPoints(points: PathPoint[], isClosed: boolean
         pathData += ` L ${point.x.toFixed(2)} ${point.y.toFixed(2)}`
         break
       case 'C':
-        if (point.cp1) {
+        if (point.cp1 || point.cp2) {
           const prevPoint = index > 0 ? points[index - 1] : null
 
-          // 使用统一的控制点计算逻辑 - 与Canvas绘制保持一致
+          // 起点控制：来自前一点的 cp2；若缺省则退化为前一点坐标
           const firstControl = prevPoint
             ? computeFirstControl(prevPoint, point)
             : { x: point.x, y: point.y }
 
-          // 保留小数点后两位以减少路径数据大小
-          pathData += ` C ${firstControl.x.toFixed(2)} ${firstControl.y.toFixed(
-            2
-          )} ${point.cp1.x.toFixed(2)} ${point.cp1.y.toFixed(2)} ${point.x.toFixed(
-            2
-          )} ${point.y.toFixed(2)}`
+          // 终点控制：允许单侧控制柄，若 cp1 缺省则退化为终点（直线到终点）
+          const endControl = point.cp1
+            ? { x: point.cp1.x, y: point.cp1.y }
+            : { x: point.x, y: point.y }
+
+          const useBezier = !!(prevPoint?.cp2 || point.cp1)
+          if (useBezier) {
+            pathData += ` C ${firstControl.x.toFixed(2)} ${firstControl.y.toFixed(
+              2
+            )} ${endControl.x.toFixed(2)} ${endControl.y.toFixed(2)} ${point.x.toFixed(
+              2
+            )} ${point.y.toFixed(2)}`
+          } else {
+            pathData += ` L ${point.x.toFixed(2)} ${point.y.toFixed(2)}`
+          }
         } else {
           pathData += ` L ${point.x.toFixed(2)} ${point.y.toFixed(2)}`
         }
@@ -97,6 +106,11 @@ export function buildSegmentPathData(
   const startPoint = points[segmentIndex]
   const endPoint = isClosingSegment ? points[0] : points[segmentIndex + 1]
 
+  // 避免跨子路径边界绘制段：当下一点为 'M'（新子路径起点）时，不存在连接段
+  if (!isClosingSegment && endPoint && endPoint.type === 'M') {
+    return ''
+  }
+
   const m = `M ${startPoint.x.toFixed(2)} ${startPoint.y.toFixed(2)}`
 
   if (isClosingSegment) {
@@ -116,14 +130,18 @@ export function buildSegmentPathData(
     return m + ` L ${endPoint.x.toFixed(2)} ${endPoint.y.toFixed(2)}`
   }
 
-  // 普通段
-  if (endPoint.type === 'C' && endPoint.cp1) {
+  // 普通段：当起点有 cp2 或终点有 cp1 时使用贝塞尔，否则为直线
+  const shouldUseBezier = !!(startPoint.cp2 || endPoint.cp1)
+  if (shouldUseBezier) {
     const firstControl = computeFirstControl(startPoint, endPoint)
+    const endControl = endPoint.cp1
+      ? { x: endPoint.cp1.x, y: endPoint.cp1.y }
+      : { x: endPoint.x, y: endPoint.y }
     return (
       m +
-      ` C ${firstControl.x.toFixed(2)} ${firstControl.y.toFixed(2)} ${endPoint.cp1.x.toFixed(
+      ` C ${firstControl.x.toFixed(2)} ${firstControl.y.toFixed(2)} ${endControl.x.toFixed(
         2
-      )} ${endPoint.cp1.y.toFixed(2)} ${endPoint.x.toFixed(2)} ${endPoint.y.toFixed(2)}`
+      )} ${endControl.y.toFixed(2)} ${endPoint.x.toFixed(2)} ${endPoint.y.toFixed(2)}`
     )
   }
 
@@ -149,13 +167,14 @@ export function getSelectedPointSegments(
     // 点0（起点）：不高亮任何路径段
     return segments
   } else {
-    // 其他点：对应从前一个点到该点的路径段
     const prevPoint = points[selectedIndex - 1]
     const currentPoint = points[selectedIndex]
-    segments.push({
-      points: [prevPoint, currentPoint],
-      startIndex: selectedIndex - 1,
-    })
+    // 若当前点是子路径起点（M），则不存在以其为终点的有效段
+    if (currentPoint.type === 'M') {
+      return segments
+    }
+    // 其他点：对应从前一个点到该点的路径段
+    segments.push({ points: [prevPoint, currentPoint], startIndex: selectedIndex - 1 })
   }
 
   return segments
@@ -173,10 +192,11 @@ export function calculateSegmentMidPoint(
   endPoint: PathPoint,
   isClosingSegment?: boolean
 ): { x: number; y: number; t?: number } {
-  // 检查是否应该使用贝塞尔曲线
+  // 检查是否应该使用贝塞尔曲线：任一侧存在控制柄即可视为曲线段
+  // 使用 isClosingSegment 以避免未使用参数的警告
   const shouldUseBezier = isClosingSegment
-    ? !!(startPoint.cp2 || endPoint.cp1) // 闭合段：检查起点的cp2和终点的cp1
-    : endPoint.type === 'C' && endPoint.cp1 // 普通段：检查终点类型和cp1
+    ? !!(startPoint.cp2 || endPoint.cp1)
+    : !!(startPoint.cp2 || endPoint.cp1)
 
   if (shouldUseBezier) {
     // 贝塞尔曲线段：找到真正的几何中点（弧长中点）
@@ -247,10 +267,8 @@ export function splitCurveSegment(
     return { newPoints }
   }
 
-  // 检查是否应该使用贝塞尔曲线分割
-  const shouldUseBezier = isClosingSegment
-    ? !!(startPoint.cp2 || endPoint.cp1) // 闭合段：检查起点的cp2和终点的cp1
-    : endPoint.type === 'C' && endPoint.cp1 // 普通段：检查终点类型和cp1
+  // 检查是否应该使用贝塞尔曲线分割：任一侧存在控制柄即可视为曲线段
+  const shouldUseBezier = !!(startPoint.cp2 || endPoint.cp1)
 
   if (!shouldUseBezier) {
     // 直线段，添加直线点

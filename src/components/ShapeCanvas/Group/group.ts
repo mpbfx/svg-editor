@@ -2,10 +2,11 @@
 
 import Konva from 'konva'
 
+// import { allElements } from '@/store/shapesState'
 // ✅ 直接从你的组件管理文件导入实例
 import { componentManager } from '../ShapeComponent/shapeComponent'
 
-import { allElements } from '@/store'
+import { allElements, activeTool, penMode } from '@/store'
 
 // ✅ 如果你用的是 default export，就用这句：
 // import componentManager from '../ShapeComponent/shapeComponent';
@@ -34,6 +35,10 @@ export default class Group {
 
       const pos = this.stage.getPointerPosition()
       if (!pos) return
+
+      // 当前工具为 pen 且处于创建模式时禁止启动矩形框选
+      // 编辑模式下允许框选
+      if (activeTool.value === 'pen' && penMode.value === 'create') return
 
       this.startSelection(pos)
     })

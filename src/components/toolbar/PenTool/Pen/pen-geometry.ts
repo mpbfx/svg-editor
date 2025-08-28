@@ -238,3 +238,78 @@ export function transformPathPoints(points: PathPoint[], transform: Konva.Transf
     }
   })
 }
+
+/**
+ * 应用shift45度约束到点位置
+ * 当shift键按下时，将点位置约束到最近的45度角
+ * @param startPoint 起始点
+ * @param currentPoint 当前点
+ * @param applyConstraint 是否应用约束
+ * @returns 约束后的点位置
+ */
+export function applyShift45DegreeConstraint(
+  startPoint: { x: number; y: number },
+  currentPoint: { x: number; y: number },
+  applyConstraint: boolean
+): { x: number; y: number } {
+  if (!applyConstraint) {
+    return currentPoint
+  }
+
+  const dx = currentPoint.x - startPoint.x
+  const dy = currentPoint.y - startPoint.y
+  const distance = Math.hypot(dx, dy)
+
+  if (distance === 0) {
+    return currentPoint
+  }
+
+  // 计算当前角度
+  const currentAngle = Math.atan2(dy, dx)
+
+  // 45度角的倍数
+  const angle45 = Math.PI / 4
+  const angle90 = Math.PI / 2
+
+  // 找到最近的45度角
+  let constrainedAngle: number
+
+  // 水平方向 (0度)
+  if (Math.abs(currentAngle) <= angle45 / 2) {
+    constrainedAngle = 0
+  }
+  // 45度方向
+  else if (currentAngle > angle45 / 2 && currentAngle <= (angle45 * 3) / 2) {
+    constrainedAngle = angle45
+  }
+  // 90度方向
+  else if (currentAngle > (angle45 * 3) / 2 && currentAngle <= (angle45 * 5) / 2) {
+    constrainedAngle = angle90
+  }
+  // 135度方向
+  else if (currentAngle > (angle45 * 5) / 2 && currentAngle <= (angle45 * 7) / 2) {
+    constrainedAngle = angle45 * 3
+  }
+  // 180度方向 (水平负方向)
+  else if (currentAngle > (angle45 * 7) / 2 || currentAngle <= (-angle45 * 7) / 2) {
+    constrainedAngle = Math.PI
+  }
+  // -135度方向
+  else if (currentAngle > (-angle45 * 7) / 2 && currentAngle <= (-angle45 * 5) / 2) {
+    constrainedAngle = -angle45 * 3
+  }
+  // -90度方向
+  else if (currentAngle > (-angle45 * 5) / 2 && currentAngle <= (-angle45 * 3) / 2) {
+    constrainedAngle = -angle90
+  }
+  // -45度方向
+  else {
+    constrainedAngle = -angle45
+  }
+
+  // 应用约束后的角度，保持距离不变
+  return {
+    x: startPoint.x + Math.cos(constrainedAngle) * distance,
+    y: startPoint.y + Math.sin(constrainedAngle) * distance,
+  }
+}

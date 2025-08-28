@@ -18,6 +18,7 @@ import {
   setPenStrokeWidth,
   setPenDashPreset,
   setPenHandlesSymmetryMode,
+  penSetPointHandlesSymmetryMode,
   penDeleteSelectedNode,
   penTogglePointType,
   penCloseOpenPath,
@@ -67,17 +68,23 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
   override install() {
     // 通过 store 信号实时同步钢笔状态
     this.disposePenEffect = effect(() => {
+      const pts = penPathPoints.value
+      const sel = penSelectedPointIndex.value
+      const selectedPointMode =
+        sel != null && sel >= 0 && sel < pts.length
+          ? pts[sel]?.handlesSymmetryMode ?? penHandlesSymmetryMode.value
+          : penHandlesSymmetryMode.value
       this.state.penState = {
-        points: penPathPoints.value,
+        points: pts,
         completedPaths: penCompletedPaths.value,
         closed: penPathClosed.value,
         mode: penMode.value,
-        selectedPointIndex: penSelectedPointIndex.value,
+        selectedPointIndex: sel,
         isDrawing: penIsDrawing.value,
         strokeWidth: penStrokeWidth.value,
         pathOffset: 0, // 添加默认pathOffset值
         dashPreset: penDashPreset.value,
-        handlesSymmetryMode: penHandlesSymmetryMode.value,
+        handlesSymmetryMode: selectedPointMode,
       }
       this.update()
     })
@@ -373,10 +380,15 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
               <label class="property-label">对称模式</label>
               <select
                 class="property-input"
-                value={s?.handlesSymmetryMode ?? 'full'}
-                onchange={(e: Event) =>
-                  setPenHandlesSymmetryMode((e.target as HTMLSelectElement).value)
-                }
+                value={s?.handlesSymmetryMode ?? 'independent'}
+                onchange={(e: Event) => {
+                  const v = (e.target as HTMLSelectElement).value
+                  if (s?.selectedPointIndex != null) {
+                    penSetPointHandlesSymmetryMode(v)
+                  } else {
+                    setPenHandlesSymmetryMode(v)
+                  }
+                }}
               >
                 <option value="full">完全对称</option>
                 <option value="angle">角度对称</option>
