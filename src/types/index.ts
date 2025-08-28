@@ -59,7 +59,9 @@ export interface BooleanResult {
   timeout?: boolean
   duration?: number
   complexityScore?: number
+
   cacheHit?: boolean // 新增：缓存命中标志
+
 }
 
 // 选择状态

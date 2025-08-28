@@ -19,6 +19,7 @@ export class SelectionManager {
 
   // 通知所有监听器
   private notifyListeners() {
+
     this.listeners.forEach(listener => listener());
 
     // Dispatch a global event for other components to listen to
@@ -29,6 +30,7 @@ export class SelectionManager {
       },
     });
     document.dispatchEvent(event);
+
   }
 
   // 选择单个图形

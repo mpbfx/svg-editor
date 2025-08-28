@@ -158,11 +158,13 @@ export default class Rectangle extends WeElement {
     this.layer.add(this.transformer)
 
     this.stage.on('mousedown touchstart', e => {
+
       const raw = this.stage?.getPointerPosition()
       if (!raw) return
       const tr = this.stage!.getAbsoluteTransform().copy()
       tr.invert()
       const pos = tr.point(raw)
+
 
       if (currentTool.value !== 'rect') {
         const shape = this.stage?.getIntersection(pos)
@@ -212,11 +214,13 @@ export default class Rectangle extends WeElement {
     this.stage.on('mousemove touchmove', () => {
       if (!rectState.value.isDrawing || !this.rect) return
 
+
       const raw = this.stage?.getPointerPosition()
       if (!raw) return
       const tr = this.stage!.getAbsoluteTransform().copy()
       tr.invert()
       const pos = tr.point(raw)
+
 
       this.rect.setAttrs({
         width: Math.abs(pos.x - this.startPos.x),

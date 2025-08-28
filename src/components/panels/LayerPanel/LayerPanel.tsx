@@ -400,16 +400,65 @@ export default class TreeLayers extends Component<TreeLayersProps> {
   }
 
   // 切换可见性
-  toggleVisibility = (layerId: string, layer: Konva.Layer) => {
-    Path.setVisible(!layer.attrs.visible, layer)
-    this.props.onLayerToggleVisibility?.(layerId, !layer.attrs.visible)
+
+  toggleVisibility = (layerId: string, layer: Layer) => {
+    const newVisible = !layer.attrs.visible
+    console.log('切换可见性:', layerId, '从', layer.attrs.visible, '到', newVisible)
+
+    // 在Canvas中找到对应的Konva节点并更新其可见性
+    const stage = (window as any).globalStage
+    if (stage && stage.children[1]) {
+      const targetLayer = stage.children[1]
+      const targetNode = targetLayer.findOne('#' + layerId)
+      if (targetNode) {
+        targetNode.visible(newVisible)
+        targetLayer.batchDraw()
+        console.log('✅ 已更新Konva节点可见性:', layerId, newVisible)
+
+        // 同步更新allElements中的数据
+        const { allElements } = window as any
+        if (allElements && allElements.value) {
+          const elementIndex = allElements.value.findIndex((el: any) => el.id === layerId)
+          if (elementIndex !== -1) {
+            allElements.value[elementIndex].visible = newVisible
+            console.log('✅ 已同步更新allElements中的可见性状态')
+          }
+        }
+      } else {
+        console.log('❌ 未找到Konva节点:', layerId)
+      }
+    }
+
+    // 更新图层数据
+    layer.attrs.visible = newVisible
+    this.props.onLayerToggleVisibility?.(layerId, newVisible)
+
     this.update()
   }
 
   // 切换锁定状态
-  toggleLock = (layerId: string, layer: Konva.Layer) => {
-    Path.setLocked(!layer.attrs.locked, layer)
-    this.props.onLayerToggleLock?.(layerId, !layer.attrs.locked)
+
+  toggleLock = (layerId: string, layer: Layer) => {
+    const newLocked = !layer.attrs.locked
+    console.log('切换锁定状态:', layerId, '从', layer.attrs.locked, '到', newLocked)
+
+    // 在Canvas中找到对应的Konva节点并更新其锁定状态
+    const stage = (window as any).globalStage
+    if (stage && stage.children[1]) {
+      const targetLayer = stage.children[1]
+      const targetNode = targetLayer.findOne('#' + layerId)
+      if (targetNode) {
+        targetNode.draggable(!newLocked)
+        console.log('✅ 已更新Konva节点锁定状态:', layerId, newLocked)
+      } else {
+        console.log('❌ 未找到Konva节点:', layerId)
+      }
+    }
+
+    // 更新图层数据
+    layer.attrs.locked = newLocked
+    this.props.onLayerToggleLock?.(layerId, newLocked)
+
     this.update()
   }
 
@@ -583,7 +632,9 @@ export default class TreeLayers extends Component<TreeLayersProps> {
 
   // 渲染图层项
   renderLayerItem(layer: Konva.Layer, depth = 0, index = 0): any {
-    const hasChildren = layer.children && layer.children.length > 0
+    // 修复：只有当Group有真正的子元素（非hit-rect）时才认为有子元素
+    const realChildren = layer.children?.filter(child => child.attrs?.id !== 'hit-rect') || []
+    const hasChildren = realChildren.length > 0
     const layerId = this.getLayerId(layer, index)
     const layerName = this.getLayerName(layer)
     const isSelected = this.selectedLayerId === layerId
@@ -690,7 +741,7 @@ export default class TreeLayers extends Component<TreeLayersProps> {
               <span>
                 {layerName}
                 {layer.className === 'Group' ? (
-                  <span class="layer-count">({layer.children?.length || 0})</span>
+                  <span class="layer-count">({realChildren.length})</span>
                 ) : null}
               </span>
             )}
@@ -708,9 +759,9 @@ export default class TreeLayers extends Component<TreeLayersProps> {
 
     // 添加子元素容器
     if (hasChildren) {
-      const childrenElements = layer
-        .children!.filter(child => child.attrs?.id !== 'hit-rect')
-        .flatMap((child, childIndex) => this.renderLayerItem(child, depth + 1, childIndex))
+      const childrenElements = realChildren.flatMap((child, childIndex) =>
+        this.renderLayerItem(child, depth + 1, childIndex)
+      )
 
       elements.push(
         <div class={`children-container ${isExpanded ? 'expanded' : ''}`}>{childrenElements}</div>
@@ -722,6 +773,9 @@ export default class TreeLayers extends Component<TreeLayersProps> {
 
   render() {
     const layers = this.props.layers || []
+
+    console.log(layers)
+
     return (
       <div class="layers-container">
         {/* Header */}

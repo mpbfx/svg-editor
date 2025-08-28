@@ -5,6 +5,7 @@ import Group from '../ShapeCanvas/Group/group'
 import Path from '../ShapeCanvas/Path/path'
 
 import type { ElementData } from '@/store/types'
+
 import type { ShapeObject } from '@/types'
 
 import cssString from '@/components/canvas/Canvas.css?raw'
@@ -15,6 +16,7 @@ import {
   setSelectedShapes as setBooleanSelectedShapes,
   clearBooleanSelection,
 } from '@/store'
+
 import { setSelectedElements, allElements } from '@/store/shapesState'
 import { createBooleanResultTransformer } from '@/utils/boolean-ops/booleanResultTransformer'
 interface Shape {
@@ -180,6 +182,8 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
   private booleanGroupResultHideHandler: ((e: CustomEvent) => void) | null = null
   private nodeMap: Map<string, Konva.Shape> = new Map()
   private toggleGoldenRatioHandler: ((e: CustomEvent) => void) | null = null
+
+  private eventListenersSetup: boolean = false // 防止重复注册事件监听器
 
   // 🔥 性能优化：节流控制相关
   private throttleTimeouts: Map<string, number> = new Map()
@@ -493,10 +497,13 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     // 先组装当前选中的图形信息
     const shapeObjs = selectedNodes.map(node => this.extractShapeInfo(node))
 
+    console.log(selectedNodes)
+
     // 创建自定义事件，通知布尔运算面板选择状态变化
     const event = new CustomEvent('selection-changed', {
       detail: {
         selectedShapes: shapeObjs,
+
         canPerformBoolean: selectedNodes.length === 2,
         selectedShapeCount: selectedNodes.length,
       },
@@ -504,11 +511,22 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     document.dispatchEvent(event)
 
     // 同步到布尔运算全局状态（用于在切换到布尔面板时保留选择）
+
     if (shapeObjs.length > 0) {
       setBooleanSelectedShapes(shapeObjs as unknown as ShapeObject[])
     } else {
       clearBooleanSelection()
     }
+
+    // 暂时注释掉，避免类型错误
+    /*
+    if (selectedNodes.length > 0) {
+      const shapeObjects = selectedNodes.map(node => this.extractShapeInfo(node))
+      setSelectedShapes(shapeObjects)
+    } else {
+      clearBooleanSelection()
+    }
+    */
 
     // 🔥 选择状态变化时的处理
     if (selectedNodes.length >= 2) {
@@ -529,10 +547,13 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     // 选择状态更新
     // 通知Path模块选择状态变化（供属性面板使用）
     const selectedShape = selectedNodes.length === 1 ? (selectedNodes[0] as Konva.Path) : null
-    console.log(`🎯 Canvas.updateSelectionStatus: 选中节点数量=${selectedNodes.length}，selectedShape=`, selectedShape)
+    console.log(
+      `🎯 Canvas.updateSelectionStatus: 选中节点数量=${selectedNodes.length}，selectedShape=`,
+      selectedShape
+    )
     console.log(`🎯 Canvas.updateSelectionStatus: 即将调用 Path.setSelectedShape`)
     Path.setSelectedShape(selectedShape)
-    
+
     // 为所有选中的图形保存原始路径数据（支持多选偏移）
     selectedNodes.forEach(node => {
       if (node.hasName && node.hasName('shape')) {
@@ -541,7 +562,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         Path.prepareShapePathData(node as Konva.Shape)
       }
     })
-    
+
     console.log(`🎯 Canvas.updateSelectionStatus: Path.setSelectedShape 调用完成`)
   }
 
@@ -553,7 +574,9 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     const id = node.id()
 
     // 提取图形信息
+
     // console.log(node) // 移除干扰日志
+
     if (id.includes('diamond')) {
       console.log('� 菱形节点详细调试:', {
         className: className,
@@ -588,6 +611,9 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     // 根据ID和className推断实际的图形类型
     let shapeType = className.toLowerCase()
 
+    // 获取路径数据
+    let pathData = (node as KonvaNodeWithProps).data ? (node as KonvaNodeWithProps).data() : ''
+
     // 优先检查className，特别是Path类型
     if (className === 'Path') {
       // 对于Path类型，从ID推断具体的图形类型
@@ -595,14 +621,44 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         shapeType = 'diamond'
       } else if (id.includes('heart')) {
         shapeType = 'heart'
-      } else if (id.includes('arrow')) {
-        shapeType = 'arrow'
+      } else if (id.includes('rect')) {
+        const width = 60 * Math.abs(node.scaleX())
+        const height = 52 * Math.abs(node.scaleY())
+        baseInfo.width = width
+        baseInfo.height = height
+        shapeType = 'rect'
+        pathData = `M0 0 H${width} V${height} H0 Z`
+        baseInfo.scaleX = 1
+        baseInfo.scaleY = 1
+      } else if (id.includes('circle')) {
+        const rx = 30 * Math.abs(node.scaleX())
+        const ry = 26 * Math.abs(node.scaleY())
+        pathData = `M${rx} 0 A${rx} ${ry} 0 1 0 ${rx - 0.01} 0 Z`
+        shapeType = 'ellipse'
+        baseInfo.radius = {
+          x: rx,
+          y: ry,
+        }
+        baseInfo.radiusX = rx
+        baseInfo.radiusY = ry
+        baseInfo.x = node.x() + rx
+        baseInfo.y = node.y() + ry
+        baseInfo.scaleX = 1
+        baseInfo.scaleY = 1
+      } else if (id.includes('triangle')) {
+        shapeType = 'triangle'
+        const width = 60 * Math.abs(node.scaleX())
+        const height = 52 * Math.abs(node.scaleY())
+        baseInfo.width = width
+        baseInfo.height = height
+        pathData = `M${width / 2} 0 L${width} ${height} L0 ${height} Z`
+        baseInfo.x = node.x() + width / 2
+        baseInfo.y = node.y() + (height * 2) / 3
+        baseInfo.scaleX = 1
+        baseInfo.scaleY = 1
       } else {
         shapeType = 'path'
       }
-
-      // 获取路径数据
-      const pathData = (node as KonvaNodeWithProps).data ? (node as KonvaNodeWithProps).data() : ''
 
       // 对于复杂图形（Path类型），需要从创建时的原始参数中获取几何信息
       if (shapeType === 'diamond' || shapeType === 'heart' || shapeType === 'arrow') {
@@ -629,6 +685,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         return { ...originalInfo, type: shapeType, pathData }
       } else {
         // 其他Path类型
+
         return { ...baseInfo, type: 'path', pathData }
       }
     }
@@ -658,8 +715,8 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     // 识别的图形类型
 
     // 🔥 修复：为所有图形类型生成pathData，确保布尔组能正常工作
-    let pathData = ''
-    
+    pathData = ''
+
     try {
       // 根据图形类型生成对应的pathData
       if (className === 'Circle') {
@@ -667,7 +724,9 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         const radius = baseInfo.radius || Math.min(baseInfo.width, baseInfo.height) / 2
         const cx = radius
         const cy = radius
-        pathData = `M${cx},${cy} m-${radius},0 a${radius},${radius} 0 1,0 ${radius * 2},0 a${radius},${radius} 0 1,0 -${radius * 2},0`
+        pathData = `M${cx},${cy} m-${radius},0 a${radius},${radius} 0 1,0 ${
+          radius * 2
+        },0 a${radius},${radius} 0 1,0 -${radius * 2},0`
       } else if (className === 'Rect') {
         // 矩形：生成矩形路径
         const width = baseInfo.width || 60
@@ -679,7 +738,9 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         const radiusY = baseInfo.radiusY || baseInfo.height / 2 || 26
         const cx = radiusX
         const cy = radiusY
-        pathData = `M${cx},${cy} m-${radiusX},0 a${radiusX},${radiusY} 0 1,0 ${radiusX * 2},0 a${radiusX},${radiusY} 0 1,0 -${radiusX * 2},0`
+        pathData = `M${cx},${cy} m-${radiusX},0 a${radiusX},${radiusY} 0 1,0 ${
+          radiusX * 2
+        },0 a${radiusX},${radiusY} 0 1,0 -${radiusX * 2},0`
       } else if (className === 'RegularPolygon') {
         // 正多边形：生成多边形路径
         const sides = (node as KonvaNodeWithProps & { sides?: () => number }).sides
@@ -695,9 +756,8 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         }
         pathData = `M${points[0]} L${points.slice(1).join(' L')} Z`
       }
-      
+
       console.log(`🔧 为${shapeType}图形生成pathData:`, pathData)
-      
     } catch (error) {
       console.warn(`⚠️ 为${shapeType}生成pathData失败:`, error)
       pathData = ''
@@ -732,6 +792,10 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       height,
       draggable: false, // 禁用stage默认拖拽，我们自己实现
     })
+
+    // 暴露stage实例和allElements到全局，供LayerPanel访问
+    ;(window as any).globalStage = this.stage
+    ;(window as any).allElements = allElements
 
     // 创建背景层（网格）
     this.backgroundLayer = new Konva.Layer()
@@ -777,10 +841,11 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     // 添加点击事件监听器
     this.stage.on('click tap', e => {
       console.log(`🎯 Stage点击事件触发，目标:`, e.target.getClassName(), e.target.id())
-      
+
       // 如果点击的是舞台本身，取消选择
       if (e.target === this.stage) {
         console.log(`🎯 点击了舞台背景，清除选择`)
+
         this.transformer!.nodes([])
         this.layer!.draw()
         // 通知布尔运算面板更新选择状态
@@ -789,6 +854,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       }
 
       // 如果点击的是图形，处理选择
+
       if (e.target.hasName('shape')) {
         const currentNodes = this.transformer!.nodes()
         const clickedNode = e.target
@@ -801,12 +867,16 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
         // 检查Ctrl/Cmd键状态 - 使用多种方式确保准确性
         const isMultiSelectMode = e.evt.ctrlKey || e.evt.metaKey || this.state.isCtrlPressed
-        console.log(`🎯 多选模式检查: e.evt.ctrlKey=${e.evt.ctrlKey}, e.evt.metaKey=${e.evt.metaKey}, state.isCtrlPressed=${this.state.isCtrlPressed}, 结果=${isMultiSelectMode}`)
+        console.log(
+          `🎯 多选模式检查: e.evt.ctrlKey=${e.evt.ctrlKey}, e.evt.metaKey=${e.evt.metaKey}, state.isCtrlPressed=${this.state.isCtrlPressed}, 结果=${isMultiSelectMode}`
+        )
 
         if (isMultiSelectMode) {
           // Ctrl/Cmd + 点击：多选模式
-          console.log(`🎯 多选模式详细检查: 已选中=${isAlreadySelected}, 当前数量=${currentNodes.length}`)
-          
+          console.log(
+            `🎯 多选模式详细检查: 已选中=${isAlreadySelected}, 当前数量=${currentNodes.length}`
+          )
+
           if (isAlreadySelected && currentNodes.length > 1) {
             // 只有在多选状态下才取消选择单个图形
             const newNodes = currentNodes.filter(node => node !== clickedNode)
@@ -814,14 +884,19 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
             this.transformer!.nodes(newNodes)
             this.updateSelectionStatus(newNodes)
           } else if (isAlreadySelected && currentNodes.length === 1) {
-            // 如果只选中了一个图形，Ctrl+点击保持选中状态  
+            // 如果只选中了一个图形，Ctrl+点击保持选中状态
             console.log(`🎯 单选状态下Ctrl+点击同一图形，保持选中状态`)
             // 不做任何改变，保持当前选择
           } else if (!isAlreadySelected) {
             // 添加到选择
             const newNodes = [...currentNodes, clickedNode]
-            console.log(`🎯 添加新图形到选择，从 ${currentNodes.length} 个增加到 ${newNodes.length} 个`)
-            console.log(`🎯 选中的图形ID列表:`, newNodes.map(node => node.id()))
+            console.log(
+              `🎯 添加新图形到选择，从 ${currentNodes.length} 个增加到 ${newNodes.length} 个`
+            )
+            console.log(
+              `🎯 选中的图形ID列表:`,
+              newNodes.map(node => node.id())
+            )
             this.transformer!.nodes(newNodes)
             this.updateSelectionStatus(newNodes)
           } else {
@@ -830,6 +905,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         } else {
           // 普通点击：只选择当前图形
           console.log(`🎯 普通选择模式，选择单个节点`)
+
           this.transformer!.nodes([clickedNode])
           this.updateSelectionStatus([clickedNode])
         }
@@ -1066,13 +1142,68 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       return
     }
   }
+
+  // 将Konva节点转换为ElementData格式
+  private convertKonvaNodesToElementData(nodes: Konva.Node[]): any[] {
+    return nodes.map(node => {
+      const scaleX = node.scaleX()
+      const scaleY = node.scaleY()
+
+      // 检查节点是否为Shape类型（有fill、stroke等属性）
+      const isShape = 'fill' in node && 'stroke' in node && 'strokeWidth' in node
+
+      return {
+        id: node.id(),
+        type: node.getClassName().toLowerCase(),
+        name: node.id(),
+        attrs: {
+          width: 60 * Math.abs(scaleX),
+          height: 52 * Math.abs(scaleY),
+          fill: isShape ? (node as any).fill() || '#000000' : '#000000',
+          stroke: isShape ? (node as any).stroke() || 'transparent' : 'transparent',
+          strokeWidth: isShape ? (node as any).strokeWidth() || 0 : 0,
+          ...(node.getClassName() === 'Path' ? { d: (node as Konva.Path).data() } : {}),
+        },
+        style: {
+          opacity: node.opacity() || 1,
+        },
+        transform: {
+          x: node.x(),
+          y: node.y(),
+          rotation: node.rotation(),
+          scaleX,
+          scaleY,
+        },
+        layerId: 'default-layer',
+        locked: false,
+        visible: true,
+        children: node.children,
+      }
+    })
+  }
+
   groupSelected() {
     this.group.groupSelected(this.transformer.nodes())
     this.undateLayer()
   }
   ungroup() {
     this.group.ungroup(this.transformer.nodes())
+
     this.undateLayer()
+
+    if (this.stage && this.stage.children[1]) {
+      const konvaNodes = this.stage.children[1].children.filter((child, index) => index >= 9)
+      // 只有当有节点时才更新allElements，避免覆盖钢笔工具的更新
+      if (konvaNodes.length > 0) {
+        allElements.value = this.convertKonvaNodesToElementData(konvaNodes)
+
+        // 触发图层面板更新
+        const layerPanelUpdateEvent = new CustomEvent('layer-panel-update', {
+          detail: { elements: allElements.value },
+        })
+        document.dispatchEvent(layerPanelUpdateEvent)
+      }
+    }
   }
   setSelectedPath(shape: Konva.Path | null) {
     Path.setSelectedPath(shape.detail)
@@ -1097,7 +1228,20 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     this.undateLayer()
   }
   undateLayer() {
-    allElements.value = this.stage.children[1].children.filter((child, index) => index >= 9)
+    // allElements.value = this.stage.children[1].children.filter((child, index) => index >= 9)
+    if (this.stage && this.stage.children[1]) {
+      const konvaNodes = this.stage.children[1].children.filter((child, index) => index >= 9)
+      // 只有当有节点时才更新allElements，避免覆盖钢笔工具的更新
+      if (konvaNodes.length > 0) {
+        allElements.value = this.convertKonvaNodesToElementData(konvaNodes)
+
+        // 触发图层面板更新
+        const layerPanelUpdateEvent = new CustomEvent('layer-panel-update', {
+          detail: { elements: allElements.value },
+        })
+        document.dispatchEvent(layerPanelUpdateEvent)
+      }
+    }
   }
   makeComponent() {
     this.group.makeComponent()
@@ -2535,10 +2679,10 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
    */
   private selectAll() {
     if (!this.layer) return
-    
+
     const allShapes = this.layer.getChildren(node => node.hasName('shape'))
     console.log(`🎯 全选操作，找到 ${allShapes.length} 个图形`)
-    
+
     this.transformer!.nodes(allShapes)
     this.updateSelectionStatus(allShapes)
     this.layer.draw()
@@ -2549,12 +2693,15 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
    */
   private testMultiSelect() {
     if (!this.layer) return
-    
+
     const allShapes = this.layer.getChildren(node => node.hasName('shape'))
     if (allShapes.length >= 2) {
       const firstTwo = [allShapes[0], allShapes[1]]
-      console.log(`🎯 测试多选，选择前两个图形:`, firstTwo.map(s => s.id()))
-      
+      console.log(
+        `🎯 测试多选，选择前两个图形:`,
+        firstTwo.map(s => s.id())
+      )
+
       this.transformer!.nodes(firstTwo)
       this.updateSelectionStatus(firstTwo)
       this.layer.draw()
@@ -2666,7 +2813,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       }
 
       // 只处理导航相关的快捷键，避免干扰多选
-      const isNavigationShortcut = 
+      const isNavigationShortcut =
         (e.ctrlKey || e.metaKey) && ['0', '1', '+', '=', '-'].includes(e.key)
 
       if (!isNavigationShortcut) return
@@ -2678,19 +2825,22 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       }
 
       // Ctrl/Cmd + 1: 适应所有内容
-      if (e.key === '1') {
+
+      if ((e.ctrlKey || e.metaKey) && e.key === '1') {
         e.preventDefault()
         this.fitToContent()
       }
 
       // Ctrl/Cmd + +: 放大
-      if (e.key === '+' || e.key === '=') {
+
+      if ((e.ctrlKey || e.metaKey) && (e.key === '+' || e.key === '=')) {
         e.preventDefault()
         this.zoomIn()
       }
 
       // Ctrl/Cmd + -: 缩小
-      if (e.key === '-') {
+
+      if ((e.ctrlKey || e.metaKey) && e.key === '-') {
         e.preventDefault()
         this.zoomOut()
       }
@@ -2992,6 +3142,14 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
   }
 
   setupEventListeners = () => {
+    // 防止重复注册事件监听器
+    if (this.eventListenersSetup) {
+      console.log('⚠️ 事件监听器已设置，跳过重复注册')
+      return
+    }
+
+    console.log('🔧 开始设置事件监听器')
+
     // 监听工具栏变化
     this.toolChangeHandler = (e: ToolChangeEvent) => {
       // 在切换工具时停止绘制模式
@@ -3184,6 +3342,22 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
       // 重绘 Konva 层
       this.layer!.draw()
+
+      // 更新allElements以同步到图层面板
+      if (this.stage && this.stage.children[1]) {
+        const konvaNodes = this.stage.children[1].children.filter((child, index) => index >= 8)
+        // 只有当有节点时才更新allElements，避免覆盖钢笔工具的更新
+        if (konvaNodes.length > 0) {
+          allElements.value = this.convertKonvaNodesToElementData(konvaNodes)
+
+          // 触发图层面板更新
+          const layerPanelUpdateEvent = new CustomEvent('layer-panel-update', {
+            detail: { elements: allElements.value },
+          })
+          document.dispatchEvent(layerPanelUpdateEvent)
+        }
+      }
+
       // 测试图形已创建
     }
     document.addEventListener('add-test-shapes', this.addTestShapesHandler)
@@ -3412,6 +3586,22 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       this.bindDragEvents(konvaShape) // 绑定拖拽事件
       this.layer.add(konvaShape)
       this.layer.draw()
+
+      // 更新allElements以同步到图层面板
+      if (this.stage && this.stage.children[1]) {
+        const konvaNodes = this.stage.children[1].children.filter((child, index) => index >= 8)
+        // 只有当有节点时才更新allElements，避免覆盖钢笔工具的更新
+        if (konvaNodes.length > 0) {
+          allElements.value = this.convertKonvaNodesToElementData(konvaNodes)
+
+          // 触发图层面板更新
+          const layerPanelUpdateEvent = new CustomEvent('layer-panel-update', {
+            detail: { elements: allElements.value },
+          })
+          document.dispatchEvent(layerPanelUpdateEvent)
+        }
+      }
+
       console.log('✅ 随机图形已添加到画布')
     }
     document.addEventListener('add-random-shape', this.addRandomShapeHandler as EventListener)
@@ -3498,6 +3688,10 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       }, 100)
     }
     window.addEventListener('resize', this.resizeHandler)
+
+    // 标记事件监听器已设置
+    this.eventListenersSetup = true
+    console.log('✅ 事件监听器设置完成')
   }
 
   // ===== Shape Builder悬停探测方法 =====
@@ -3825,7 +4019,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     this.stage.on('transform', this.handleShapeChange)
     this.stage.on('transformend', this.handleShapeChange)
 
-    // 监听图形属性变化事件
+    AD // 监听图形属性变化事件
     this.stage.on('change', this.handleShapeChange)
 
     // 🔥 移除会导致冲突的鼠标事件监听
@@ -3844,39 +4038,39 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
   // 🔥 修复：响应BooleanGroup请求Canvas实时图形数据
   private canvasExtractHandler = ((e: CustomEvent) => {
     const { requestedIds, callback } = e.detail
-    
+
     if (!requestedIds || !callback || !this.layer) {
       return
     }
-    
+
     console.log('🔍 Canvas接收到图形数据提取请求:', requestedIds)
-    
+
     // 从Canvas图层中提取请求的图形数据
     const elements: any[] = []
-    
+
     for (const requestedId of requestedIds) {
       // 在Canvas图层中查找对应ID的图形
       const shape = this.layer.findOne(`#${requestedId}`) as Konva.Shape
-      
+
       if (shape && shape.id()) {
         // 提取图形信息
         const elementData = this.extractShapeInfo(shape)
         elements.push(elementData)
-        
+
         console.log(`✅ 提取图形数据: ${shape.id()}`, {
           type: elementData.type,
           position: { x: elementData.x, y: elementData.y },
           size: { width: elementData.width, height: elementData.height },
-          hasPathData: !!elementData.pathData
+          hasPathData: !!elementData.pathData,
         })
       } else {
         console.warn(`⚠️ 未找到图形: ${requestedId}`)
       }
     }
-    
+
     // 同步返回提取的数据
     callback(elements)
-    
+
     console.log(`🔧 Canvas返回 ${elements.length} 个图形的实时数据`)
   }) as EventListener
 
@@ -3931,30 +4125,32 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
   private handleShapeChange = () => {
     // 🔥 修复：优先使用选中的图形，如果没有选中图形，则检查所有图形
     let shapesToNotify: any[] = []
-    
+
     if (this.currentSelectedShapes.length > 0) {
       // 有选中图形时，只通知选中的图形变化
       shapesToNotify = this.currentSelectedShapes
       console.log('🔄 检测到选中图形变化，触发重新计算...', {
         选中图形数: shapesToNotify.length,
-        变化图形IDs: shapesToNotify.map((s: any) => s.id)
+        变化图形IDs: shapesToNotify.map((s: any) => s.id),
       })
     } else {
       // 没有选中图形时，获取所有图形（可能是程序化变化）
-      const allShapes = this.layer?.children?.filter(child => 
-        child !== this.transformer && 
-        child.getClassName() !== 'Group' &&
-        child.id() && // 只包含有ID的图形
-        !child.id().startsWith('boolean-group-') // 🔥 排除布尔组结果，避免循环依赖
-      ) || []
+      const allShapes =
+        this.layer?.children?.filter(
+          child =>
+            child !== this.transformer &&
+            child.getClassName() !== 'Group' &&
+            child.id() && // 只包含有ID的图形
+            !child.id().startsWith('boolean-group-') // 🔥 排除布尔组结果，避免循环依赖
+        ) || []
 
       if (allShapes.length > 0) {
         // 提取图形信息
         shapesToNotify = allShapes.map(shape => this.extractShapeInfo(shape as Konva.Shape))
-        
+
         console.log('🔄 检测到图形变化（无选中），触发重新计算...', {
           总图形数: allShapes.length,
-          变化图形IDs: shapesToNotify.map(s => s.id)
+          变化图形IDs: shapesToNotify.map(s => s.id),
         })
       }
     }
@@ -3964,6 +4160,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       const changeEvent = new CustomEvent('shape-change-detected', {
         detail: {
           shapes: shapesToNotify,
+
           timestamp: Date.now(),
           triggerType: 'property-change', // 标记触发类型
         },
@@ -4320,18 +4517,26 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       this.transformer = null
       this.backgroundLayer = null
     }
+
+    // 重置事件监听器设置标志
+    this.eventListenersSetup = false
   }
 
   handleMouseDown = (e: MouseEvent) => {
-    if (!this.canvasRef || !this.ctx) return
+    console.log(this.stage)
+    if (!this.canvasRef || !this.ctx || !this.stage) return
 
-    const rect = this.canvasRef.getBoundingClientRect()
-    this.startX = e.clientX - rect.left
-    this.startY = e.clientY - rect.top
+    const pos = this.stage.getPointerPosition()
+    if (!pos) return
+
+    this.startX = pos.x
+    this.startY = pos.y
 
     // 如果是移动工具，检查是否点击了形状
     if (this.state.currentTool === 'move') {
-      const clickedShape = this.getShapeAtPoint(this.startX, this.startY)
+      const clickedShape =
+        this.getShapeAtPoint(this.startX, this.startY) < console.log('选中', this.state.currentTool)
+
       if (clickedShape) {
         Object.assign(this.state, {
           selectedShapeId: clickedShape.id,

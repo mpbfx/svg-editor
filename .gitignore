@@ -23,6 +23,7 @@ dist-ssr
 *.sln
 *.sw?
 
+
 # Emscripten SDK - 忽略大文件，保留核心文件
 emsdk/node_modules/
 emsdk/downloads/

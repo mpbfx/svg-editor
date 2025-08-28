@@ -5,8 +5,10 @@ import { PathProcessor } from '../pathProcessor'
 
 import { isSimplificationEnabled, simplificationTolerance } from '@/store/uiState'
 import { BooleanOpType, BooleanResult, ShapeObject } from '@/types'
+
 import { executeBooleanOp, FillRule } from '@/utils/clipper-wasm-loader'
 import { shapeToClipperPaths, clipperPathsToShape } from '@/utils/shape-converter'
+
 
 export interface Point {
   x: number
@@ -20,11 +22,13 @@ type PCMultiPolygon = polygonClipping.MultiPolygon
 // 精确布尔运算工具类
 export class PrecisionBooleanUtils {
   // 执行精确的布尔运算
+
   static async performPrecisionBooleanOperation(
     shape1: ShapeObject,
     shape2: ShapeObject,
     opType: BooleanOpType
   ): Promise<BooleanResult> {
+
     try {
       // 🔒 预先验证路径图形是否适合布尔运算
       const shape1ValidationError = this.validateShapeForBooleanOperation(shape1)
@@ -51,6 +55,7 @@ export class PrecisionBooleanUtils {
           timestamp: Date.now(),
         }
       }
+
 
       // 🚀 优先尝试使用 Clipper2 WASM 系统
       try {
@@ -111,6 +116,7 @@ export class PrecisionBooleanUtils {
       // 🔄 回退到 polygon-clipping 系统
       console.log('🔄 使用 polygon-clipping 执行布尔运算')
       
+
       // 将图形转换为多边形
       const polygon1 = this.shapeToPolygon(shape1)
       const polygon2 = this.shapeToPolygon(shape2)
@@ -255,7 +261,9 @@ export class PrecisionBooleanUtils {
     }
   }
 
+
   static async performBatchBooleanOperation(shapes: ShapeObject[], opType: BooleanOpType): Promise<BooleanResult> {
+
     if (!shapes || shapes.length < 2) {
       return {
         success: false,

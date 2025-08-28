@@ -17,7 +17,8 @@
     "type-check": "tsc --noEmit",
     "type-check:alg": "tsc --noEmit -p tsconfig.alg.json",
     "stage0-demo": "vite --host --open demo-stage0.html",
-    "test-worker": "vite --host --open test-worker.html"
+    "test-worker": "vite --host --open test-worker.html",
+    "prepare": "husky"
   },
   "dependencies": {
     "@sentry/browser": "^10.5.0",
@@ -33,7 +34,18 @@
     "tdesign-web-components": "latest",
     "uuid": "^9.0.1"
   },
+  "lint-staged": {
+    "*.{js,jsx,ts,tsx}": [
+      "prettier --write",
+      "eslint --fix"
+    ],
+    "*.{css,scss}": [
+      "prettier --write"
+    ]
+  },
   "devDependencies": {
+    "@commitlint/cli": "^19.8.1",
+    "@commitlint/config-conventional": "^19.8.1",
     "@eslint/compat": "^1.3.1",
     "@eslint/eslintrc": "^3.3.1",
     "@eslint/js": "^9.32.0",
@@ -48,6 +60,8 @@
     "eslint-plugin-prettier": "^5.5.4",
     "eslint-plugin-unused-imports": "^4.1.4",
     "globals": "^16.3.0",
+    "husky": "^9.1.7",
+    "lint-staged": "^16.1.4",
     "postcss": "^8.4.31",
     "prettier": "3.0.3",
     "sass": "^1.55.0",

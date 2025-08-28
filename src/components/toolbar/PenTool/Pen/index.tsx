@@ -35,6 +35,8 @@ import {
   updateControlGrips,
   requestDraw,
   scheduleRebuildSegmentHitShapes,
+  showGuideLines as viewShowGuideLines,
+  clearGuideLines as viewClearGuideLines,
   type PenViewShapes,
   type PenViewStyle,
   type ViewRenderCache,
@@ -54,6 +56,7 @@ import type {
   HoverPreviewPoint,
   HoveredPathIndex,
 } from './types'
+import type { ElementType } from '@/store/types'
 
 import cssString from '@/components/toolbar/PenTool/PenTool.css?raw'
 import { toolbarState, type LocalToolType } from '@/components/toolbar/ToolbarState'
@@ -73,6 +76,8 @@ import {
   penHandlesSymmetryMode,
   setPenToolInstance,
   rightPanel,
+  penSelectedAnchors,
+  penSelectedHandles,
 } from '@/store'
 import { recordPerf } from '@/utils/localPerf'
 
@@ -108,6 +113,10 @@ export default class PenTool extends Component<PenToolProps> {
     isActive: false,
   }
 
+  // 交互计时与计数
+  private drawStartTime?: number
+  private moveCount: number = 0
+
   // 状态信号
   pathPoints = penPathPoints
   completedPaths = penCompletedPaths
@@ -123,6 +132,9 @@ export default class PenTool extends Component<PenToolProps> {
 
   // 悬浮高亮状态
   hoveredPathIndex = penHoveredPathIndex
+  // 多选状态
+  selectedAnchors = penSelectedAnchors
+  selectedHandles = penSelectedHandles
 
   // 使用 Konva 段命中替代手写悬浮检测，无需节流
 
@@ -256,6 +268,8 @@ export default class PenTool extends Component<PenToolProps> {
       strokeWidthState: this.strokeWidthState,
       dashPreset: this.dashPreset,
       handlesSymmetryMode: this.handlesSymmetryMode,
+      selectedAnchors: this.selectedAnchors,
+      selectedHandles: this.selectedHandles,
       subpathBreakPending: this.subpathBreakPending,
 
       // Konva 实例
@@ -280,6 +294,16 @@ export default class PenTool extends Component<PenToolProps> {
       emitPathUpdated: () => this.emitPathUpdated(),
       emitPathFinished: (closed: boolean) => this.emitPathFinished(closed),
       emitPathCleared: () => this.emitPathCleared(),
+
+      // 对齐辅助线
+      showGuideLines: info => {
+        if (this.shapes && this.layer && this.stage) {
+          viewShowGuideLines(this.shapes, this.layer, this.stage, info)
+        }
+      },
+      clearGuideLines: () => {
+        if (this.shapes) viewClearGuideLines(this.shapes)
+      },
     }
   }
 
@@ -295,7 +319,6 @@ export default class PenTool extends Component<PenToolProps> {
       void this.dashPreset.value
       this.applyStrokeStyle()
     })
-
     // 监听右侧面板切换：离开“属性”时，若处于编辑态则退出编辑
     this.disposeRightPanelEffect = effect(() => {
       const panel = rightPanel.value
@@ -394,6 +417,14 @@ export default class PenTool extends Component<PenToolProps> {
             this.pathClosed.value = false
             this.updateMainPathData()
             this.requestDraw()
+          }
+          // 清理辅助线
+          if (this.shapes) {
+            try {
+              viewClearGuideLines(this.shapes)
+            } catch (error) {
+              console.warn('清理辅助线时出错:', error)
+            }
           }
           // 强制隐藏所有钢笔工具的覆盖形状，避免残留
           if (this.shapes) {
@@ -515,6 +546,7 @@ export default class PenTool extends Component<PenToolProps> {
       dashArray: this.dashArray.value,
     }
     this.shapes = initializeShapes(layer, style)
+    this.bindHoverPreviewPointClick()
 
     // 现在可以安全地绑定键盘事件了（shapes已初始化）
     this.unbindKeyboard = bindKeyboardEvents(this.createContext())
@@ -763,9 +795,14 @@ export default class PenTool extends Component<PenToolProps> {
 
   private selectPoint(index: number, addToSelection: boolean = false) {
     if (addToSelection) {
-      // TODO: 实现多选逻辑
+      const set = new Set(this.selectedAnchors.value)
+      if (set.has(index)) set.delete(index)
+      else set.add(index)
+      this.selectedAnchors.value = Array.from(set)
     } else {
       this.selectedPointIndex.value = index
+      this.selectedAnchors.value = [index]
+      this.selectedHandles.value = []
     }
     this.updateHighlightPath()
     this.updateVisualization()
@@ -808,11 +845,114 @@ export default class PenTool extends Component<PenToolProps> {
     this.requestDraw()
   }
 
-  private startPointDrag(pointIndex: number, pos: { x: number; y: number }) {
+  // 预览点点击：在中点添加点
+  private bindHoverPreviewPointClick() {
+    if (!this.shapes) return
+    // 确保不重复绑定
+    this.shapes.hoverPreviewPointShape.off('mousedown click touchstart')
+    const handler = (e: Konva.KonvaEventObject<MouseEvent | TouchEvent>) => {
+      e.cancelBubble = true
+      e.evt?.preventDefault?.()
+      if (!this.hoverPreviewPoint.value) return
+      // 仅在编辑模式下生效
+      if (this.mode.value !== 'edit') return
+      this.addPointAtPosition(this.hoverPreviewPoint.value)
+    }
+    this.shapes.hoverPreviewPointShape.on('mousedown', handler)
+    this.shapes.hoverPreviewPointShape.on('touchstart', handler)
+    this.shapes.hoverPreviewPointShape.on('click', handler)
+  }
+
+  // 段拖拽开始
+  private startSegmentDrag(info: {
+    pathIndex: number
+    segmentIndex: number
+    x: number
+    y: number
+  }) {
+    // 若来自已完成路径，将其切换为当前编辑路径
+    if (info.pathIndex >= 0) {
+      const cps = [...this.completedPaths.value]
+      const target = cps[info.pathIndex]
+      if (target) {
+        this.mode.value = 'edit'
+        this.pathPoints.value = [...target.points]
+        // 保持闭合状态
+        this.pathClosed.value = target.closed
+        // 从已完成集合移除该路径
+        cps.splice(info.pathIndex, 1)
+        this.completedPaths.value = cps
+      }
+    }
+
+    // 以当前指针在图层坐标中的位置作为拖拽起点，避免首次“跳动”
+    let startPos = { x: info.x, y: info.y }
+    const stagePos = this.stage?.getPointerPosition()
+    if (stagePos && this.layer) {
+      const local = this.layer.getAbsoluteTransform().copy().invert().point(stagePos)
+      startPos = { x: local.x, y: local.y }
+    }
+
     this.dragState.value = {
-      mode: 'point',
-      pointIndex,
-      startPos: pos,
+      mode: 'segment',
+      pathIndex: info.pathIndex,
+      segmentIndex: info.segmentIndex,
+      startPos,
+    }
+  }
+
+  private startBendDrag(info: {
+    pathIndex: number
+    segmentIndex: number
+    x: number
+    y: number
+    t?: number
+  }) {
+    if (info.pathIndex >= 0) {
+      const cps = [...this.completedPaths.value]
+      const target = cps[info.pathIndex]
+      if (target) {
+        this.mode.value = 'edit'
+        this.pathPoints.value = [...target.points]
+        this.pathClosed.value = target.closed
+        cps.splice(info.pathIndex, 1)
+        this.completedPaths.value = cps
+      }
+    }
+
+    let startPos = { x: info.x, y: info.y }
+    const stagePos = this.stage?.getPointerPosition()
+    if (stagePos && this.layer) {
+      const local = this.layer.getAbsoluteTransform().copy().invert().point(stagePos)
+      startPos = { x: local.x, y: local.y }
+    }
+
+    this.dragState.value = {
+      mode: 'bend',
+      pathIndex: info.pathIndex,
+      segmentIndex: info.segmentIndex,
+      startPos,
+      t: info.t ?? 0.5,
+    }
+  }
+
+  private startPointDrag(pointIndex: number, pos: { x: number; y: number }) {
+    const isMulti =
+      this.selectedAnchors.value.includes(pointIndex) &&
+      (this.selectedAnchors.value.length > 1 || this.selectedHandles.value.length > 0)
+    if (isMulti) {
+      this.dragState.value = {
+        mode: 'multi',
+        startPos: pos,
+        multiAnchorsIndices: this.selectedAnchors.value.slice(),
+        multiHandles: this.selectedHandles.value.slice(),
+      }
+    } else {
+      this.dragState.value = {
+        mode: 'point',
+        pointIndex,
+        startPos: pos,
+      }
     }
     // 拖拽开始：暂停命中段重建
   }
@@ -854,7 +994,7 @@ export default class PenTool extends Component<PenToolProps> {
     pointIndex: number,
     controlType: 'cp1' | 'cp2',
     pos: { x: number; y: number },
-    symmetryMode: HandlesSymmetryMode = 'full',
+    symmetryMode: HandlesSymmetryMode = 'independent',
     modifierKeys: ModifierKeys = {}
   ) {
     const points = this.pathPoints.value
@@ -996,14 +1136,12 @@ export default class PenTool extends Component<PenToolProps> {
         this.setPathHover({ pathIndex: info.pathIndex, segmentIndex: info.segmentIndex })
       },
       onSegmentClick: (info: SegmentClickInfo) => {
-        const previewPoint = {
-          x: info.x,
-          y: info.y,
-          pathIndex: info.pathIndex,
-          segmentIndex: info.segmentIndex,
-          t: info.t,
+        // Cmd/Ctrl 拖拽段：进入 Bend；否则移动整段
+        if ((info as any).modifiers?.cmd) {
+          this.startBendDrag(info as any)
+        } else {
+          this.startSegmentDrag(info)
         }
-        this.addPointAtPosition(previewPoint)
       },
       clearPathHover: () => this.clearPathHover(),
     })
@@ -1018,6 +1156,7 @@ export default class PenTool extends Component<PenToolProps> {
       this.shapes,
       this.pathPoints.value,
       this.selectedPointIndex.value,
+      this.selectedAnchors.value,
       this.mode.value,
       this.isDrawing.value,
       (index: number, pos: { x: number; y: number }) => {
@@ -1043,6 +1182,8 @@ export default class PenTool extends Component<PenToolProps> {
       this.shapes,
       this.pathPoints.value,
       this.selectedPointIndex.value,
+      this.selectedAnchors.value,
+      this.selectedHandles.value,
       this.mode.value,
       this.isDrawing.value,
       this.handlesSymmetryMode.value,
@@ -1053,6 +1194,7 @@ export default class PenTool extends Component<PenToolProps> {
         symmetryMode: HandlesSymmetryMode,
         modifierKeys: ModifierKeys
       ) => {
+        if (this.dragState.value.mode === 'multi') return
         this.updateControlPosition(index, controlType, pos, symmetryMode, modifierKeys)
       }
     )
@@ -1073,6 +1215,24 @@ export default class PenTool extends Component<PenToolProps> {
   /** 清空所有路径与状态 */
   clearPath() {
     controllerClearPath(this.createContext())
+  }
+
+  /** 设置选中点或指定点的控制柄对称模式；无选中则更新全局默认 */
+  private applyPointHandlesSymmetryMode(mode: HandlesSymmetryMode, pointIndex?: number) {
+    const idx = typeof pointIndex === 'number' ? pointIndex : this.selectedPointIndex.value
+    if (idx == null || idx < 0 || idx >= this.pathPoints.value.length) {
+      this.handlesSymmetryMode.value = mode
+      return
+    }
+    const points = this.pathPoints.value
+    const updated = [...points]
+    const anchor = updated[idx]
+    updated[idx] = {
+      ...anchor,
+      handlesSymmetryMode: mode,
+    }
+    this.pathPoints.value = updated
+    this.updateVisualization()
   }
 
   // 已完成路径载入
@@ -1113,6 +1273,11 @@ export default class PenTool extends Component<PenToolProps> {
     }
     this.updateHighlightPath()
     this.updateVisualization()
+  }
+
+  /** 公开：设置选中点或指定点的控制柄对称模式（供 store/属性面板调用） */
+  public setPointHandlesSymmetryMode(mode: HandlesSymmetryMode, pointIndex?: number) {
+    this.applyPointHandlesSymmetryMode(mode, pointIndex)
   }
 
   /** 派发更新事件 */
@@ -1392,17 +1557,28 @@ export default class PenTool extends Component<PenToolProps> {
         // 更新allElements以同步到图层面板
         const { allElements } = await import('@/store/shapesState')
         if (this.stage && this.stage.children[1]) {
-          const konvaNodes = this.stage.children[1].children.filter((child, index) => index >= 8)
+          const konvaNodes = this.stage.children[1].children.filter((_, index) => index >= 9)
           const elementDataArray = konvaNodes.map(node => {
             const scaleX = node.scaleX()
             const scaleY = node.scaleY()
 
             // 检查节点是否为Shape类型（有fill、stroke等属性）
             const isShape = 'fill' in node && 'stroke' in node && 'strokeWidth' in node
-
+            const className = node.getClassName().toLowerCase()
+            const typeMap: Record<string, ElementType> = {
+              path: 'path',
+              rect: 'rectangle',
+              rectangle: 'rectangle',
+              circle: 'circle',
+              line: 'line',
+              text: 'text',
+              group: 'group',
+              image: 'image',
+            }
+            const elementType: ElementType = typeMap[className] ?? 'path'
             return {
               id: node.id(),
-              type: node.getClassName().toLowerCase(),
+              type: elementType,
               name: node.id(),
               attrs: {
                 width: 60 * Math.abs(scaleX),
@@ -1451,8 +1627,14 @@ export default class PenTool extends Component<PenToolProps> {
         }
 
         // 通知 Canvas 更新选择状态（让侧边面板等联动）
-        // 注意：不再直接派发 selection-changed 事件，而是让 Canvas 通过 external-select 事件来处理
-        // 这样可以确保选择状态的一致性，避免多个组件派发冲突的事件
+        const selEvent = new CustomEvent('selection-changed', {
+          detail: {
+            selectedShapes: [{ id: node.id(), type: 'path' }],
+            canPerformBoolean: false,
+            selectedShapeCount: 1,
+          },
+        })
+        document.dispatchEvent(selEvent)
 
         // 切换到选择工具
         toolbarState.setActiveTool('move')
@@ -1502,7 +1684,8 @@ export default class PenTool extends Component<PenToolProps> {
     this.dashPreset.value = preset
   }
   handlePropertyPanelHandlesSymmetryModeChange = (mode: HandlesSymmetryMode) => {
-    this.handlesSymmetryMode.value = mode
+    // 优先作用于当前选中点；若无选中，则更新全局默认模式
+    this.setPointHandlesSymmetryMode(mode)
   }
   handleClick = () => {
     const newTool: LocalToolType = this.state.isActive ? null : 'pen'

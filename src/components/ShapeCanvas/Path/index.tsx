@@ -384,6 +384,7 @@ export default class App extends Component<AppState> {
               >
                 获取选中图形数据
               </button>
+
                 <button
                   onClick={() => {
                     const closed = Path.closeOpenPath();
@@ -397,6 +398,7 @@ export default class App extends Component<AppState> {
                 >
                   自动闭合为多边形
                 </button>
+
               <button
                 onClick={() => {
                   const success = Path.updateSelectedData({
@@ -586,7 +588,9 @@ export default class App extends Component<AppState> {
               id="container"
               ref={(el: HTMLDivElement) => {
                 if (el && !this.stage) {
+
                   this.initKonva(el as HTMLDivElement)
+
                 }
               }}
               className="w-[1000px] h-[500px] bg-gray-50 border border-gray-300 mx-auto mt-4 cursor-default"
