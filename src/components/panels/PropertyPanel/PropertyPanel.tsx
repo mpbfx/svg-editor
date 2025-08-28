@@ -130,14 +130,14 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
         'x' | 'y' | 'width' | 'height' | 'rotation' | 'strokeWidth' | 'pathOffset'
       >
     ) =>
-    (e: Event) => {
-      const target = e.target as HTMLInputElement
-      const value = Number(target.value)
-      if (!this.state.selectedShape) return
-      const next = { ...this.state.selectedShape, [key]: value }
-      this.setState({ selectedShape: next })
-      Path.updateSelectedData({ [key]: value } as Partial<PathData>)
-    }
+      (e: Event) => {
+        const target = e.target as HTMLInputElement
+        const value = Number(target.value)
+        if (!this.state.selectedShape) return
+        const next = { ...this.state.selectedShape, [key]: value }
+        this.setState({ selectedShape: next })
+        Path.updateSelectedData({ [key]: value } as Partial<PathData>)
+      }
 
   private handleOpacityChange = (e: Event) => {
     const target = e.target as HTMLInputElement
@@ -189,6 +189,33 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
     Path.updateSelectedData({ shadowColor: value } as Partial<PathData>)
   }
 
+  private handleShadowAngleChange = (e: Event) => {
+    const target = e.target as HTMLInputElement
+    const value = Number(target.value)
+    if (!this.state.selectedShape) return
+    const next = { ...this.state.selectedShape, shadowAngle: value }
+    this.setState({ selectedShape: next })
+    Path.updateSelectedData({ shadowAngle: value } as Partial<PathData>)
+  }
+
+  private handleShadowOffsetXChange = (e: Event) => {
+    const target = e.target as HTMLInputElement
+    const value = Number(target.value)
+    if (!this.state.selectedShape) return
+    const next = { ...this.state.selectedShape, shadowOffsetX: value }
+    this.setState({ selectedShape: next })
+    Path.updateSelectedData({ shadowOffsetX: value } as Partial<PathData>)
+  }
+
+  private handleShadowOffsetYChange = (e: Event) => {
+    const target = e.target as HTMLInputElement
+    const value = Number(target.value)
+    if (!this.state.selectedShape) return
+    const next = { ...this.state.selectedShape, shadowOffsetY: value }
+    this.setState({ selectedShape: next })
+    Path.updateSelectedData({ shadowOffsetY: value } as Partial<PathData>)
+  }
+
   private handleBorderRadiusChange = (e: Event) => {
     const target = e.target as HTMLInputElement
     const value = Number(target.value)
@@ -227,6 +254,16 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
     const next = { ...this.state.selectedShape, gradientColors }
     this.setState({ selectedShape: next })
     Path.updateSelectedData({ gradientColors } as Partial<PathData>)
+  }
+
+  // ✨ 新增：处理渐变参数变化
+  private handleGradientParamChange = (paramName: string) => (e: Event) => {
+    const target = e.target as HTMLInputElement
+    const value = paramName === 'gradientAngle' ? parseInt(target.value) : parseFloat(target.value)
+    if (!this.state.selectedShape) return
+    const next = { ...this.state.selectedShape, [paramName]: value }
+    this.setState({ selectedShape: next })
+    Path.updateSelectedData({ [paramName]: value } as Partial<PathData>)
   }
 
   private handleTextInput = (key: string) => (e: Event) => {
@@ -445,8 +482,8 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
             {isPenActive
               ? this.renderPenProperties()
               : this.state.selectedShape
-              ? this.renderShapeProperties()
-              : this.renderCanvasSettings()}
+                ? this.renderShapeProperties()
+                : this.renderCanvasSettings()}
           </div>
         </div>
       </div>
@@ -627,6 +664,15 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
   ) {
     const gradientType = (data as any).gradientType || 'none'
     const gradientColors = (data as any).gradientColors || ['#ffffff', '#000000']
+    const gradientAngle = (data as any).gradientAngle || 0
+    const gradientStartX = (data as any).gradientStartX ?? 0
+    const gradientStartY = (data as any).gradientStartY ?? 0
+    const gradientEndX = (data as any).gradientEndX ?? 1
+    const gradientEndY = (data as any).gradientEndY ?? 0
+    const gradientCenterX = (data as any).gradientCenterX ?? 0.5
+    const gradientCenterY = (data as any).gradientCenterY ?? 0.5
+    const gradientRadius = (data as any).gradientRadius ?? 0.5
+    const gradientColorStops = (data as any).gradientColorStops || null
 
     return (
       <div class="tab-panel">
@@ -714,6 +760,25 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
                   </div>
                 </div>
               </div>
+
+              {/* 渐变预览 */}
+              <div class="property-row">
+                <div class="property-item full-width">
+                  <label class="property-label">渐变预览</label>
+                  <div
+                    class={`gradient-preview ${gradientType}`}
+                    style={`
+                      --start-color: ${gradientColors[0]};
+                      --end-color: ${gradientColors[1]};
+                      ${gradientType === 'linear' ? `
+                        background: linear-gradient(${gradientAngle}deg, ${gradientColors[0]}, ${gradientColors[1]});
+                      ` : `
+                        background: radial-gradient(circle at ${gradientCenterX * 100}% ${gradientCenterY * 100}%, ${gradientColors[0]}, ${gradientColors[1]});
+                      `}
+                    `}
+                  ></div>
+                </div>
+              </div>
             </>
           )}
 
@@ -737,6 +802,125 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
             </div>
           </div>
         </div>
+
+        {/* 渐变参数控制 */}
+        {gradientType === 'linear' && (
+          <div class="property-group">
+            <div class="group-title">线性渐变参数</div>
+            <div class="property-row">
+              <div class="property-item full-width">
+                <label class="property-label">角度: {gradientAngle}°</label>
+                <input
+                  type="range"
+                  class="property-slider"
+                  min="0"
+                  max="360"
+                  step="1"
+                  value={gradientAngle}
+                  onInput={this.handleGradientParamChange('gradientAngle')}
+                />
+              </div>
+            </div>
+            <div class="property-row">
+              <div class="property-item half-width">
+                <label class="property-label">起始X: {(gradientStartX * 100).toFixed(0)}%</label>
+                <input
+                  type="range"
+                  class="property-slider"
+                  min="0"
+                  max="1"
+                  step="0.01"
+                  value={gradientStartX}
+                  onInput={this.handleGradientParamChange('gradientStartX')}
+                />
+              </div>
+              <div class="property-item half-width">
+                <label class="property-label">起始Y: {(gradientStartY * 100).toFixed(0)}%</label>
+                <input
+                  type="range"
+                  class="property-slider"
+                  min="0"
+                  max="1"
+                  step="0.01"
+                  value={gradientStartY}
+                  onInput={this.handleGradientParamChange('gradientStartY')}
+                />
+              </div>
+            </div>
+            <div class="property-row">
+              <div class="property-item half-width">
+                <label class="property-label">结束X: {(gradientEndX * 100).toFixed(0)}%</label>
+                <input
+                  type="range"
+                  class="property-slider"
+                  min="0"
+                  max="1"
+                  step="0.01"
+                  value={gradientEndX}
+                  onInput={this.handleGradientParamChange('gradientEndX')}
+                />
+              </div>
+              <div class="property-item half-width">
+                <label class="property-label">结束Y: {(gradientEndY * 100).toFixed(0)}%</label>
+                <input
+                  type="range"
+                  class="property-slider"
+                  min="0"
+                  max="1"
+                  step="0.01"
+                  value={gradientEndY}
+                  onInput={this.handleGradientParamChange('gradientEndY')}
+                />
+              </div>
+            </div>
+          </div>
+        )}
+
+        {gradientType === 'radial' && (
+          <div class="property-group">
+            <div class="group-title">径向渐变参数</div>
+            <div class="property-row">
+              <div class="property-item half-width">
+                <label class="property-label">中心X: {(gradientCenterX * 100).toFixed(0)}%</label>
+                <input
+                  type="range"
+                  class="property-slider"
+                  min="0"
+                  max="1"
+                  step="0.01"
+                  value={gradientCenterX}
+                  onInput={this.handleGradientParamChange('gradientCenterX')}
+                />
+              </div>
+              <div class="property-item half-width">
+                <label class="property-label">中心Y: {(gradientCenterY * 100).toFixed(0)}%</label>
+                <input
+                  type="range"
+                  class="property-slider"
+                  min="0"
+                  max="1"
+                  step="0.01"
+                  value={gradientCenterY}
+                  onInput={this.handleGradientParamChange('gradientCenterY')}
+                />
+              </div>
+            </div>
+            <div class="property-row">
+              <div class="property-item full-width">
+                <label class="property-label">半径: {(gradientRadius * 100).toFixed(0)}%</label>
+                <input
+                  type="range"
+                  class="property-slider"
+                  min="0.1"
+                  max="2"
+                  step="0.01"
+                  value={gradientRadius}
+                  onInput={this.handleGradientParamChange('gradientRadius')}
+                />
+              </div>
+            </div>
+          </div>
+        )}
 
         <div class="property-group">
           <div class="group-title">透明度</div>
@@ -777,6 +961,52 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
                 min="0"
                 value={String(Math.max(0, Math.round((data as any).shadowDistance ?? 0)))}
                 onInput={this.handleShadowDistanceChange}
+              />
+            </div>
+          </div>
+          <div class="property-row">
+            <div class="property-item">
+              <label class="property-label">阴影角度</label>
+              <input
+                type="range"
+                class="property-slider"
+                min="0"
+                max="360"
+                step="15"
+                value={String((data as any).shadowAngle ?? 315)}
+                onInput={this.handleShadowAngleChange}
+              />
+              <span class="property-value">{Math.round((data as any).shadowAngle ?? 315)}°</span>
+            </div>
+            <div class="property-item">
+              <label class="property-label">阴影方向</label>
+              <div class="shadow-direction-indicator">
+                <div
+                  class="direction-pointer"
+                  style={{
+                    transform: `rotate(${(data as any).shadowAngle ?? 315}deg)`
+                  }}
+                ></div>
+              </div>
+            </div>
+          </div>
+          <div class="property-row">
+            <div class="property-item">
+              <label class="property-label">水平偏移</label>
+              <input
+                type="number"
+                class="property-input"
+                value={String(Math.round((data as any).shadowOffsetX ?? 0))}
+                onInput={this.handleShadowOffsetXChange}
+              />
+            </div>
+            <div class="property-item">
+              <label class="property-label">垂直偏移</label>
+              <input
+                type="number"
+                class="property-input"
+                value={String(Math.round((data as any).shadowOffsetY ?? 0))}
+                onInput={this.handleShadowOffsetYChange}
               />
             </div>
           </div>

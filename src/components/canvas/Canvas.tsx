@@ -406,7 +406,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       node.width(Number(el.attrs.width ?? node.width()))
       node.height(Number(el.attrs.height ?? node.height()))
       const r = Math.max(Number(el.attrs.rx ?? 0), Number(el.attrs.ry ?? 0))
-      ;(node as any).cornerRadius(r)
+        ; (node as any).cornerRadius(r)
     } else if (node instanceof Konva.Circle) {
       node.radius(Number(el.attrs.radius ?? node.radius()))
     } else if (node instanceof Konva.Line) {
@@ -451,12 +451,10 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     const y = cy - size / 2
     return `M ${x + size / 2} ${y + size / 4}
             C ${x + size / 2} ${y}, ${x} ${y}, ${x} ${y + size / 4}
-            C ${x} ${y + size / 2}, ${x + size / 4} ${y + (3 * size) / 4}, ${x + size / 2} ${
-              y + size
-            }
-            C ${x + (3 * size) / 4} ${y + (3 * size) / 4}, ${x + size} ${y + size / 2}, ${
-              x + size
-            } ${y + size / 4}
+            C ${x} ${y + size / 2}, ${x + size / 4} ${y + (3 * size) / 4}, ${x + size / 2} ${y + size
+      }
+            C ${x + (3 * size) / 4} ${y + (3 * size) / 4}, ${x + size} ${y + size / 2}, ${x + size
+      } ${y + size / 4}
             C ${x + size} ${y}, ${x + size / 2} ${y}, ${x + size / 2} ${y + size / 4} Z`
   }
 
@@ -703,9 +701,9 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       draggable: false, // 禁用stage默认拖拽，我们自己实现
     })
 
-    // 暴露stage实例和allElements到全局，供LayerPanel访问
-    ;(window as any).globalStage = this.stage
-    ;(window as any).allElements = allElements
+      // 暴露stage实例和allElements到全局，供LayerPanel访问
+      ; (window as any).globalStage = this.stage
+      ; (window as any).allElements = allElements
 
     // 创建背景层（网格）
     this.backgroundLayer = new Konva.Layer()
@@ -3102,9 +3100,8 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
           const cy = shape.height / 2
           const w = shape.width / 2
           const h = shape.height / 2
-          const diamondPath = `M ${cx} ${cy - h} L ${cx + w} ${cy} L ${cx} ${cy + h} L ${
-            cx - w
-          } ${cy} Z`
+          const diamondPath = `M ${cx} ${cy - h} L ${cx + w} ${cy} L ${cx} ${cy + h} L ${cx - w
+            } ${cy} Z`
           const diamond = new Konva.Path({
             id: shape.id,
             x: shape.x, // 设置正确的x位置
@@ -3196,8 +3193,8 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         // 创建专门的布尔结果变换器
         const booleanTransformer = createBooleanResultTransformer(resultNode as Konva.Path)
 
-        // 将变换器存储在节点上，以便后续清理
-        ;(resultNode as KonvaPathWithTransformer).booleanTransformer = booleanTransformer
+          // 将变换器存储在节点上，以便后续清理
+          ; (resultNode as KonvaPathWithTransformer).booleanTransformer = booleanTransformer
 
         // 绑定拖拽事件
         this.bindDragEvents(resultNode)
@@ -4620,7 +4617,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
             1,
             ((x - shape.startX) * (shape.endX - shape.startX) +
               (y - shape.startY) * (shape.endY - shape.startY)) /
-              (lineLength * lineLength)
+            (lineLength * lineLength)
           )
         )
 
@@ -4721,17 +4718,17 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       const isMajor = i % majorStep === 0
       const markStyle = isHorizontal
         ? {
-            left: `${i}px`,
-            top: isMajor ? '20px' : '22px',
-            width: '1px',
-            height: isMajor ? '10px' : '6px',
-          }
+          left: `${i}px`,
+          top: isMajor ? '20px' : '22px',
+          width: '1px',
+          height: isMajor ? '10px' : '6px',
+        }
         : {
-            left: isMajor ? '20px' : '22px',
-            top: `${i}px`,
-            width: isMajor ? '10px' : '6px',
-            height: '1px',
-          }
+          left: isMajor ? '20px' : '22px',
+          top: `${i}px`,
+          width: isMajor ? '10px' : '6px',
+          height: '1px',
+        }
 
       marks.push(
         <div
@@ -4745,13 +4742,13 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       if (isMajor && i > 0) {
         const numberStyle = isHorizontal
           ? {
-              left: `${i - 8}px`,
-              top: '2px',
-            }
+            left: `${i - 8}px`,
+            top: '2px',
+          }
           : {
-              left: '2px',
-              top: `${i - 6}px`,
-            }
+            left: '2px',
+            top: `${i - 6}px`,
+          }
 
         marks.push(
           <div key={`number-${i}`} className="ruler-number" style={numberStyle}>
