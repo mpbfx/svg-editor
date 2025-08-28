@@ -2,9 +2,14 @@
 
 import Konva from 'konva'
 
-import { activeTool } from '@/store'
-import { penMode } from '@/store/penState'
 // import { allElements } from '@/store/shapesState'
+// ✅ 直接从你的组件管理文件导入实例
+import { componentManager } from '../ShapeComponent/shapeComponent'
+
+import { allElements, activeTool, penMode } from '@/store'
+
+// ✅ 如果你用的是 default export，就用这句：
+// import componentManager from '../ShapeComponent/shapeComponent';
 
 export default class Group {
   private stage: Konva.Stage
@@ -21,6 +26,7 @@ export default class Group {
     this.transformer = transformer
 
     this.initEvents()
+    this.initComponentEvents() // 初始化组件拖拽事件
   }
 
   private initEvents() {
@@ -64,6 +70,139 @@ export default class Group {
     })
   }
 
+  // 新增：监听组件拖拽事件（Alt + 拖拽生成实例）
+  // Group.ts（仅替换 initComponentEvents 方法）
+
+  private initComponentEvents() {
+    let previewInstance: Konva.Group | null = null // 预览用的 ghost 实例
+    let isDraggingWithAlt = false
+
+    this.layer.on('dragstart', e => {
+      const target = e.target as Konva.Group
+
+      // 只对主组件生效
+      if (!target.getAttr('isComponentSource')) return
+
+      // 记录原始位置，用于判断是否是 Alt 拖拽
+      const originalX = target.x()
+      const originalY = target.y()
+
+      const handleMouseMove = (e2: MouseEvent) => {
+        if (e2.altKey) {
+          // 阻止原始拖拽
+          target.stopDrag()
+
+          if (!isDraggingWithAlt) {
+            isDraggingWithAlt = true
+
+            // 创建预览 ghost 实例
+            const componentId = target.getAttr('componentId')
+            previewInstance = this.createPreviewInstance(componentId, target)
+
+            if (previewInstance) {
+              this.layer.add(previewInstance)
+              this.layer.draw()
+            }
+          }
+
+          // 跟随鼠标移动预览
+          const pos = this.stage.getPointerPosition()
+          if (pos && previewInstance) {
+            previewInstance.x(pos.x)
+            previewInstance.y(pos.y)
+            this.layer.batchDraw()
+          }
+        } else {
+          // 如果 Alt 松开了，取消预览
+          if (previewInstance) {
+            previewInstance.destroy()
+            previewInstance = null
+            isDraggingWithAlt = false
+            this.layer.batchDraw()
+          }
+        }
+      }
+
+      const handleMouseUp = () => {
+        // 清理事件监听
+        window.removeEventListener('mousemove', handleMouseMove)
+        window.removeEventListener('mouseup', handleMouseUp)
+
+        // 如果是 Alt 拖拽，才创建真实实例
+        if (isDraggingWithAlt && previewInstance) {
+          const pos = this.stage.getPointerPosition()
+          if (pos) {
+            const componentId = target.getAttr('componentId')
+            const realInstance = componentManager.createInstance(componentId, pos.x, pos.y)
+            if (realInstance) {
+              this.layer.add(realInstance)
+            }
+          }
+        }
+
+        // 销毁预览
+        if (previewInstance) {
+          previewInstance.destroy()
+          previewInstance = null
+        }
+
+        isDraggingWithAlt = false
+        try {
+          const layer = this.stage?.children?.[1] as any
+          const kids = (layer?.children || []).filter((_: any, index: number) => index >= 9)
+          ;(allElements as any).value = kids as any
+        } catch (error) {
+          void error
+        }
+        this.layer.draw()
+      }
+
+      window.addEventListener('mousemove', handleMouseMove)
+      window.addEventListener('mouseup', handleMouseUp)
+    })
+  }
+
+  /**
+   * 创建预览用的 ghost 实例（半透明）
+   */
+  private createPreviewInstance(componentId: string, sourceGroup: Konva.Group): Konva.Group | null {
+    const template = componentManager.getTemplate(componentId)
+    if (!template) return null
+
+    const ghost = template.clone({
+      x: sourceGroup.x(), // 初始位置跟随鼠标
+      y: sourceGroup.y(),
+      draggable: false,
+      listening: true,
+      opacity: 0.6, // 半透明
+      shadowEnabled: false,
+      strokeScaleEnabled: false,
+      // 不显示 badge
+      children: children => {
+        return children.filter(child => {
+          const isBadge = child instanceof Konva.Text && child.text() === '🔧'
+          return !isBadge
+        })
+      },
+    })
+
+    // 也可以加个虚线边框表示是预览
+    const border = new Konva.Rect({
+      x: 0,
+      y: 0,
+      width: ghost.width(),
+      height: ghost.height(),
+      stroke: '#009688',
+      strokeWidth: 2,
+      dash: [6, 4],
+      listening: false,
+    })
+    ghost.add(border)
+    ghost.moveToTop()
+
+    return ghost
+  }
+
   private startSelection(pos: { x: number; y: number }) {
     this.isSelecting = true
     this.selectionStart = pos
@@ -89,11 +228,12 @@ export default class Group {
 
     const rect = this.selectionRect.getClientRect()
     const nodesToSelect: Konva.Node[] = []
-    // console.log(this.stage.children[0].children)
+
     const children = this.stage.children[1].children
     const realNodes = children
-      .filter(child => child.id() !== 'selection-rectangle') // 排除 selectionRect
+      .filter(child => child.id() !== 'selection-rectangle')
       .filter((child, index) => index >= 9)
+
     realNodes.forEach(shape => {
       if (shape.getAttr('locked') === true) {
         return
@@ -103,14 +243,27 @@ export default class Group {
         nodesToSelect.push(shape)
       }
     })
+
     this.transformer.nodes(nodesToSelect)
     this.cleanup()
-    console.log(this.stage)
   }
+
+  private cancelSelection() {
+    this.cleanup()
+  }
+
+  private cleanup() {
+    if (this.selectionRect) {
+      this.selectionRect.destroy()
+      this.selectionRect = null
+    }
+    this.isSelecting = false
+    this.selectionStart = null
+    this.layer.batchDraw()
+  }
+
   /**
-   * 将传入的节点数组组合成一个可拖拽的 Group
-   * @param nodes Konva.Node[] - 要组合的节点（通常来自 this.transformer.nodes()）
-   * @returns Konva.Group | null - 成功返回 Group，失败返回 null
+   * 将选中的节点组合成 Group
    */
   public groupSelected(nodes: Konva.Node[]): Konva.Group | null {
     const validShapes = nodes.filter(
@@ -118,10 +271,7 @@ export default class Group {
     )
 
     if (validShapes.length < 2) {
-      console.log(validShapes)
-
       console.log('至少需要两个元素才能组合')
-
       return null
     }
 
@@ -130,7 +280,6 @@ export default class Group {
     let maxX = -Infinity,
       maxY = -Infinity
 
-    // 计算包围盒
     validShapes.forEach(shape => {
       const rect = shape.getClientRect()
       minX = Math.min(minX, rect.x)
@@ -147,10 +296,9 @@ export default class Group {
       y: minY,
       draggable: true,
       name: 'group-item',
-      id: `group-${Date.now()}`,
+      id: `group-${Date.now()}`, // ✅ 每个 group 都有唯一 id
     })
 
-    // ✅ 步骤1：添加子节点（保持 draggable, listening 不变）
     validShapes.forEach(shape => {
       const relativeX = shape.x() - minX
       const relativeY = shape.y() - minY
@@ -159,31 +307,45 @@ export default class Group {
       shape.x(relativeX)
       shape.y(relativeY)
 
-      // 🔁 保留原来的 draggable 和事件
-      // shape.draggable(true); // 原样保留
-      // shape.listening(true); // 不关闭！
-
       group.add(shape)
     })
 
-    // ✅ 步骤2：添加“透明蒙层”拦截点击
     const hitRect = new Konva.Rect({
       x: 0,
       y: 0,
       width: groupWidth,
       height: groupHeight,
       fill: 'black',
-      opacity: 0, // 完全透明
-      listening: true, // 但它能接收事件
+      opacity: 0,
+      listening: true,
       locked: false,
       id: 'hit-rect',
     })
 
     group.add(hitRect)
 
-    // ✅ 步骤3：绑定点击事件到 Group
+    // ✅ 新增：点击 Group 触发 external-select 事件
     group.on('click tap', e => {
-      // 防止子节点事件冒泡干扰
+      // 防止事件冒泡（比如被 stage 的 selection 干扰）
+      e.cancelBubble = true
+
+      // 确保是点击 Group 本身或 hitRect
+      if (e.target === group || e.target === hitRect) {
+        const selectedNodes = this.transformer.nodes()
+        const isSelected = selectedNodes.includes(group)
+
+        // 如果还没被选中，就触发外部选中事件
+        if (!isSelected) {
+          const evt = new CustomEvent('external-select', {
+            detail: { nodeId: group.id() },
+          })
+          document.dispatchEvent(evt)
+        }
+      }
+    })
+
+    // ✅ 保持原有的 transformer 选中逻辑
+    group.on('click tap', e => {
       if (e.target === group || e.target === hitRect) {
         this.transformer.nodes([group])
         this.layer.draw()
@@ -197,12 +359,8 @@ export default class Group {
     return group
   }
   /**
-/**
- /**
- * 将 transformer 选中的 Group 解组
- * @param nodes - transformer.nodes()
- * @returns boolean
- */
+   * 解组
+   */
   public ungroup(nodes: Konva.Node[]): boolean {
     if (nodes.length !== 1) {
       console.warn('请先选中一个组合')
@@ -210,7 +368,6 @@ export default class Group {
     }
 
     const group = nodes[0]
-
     if (!group || !(group instanceof Konva.Group)) {
       console.warn('ungroup 失败：传入的不是 Konva.Group 实例')
       return false
@@ -222,70 +379,49 @@ export default class Group {
     }
 
     const children = [...group.getChildren()]
-
-    if (children.length === 0) {
-      group.destroy()
-      this.transformer.nodes([])
-      this.layer.draw()
-      return true
-    }
-
-    // ✅ 过滤掉“幽灵矩形”：透明黑色 Rect，且没有 name/id（很可能是包围盒）
     const realChildren = children.filter(child => {
-      // 不是 Rect，直接保留
-      if (!(child instanceof Konva.Rect)) {
-        return true
-      }
-
-      const attrs = child.getAttrs()
-
-      // 判断是否是“幽灵背景矩形”
-      const isGhostRect = attrs.id === 'hit-rect'
-      return !isGhostRect // 过滤掉它
+      if (!(child instanceof Konva.Rect)) return true
+      return child.getAttr('id') !== 'hit-rect'
     })
 
-    // ✅ 释放“真实”的子节点
     realChildren.forEach(child => {
       child.remove()
-
-      // 恢复全局坐标
       const globalX = child.x() + group.x()
       const globalY = child.y() + group.y()
       child.x(globalX)
       child.y(globalY)
-
-      // 恢复功能
       child.draggable(true)
       child.listening(true)
-
-      // 添加回图层
       this.layer.add(child)
     })
 
-    // ✅ 销毁 Group
     group.destroy()
-
-    // ✅ 更新 Transformer：只选中“真实”的子节点
     this.transformer.nodes(realChildren)
-
-    // ✅ 重绘
     this.layer.draw()
 
     console.log('🎉 解组成功！释放节点数：', realChildren.length)
     return true
   }
-  private cancelSelection() {
-    this.cleanup()
-  }
 
-  private cleanup() {
-    if (this.selectionRect) {
-      this.selectionRect.destroy()
-      this.selectionRect = null
+  /**
+   * 将当前选中的 Group 转为 Component（主组件）
+   */
+  public makeComponent() {
+    const nodes = this.transformer.nodes()
+    if (nodes.length !== 1) {
+      alert('请选中一个 Group 来创建组件')
+      return
     }
-    this.isSelecting = false
-    this.selectionStart = null
-    this.layer.batchDraw()
+
+    const group = nodes[0]
+    if (!(group instanceof Konva.Group)) {
+      alert('只能将 Group 转为组件')
+      return
+    }
+
+    // ✅ 直接使用导入的 componentManager
+    componentManager.createComponent(group)
+    this.layer.draw()
   }
 
   public destroy() {
@@ -293,6 +429,7 @@ export default class Group {
     this.stage.off('mousemove')
     this.stage.off('mouseup')
     this.stage.off('mouseleave')
+    this.layer.off('dragstart')
     this.cleanup()
   }
 }

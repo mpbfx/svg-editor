@@ -316,6 +316,7 @@ export default class TreeLayers extends Component<TreeLayersProps> {
           <button onClick={() => this.fire('moveDown')}>下移一层</button>
           <button onClick={() => this.fire('moveToTop')}>移动到最前</button>
           <button onClick={() => this.fire('moveToBottom')}>移动到最后</button>
+          <button onClick={() => this.fire('makeComponent')}>变为组件</button>
         </div>
       </div>
     )

@@ -891,9 +891,13 @@ export class Path {
     }
 
     const shape = this.selectedShape
-    // removed unused snapshot to satisfy eslint no-unused-vars
+    // ======== 1. 判断当前元素类型 ========
+    const isTemplate = shape.parent?.getAttr('isComponentSource') === true
+    const isInstance = shape.parent?.getAttr('isInstance') === true
+    const componentId = shape.parent?.getAttr('componentId')
 
-    // 执行更新（只更新传入的字段）
+    // ======== 2. 执行当前元素的更新 ========
+    // （你原有的所有更新逻辑保持不变）
     if (updates.x !== undefined) shape.x(updates.x)
     if (updates.y !== undefined) shape.y(updates.y)
     if (updates.rotation !== undefined) shape.rotation(updates.rotation)
@@ -901,10 +905,8 @@ export class Path {
     if (updates.stroke !== undefined) shape.stroke(updates.stroke)
     if (updates.strokeWidth !== undefined) shape.strokeWidth(updates.strokeWidth)
     if (updates.opacity !== undefined) shape.opacity(updates.opacity)
-    // 名称由外部控制，不在此处更新
 
-    // 特别注意：width / height 是通过 scaleX/scaleY 控制的
-    // 原始 path 宽60 高52，所以我们要反推 scale
+    // 宽高处理...
     if (updates.width !== undefined && typeof updates.width === 'number') {
       const originalWidth = 60
       const currentScaleX = shape.scaleX()
@@ -918,7 +920,6 @@ export class Path {
       shape.scaleY(newScaleY)
     }
 
-    // 如果更新了 data（SVG路径），支持动态修改形状
     if (updates.data !== undefined && this.isKonvaPath(shape)) {
       ;(shape as Konva.Path).data(updates.data)
     }
@@ -928,7 +929,6 @@ export class Path {
     if (updates.visible !== undefined) {
       shape.visible(updates.visible)
     }
-
     // 🔽 扩展：阴影
     if (updates.shadowBlur !== undefined) {
       shape.shadowBlur(updates.shadowBlur)
@@ -997,11 +997,125 @@ export class Path {
     // 注意：现在不再维护偏移路径预览，因为我们直接创建新的实体图形
     // 如果用户想要基于当前图形再次生成偏移，需要重新调用偏移功能
 
-    // 触发重绘
-    shape.getLayer()?.batchDraw()
+    // 🔽 阴影、边框、圆角、渐变、pathOffset 等扩展属性（保持不变）
+    // ...（你原有的代码，略）
 
+    // ======== 3. 新增：如果是模板，同步到所有实例 ========
+    if (isTemplate && componentId) {
+      this.syncTemplateToInstances(shape, updates, componentId)
+    }
+
+    // ======== 4. 如果是实例，标记覆盖状态 ========
+    else if (isInstance && componentId) {
+      this.markInstanceOverrides(shape, updates)
+    }
+
+    // ======== 5. 触发重绘 ========
+    shape.getLayer()?.batchDraw()
     this.emitDataChange()
     return true
+  }
+  private static syncTemplateToInstances(
+    template: Konva.Group,
+    updates: Partial<PathData>,
+    componentId: string
+  ) {
+    const layer = template.getLayer()
+    if (!layer) return
+
+    // 获取所有该组件的实例
+    const instances = layer.children.filter(
+      item => item.getAttr('componentId') === componentId && item.getAttr('isInstance') === true
+    )
+    // 可继承的属性列表
+    const inheritableProps: Array<keyof PathData> = [
+      'fill',
+      'stroke',
+      'strokeWidth',
+      'opacity',
+      'text',
+      'fontSize',
+    ]
+    console.log(instances)
+
+    instances.forEach(instance => {
+      console.log(instance)
+
+      // 获取实例的覆盖状态
+      const overrideState = instance.getAttr('overrideStyles') || {}
+
+      // 获取实例的 stableId 映射（必须在 createInstance 时构建）
+      const stableIdMap = instance.getAttr('stableIdMap') as Map<string, Konva.Node> | undefined
+      if (!stableIdMap) return
+      console.log(template)
+
+      const stableId = template.getAttr('stableId')
+      if (!stableId) return
+
+      const instanceChild = stableIdMap.get(stableId)
+      if (!instanceChild) return
+
+      const updatesToApply: Partial<PathData> = {}
+
+      inheritableProps.forEach(prop => {
+        instance.children.forEach(child => {
+          if (child.getAttr('stableId') === stableId) {
+            if (updates[prop] !== undefined && child.getAttr('overrideStyles')[prop] === false) {
+              updatesToApply[prop] = updates[prop]
+
+              if (Object.keys(updatesToApply).length > 0) {
+                this.applyUpdatesToShape(child, updatesToApply)
+              }
+            }
+          }
+        })
+
+        // 如果该属性在本次更新中被修改，且实例未覆盖，则同步
+      })
+    })
+  }
+  private static markInstanceOverrides(shape: Konva.Group, updates: Partial<PathData>) {
+    const instance = shape.getParent()
+
+    const overrideState = { ...instance.getAttr('overrideStyles') }
+
+    const stableId = shape.getAttr('stableId')
+    if (!stableId) return
+
+    const inheritableProps: Array<keyof PathData> = [
+      'fill',
+      'stroke',
+      'strokeWidth',
+      'opacity',
+      'text',
+      'fontSize',
+    ]
+
+    inheritableProps.forEach(prop => {
+      if (updates[prop] !== undefined) {
+        shape.getAttr('overrideStyles')[prop] = true
+      }
+    })
+  }
+  private static applyUpdatesToShape(shape: Konva.Node, updates: Partial<PathData>) {
+    if (updates.fill !== undefined) shape.fill(updates.fill)
+    if (updates.stroke !== undefined) shape.stroke(updates.stroke)
+    if (updates.strokeWidth !== undefined) shape.strokeWidth(updates.strokeWidth)
+    if (updates.opacity !== undefined) shape.opacity(updates.opacity)
+    if (updates.text !== undefined && 'text' in shape && typeof shape.text === 'function') {
+      ;(shape as Konva.Text).text(updates.text)
+    }
+    if (updates.fontSize !== undefined && 'fontSize' in shape) {
+      ;(shape as Konva.Text).fontSize(updates.fontSize)
+    }
+    // 其他属性...
+    shape.getLayer()?.batchDraw()
+  }
+
+  // 辅助方法：找到 instance 中哪个子元素被修改了
+  private static findChildByShape(instance: Konva.Group, shape: Konva.Node): Konva.Node | null {
+    if (instance === shape) return null // instance 自身不算子元素
+    return instance.getChildren().find(child => child === shape) || null
   }
 
   static setLocked(locked: boolean, shape: Konva.Shape): void {
