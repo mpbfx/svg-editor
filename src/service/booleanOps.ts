@@ -1,6 +1,6 @@
 import { ShapeObject, BooleanOpType } from '@/types'
 import PrecisionBooleanUtils from '@/utils/boolean-ops/precisionBooleanUtils'
-import { executeBooleanOp, FillRule } from '@/utils/clipper-wasm-loader'
+import { executeBooleanOp, FillRule, executeBatchBooleanOp } from '@/utils/clipper-wasm-loader'
 import { shapeToClipperPaths, clipperPathsToShape } from '@/utils/shape-converter'
 
 // 动态导入 polygon-clipping 用于对比测试
@@ -391,9 +391,8 @@ export async function performPrecisionBooleanOperation(
 export async function performBatchBooleanOperation(
   shapes: ExtractedShapeInfo[],
   opType: BooleanOpType
-) {
-  console.log(`🔧 Executing batch boolean operation: ${opType} on ${shapes.length} shapes`)
-
+): Promise<BooleanResult> {
+  console.log(`🔧 执行批量布尔运算: ${opType} on ${shapes.length} shapes`)
   const shapeObjects: ShapeObject[] = shapes.map(shape => ({
     id: shape.id,
     type: (shape.type as ShapeObject['type']) || 'rect',
@@ -410,11 +409,83 @@ export async function performBatchBooleanOperation(
     scaleY: shape.scaleY || 1,
     selected: false,
   }))
+  // 调试箭头图形
+  shapeObjects.forEach(shape => {
+    if (shape.type === 'arrow') {
+      console.log('🔍 箭头图形输入:', {
+        id: shape.id,
+        x: shape.x,
+        y: shape.y,
+        width: shape.width,
+        height: shape.height,
+      })
+    }
+  })
 
-  // 对于批量操作，暂时使用 JavaScript 版本
-  // TODO: 实现 WASM 批量操作
-  const result = await PrecisionBooleanUtils.performBatchBooleanOperation(shapeObjects, opType)
+  const scale = calculateSafeScale(shapeObjects)
+  console.log('🔧 使用缩放因子:', scale)
 
-  console.log('✅ Batch boolean operation complete:', result)
-  return result
+  try {
+    const jsonPaths = shapeObjects.map(shape => {
+      const json = shapeToJSON(shape, scale)
+      const parsed = JSON.parse(json)
+      const cleaned = snapAndCleanPaths(parsed.paths, scale)
+      if (shape.type === 'arrow') {
+        console.log('🔍 箭头图形清理后路径:', cleaned)
+      }
+      return JSON.stringify({ paths: cleaned })
+    })
+
+    const fillRules = [FillRule.EvenOdd, FillRule.NonZero, FillRule.Positive, FillRule.Negative]
+    let wasmResult = null
+    for (const fillRule of fillRules) {
+      console.log(`🔧 测试填充规则: ${fillRule}`)
+      try {
+        wasmResult = await executeBatchBooleanOp(jsonPaths, opType, fillRule)
+        const parsedResult = JSON.parse(wasmResult)
+        console.log(`📊 填充规则 ${fillRule} 返回 ${parsedResult.paths.length} 条路径`)
+        if (parsedResult.paths.length >= 1) {
+          console.log('✅ 找到正确的填充规则！')
+          break
+        }
+      } catch (error) {
+        console.warn(`⚠️ 填充规则 ${fillRule} 失败:`, error)
+      }
+    }
+
+    if (!wasmResult) {
+      throw new Error('所有填充规则都失败了')
+    }
+
+    const parsedResult = JSON.parse(wasmResult)
+    console.log('📥 WASM 返回的原始结果:', parsedResult)
+
+    // 优先使用箭头图形作为参考
+    const refShape = shapeObjects.find(s => s.type === 'arrow') || shapeObjects[0]
+    const resultShape = clipperPathsToShape({ paths: parsedResult.paths }, scale, refShape)
+    console.log('📥 转换回 ShapeObject:', resultShape)
+
+    if (shapeObjects.some(s => s.type === 'arrow')) {
+      console.log('🔍 箭头图形结果位置:', { x: resultShape.x, y: resultShape.y })
+    }
+    const booleanResult: BooleanResult = {
+      success: true,
+      pathData: resultShape.pathData || '',
+      operationType: opType,
+      inputShapes: shapeObjects,
+      timestamp: Date.now(),
+      complexityScore: shapes.length,
+      timeout: false,
+      cacheHit: false,
+    }
+
+    console.log('📥 转换为 BooleanResult:', booleanResult)
+    console.log('🔍 结果 pathData:', booleanResult.pathData)
+    return booleanResult
+  } catch (error) {
+    console.warn('⚠️ WASM 批量版本失败，回退到 JavaScript 版本:', error)
+    const result = PrecisionBooleanUtils.performBatchBooleanOperation(shapeObjects, opType)
+    console.log('✅ JavaScript 批量布尔运算完成:', result)
+    return result as BooleanResult
+  }
 }

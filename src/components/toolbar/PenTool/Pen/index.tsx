@@ -346,6 +346,7 @@ export default class PenTool extends Component<PenToolProps> {
           this.clearPathHover()
           this.pathPoints.value = []
           this.pathClosed.value = false
+          this.completedPaths.value = []
           this.updateMainPathData()
           this.updateVisualization()
           this.requestDraw()
@@ -412,9 +413,10 @@ export default class PenTool extends Component<PenToolProps> {
             }
           }
           // 清空内部编辑状态，避免残留显示
-          if (this.pathPoints.value.length > 0) {
+          if (this.pathPoints.value.length > 0 || this.completedPaths.value.length > 0) {
             this.pathPoints.value = []
             this.pathClosed.value = false
+            this.completedPaths.value = []
             this.updateMainPathData()
             this.requestDraw()
           }
@@ -1258,12 +1260,16 @@ export default class PenTool extends Component<PenToolProps> {
 
   /** 提供给外部：载入路径进入编辑模式 */
   loadForEditing(points: PathPoint[], closed: boolean) {
+    // 清空已完成路径，避免与当前编辑路径重复显示
+    this.completedPaths.value = []
+
     // 将外部提供的点作为当前路径，并进入编辑模式
     this.pathPoints.value = [...points]
     this.pathClosed.value = !!closed
     this.mode.value = 'edit'
     this.selectedPointIndex.value = null
     this.isDrawing.value = false
+
     // 进入编辑模式时清除悬浮与预览，避免残留上一次的预览点/线
     this.hoverPreviewPoint.value = null
     this.hoveredPathIndex.value = null
@@ -1271,6 +1277,9 @@ export default class PenTool extends Component<PenToolProps> {
       this.shapes.hoverPreviewPointShape.visible(false)
       this.shapes.previewLine.visible(false)
     }
+
+    // 先更新主路径数据，确保清除已完成路径的显示
+    this.updateMainPathData()
     this.updateHighlightPath()
     this.updateVisualization()
   }
@@ -1413,10 +1422,8 @@ export default class PenTool extends Component<PenToolProps> {
         // 清空内部编辑路径状态（在更新节点后清理）
         this.pathPoints.value = []
         this.pathClosed.value = false
-        // 若控制器逻辑将完成的路径暂存到了 completedPaths，移除刚完成的最后一条避免重复
-        if (this.completedPaths.value.length > 0) {
-          this.completedPaths.value = this.completedPaths.value.slice(0, -1)
-        }
+        // 清空已完成路径，避免重复显示
+        this.completedPaths.value = []
         this.updateMainPathData()
         this.updateVisualization() // 刷新显示
         this.requestDraw()
