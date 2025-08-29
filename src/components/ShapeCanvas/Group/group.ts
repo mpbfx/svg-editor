@@ -6,7 +6,7 @@ import Konva from 'konva'
 // ✅ 直接从你的组件管理文件导入实例
 import { componentManager } from '../ShapeComponent/shapeComponent'
 
-import { allElements, activeTool, penMode } from '@/store'
+import { activeTool, penMode } from '@/store'
 
 // ✅ 如果你用的是 default export，就用这句：
 // import componentManager from '../ShapeComponent/shapeComponent';
@@ -83,10 +83,6 @@ export default class Group {
       // 只对主组件生效
       if (!target.getAttr('isComponentSource')) return
 
-      // 记录原始位置，用于判断是否是 Alt 拖拽
-      // const originalX = target.x()
-      // const originalY = target.y()
-
       const handleMouseMove = (e2: MouseEvent) => {
         if (e2.altKey) {
           // 阻止原始拖拽
@@ -147,33 +143,6 @@ export default class Group {
         }
 
         isDraggingWithAlt = false
-        try {
-          const layer = this.stage?.children?.[1] as any
-          const kids = (layer?.children || []).filter((_: any, index: number) => {
-            // 基础索引过滤
-            if (index < 9) return false
-
-            // 过滤掉系统内部对象和空Group
-            const child = layer.children[index]
-            const id = child.id?.() || child.id
-            if (id === 'selection-rectangle' || id === 'hit-rect' || id === 'transformer')
-              return false
-
-            // 过滤掉空的Group
-            if (child.getClassName?.() === 'Group') {
-              const realChildren =
-                child.children?.filter(
-                  (c: any) => c.id?.() !== 'hit-rect' && c.id?.() !== 'selection-rectangle'
-                ) || []
-              return realChildren.length > 0
-            }
-
-            return true
-          })
-          ;(allElements as any).value = kids as any
-        } catch (error) {
-          void error
-        }
         this.layer.draw()
       }
 
