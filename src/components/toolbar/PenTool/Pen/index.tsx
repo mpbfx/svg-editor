@@ -1397,12 +1397,13 @@ export default class PenTool extends Component<PenToolProps> {
         this.editingNode.visible(true)
         this.layer.draw()
 
-        // 通知 Canvas 选择该节点，并切回选择工具
+        // 先切换到选择工具，确保 Path 模块不再处于钢笔模式
+        toolbarState.setActiveTool('move')
+        // 再通知 Canvas 选择该节点
         const selectEvent = new CustomEvent('external-select', {
           detail: { nodeId: this.editingNode.id() },
         })
         document.dispatchEvent(selectEvent)
-        toolbarState.setActiveTool('move')
 
         // 彻底清理编辑状态
         this.mode.value = 'create' // 重置内部模式
@@ -1613,6 +1614,8 @@ export default class PenTool extends Component<PenToolProps> {
           document.dispatchEvent(layerPanelUpdateEvent)
         }
 
+        // 先切换到选择工具，避免 Path 模块因钢笔模式而忽略选择事件
+        toolbarState.setActiveTool('move')
         // 通知 Canvas 选择该节点（统一由 Canvas 管理 Transformer 与选择状态）
         const selectEvent = new CustomEvent('external-select', { detail: { nodeId: node.id() } })
         document.dispatchEvent(selectEvent)
@@ -1635,9 +1638,6 @@ export default class PenTool extends Component<PenToolProps> {
           },
         })
         document.dispatchEvent(selEvent)
-
-        // 切换到选择工具
-        toolbarState.setActiveTool('move')
 
         // 清理已在上方完成（仅移除刚完成的那条 + 清空当前 points）
       }
