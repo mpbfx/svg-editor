@@ -5,6 +5,7 @@ import { setRightPanel } from '@/store'
 import { allElements } from '@/store/shapesState'
 import '@/components/panels/LayerPanel/LayerPanel'
 import '@/components/panels/HistoryPanel/HistoryPanel'
+import '@/components/panels/PageSelector/PageSelector'
 import '@/components/testing/HistoryDemo'
 
 interface LayoutState {
@@ -138,6 +139,9 @@ export default class Layout extends (Component as any) {
             ✨ SVG 编辑器
           </h1>
           <div style="display: flex; align-items: center; gap: 10px;">
+            <div style="position: relative;">
+              <page-selector></page-selector>
+            </div>
             <div style="position: relative; width: 300px;">
               <history-panel></history-panel>
             </div>

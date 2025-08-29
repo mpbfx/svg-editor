@@ -1,11 +1,13 @@
 import { tag, Component } from 'omi'
 
+import { initAutoSave } from '@/store/autoSave'
 import {
   historyItems,
   currentHistoryIndex,
   jumpToHistory,
   restoreFromStorage,
 } from '@/store/historyState'
+import { initializePageManager } from '@/store/pageManager'
 
 interface HistoryPanelState {
   isPanelOpen: boolean
@@ -31,7 +33,7 @@ export default class HistoryPanel extends Component<any, HistoryPanelState> {
     }
 
     .history-panel.expanded {
-      max-height: 300px;
+      max-height: 400px;
     }
 
     .panel-header {
@@ -43,6 +45,7 @@ export default class HistoryPanel extends Component<any, HistoryPanelState> {
       align-items: center;
       justify-content: space-between;
     }
+
 
     .history-list {
       flex: 1;
@@ -152,7 +155,11 @@ export default class HistoryPanel extends Component<any, HistoryPanelState> {
   }
 
   async installed() {
-    // 从本地存储恢复历史记录
+    // 初始化页面管理器（会恢复页面数据和历史记录）
+    await initializePageManager()
+    // 初始化自动保存系统
+    initAutoSave()
+    // 兼容旧的恢复函数
     await restoreFromStorage()
   }
 
@@ -191,6 +198,7 @@ export default class HistoryPanel extends Component<any, HistoryPanelState> {
               </button>
             </div>
           </div>
+
           {this.state.isPanelOpen && (
             <div class="history-list">
               {historyItems.value.length === 0 ? (

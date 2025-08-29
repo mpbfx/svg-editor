@@ -4,8 +4,9 @@
  */
 
 import localforage from 'localforage'
-import { signal, computed, effect } from 'omi'
+import { signal, computed } from 'omi'
 
+import { currentPage, updateCurrentPageSnapshot, updateCurrentPageHistory } from './pageState'
 import { elements, selectedElementIds, layers } from './shapesState'
 import { HistoryItem } from './types'
 
@@ -18,11 +19,15 @@ localforage.config({
   storeName: 'history',
 })
 
-// 历史记录列表
-export const historyItems = signal<HistoryItem[]>([])
+// 历史记录列表（从当前页面获取）
+export const historyItems = computed<HistoryItem[]>(() => {
+  return currentPage.value?.historyItems || []
+})
 
-// 当前历史记录索引（-1表示没有历史记录）
-export const currentHistoryIndex = signal<number>(-1)
+// 当前历史记录索引（从当前页面获取）
+export const currentHistoryIndex = computed<number>(() => {
+  return currentPage.value?.currentHistoryIndex ?? -1
+})
 
 // 最大历史记录数量
 export const maxHistorySize = signal<number>(100)
@@ -32,9 +37,11 @@ export const isUndoRedoing = signal<boolean>(false)
 
 // 历史记录信息
 export const historyInfo = computed(() => {
+  const currentIndex = currentHistoryIndex.value
+  const totalItems = historyItems.value.length
   return {
-    current: currentHistoryIndex.value + 1,
-    total: historyItems.value.length,
+    current: currentIndex + 1,
+    total: totalItems,
   }
 })
 // ================================
@@ -130,6 +137,14 @@ const applySnapshot = (snapshot: HistoryItem['snapshot']) => {
   // 同步信号为目标结果列表
   booleanResults.value = nextResults.map(r => ({ ...r }))
 
+  // 更新当前页面的快照数据
+  updateCurrentPageSnapshot(
+    elements.value,
+    selectedElementIds.value,
+    layers.value,
+    booleanResults.value
+  )
+
   // 延迟重置标志，确保状态更新完成
   setTimeout(() => {
     isUndoRedoing.value = false
@@ -143,11 +158,20 @@ export const addHistoryItem = (description: string) => {
     return
   }
 
+  const currentPageData = currentPage.value
+  if (!currentPageData) {
+    return
+  }
+
   const snapshot = createSnapshot()
 
+  // 获取当前页面的历史记录
+  let pageHistoryItems = [...currentPageData.historyItems]
+  let pageCurrentIndex = currentPageData.currentHistoryIndex
+
   // 清除当前位置之后的历史记录
-  if (currentHistoryIndex.value < historyItems.value.length - 1) {
-    historyItems.value = historyItems.value.slice(0, currentHistoryIndex.value + 1)
+  if (pageCurrentIndex < pageHistoryItems.length - 1) {
+    pageHistoryItems = pageHistoryItems.slice(0, pageCurrentIndex + 1)
   }
 
   // 创建新的历史记录项
@@ -159,24 +183,29 @@ export const addHistoryItem = (description: string) => {
   }
 
   // 添加到历史记录
-  historyItems.value = [...historyItems.value, historyItem]
-  currentHistoryIndex.value++
+  pageHistoryItems = [...pageHistoryItems, historyItem]
+  pageCurrentIndex++
 
   // 限制历史记录大小
-  if (historyItems.value.length > maxHistorySize.value) {
-    historyItems.value = historyItems.value.slice(1)
-    currentHistoryIndex.value--
+  if (pageHistoryItems.length > maxHistorySize.value) {
+    pageHistoryItems = pageHistoryItems.slice(1)
+    pageCurrentIndex--
   }
+
+  // 更新页面的历史记录
+  updateCurrentPageHistory(pageHistoryItems, pageCurrentIndex)
 }
 
 // 撤销操作
 export const undo = (): boolean => {
   const startTime = performance.now()
-  if (currentHistoryIndex.value <= -1) return false
-  currentHistoryIndex.value--
+  const currentPageData = currentPage.value
+  if (!currentPageData || currentPageData.currentHistoryIndex <= -1) return false
+
+  const newIndex = currentPageData.currentHistoryIndex - 1
 
   // 如果索引为-1，恢复到初始状态
-  if (currentHistoryIndex.value === -1) {
+  if (newIndex === -1) {
     applySnapshot({
       elements: [],
       selectedElementIds: [],
@@ -193,23 +222,37 @@ export const undo = (): boolean => {
       ],
     })
   } else {
-    const historyItem = historyItems.value[currentHistoryIndex.value]
+    const historyItem = currentPageData.historyItems[newIndex]
     applySnapshot(historyItem.snapshot)
   }
+
+  // 更新页面的当前历史索引
+  updateCurrentPageHistory(currentPageData.historyItems, newIndex)
+
   const duration = performance.now() - startTime
-  recordPerf('state.undo', duration, { historyIndex: currentHistoryIndex.value })
+  recordPerf('state.undo', duration, { historyIndex: newIndex })
   return true
 }
 
 // 重做操作
 export const redo = (): boolean => {
   const startTime = performance.now()
-  if (currentHistoryIndex.value >= historyItems.value.length - 1) return false
-  currentHistoryIndex.value++
-  const historyItem = historyItems.value[currentHistoryIndex.value]
+  const currentPageData = currentPage.value
+  if (
+    !currentPageData ||
+    currentPageData.currentHistoryIndex >= currentPageData.historyItems.length - 1
+  )
+    return false
+
+  const newIndex = currentPageData.currentHistoryIndex + 1
+  const historyItem = currentPageData.historyItems[newIndex]
   applySnapshot(historyItem.snapshot)
+
+  // 更新页面的当前历史索引
+  updateCurrentPageHistory(currentPageData.historyItems, newIndex)
+
   const duration = performance.now() - startTime
-  recordPerf('state.redo', duration, { historyIndex: currentHistoryIndex.value })
+  recordPerf('state.redo', duration, { historyIndex: newIndex })
   return true
 }
 
@@ -222,11 +265,10 @@ export const executeWithHistory = <T>(description: string, operation: () => T): 
 
 // 跳转到指定历史记录
 export const jumpToHistory = (index: number): boolean => {
-  if (index < -1 || index >= historyItems.value.length) {
+  const currentPageData = currentPage.value
+  if (!currentPageData || index < -1 || index >= currentPageData.historyItems.length) {
     return false
   }
-
-  currentHistoryIndex.value = index
 
   if (index === -1) {
     applySnapshot({
@@ -245,56 +287,22 @@ export const jumpToHistory = (index: number): boolean => {
       ],
     })
   } else {
-    const historyItem = historyItems.value[index]
+    const historyItem = currentPageData.historyItems[index]
     applySnapshot(historyItem.snapshot)
   }
+
+  // 更新页面的当前历史索引
+  updateCurrentPageHistory(currentPageData.historyItems, index)
   return true
 }
 
 // 设置最大历史记录大小
 export const setMaxHistorySize = (size: number) => {
   maxHistorySize.value = Math.max(10, size)
-
-  // 如果当前历史记录超过限制，进行裁剪
-  if (historyItems.value.length > maxHistorySize.value) {
-    const excess = historyItems.value.length - maxHistorySize.value
-    historyItems.value = historyItems.value.slice(excess)
-    currentHistoryIndex.value = Math.max(-1, currentHistoryIndex.value - excess)
-  }
 }
 
-// 自动保存历史记录到本地存储
-effect(() => {
-  try {
-    const data = {
-      items: historyItems.value,
-      currentIndex: currentHistoryIndex.value,
-      timestamp: Date.now(),
-    }
-    localforage.setItem('svg-editor-history', data)
-  } catch {
-    // 静默处理存储失败
-  }
-})
-
-// 从本地存储恢复历史记录
+// 从本地存储恢复历史记录（已废弃，由pageState管理）
 export const restoreFromStorage = async (): Promise<boolean> => {
-  try {
-    const data = await localforage.getItem<{
-      items: HistoryItem[]
-      currentIndex: number
-      timestamp: number
-    }>('svg-editor-history')
-
-    if (data) {
-      if (data.items && Array.isArray(data.items)) {
-        historyItems.value = data.items
-        currentHistoryIndex.value = data.currentIndex ?? -1
-        return true
-      }
-    }
-    return false
-  } catch {
-    return false
-  }
+  // 现在由pageState管理页面数据，这个函数保持兼容性但不执行任何操作
+  return true
 }
