@@ -3749,6 +3749,25 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       this.undateLayer()
     })
 
+    // 监听来自图层面板的选择事件
+    document.addEventListener('select-shape-on-canvas', (e: CustomEvent) => {
+      const { nodeId } = e.detail
+      if (!nodeId || !this.layer || !this.transformer) return
+
+      const nodeToSelect = this.layer.findOne('#' + nodeId)
+
+      if (nodeToSelect) {
+        this.transformer.nodes([nodeToSelect])
+        this.layer.draw()
+
+        // 通知选择状态变化，确保属性面板能够获取到选中的图形
+        this.updateSelectionStatus([nodeToSelect])
+
+        // 通知Path模块选择状态变化（供属性面板使用）
+        Path.setSelectedShape(nodeToSelect as Konva.Shape)
+      }
+    })
+
     // 🔥 添加Shape Builder悬停探测事件监听器
     document.addEventListener('enable-shape-builder-hover', this.enableShapeBuilderHoverHandler)
     document.addEventListener('disable-shape-builder-hover', this.disableShapeBuilderHoverHandler)

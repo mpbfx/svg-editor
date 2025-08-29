@@ -396,6 +396,16 @@ export default class TreeLayers extends Component<TreeLayersProps> {
     this.selectedLayerId = layerId
     // this.props.onLayerSelect?.(layerId)
     this.fire('layer-select', layer)
+
+    // 新增：派发一个全局事件，让画布监听到选择变化
+    document.dispatchEvent(
+      new CustomEvent('select-shape-on-canvas', {
+        detail: {
+          nodeId: layerId,
+        },
+      })
+    )
+
     this.update()
   }
 
