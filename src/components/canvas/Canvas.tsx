@@ -14,6 +14,7 @@ import {
   updateElement,
   setSelectedShapes as setBooleanSelectedShapes,
   clearBooleanSelection,
+  addElement,
 } from '@/store'
 import { setSelectedElements, allElements } from '@/store/shapesState'
 import { createBooleanResultTransformer } from '@/utils/boolean-ops/booleanResultTransformer'
@@ -1344,64 +1345,6 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     })
   }
 
-  undateLayer() {
-    // 保护：必须有 stage 和主绘制层
-    if (!this.stage) return
-
-    // 你项目里主绘制层通常是 this.stage.children[1]，若不存在则退回 this.layer
-    const mainLayer =
-      this.stage.children && this.stage.children[1] ? this.stage.children[1] : this.layer
-    if (!mainLayer) return
-
-    // 背景分组：永远压到底部，并保持可见（防止被误隐藏）
-    this.backgroundImagesGroup?.moveToBottom()
-    if (this.backgroundImagesGroup && !this.backgroundImagesGroup.visible()) {
-      this.backgroundImagesGroup.visible(true)
-    }
-
-    // 过滤系统节点 & 钢笔覆盖层（不要用索引截断）
-    const konvaNodes = (mainLayer.children || []).filter((child: Konva.Node) => {
-      const id = child.id()
-      // 系统/内部节点
-      if (id === 'selection-rectangle' || id === 'hit-rect' || id === 'transformer') return false
-      // 钢笔编辑覆盖物
-      if (child.getAttr && child.getAttr('penOverlay') === true) return false
-      if (child.getAttr && child.getAttr('penEditingHidden') === true) return false
-      // 其它节点都要（包括 background-images-group 及其子节点；递归在 convert 函数里完成）
-      return true
-    })
-
-    //  关键：如果这一帧还没拿到可用节点，别清空面板；下一帧再试一次，避免空快照把列表清空
-    if (konvaNodes.length === 0) {
-      requestAnimationFrame(() => this.undateLayer())
-      return
-    }
-
-    // 转换为面板可读结构（convertKonvaNodesToElementData 会递归 Group，包括背景分组的子图片）
-    const convertedElements = this.convertKonvaNodesToElementData(konvaNodes as any)
-
-    // --- 智能去重逻辑（保持你原来的行为）---
-    const uniqueElementsMap = new Map<string, any>()
-    for (const element of convertedElements) {
-      if (!element?.id) continue // 忽略没有有效ID的元素
-      const existing = uniqueElementsMap.get(element.id)
-      // Map中尚无此ID，或新元素的 name 更完整，则更新
-      if (!existing || (element.name && !existing.name)) {
-        uniqueElementsMap.set(element.id, element)
-      }
-    }
-    const uniqueElements = Array.from(uniqueElementsMap.values())
-    // --- 去重结束 ---
-
-    // 同步到全局 & 通知图层面板
-    allElements.value = uniqueElements
-    const layerPanelUpdateEvent = new CustomEvent('layer-panel-update', {
-      detail: { elements: uniqueElements },
-    })
-    document.dispatchEvent(layerPanelUpdateEvent)
-    this.ensureBackgroundImagesVisible()
-  }
-
   groupSelected() {
     this.group.groupSelected(this.transformer.nodes())
     this.undateLayer()
@@ -1454,62 +1397,57 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     this.transformer?.nodes()[0].moveToTop()
     this.undateLayer()
   }
+  // ✅ 统一的图层列表刷新：首帧拿不到节点时自动下一帧重试；永远包含背景分组
   undateLayer() {
     // 保护：必须有 stage 和主绘制层
     if (!this.stage) return
 
-    // 项目里主绘制层通常是 this.stage.children[1]，若不存在则退回 this.layer
+    // 主绘制层：优先 this.layer；否则回退到 stage.children[1]
     const mainLayer =
-      this.stage.children && this.stage.children[1] ? this.stage.children[1] : this.layer
+      this.layer || ((this.stage.children && this.stage.children[1]) as Konva.Layer | undefined)
     if (!mainLayer) return
 
-    // 背景分组：永远压到底部，并保持可见（防止被误隐藏）
+    // 背景分组：永远压到底部，并强制可见
     this.backgroundImagesGroup?.moveToBottom()
-    if (this.backgroundImagesGroup && !this.backgroundImagesGroup.visible()) {
-      this.backgroundImagesGroup.visible(true)
-    }
+    this.ensureBackgroundImagesVisible()
 
     // 过滤系统节点 & 钢笔覆盖层（不要用索引截断）
     const konvaNodes = (mainLayer.children || []).filter((child: Konva.Node) => {
-      const id = child.id()
+      const id = typeof child.id === 'function' ? child.id() : ''
       // 系统/内部节点
       if (id === 'selection-rectangle' || id === 'hit-rect' || id === 'transformer') return false
       // 钢笔编辑覆盖物
       if (child.getAttr && child.getAttr('penOverlay') === true) return false
       if (child.getAttr && child.getAttr('penEditingHidden') === true) return false
-      // 其它节点都要（包括 background-images-group 及其子节点；递归在 convert 函数里完成）
+      // 其它节点都要（包括 background-images-group 及其子节点；递归在 convert 里完成）
       return true
     })
 
-    // ⚠️ 关键：如果这一帧还没拿到可用节点，别清空面板；下一帧再试一次，避免空快照把列表清空
+    // ⚠️ 关键：这一帧可能还没挂到节点树，别清空面板；下一帧再试，避免空快照覆盖
     if (konvaNodes.length === 0) {
       requestAnimationFrame(() => this.undateLayer())
       return
     }
 
-    // 转换为面板可读结构（convertKonvaNodesToElementData 会递归 Group，包括背景分组的子图片）
+    // 递归转换（会把 Group 的子节点带上）
     const convertedElements = this.convertKonvaNodesToElementData(konvaNodes as any)
 
-    // --- 智能去重逻辑---
-    const uniqueElementsMap = new Map<string, any>()
-    for (const element of convertedElements) {
-      if (!element?.id) continue // 忽略没有有效ID的元素
-      const existing = uniqueElementsMap.get(element.id)
-      // Map中尚无此ID，或新元素的 name 更完整，则更新
-      if (!existing || (element.name && !existing.name)) {
-        uniqueElementsMap.set(element.id, element)
-      }
+    // --- 智能去重（按 id）---
+    const map = new Map<string, any>()
+    for (const el of convertedElements) {
+      if (!el?.id) continue
+      const exist = map.get(el.id)
+      if (!exist || (el.name && !exist.name)) map.set(el.id, el)
     }
-    const uniqueElements = Array.from(uniqueElementsMap.values())
-    // --- 去重结束 ---
+    const uniqueElements = Array.from(map.values())
 
     // 同步到全局 & 通知图层面板
     allElements.value = uniqueElements
-    const layerPanelUpdateEvent = new CustomEvent('layer-panel-update', {
-      detail: { elements: uniqueElements },
-    })
-    document.dispatchEvent(layerPanelUpdateEvent)
+    document.dispatchEvent(
+      new CustomEvent('layer-panel-update', { detail: { elements: uniqueElements } })
+    )
   }
+
   // 背景分组“保显”兜底
   private ensureBackgroundImagesVisible = () => {
     if (!this.backgroundImagesGroup) return
@@ -3622,41 +3560,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
       // 重绘 Konva 层
       this.layer!.draw()
-
-      // 更新allElements以同步到图层面板
-      if (this.stage && this.stage.children[1]) {
-        const konvaNodes = this.stage.children[1].children.filter((child, index) => {
-          // 基础索引过滤 + 有效性检查
-          if (index < 9) return false
-
-          // 过滤掉系统内部对象
-          const id = child.id()
-          if (id === 'selection-rectangle' || id === 'hit-rect' || id === 'transformer')
-            return false
-
-          // 过滤掉空的Group（没有有效子元素）
-          if (child.getClassName() === 'Group') {
-            const group = child as Konva.Group
-            const realChildren =
-              group.children?.filter(
-                c => c.id() !== 'hit-rect' && c.id() !== 'selection-rectangle'
-              ) || []
-            return realChildren.length > 0
-          }
-
-          return true
-        })
-        // 只有当有节点时才更新allElements，避免覆盖钢笔工具的更新
-        if (konvaNodes.length > 0) {
-          allElements.value = this.convertKonvaNodesToElementData(konvaNodes)
-
-          // 触发图层面板更新
-          const layerPanelUpdateEvent = new CustomEvent('layer-panel-update', {
-            detail: { elements: allElements.value },
-          })
-          document.dispatchEvent(layerPanelUpdateEvent)
-        }
-      }
+      this.undateLayer()
 
       // 测试图形已创建
     }
@@ -3885,42 +3789,9 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
       this.bindDragEvents(konvaShape) // 绑定拖拽事件
       this.layer.add(konvaShape)
-      this.layer.draw()
 
-      // 更新allElements以同步到图层面板
-      if (this.stage && this.stage.children[1]) {
-        const konvaNodes = this.stage.children[1].children.filter((child, index) => {
-          // 基础索引过滤 + 有效性检查
-          if (index < 9) return false
-
-          // 过滤掉系统内部对象
-          const id = child.id()
-          if (id === 'selection-rectangle' || id === 'hit-rect' || id === 'transformer')
-            return false
-
-          // 过滤掉空的Group（没有有效子元素）
-          if (child.getClassName() === 'Group') {
-            const group = child as Konva.Group
-            const realChildren =
-              group.children?.filter(
-                c => c.id() !== 'hit-rect' && c.id() !== 'selection-rectangle'
-              ) || []
-            return realChildren.length > 0
-          }
-
-          return true
-        })
-        // 只有当有节点时才更新allElements，避免覆盖钢笔工具的更新
-        if (konvaNodes.length > 0) {
-          allElements.value = this.convertKonvaNodesToElementData(konvaNodes)
-
-          // 触发图层面板更新
-          const layerPanelUpdateEvent = new CustomEvent('layer-panel-update', {
-            detail: { elements: allElements.value },
-          })
-          document.dispatchEvent(layerPanelUpdateEvent)
-        }
-      }
+      this.layer!.draw()
+      this.undateLayer()
 
       console.log('✅ 随机图形已添加到画布')
     }
