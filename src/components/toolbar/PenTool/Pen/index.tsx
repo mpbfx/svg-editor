@@ -370,6 +370,19 @@ export default class PenTool extends Component<PenToolProps> {
         if (nextActive) {
           // 激活时绑定舞台事件
           this.ensureStageBindingOnActivate()
+
+          // 重置钢笔工具的核心状态，确保每次激活都从干净状态开始
+          this.mode.value = 'create'
+          this.selectedPointIndex.value = null
+          this.isDrawing.value = false
+          this.pathPoints.value = []
+          this.pathClosed.value = false
+          this.completedPaths.value = []
+          this.editingNode = null
+
+          // 清理路径悬浮和预览状态
+          this.clearPathHover()
+
           // 重新显示钢笔工具的覆盖形状（上一次退出时可能被隐藏）
           if (this.shapes) {
             this.shapes.pathShape.visible(true)
@@ -393,6 +406,11 @@ export default class PenTool extends Component<PenToolProps> {
           // 重置渲染缓存，确保后续更新不使用旧数据
           this.renderCache.lastHighlightData = ''
           this.renderCache.lastHoverHighlightData = ''
+
+          // 更新主路径数据和可视化
+          this.updateMainPathData()
+          this.updateVisualization()
+
           // 触发一次可视化同步，按当前状态决定是否展示高亮
           this.updateHighlightPath()
           this.updateHoverHighlightPath()
