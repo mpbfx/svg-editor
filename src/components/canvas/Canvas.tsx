@@ -1245,18 +1245,36 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     this.undateLayer()
   }
   undateLayer() {
-    // allElements.value = this.stage.children[1].children.filter((child, index) => index >= 9)
     if (this.stage && this.stage.children[1]) {
       const konvaNodes = this.stage.children[1].children.filter((child, index) => index >= 9)
-      // 只有当有节点时才更新allElements，避免覆盖钢笔工具的更新
+
       if (konvaNodes.length > 0) {
-        allElements.value = this.convertKonvaNodesToElementData(konvaNodes)
+        const convertedElements = this.convertKonvaNodesToElementData(konvaNodes)
+
+        // --- 智能去重逻辑 ---
+        const uniqueElementsMap = new Map<string, any>()
+        for (const element of convertedElements) {
+          // 忽略没有有效ID的元素
+          if (!element.id) continue
+
+          const existingElement = uniqueElementsMap.get(element.id)
+          // 如果Map中尚无此ID的元素，或者新元素的name属性比已有的更完整，则更新Map
+          if (!existingElement || (element.name && !existingElement.name)) {
+            uniqueElementsMap.set(element.id, element)
+          }
+        }
+        const uniqueElements = Array.from(uniqueElementsMap.values())
+        // --- 去重结束 ---
+
+        allElements.value = uniqueElements
 
         // 触发图层面板更新
         const layerPanelUpdateEvent = new CustomEvent('layer-panel-update', {
-          detail: { elements: allElements.value },
+          detail: { elements: uniqueElements },
         })
         document.dispatchEvent(layerPanelUpdateEvent)
+      } else {
+        allElements.value = []
       }
     }
   }
@@ -3725,6 +3743,11 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       }
     }
     document.addEventListener('boolean-group-result-hide', this.booleanGroupResultHideHandler)
+
+    // 监听新组件实例创建事件，并触发图层更新
+    document.addEventListener('undatelayer', () => {
+      this.undateLayer()
+    })
 
     // 🔥 添加Shape Builder悬停探测事件监听器
     document.addEventListener('enable-shape-builder-hover', this.enableShapeBuilderHoverHandler)
