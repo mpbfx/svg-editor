@@ -3759,6 +3759,12 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       if (nodeToSelect) {
         this.transformer.nodes([nodeToSelect])
         this.layer.draw()
+
+        // 通知选择状态变化，确保属性面板能够获取到选中的图形
+        this.updateSelectionStatus([nodeToSelect])
+
+        // 通知Path模块选择状态变化（供属性面板使用）
+        Path.setSelectedShape(nodeToSelect as Konva.Shape)
       }
     })
 
