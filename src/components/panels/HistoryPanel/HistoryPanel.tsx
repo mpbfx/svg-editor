@@ -1,6 +1,11 @@
 import { tag, Component } from 'omi'
 
-import { historyItems, currentHistoryIndex, jumpToHistory } from '@/store/historyState'
+import {
+  historyItems,
+  currentHistoryIndex,
+  jumpToHistory,
+  restoreFromStorage,
+} from '@/store/historyState'
 
 interface HistoryPanelState {
   isPanelOpen: boolean
@@ -144,6 +149,11 @@ export default class HistoryPanel extends Component<any, HistoryPanelState> {
 
   state: HistoryPanelState = {
     isPanelOpen: false,
+  }
+
+  async installed() {
+    // 从本地存储恢复历史记录
+    await restoreFromStorage()
   }
 
   handleJumpToHistory = (index: number) => {
