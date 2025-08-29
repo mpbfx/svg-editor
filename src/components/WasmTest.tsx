@@ -1,4 +1,5 @@
 import { Component } from 'omi'
+
 import { testClipperWasm } from '../utils/clipper-wasm'
 
 class WasmTest extends Component {

@@ -434,7 +434,7 @@ export class BooleanGroup {
   private getSourceElements(): ElementData[] {
     // 🔥 修复：强制从实时Canvas状态获取最新数据，避免使用过时缓存
     // 不再优先使用本地缓存，确保Path工具的变化能被捕获
-    
+
     // 🔥 尝试从Canvas实时提取图形数据
     const liveElementsArray = this.extractElementsFromCanvas()
     if (liveElementsArray.length > 0) {
@@ -454,7 +454,7 @@ export class BooleanGroup {
       })
       return sourceElementsArray
     }
-    
+
     // 🔥 最后的兜底：从全局状态获取
     const allElements = elements.value
     const sourceElementsArray = this.data.sourceElementIds
@@ -474,24 +474,24 @@ export class BooleanGroup {
     try {
       // 🔥 通过全局事件请求Canvas当前的图形数据
       let canvasElements: ElementData[] = []
-      
+
       const extractEvent = new CustomEvent('extract-canvas-elements', {
         detail: {
           requestedIds: this.data.sourceElementIds,
           callback: (elements: ElementData[]) => {
             canvasElements = elements
-          }
-        }
+          },
+        },
       })
-      
+
       // 同步派发事件并等待Canvas响应
       document.dispatchEvent(extractEvent)
-      
+
       // 验证获取到的数据
-      const validElements = canvasElements.filter(el => 
-        el && el.id && this.data.sourceElementIds.includes(el.id)
+      const validElements = canvasElements.filter(
+        el => el && el.id && this.data.sourceElementIds.includes(el.id)
       )
-      
+
       if (validElements.length > 0) {
         console.log(`✅ 从Canvas提取到 ${validElements.length} 个图形的实时数据`)
         return validElements
@@ -499,7 +499,7 @@ export class BooleanGroup {
     } catch (error) {
       console.warn(`⚠️ 从Canvas提取图形数据失败:`, error)
     }
-    
+
     return []
   }
 
@@ -745,7 +745,7 @@ export class BooleanGroup {
    */
   private generatePathDataForShape(shapeInfo: any): string {
     const { type, width, height, radius, radiusX, radiusY } = shapeInfo
-    
+
     try {
       switch (type) {
         case 'circle':
@@ -754,22 +754,24 @@ export class BooleanGroup {
           const cx = r
           const cy = r
           return `M${cx},${cy} m-${r},0 a${r},${r} 0 1,0 ${r * 2},0 a${r},${r} 0 1,0 -${r * 2},0`
-          
+
         case 'rect':
         case 'rectangle':
           // 矩形：生成矩形路径
           const w = width || 60
           const h = height || 52
           return `M0 0 H${w} V${h} H0 Z`
-          
+
         case 'ellipse':
           // 椭圆：生成椭圆路径
           const rx = radiusX || width / 2 || 30
           const ry = radiusY || height / 2 || 26
           const centerX = rx
           const centerY = ry
-          return `M${centerX},${centerY} m-${rx},0 a${rx},${ry} 0 1,0 ${rx * 2},0 a${rx},${ry} 0 1,0 -${rx * 2},0`
-          
+          return `M${centerX},${centerY} m-${rx},0 a${rx},${ry} 0 1,0 ${
+            rx * 2
+          },0 a${rx},${ry} 0 1,0 -${rx * 2},0`
+
         case 'triangle':
           // 正三角形
           const triRadius = Math.min(width, height) / 2 || 30
@@ -777,12 +779,12 @@ export class BooleanGroup {
           const triCenterY = triRadius
           const p1x = triCenterX + triRadius * Math.cos(-Math.PI / 2)
           const p1y = triCenterY + triRadius * Math.sin(-Math.PI / 2)
-          const p2x = triCenterX + triRadius * Math.cos(-Math.PI / 2 + 2 * Math.PI / 3)
-          const p2y = triCenterY + triRadius * Math.sin(-Math.PI / 2 + 2 * Math.PI / 3)
-          const p3x = triCenterX + triRadius * Math.cos(-Math.PI / 2 + 4 * Math.PI / 3)
-          const p3y = triCenterY + triRadius * Math.sin(-Math.PI / 2 + 4 * Math.PI / 3)
+          const p2x = triCenterX + triRadius * Math.cos(-Math.PI / 2 + (2 * Math.PI) / 3)
+          const p2y = triCenterY + triRadius * Math.sin(-Math.PI / 2 + (2 * Math.PI) / 3)
+          const p3x = triCenterX + triRadius * Math.cos(-Math.PI / 2 + (4 * Math.PI) / 3)
+          const p3y = triCenterY + triRadius * Math.sin(-Math.PI / 2 + (4 * Math.PI) / 3)
           return `M${p1x} ${p1y} L${p2x} ${p2y} L${p3x} ${p3y} Z`
-          
+
         default:
           console.warn(`⚠️ 未知图形类型，无法生成pathData: ${type}`)
           return ''

@@ -9,11 +9,5 @@
     "src/workers/**/*.ts",
     "src/workers/**/*.tsx"
   ],
-  "exclude": [
-    "node_modules",
-    "dist",
-    "build"
-  ]
+  "exclude": ["node_modules", "dist", "build"]
 }
-
-

@@ -5,7 +5,6 @@ import Group from '../ShapeCanvas/Group/group'
 import Path from '../ShapeCanvas/Path/path'
 
 import type { ElementData } from '@/store/types'
-
 import type { ShapeObject } from '@/types'
 
 import cssString from '@/components/canvas/Canvas.css?raw'
@@ -16,7 +15,6 @@ import {
   setSelectedShapes as setBooleanSelectedShapes,
   clearBooleanSelection,
 } from '@/store'
-
 import { setSelectedElements, allElements } from '@/store/shapesState'
 import { createBooleanResultTransformer } from '@/utils/boolean-ops/booleanResultTransformer'
 interface Shape {
@@ -1152,18 +1150,38 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       // 检查节点是否为Shape类型（有fill、stroke等属性）
       const isShape = 'fill' in node && 'stroke' in node && 'strokeWidth' in node
 
+      // 🔥 修复：正确处理Group的子节点
+      let children: any[] = []
+      if (node.getClassName() === 'Group' && node.children) {
+        // 过滤掉hit-rect和其他系统节点，只保留真实的图形节点
+        const realChildren = node.children.filter(child => {
+          const id = child.id()
+          return id !== 'hit-rect' && id !== 'selection-rectangle' && id !== 'transformer'
+        })
+        // 递归转换子节点
+        children = this.convertKonvaNodesToElementData(realChildren)
+      }
+
       return {
         id: node.id(),
         type: node.getClassName().toLowerCase(),
         name: node.id(),
         attrs: {
+          id: node.id(), // 🔥 添加id到attrs中，供LayerPanel使用
+          name: node.id(),
+          x: node.x(),
+          y: node.y(),
           width: 60 * Math.abs(scaleX),
           height: 52 * Math.abs(scaleY),
           fill: isShape ? (node as any).fill() || '#000000' : '#000000',
           stroke: isShape ? (node as any).stroke() || 'transparent' : 'transparent',
           strokeWidth: isShape ? (node as any).strokeWidth() || 0 : 0,
+          locked: node.getAttr('locked') || false,
+          visible: node.visible() !== false,
+          opacity: node.opacity() || 1,
           ...(node.getClassName() === 'Path' ? { d: (node as Konva.Path).data() } : {}),
         },
+        className: node.getClassName().toLowerCase(), // 🔥 添加className供LayerPanel使用
         style: {
           opacity: node.opacity() || 1,
         },
@@ -1175,9 +1193,9 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
           scaleY,
         },
         layerId: 'default-layer',
-        locked: false,
-        visible: true,
-        children: node.children,
+        locked: node.getAttr('locked') || false,
+        visible: node.visible() !== false,
+        children: children, // 🔥 使用转换后的子节点数组
       }
     })
   }
@@ -3345,7 +3363,27 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
       // 更新allElements以同步到图层面板
       if (this.stage && this.stage.children[1]) {
-        const konvaNodes = this.stage.children[1].children.filter((child, index) => index >= 8)
+        const konvaNodes = this.stage.children[1].children.filter((child, index) => {
+          // 基础索引过滤 + 有效性检查
+          if (index < 9) return false
+
+          // 过滤掉系统内部对象
+          const id = child.id()
+          if (id === 'selection-rectangle' || id === 'hit-rect' || id === 'transformer')
+            return false
+
+          // 过滤掉空的Group（没有有效子元素）
+          if (child.getClassName() === 'Group') {
+            const group = child as Konva.Group
+            const realChildren =
+              group.children?.filter(
+                c => c.id() !== 'hit-rect' && c.id() !== 'selection-rectangle'
+              ) || []
+            return realChildren.length > 0
+          }
+
+          return true
+        })
         // 只有当有节点时才更新allElements，避免覆盖钢笔工具的更新
         if (konvaNodes.length > 0) {
           allElements.value = this.convertKonvaNodesToElementData(konvaNodes)
@@ -3589,7 +3627,27 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
       // 更新allElements以同步到图层面板
       if (this.stage && this.stage.children[1]) {
-        const konvaNodes = this.stage.children[1].children.filter((child, index) => index >= 8)
+        const konvaNodes = this.stage.children[1].children.filter((child, index) => {
+          // 基础索引过滤 + 有效性检查
+          if (index < 9) return false
+
+          // 过滤掉系统内部对象
+          const id = child.id()
+          if (id === 'selection-rectangle' || id === 'hit-rect' || id === 'transformer')
+            return false
+
+          // 过滤掉空的Group（没有有效子元素）
+          if (child.getClassName() === 'Group') {
+            const group = child as Konva.Group
+            const realChildren =
+              group.children?.filter(
+                c => c.id() !== 'hit-rect' && c.id() !== 'selection-rectangle'
+              ) || []
+            return realChildren.length > 0
+          }
+
+          return true
+        })
         // 只有当有节点时才更新allElements，避免覆盖钢笔工具的更新
         if (konvaNodes.length > 0) {
           allElements.value = this.convertKonvaNodesToElementData(konvaNodes)
@@ -4019,7 +4077,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     this.stage.on('transform', this.handleShapeChange)
     this.stage.on('transformend', this.handleShapeChange)
 
-    AD // 监听图形属性变化事件
+    // 监听图形属性变化事件
     this.stage.on('change', this.handleShapeChange)
 
     // 🔥 移除会导致冲突的鼠标事件监听

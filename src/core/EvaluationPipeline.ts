@@ -83,7 +83,7 @@ export class EvaluationPipeline {
 
       // 提取变化图形的ID
       const changedShapeIds = shapes.map((shape: any) => shape.id).filter(Boolean)
-      
+
       if (changedShapeIds.length === 0) {
         return
       }
@@ -92,28 +92,28 @@ export class EvaluationPipeline {
 
       // 找出包含这些图形的布尔组
       const affectedGroupIds = new Set<string>()
-      
+
       console.log(`🔍 检查 ${this.booleanGroups.size} 个布尔组的依赖关系`)
-      
+
       for (const [groupId, group] of this.booleanGroups) {
         // 检查布尔组的源元素是否包含变化的图形
         const sourceElementIds = group.sourceElementIds
-        const matchingElements = changedShapeIds.filter(shapeId => 
+        const matchingElements = changedShapeIds.filter(shapeId =>
           sourceElementIds.includes(shapeId)
         )
-        
+
         if (matchingElements.length > 0) {
           affectedGroupIds.add(groupId)
           console.log(`🎯 布尔组 ${group.name} 包含变化的图形:`, {
             groupId,
             sourceElements: sourceElementIds,
             changedElements: matchingElements,
-            enabled: group.enabled
+            enabled: group.enabled,
           })
         } else {
           console.log(`⚪ 布尔组 ${group.name} 不包含变化的图形`, {
             sourceElements: sourceElementIds,
-            changedElements: changedShapeIds
+            changedElements: changedShapeIds,
           })
         }
       }
@@ -123,7 +123,7 @@ export class EvaluationPipeline {
         console.log(`⚡ 调度布尔组 ${groupId} 重新计算（高优先级）`)
         this.scheduleEvaluation(groupId, 'high')
       }
-      
+
       if (affectedGroupIds.size > 0) {
         console.log(`✅ 共触发 ${affectedGroupIds.size} 个布尔组的重新计算`)
       } else {
@@ -432,7 +432,9 @@ export class EvaluationPipeline {
     this.sortTaskQueue()
     this.updateStats()
 
-    console.log(`📋 新调度任务: ${groupId}, 优先级: ${priority}, 队列长度: ${this.taskQueue.length}`)
+    console.log(
+      `📋 新调度任务: ${groupId}, 优先级: ${priority}, 队列长度: ${this.taskQueue.length}`
+    )
 
     // 启动处理循环（如果尚未运行）
     if (!this.isProcessing) {

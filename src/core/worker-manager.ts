@@ -22,7 +22,7 @@ export class WorkerManager {
   private initWorker() {
     try {
       console.log('🔄 开始初始化 Worker...')
-      
+
       // 尝试不同的 Worker 路径
       let workerUrl: URL
       try {

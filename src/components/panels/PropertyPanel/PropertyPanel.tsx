@@ -18,9 +18,7 @@ import {
   setPenStrokeWidth,
   setPenDashPreset,
   setPenHandlesSymmetryMode,
-
   penSetPointHandlesSymmetryMode,
-
   penDeleteSelectedNode,
   penTogglePointType,
   penCloseOpenPath,
@@ -70,7 +68,6 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
   override install() {
     // 通过 store 信号实时同步钢笔状态
     this.disposePenEffect = effect(() => {
-
       const pts = penPathPoints.value
       const sel = penSelectedPointIndex.value
       const selectedPointMode =
@@ -90,7 +87,6 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
         dashPreset: penDashPreset.value,
 
         handlesSymmetryMode: selectedPointMode,
-
       }
       this.update()
     })
@@ -386,7 +382,6 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
               <label class="property-label">对称模式</label>
               <select
                 class="property-input"
-
                 value={s?.handlesSymmetryMode ?? 'independent'}
                 onchange={(e: Event) => {
                   const v = (e.target as HTMLSelectElement).value
@@ -396,7 +391,6 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
                     setPenHandlesSymmetryMode(v)
                   }
                 }}
-
               >
                 <option value="full">完全对称</option>
                 <option value="angle">角度对称</option>
@@ -528,8 +522,6 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
         <div class="property-group">
           <div class="group-title">位置</div>
 
-
-
           <div class="property-row">
             <div class="property-item">
               <label class="property-label">X</label>
@@ -642,7 +634,6 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
               自动闭合为多边形
             </button>
           </div>
-
         </div>
       </div>
     )

@@ -27,7 +27,6 @@ export default defineConfig({
       'Cross-Origin-Embedder-Policy': 'require-corp',
       'Cross-Origin-Opener-Policy': 'same-origin',
     },
-
   },
   // 构建配置优化
   build: {
@@ -52,5 +51,4 @@ export default defineConfig({
 
   // 添加 WASM 支持
   assetsInclude: ['**/*.wasm'],
-
 })

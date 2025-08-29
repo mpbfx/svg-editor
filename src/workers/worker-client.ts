@@ -45,7 +45,10 @@ export interface BooleanOpResult {
  */
 export class WorkerClient {
   private worker: Worker | null = null
-  private messageHandlers = new Map<string, { resolve: Function; reject: Function; timeout: NodeJS.Timeout }>()
+  private messageHandlers = new Map<
+    string,
+    { resolve: Function; reject: Function; timeout: NodeJS.Timeout }
+  >()
   private messageIdCounter = 0
 
   constructor(workerScript: string) {
@@ -58,14 +61,14 @@ export class WorkerClient {
   private initializeWorker(workerScript: string): void {
     try {
       this.worker = new Worker(workerScript, { type: 'module' })
-      
+
       // 设置消息处理器
       this.worker.onmessage = (event: MessageEvent<WorkerResponse>) => {
         this.handleWorkerMessage(event.data)
       }
 
       // 设置错误处理器
-      this.worker.onerror = (error) => {
+      this.worker.onerror = error => {
         console.error('Worker 错误:', error)
         this.rejectAllPendingMessages('Worker 错误')
       }
@@ -87,7 +90,7 @@ export class WorkerClient {
     if (handler) {
       // 清除超时定时器
       clearTimeout(handler.timeout)
-      
+
       // 从处理器映射中移除
       this.messageHandlers.delete(id)
 
@@ -150,7 +153,7 @@ export class WorkerClient {
     const message: WorkerMessage = {
       id: this.generateMessageId(),
       type: 'ping',
-      payload: {}
+      payload: {},
     }
 
     return this.sendMessage(message, 3000)
@@ -163,7 +166,7 @@ export class WorkerClient {
     const message: WorkerMessage = {
       id: this.generateMessageId(),
       type: 'test',
-      payload
+      payload,
     }
 
     return this.sendMessage(message, 5000)
@@ -180,8 +183,8 @@ export class WorkerClient {
       payload: {
         pathA: params.pathA,
         pathB: params.pathB,
-        operation: params.operation
-      }
+        operation: params.operation,
+      },
     }
 
     return this.sendMessage(message, 10000)
@@ -194,11 +197,11 @@ export class WorkerClient {
     if (this.worker) {
       // 拒绝所有待处理的消息
       this.rejectAllPendingMessages('Worker 被销毁')
-      
+
       // 终止 Worker
       this.worker.terminate()
       this.worker = null
-      
+
       console.log('✅ Worker 客户端已销毁')
     }
   }

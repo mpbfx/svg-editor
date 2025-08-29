@@ -5,11 +5,11 @@ import { BooleanGroup } from '../../../core/BooleanGroup'
 import { evaluationPipeline } from '../../../core/EvaluationPipeline'
 import PathProcessPanel from '../PathProcessPanel'
 
+import { booleanOps } from '@/core/algorithms'
 import {
   performBatchBooleanOperation,
   performPrecisionBooleanOperation,
 } from '@/service/booleanOps.ts'
-import { workerManager } from '@/core/worker-manager.js'
 import { booleanOpShortcutManager } from '@/service/shortcuts'
 import {
   addBooleanResult,
@@ -24,7 +24,6 @@ import { selectedShapes as booleanSelectedShapes } from '@/store/booleanState'
 import { PipelineStats, EvaluationResult } from '@/store/types'
 import { isSimplificationEnabled, simplificationTolerance } from '@/store/uiState'
 import { BooleanOpType, BooleanResult } from '@/types'
-import { booleanOps } from '@/core/algorithms'
 import { performanceMonitor } from '@/utils/performance-monitor'
 
 // 与 service/booleanOps.ts 中 ExtractedShapeInfo 对齐的轻量类型声明
@@ -1924,7 +1923,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
               清理路径 (消除自相交)
             </button>
           </div>
-           <div style="margin-top: 8px; font-size: 12px; color: #6b7280;">
+          <div style="margin-top: 8px; font-size: 12px; color: #6b7280;">
             提示：用于修复导入的或复杂的自相交路径。
           </div>
         </div>

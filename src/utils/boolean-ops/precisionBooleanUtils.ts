@@ -5,10 +5,8 @@ import { PathProcessor } from '../pathProcessor'
 
 import { isSimplificationEnabled, simplificationTolerance } from '@/store/uiState'
 import { BooleanOpType, BooleanResult, ShapeObject } from '@/types'
-
 import { executeBooleanOp, FillRule } from '@/utils/clipper-wasm-loader'
 import { shapeToClipperPaths, clipperPathsToShape } from '@/utils/shape-converter'
-
 
 export interface Point {
   x: number
@@ -28,7 +26,6 @@ export class PrecisionBooleanUtils {
     shape2: ShapeObject,
     opType: BooleanOpType
   ): Promise<BooleanResult> {
-
     try {
       // 🔒 预先验证路径图形是否适合布尔运算
       const shape1ValidationError = this.validateShapeForBooleanOperation(shape1)
@@ -56,42 +53,45 @@ export class PrecisionBooleanUtils {
         }
       }
 
-
       // 🚀 优先尝试使用 Clipper2 WASM 系统
       try {
         console.log('🚀 尝试使用 Clipper2 WASM 执行布尔运算')
-        
+
         // 计算安全的缩放因子
         const maxCoord = Math.max(
-          Math.abs(shape1.x), Math.abs(shape1.y),
-          Math.abs(shape1.x + shape1.width), Math.abs(shape1.y + shape1.height),
-          Math.abs(shape2.x), Math.abs(shape2.y),
-          Math.abs(shape2.x + shape2.width), Math.abs(shape2.y + shape2.height)
+          Math.abs(shape1.x),
+          Math.abs(shape1.y),
+          Math.abs(shape1.x + shape1.width),
+          Math.abs(shape1.y + shape1.height),
+          Math.abs(shape2.x),
+          Math.abs(shape2.y),
+          Math.abs(shape2.x + shape2.width),
+          Math.abs(shape2.y + shape2.height)
         )
         const scale = Math.max(1000, Math.floor(1000000 / (maxCoord + 1)))
-        
+
         // 转换为 Clipper2 格式
         const clipperPaths1 = shapeToClipperPaths(shape1, scale)
         const clipperPaths2 = shapeToClipperPaths(shape2, scale)
-        
+
         const jsonA = JSON.stringify(clipperPaths1)
         const jsonB = JSON.stringify(clipperPaths2)
-        
+
         // 尝试不同的填充规则
         const fillRules = [FillRule.EvenOdd, FillRule.NonZero]
         let wasmResult = null
-        
+
         for (const fillRule of fillRules) {
           try {
             wasmResult = await executeBooleanOp(jsonA, jsonB, opType, fillRule)
             const parsedResult = JSON.parse(wasmResult)
-            
+
             if (parsedResult.paths && parsedResult.paths.length > 0) {
               console.log('✅ WASM 布尔运算成功')
-              
+
               // 转换回 ShapeObject 格式
               const resultShape = clipperPathsToShape(parsedResult, scale)
-              
+
               return {
                 success: true,
                 pathData: resultShape.pathData || '',
@@ -107,7 +107,7 @@ export class PrecisionBooleanUtils {
             console.warn(`⚠️ WASM 填充规则 ${fillRule} 失败:`, error)
           }
         }
-        
+
         throw new Error('WASM 所有填充规则都失败了')
       } catch (wasmError) {
         console.warn('⚠️ WASM 版本失败，回退到 polygon-clipping:', wasmError)
@@ -115,7 +115,6 @@ export class PrecisionBooleanUtils {
 
       // 🔄 回退到 polygon-clipping 系统
       console.log('🔄 使用 polygon-clipping 执行布尔运算')
-      
 
       // 将图形转换为多边形
       const polygon1 = this.shapeToPolygon(shape1)
@@ -261,9 +260,10 @@ export class PrecisionBooleanUtils {
     }
   }
 
-
-  static async performBatchBooleanOperation(shapes: ShapeObject[], opType: BooleanOpType): Promise<BooleanResult> {
-
+  static async performBatchBooleanOperation(
+    shapes: ShapeObject[],
+    opType: BooleanOpType
+  ): Promise<BooleanResult> {
     if (!shapes || shapes.length < 2) {
       return {
         success: false,

@@ -56,7 +56,7 @@ function calculateBoundingBox(paths: PathSegment[]): BoundingBox {
     if (segment.points && segment.points.length >= 2) {
       const x = segment.points[0]
       const y = segment.points[1]
-      
+
       minX = Math.min(minX, x)
       minY = Math.min(minY, y)
       maxX = Math.max(maxX, x)
@@ -72,13 +72,13 @@ function calculateBoundingBox(paths: PathSegment[]): BoundingBox {
  */
 function calculatePathComplexity(paths: PathSegment[]): number {
   let complexity = 0
-  
+
   for (const segment of paths) {
     if (segment.type === 'M' || segment.type === 'L') {
       complexity += 1
     }
   }
-  
+
   return complexity
 }
 
@@ -137,13 +137,15 @@ export class PathChunker {
       // 路径数量不多，直接作为一个块
       const boundingBox = calculateBoundingBox(paths)
       const complexity = calculatePathComplexity(paths)
-      
-      return [{
-        id: 'chunk_0',
-        paths,
-        boundingBox,
-        complexity
-      }]
+
+      return [
+        {
+          id: 'chunk_0',
+          paths,
+          boundingBox,
+          complexity,
+        },
+      ]
     }
 
     // 需要分块
@@ -154,7 +156,7 @@ export class PathChunker {
 
     for (const segment of paths) {
       const segmentComplexity = segment.type === 'M' || segment.type === 'L' ? 1 : 0
-      
+
       // 检查是否需要开始新块
       if (
         currentChunk.length >= this.maxChunkSize ||
@@ -166,7 +168,7 @@ export class PathChunker {
           currentComplexity = 0
         }
       }
-      
+
       currentChunk.push(segment)
       currentComplexity += segmentComplexity
     }
@@ -185,12 +187,12 @@ export class PathChunker {
   private createChunk(paths: PathSegment[], index: number): PathChunk {
     const boundingBox = calculateBoundingBox(paths)
     const complexity = calculatePathComplexity(paths)
-    
+
     return {
       id: `chunk_${index}`,
       paths,
       boundingBox,
-      complexity
+      complexity,
     }
   }
 
@@ -199,7 +201,7 @@ export class PathChunker {
    */
   public spatialChunking(paths: PathSegment[], maxDepth: number = 3): PathChunk[] {
     const chunks = this.chunkPaths(paths)
-    
+
     if (chunks.length <= 1 || maxDepth <= 0) {
       return chunks
     }
@@ -222,9 +224,10 @@ export class PathChunker {
 
     for (let i = 0; i < chunks.length; i++) {
       const chunk = chunks[i]
-      const area = (chunk.boundingBox.maxX - chunk.boundingBox.minX) * 
-                   (chunk.boundingBox.maxY - chunk.boundingBox.minY)
-      
+      const area =
+        (chunk.boundingBox.maxX - chunk.boundingBox.minX) *
+        (chunk.boundingBox.maxY - chunk.boundingBox.minY)
+
       if (area > maxArea) {
         maxArea = area
         maxChunkIndex = i
@@ -237,7 +240,7 @@ export class PathChunker {
 
     // 按 X 轴分割
     const midX = (targetChunk.boundingBox.minX + targetChunk.boundingBox.maxX) / 2
-    
+
     const leftChunks: PathSegment[] = []
     const rightChunks: PathSegment[] = []
 
@@ -254,11 +257,11 @@ export class PathChunker {
 
     // 创建新的分割块
     const newChunks: PathChunk[] = []
-    
+
     if (leftChunks.length > 0) {
       newChunks.push(this.createChunk(leftChunks, parseInt(targetChunk.id.split('_')[1]) * 2))
     }
-    
+
     if (rightChunks.length > 0) {
       newChunks.push(this.createChunk(rightChunks, parseInt(targetChunk.id.split('_')[1]) * 2 + 1))
     }
@@ -316,11 +319,7 @@ export class ChunkedBooleanExecutor {
       console.log(`📊 空间预过滤后相关块: ${relevantChunks.length}`)
 
       // 3. 并行执行布尔运算
-      const chunkResults = await this.executeParallelBooleanOps(
-        relevantChunks,
-        operation,
-        mode
-      )
+      const chunkResults = await this.executeParallelBooleanOps(relevantChunks, operation, mode)
 
       // 4. 合并结果
       const mergedPaths = this.mergeChunkResults(chunkResults)
@@ -337,15 +336,14 @@ export class ChunkedBooleanExecutor {
           mode,
           totalChunks: relevantChunks.length,
           processingTime: Math.round(processingTime),
-          parallelization: relevantChunks.length > 1
-        }
+          parallelization: relevantChunks.length > 1,
+        },
       }
-
     } catch (error) {
       console.error('❌ 分块布尔运算失败:', error)
-      
+
       const processingTime = performance.now() - startTime
-      
+
       return {
         success: false,
         paths: [],
@@ -355,8 +353,8 @@ export class ChunkedBooleanExecutor {
           mode,
           totalChunks: 0,
           processingTime: Math.round(processingTime),
-          parallelization: false
-        }
+          parallelization: false,
+        },
       }
     }
   }
@@ -393,22 +391,25 @@ export class ChunkedBooleanExecutor {
   ): Promise<Array<{ chunkId: string; paths: PathSegment[] }>> {
     const promises = relevantChunks.map(async ({ chunkA, chunkB }) => {
       try {
-        const result = await this.workerPool.booleanOp({
-          pathA: chunkA.paths,
-          pathB: chunkB.paths,
-          operation,
-          mode
-        }, mode === 'realtime' ? 'realtime' : 'high-precision')
+        const result = await this.workerPool.booleanOp(
+          {
+            pathA: chunkA.paths,
+            pathB: chunkB.paths,
+            operation,
+            mode,
+          },
+          mode === 'realtime' ? 'realtime' : 'high-precision'
+        )
 
         return {
           chunkId: `${chunkA.id}_${chunkB.id}`,
-          paths: result.paths || []
+          paths: result.paths || [],
         }
       } catch (error) {
         console.error(`❌ 块 ${chunkA.id}_${chunkB.id} 运算失败:`, error)
         return {
           chunkId: `${chunkA.id}_${chunkB.id}`,
-          paths: []
+          paths: [],
         }
       }
     })
@@ -419,7 +420,9 @@ export class ChunkedBooleanExecutor {
   /**
    * 合并块结果
    */
-  private mergeChunkResults(chunkResults: Array<{ chunkId: string; paths: PathSegment[] }>): PathSegment[] {
+  private mergeChunkResults(
+    chunkResults: Array<{ chunkId: string; paths: PathSegment[] }>
+  ): PathSegment[] {
     const mergedPaths: PathSegment[] = []
     const pathMap = new Map<string, PathSegment[]>()
 
@@ -432,7 +435,7 @@ export class ChunkedBooleanExecutor {
 
     // 按块ID顺序合并
     const sortedChunkIds = Array.from(pathMap.keys()).sort()
-    
+
     for (const chunkId of sortedChunkIds) {
       const paths = pathMap.get(chunkId)!
       mergedPaths.push(...paths)
@@ -452,7 +455,7 @@ export class ChunkedBooleanExecutor {
   } {
     const totalPaths = paths.length
     const totalComplexity = calculatePathComplexity(paths)
-    
+
     // 基于复杂度的推荐分块大小
     const recommendedChunkSize = Math.max(100, Math.min(1000, Math.floor(totalComplexity / 10)))
     const estimatedChunks = Math.ceil(totalComplexity / recommendedChunkSize)
@@ -461,7 +464,7 @@ export class ChunkedBooleanExecutor {
       totalPaths,
       totalComplexity,
       recommendedChunkSize,
-      estimatedChunks
+      estimatedChunks,
     }
   }
 }

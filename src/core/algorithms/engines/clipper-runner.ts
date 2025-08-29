@@ -3,10 +3,11 @@
  * 提供统一的布尔运算接口，支持 4 种基本运算
  */
 
-import { BooleanOperationType, PathSegment } from '../types'
-import { loadClipper2, getClipper2Status } from './clipper2-wasm'
-import { preprocessPaths } from '../preprocess'
 import { postprocessResult } from '../postprocess'
+import { preprocessPaths } from '../preprocess'
+import { BooleanOperationType, PathSegment } from '../types'
+
+import { loadClipper2, getClipper2Status } from './clipper2-wasm'
 
 export interface ClipperRunnerResult {
   success: boolean

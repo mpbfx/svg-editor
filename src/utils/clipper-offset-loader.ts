@@ -26,7 +26,7 @@ export async function loadClipper2OffsetModule(): Promise<any> {
     console.log('🔄 加载 Clipper2 偏移 WASM 模块...')
 
     // 动态导入偏移 WASM 模块
-    // @ts-ignore - WASM模块没有类型声明
+    // @ts-expect-error - WASM模块没有类型声明
     const module = await import('/public/clipper2-offset.js')
     clipper2OffsetModule = await module.default()
 
@@ -44,7 +44,7 @@ export async function executePathOffset(
   pathsJson: string,
   delta: number,
   joinType: number = 1, // Round
-  endType: number = 0,  // Polygon
+  endType: number = 0, // Polygon
   miterLimit: number = 2.0,
   arcTolerance: number = 0.25
 ): Promise<string> {
@@ -83,11 +83,11 @@ export async function executePathOffset(
 export async function testClipper2Offset(): Promise<string> {
   try {
     const module = await loadClipper2OffsetModule()
-    
+
     if (!module.testOffset) {
       throw new Error('testOffset 函数不存在')
     }
-    
+
     return module.testOffset()
   } catch (error) {
     console.error('❌ 测试 Clipper2 偏移失败:', error)

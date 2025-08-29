@@ -84,8 +84,6 @@ function shapeToJSON(shape: ShapeObject, scale: number): string {
   return JSON.stringify(clipperPaths)
 }
 
-
-
 // 路径预处理：网格量化和清理
 function snapAndCleanPaths(paths: any[], scale: number) {
   const eps = 0.5 / scale // in float coords
