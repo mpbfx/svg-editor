@@ -154,6 +154,8 @@ export function shapeToClipperPaths(shape: ShapeObject, scale: number = 1000): C
         result = rectangleToClipperPaths(shape, scale)
         break
       case 'circle':
+        console.log('yuanxshi1', shape)
+
         result = circleToClipperPaths(shape, scale)
         break
       case 'ellipse':
@@ -509,57 +511,36 @@ function pathDataToClipperPaths(shape: ShapeObject, scale: number): ClipperPaths
   if (!shape.pathData) return { paths: [] }
 
   console.log('🔄 转换pathData到Clipper格式:', shape.pathData)
-  console.log('🔄 图形变换信息:', {
-    x: shape.x,
-    y: shape.y,
-    scaleX: shape.scaleX,
-    scaleY: shape.scaleY,
-    rotation: shape.rotation,
-  })
+  console.log(`📌 对象位置: x=${shape.x}, y=${shape.y}`)
 
   try {
-    // 使用更复杂的路径解析器（先解析路径，再应用变换）
-    const basePaths = parseComplexPathData(shape.pathData, 1) // 不缩放，保持原始坐标
-    console.log('🔧 解析得到基础路径:', basePaths.length, '个路径')
+    // 使用更复杂的路径解析器（得到本地坐标）
+    const localPaths = parseComplexPathData(shape.pathData, scale)
+    console.log('✅ pathData本地转换完成:', localPaths.length, '个路径')
 
-    // 应用图形变换到路径点
-    const transformedPaths: ClipperPath[] = basePaths.map(path => {
-      const transformedPoints = path.points.map(point => {
-        // 首先应用缩放
-        let x = point.x * (shape.scaleX || 1)
-        let y = point.y * (shape.scaleY || 1)
+    // 应用对象的全局位置偏移
+    const globalPaths = localPaths.map(path => ({
+      points: path.points.map(point => ({
+        x: Math.round(point.x + shape.x * scale),
+        y: Math.round(point.y + shape.y * scale),
+      })),
+    }))
 
-        // 然后应用旋转（如果有）
-        if (shape.rotation) {
-          const rad = (shape.rotation * Math.PI) / 180
-          const cos = Math.cos(rad)
-          const sin = Math.sin(rad)
-          const newX = x * cos - y * sin
-          const newY = x * sin + y * cos
-          x = newX
-          y = newY
-        }
-
-        // 最后应用位移和最终缩放
-        x = (x + (shape.x || 0)) * scale
-        y = (y + (shape.y || 0)) * scale
-
-        return {
-          x: Math.round(x),
-          y: Math.round(y),
-        }
-      })
-
-      return { points: transformedPoints }
-    })
-
-    console.log('✅ pathData转换和变换完成:', transformedPaths.length, '个路径')
-    console.log('🔧 第一个路径的前几个变换后点:', transformedPaths[0]?.points?.slice(0, 3))
-
-    return { paths: transformedPaths }
+    console.log('✅ 已应用全局位置偏移')
+    return { paths: globalPaths }
   } catch (error) {
     console.warn('⚠️ 复杂路径解析失败，回退到简单解析:', error)
-    return parseSimplePathData(shape.pathData, scale, shape)
+
+    // 回退方案也需要应用偏移
+    const localSimplePaths = parseSimplePathData(shape.pathData, scale)
+    const globalSimplePaths = localSimplePaths.map(path => ({
+      points: path.points.map(point => ({
+        x: Math.round(point.x + shape.x * scale),
+        y: Math.round(point.y + shape.y * scale),
+      })),
+    }))
+
+    return { paths: globalSimplePaths }
   }
 }
 
@@ -754,10 +735,6 @@ export function parseComplexPathData(pathData: string, scale: number): ClipperPa
         const endX = parseFloat(tokens[i + 6]) || 0
         const endY = parseFloat(tokens[i + 7]) || 0
 
-        console.log(
-          `🔧 解析椭圆弧: rx=${rx}, ry=${ry}, endX=${endX}, endY=${endY}, 当前位置=(${x},${y})`
-        )
-
         let actualEndX, actualEndY
         if (cmd === 'A') {
           actualEndX = endX
@@ -766,8 +743,6 @@ export function parseComplexPathData(pathData: string, scale: number): ClipperPa
           actualEndX = x + endX
           actualEndY = y + endY
         }
-
-        console.log(`🔧 椭圆弧终点: (${actualEndX},${actualEndY})`)
 
         // 近似椭圆弧为多个线段
         const arcPoints = approximateEllipticalArc(
@@ -780,10 +755,8 @@ export function parseComplexPathData(pathData: string, scale: number): ClipperPa
           sweepFlag,
           actualEndX,
           actualEndY,
-          32
+          16
         )
-
-        console.log(`🔧 椭圆弧生成 ${arcPoints.length} 个点`)
 
         arcPoints.slice(1).forEach(point => {
           currentPath.push({ x: Math.round(point.x * scale), y: Math.round(point.y * scale) })

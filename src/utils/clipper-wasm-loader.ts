@@ -164,6 +164,75 @@ export async function executePathOffset(
   }
 }
 
+//批量布尔运算
+export async function executeBatchBooleanOp(
+  subjectsJson: string[],
+  opType: BooleanOpType,
+  fillRule: FillRule
+): Promise<string> {
+  try {
+    const module = await loadClipper2Module()
+    let clipType: number
+    switch (opType) {
+      case 'union':
+        clipType = ClipType.Union
+        break
+      case 'subtract':
+        clipType = ClipType.Diff
+        break
+      case 'intersect':
+        clipType = ClipType.Intersect
+        break
+      case 'xor':
+        clipType = ClipType.Xor
+        break
+      default:
+        clipType = ClipType.Union
+    }
+
+    let fillRuleType: number
+    switch (fillRule) {
+      case FillRule.NonZero:
+        fillRuleType = FillRule.NonZero
+        break
+      case FillRule.EvenOdd:
+        fillRuleType = FillRule.EvenOdd
+        break
+      case FillRule.Positive:
+        fillRuleType = FillRule.Positive
+        break
+      case FillRule.Negative:
+        fillRuleType = FillRule.Negative
+        break
+      default:
+        fillRuleType = FillRule.NonZero
+    }
+
+    console.log('🔧 执行 Clipper2 批量布尔运算:', {
+      operation: opType,
+      clipType,
+      fillRule,
+      fillRuleType,
+    })
+    console.log('📊 输入路径数量:', subjectsJson.length)
+
+    let currentResult = subjectsJson[0]
+    for (let i = 1; i < subjectsJson.length; i++) {
+      console.log(`🔄 处理第 ${i} 个图形`)
+      const nextJson = subjectsJson[i]
+      console.log('🔍 当前结果路径:', JSON.parse(currentResult).paths)
+      console.log('🔍 下一个输入路径:', JSON.parse(nextJson).paths)
+      currentResult = module.booleanOpJSON(currentResult, nextJson, clipType, fillRuleType)
+    }
+
+    console.log('📊 Clipper2 批量运算结果:', currentResult)
+    return currentResult
+  } catch (error) {
+    console.error('❌ 执行批量布尔运算失败:', error)
+    throw error
+  }
+}
+
 // 测试函数
 export async function testClipper2(): Promise<string> {
   try {
