@@ -114,9 +114,7 @@ export class Path {
     }
   }
 
-
   private static snapshot(shape: Konva.Path): PathData {
-
     const scaleX = shape.scaleX()
     const scaleY = shape.scaleY()
     return {
@@ -231,7 +229,6 @@ export class Path {
     if (!changed) return
     this.pushHistory({ type: 'batch-update', beforeList, afterList })
   }
-
 
   // 捕获一组 Konva.Path 的 PathData（只捕获 name=custom-path 的）
   static capturePathData(paths: Konva.Path[]): PathData[] {
@@ -515,14 +512,11 @@ export class Path {
 
     // ✅ 1. 如果已经在绘制模式，先退出，防止重复进入
     if (this.currentTool === 'draw') {
-
-   
       this.stage.off('mousedown.draw')
       this.stage.off('mousemove.draw')
       this.stage.off('mouseup.draw')
       console.log('🔄 重新设置绘制模式以支持连续绘制')
-
-   }
+    }
 
     this.currentTool = 'draw'
     this.stage.container().style.cursor = 'crosshair'
@@ -532,9 +526,7 @@ export class Path {
 
     // ✅ 2. 定义事件处理器
     const handleMouseDown = (e: Konva.KonvaEventObject<MouseEvent>) => {
-
       if (e.evt.button !== 0 || this.currentTool !== 'draw') return // ✅ 确保仅在绘制模式下触发
-
 
       const pos = this.stage!.getPointerPosition()!
       const startX = pos.x
@@ -556,7 +548,6 @@ export class Path {
         scaleY: 0.1,
 
         name: shape.name || 'custom-path',
-
       })
 
       // 设置pathOffset初始值
@@ -666,7 +657,6 @@ export class Path {
         // const finalScaleX = previewPath.scaleX()
         // const finalScaleY = previewPath.scaleY()
 
-
         previewPath
           .dash([])
           .opacity(1)
@@ -699,7 +689,6 @@ export class Path {
           this.stopDrawing()
         }
 
-
         // ✅ 重置状态
         this.stage!.container().style.cursor = 'default'
         document.body.style.cursor = 'default'
@@ -707,49 +696,113 @@ export class Path {
         // 同步舞台中的 Konva 节点到全局 elements（类型上此处仅占位，避免类型错误）
         try {
           const layer = this.stage?.children?.[1] as any
-          const kids = (layer?.children || []).filter((_: any, index: number) => index >= 9)
+          const kids = (layer?.children || []).filter((_: any, index: number) => {
+            // 基础索引过滤
+            if (index < 9) return false
+
+            // 过滤掉系统内部对象和空Group
+            const child = layer.children[index]
+            const id = child.id?.() || child.id
+            if (id === 'selection-rectangle' || id === 'hit-rect' || id === 'transformer')
+              return false
+
+            // 过滤掉空的Group
+            if (child.getClassName?.() === 'Group') {
+              const realChildren =
+                child.children?.filter(
+                  (c: any) => c.id?.() !== 'hit-rect' && c.id?.() !== 'selection-rectangle'
+                ) || []
+              return realChildren.length > 0
+            }
+
+            return true
+          })
           ;(allElements as any).value = kids as any
         } catch (error) {
           void error
         }
 
-
         // 更新allElements以同步到图层面板
         if (this.stage && this.stage.children[1]) {
-          const konvaNodes = this.stage.children[1].children.filter((child, index) => index >= 8)
-          const elementDataArray: ElementData[] = konvaNodes.map(node => {
-            const scaleX = node.scaleX()
-            const scaleY = node.scaleY()
+          const konvaNodes = this.stage.children[1].children.filter((child, index) => {
+            // 基础索引过滤 + 有效性检查
+            if (index < 9) return false
 
-            // 检查节点是否为Shape类型（有fill、stroke等属性）
-            const isShape = 'fill' in node && 'stroke' in node && 'strokeWidth' in node
-            return {
-              id: node.id(),
-              type: node.getClassName().toLowerCase() as ElementType,
-              name: node.id(),
-              attrs: {
-                width: 60 * Math.abs(scaleX),
-                height: 52 * Math.abs(scaleY),
-                fill: isShape ? (node as any).fill() || '#000000' : '#000000',
-                stroke: isShape ? (node as any).stroke() || 'transparent' : 'transparent',
-                strokeWidth: isShape ? (node as any).strokeWidth() || 0 : 0,
-                ...(node.getClassName() === 'Path' ? { d: (node as Konva.Path).data() } : {}),
-              },
-              style: {
-                opacity: node.opacity() || 1,
-              },
-              transform: {
-                x: node.x(),
-                y: node.y(),
-                rotation: node.rotation(),
-                scaleX,
-                scaleY,
-              },
-              layerId: 'default-layer',
-              locked: false,
-              visible: true,
+            // 过滤掉系统内部对象
+            const id = child.id()
+            if (id === 'selection-rectangle' || id === 'hit-rect' || id === 'transformer')
+              return false
+
+            // 过滤掉空的Group（没有有效子元素）
+            if (child.getClassName() === 'Group') {
+              const group = child as Konva.Group
+              const realChildren =
+                group.children?.filter(
+                  c => c.id() !== 'hit-rect' && c.id() !== 'selection-rectangle'
+                ) || []
+              return realChildren.length > 0
             }
+
+            return true
           })
+          const convertKonvaNodesToElementData = (nodes: Konva.Node[]): any[] => {
+            return nodes.map(node => {
+              const scaleX = node.scaleX()
+              const scaleY = node.scaleY()
+
+              // 检查节点是否为Shape类型（有fill、stroke等属性）
+              const isShape = 'fill' in node && 'stroke' in node && 'strokeWidth' in node
+
+              // 🔥 修复：正确处理Group的子节点
+              let children: any[] = []
+              if (node.getClassName() === 'Group' && node.children) {
+                // 过滤掉hit-rect和其他系统节点，只保留真实的图形节点
+                const realChildren = node.children.filter(child => {
+                  const id = child.id()
+                  return id !== 'hit-rect' && id !== 'selection-rectangle' && id !== 'transformer'
+                })
+                // 递归转换子节点
+                children = convertKonvaNodesToElementData(realChildren)
+              }
+
+              return {
+                id: node.id(),
+                type: node.getClassName().toLowerCase() as ElementType,
+                name: node.id(),
+                attrs: {
+                  id: node.id(),
+                  name: node.id(),
+                  x: node.x(),
+                  y: node.y(),
+                  width: 60 * Math.abs(scaleX),
+                  height: 52 * Math.abs(scaleY),
+                  fill: isShape ? (node as any).fill() || '#000000' : '#000000',
+                  stroke: isShape ? (node as any).stroke() || 'transparent' : 'transparent',
+                  strokeWidth: isShape ? (node as any).strokeWidth() || 0 : 0,
+                  locked: node.getAttr('locked') || false,
+                  visible: node.visible() !== false,
+                  opacity: node.opacity() || 1,
+                  ...(node.getClassName() === 'Path' ? { d: (node as Konva.Path).data() } : {}),
+                },
+                className: node.getClassName().toLowerCase(),
+                style: {
+                  opacity: node.opacity() || 1,
+                },
+                transform: {
+                  x: node.x(),
+                  y: node.y(),
+                  rotation: node.rotation(),
+                  scaleX,
+                  scaleY,
+                },
+                layerId: 'default-layer',
+                locked: node.getAttr('locked') || false,
+                visible: node.visible() !== false,
+                children: children,
+              }
+            })
+          }
+          const elementDataArray = convertKonvaNodesToElementData(konvaNodes)
           allElements.value = elementDataArray
 
           // 触发图层面板更新
@@ -777,7 +830,6 @@ export class Path {
     }
     document.removeEventListener('keydown', handleKeyDown)
     document.addEventListener('keydown', handleKeyDown)
-
   }
 
   private static bindEvents(path: Konva.Shape) {
@@ -805,7 +857,6 @@ export class Path {
     //   }
     // })
 
-
     // 拖拽更新历史：start 记录 before，end 记录 after
     path.on('dragstart', () => {
       ;(path as any)._historyBefore = this.snapshot(path)
@@ -815,7 +866,6 @@ export class Path {
 
       // 🔥 修复：通知Canvas系统图形发生变化，触发布尔组重新计算
       this.notifyCanvasShapeChange()
-
     })
     path.on('dragend', () => {
       const before = (path as any)._historyBefore
@@ -828,7 +878,6 @@ export class Path {
 
       // 🔥 修复：通知Canvas系统图形发生变化，触发布尔组重新计算
       this.notifyCanvasShapeChange()
-
     })
 
     // 变换（缩放/旋转）
@@ -841,7 +890,6 @@ export class Path {
 
       // 🔥 修复：通知Canvas系统图形发生变化，触发布尔组重新计算
       this.notifyCanvasShapeChange()
-
     })
     path.on('transformend', () => {
       const before = (path as any)._historyBefore
@@ -865,16 +913,18 @@ export class Path {
 
     // 🔥 防抖：避免过于频繁的事件触发
     const now = Date.now()
-    if (now - this.lastNotifyTime < 50) { // 50ms内不重复触发
+    if (now - this.lastNotifyTime < 50) {
+      // 50ms内不重复触发
       return
     }
     this.lastNotifyTime = now
 
-    const allShapes = this.layer.children.filter(child => 
-      child !== this.transformer && 
-      child.getClassName() !== 'Group' &&
-      child.id() && // 只包含有ID的图形
-      !child.id().startsWith('boolean-group-') // 🔥 排除布尔组结果，避免循环依赖
+    const allShapes = this.layer.children.filter(
+      child =>
+        child !== this.transformer &&
+        child.getClassName() !== 'Group' &&
+        child.id() && // 只包含有ID的图形
+        !child.id().startsWith('boolean-group-') // 🔥 排除布尔组结果，避免循环依赖
     )
 
     if (allShapes.length === 0) return
@@ -906,7 +956,7 @@ export class Path {
       console.log('🔧 Path工具通知Canvas图形变化:', {
         图形数量: shapeInfos.length,
         变化图形IDs: shapeInfos.map(s => s.id),
-        触发时间: now
+        触发时间: now,
       })
 
       // 触发Canvas的shape-change-detected事件
@@ -943,7 +993,6 @@ export class Path {
     console.log('📝 进入文本创建模式')
     // 文本创建逻辑应由其他模块（如 Canvas 或 Text 工具）处理
     // 这里仅设置状态，确保不干扰其他事件
-
   }
 
   // ✅ 新增：对外暴露当前选中图形的数据
@@ -993,7 +1042,6 @@ export class Path {
   }
 
   static async updateSelectedData(updates: Partial<PathData>): Promise<boolean> {
-
     if (!this.selectedShape) {
       return false
     }
@@ -1063,7 +1111,6 @@ export class Path {
       if (shape.id().includes('rectangle')) {
         const nextPath = this.generateRoundedRectPath(60, 52, updates.borderRadius)
         shape.data(nextPath)
-
       }
     }
 
@@ -1100,9 +1147,7 @@ export class Path {
 
       // 如果pathOffset发生变化，重新计算路径
       if (newPathOffset !== oldPathOffset) {
-
         await this.applyPathOffset(shape, newPathOffset)
-
       }
     }
 
@@ -1247,7 +1292,6 @@ export class Path {
     this.emitDataChange()
   }
 
-
   /**
    * 设置鼠标样式
    */
@@ -1257,7 +1301,6 @@ export class Path {
     }
     document.body.style.cursor = cursor
   }
-
 
   /**
    * 停止绘制模式（供Canvas工具切换时调用）
@@ -1272,7 +1315,6 @@ export class Path {
       this.stage.off('mousedown mousemove mouseup')
     }
   }
-
 
   /**
    * 设置锁定状态（外部调用）
@@ -1313,7 +1355,16 @@ export class Path {
     if (parts.length > 0) {
       const shapeType = parts[0]
       // 验证是否是已知的图形类型
-      const knownTypes = ['rectangle', 'circle', 'ellipse', 'polygon', 'star', 'line', 'path', 'text']
+      const knownTypes = [
+        'rectangle',
+        'circle',
+        'ellipse',
+        'polygon',
+        'star',
+        'line',
+        'path',
+        'text',
+      ]
       if (knownTypes.includes(shapeType)) {
         return shapeType
       }
@@ -1339,34 +1390,33 @@ export class Path {
       const pathId = shape.id() || shape._id.toString()
       console.log(`🔧 applyPathOffset: 查找图形 ${pathId} 的路径数据`)
       console.log(`🔧 当前缓存的路径数据:`, Array.from(this.originalPathData.keys()))
-      
+
       let originalPath = this.originalPathData.get(pathId)
 
       if (!originalPath) {
         console.warn(`❌ 未找到精确匹配的原始路径数据，查找的ID: ${pathId}`)
         console.warn(`❌ 可用的路径数据ID:`, Array.from(this.originalPathData.keys()))
-        
+
         // 尝试部分匹配：查找包含图形类型的键
         const allKeys = Array.from(this.originalPathData.keys())
         const shapeType = this.extractShapeType(pathId)
-        
+
         if (shapeType) {
           // 尝试匹配包含相同形状类型的键
-          const matchingKey = allKeys.find(key => 
-            key.includes(shapeType) || shapeType.includes(key.split('-')[0])
+          const matchingKey = allKeys.find(
+            key => key.includes(shapeType) || shapeType.includes(key.split('-')[0])
           )
-          
+
           if (matchingKey) {
             console.log(`🔍 找到部分匹配的键: ${matchingKey}，使用它作为替代`)
             originalPath = this.originalPathData.get(matchingKey)
           }
         }
-        
+
         if (!originalPath) {
           console.error('❌ 无法找到任何匹配的原始路径数据，偏移操作失败')
           return
         }
-
       }
 
       // 移除旧的偏移路径
@@ -1378,7 +1428,6 @@ export class Path {
       // 计算偏移路径数据
 
       let offsetPathData = await PathOffsetUtils.offsetPath(originalPath, offset, strokeWidth)
-
 
       if (offset === 0) {
         // 偏移为0时，移除预览图形并恢复原图形
@@ -1448,7 +1497,6 @@ export class Path {
         if (actualOriginalPath !== originalPath) {
           const strokeWidth = actualOriginalShape.strokeWidth() || 0
           offsetPathData = await PathOffsetUtils.offsetPath(actualOriginalPath, offset, strokeWidth)
-
         }
 
         // 1. 保存原图形的原始填充色并设置为透明
@@ -1636,7 +1684,6 @@ export class Path {
 
   // ===== 辅助：应用边框样式 =====
   private static applyBorderStyle(shape: Konva.Path, style: PathData['borderStyle']) {
-
     switch (style) {
       case 'dashed':
         shape.dash([8, 4])
@@ -1657,7 +1704,6 @@ export class Path {
   // ===== 辅助：应用渐变 =====
 
   private static applyGradient(shape: Konva.Path, type: 'linear' | 'radial', colors: string[]) {
-
     const c1 = colors[0]
     const c2 = colors[1]
     if (type === 'linear') {
@@ -1843,8 +1889,10 @@ export class Path {
    * 为图形准备路径数据（供Canvas多选调用）
    */
   static prepareShapePathData(shape: Konva.Shape) {
-    console.log(`🔧 prepareShapePathData 被调用，图形类型: ${shape.getClassName()}, ID: ${shape.id()}`)
-    
+    console.log(
+      `🔧 prepareShapePathData 被调用，图形类型: ${shape.getClassName()}, ID: ${shape.id()}`
+    )
+
     if (!ShapeToPathConverter.isSupportedShape(shape)) {
       console.warn(`⚠️ 不支持的图形类型: ${shape.getClassName()}，无法准备路径数据`)
       return
@@ -1852,7 +1900,7 @@ export class Path {
 
     const pathId = shape.id() || (shape as any)._id.toString()
     console.log(`🔧 准备保存路径数据，pathId: ${pathId}`)
-    
+
     if (!this.originalPathData.has(pathId)) {
       // 根据图形类型获取或生成路径数据
       let pathData: string = ''
@@ -1862,7 +1910,7 @@ export class Path {
         pathData = (shape as Konva.Path).data()
         console.log(`🔧 从Path获取数据，长度: ${pathData.length}`)
         console.log(`🔧 路径数据内容: ${pathData}`)
-        
+
         // 验证路径数据的有效性
         if (!pathData || pathData.trim() === '') {
           console.warn(`⚠️ Path图形的路径数据为空，尝试从几何属性重建`)
@@ -1884,7 +1932,9 @@ export class Path {
 
       if (pathData) {
         this.originalPathData.set(pathId, pathData)
-        console.log(`📝 为图形 ${pathId} 保存了路径数据，当前缓存大小: ${this.originalPathData.size}`)
+        console.log(
+          `📝 为图形 ${pathId} 保存了路径数据，当前缓存大小: ${this.originalPathData.size}`
+        )
       } else {
         console.warn(`⚠️ 无法获取图形 ${pathId} 的路径数据`)
       }
@@ -1892,24 +1942,24 @@ export class Path {
       console.log(`🔧 图形 ${pathId} 的路径数据已存在`)
     }
   }
-  
+
   /**
    * 从图形的几何属性重建路径数据
    */
   private static reconstructPathFromGeometry(shape: Konva.Shape): string {
     console.log(`🔧 尝试从几何属性重建路径数据`)
-    
+
     // 获取图形的基本属性
     const x = shape.x()
     const y = shape.y()
     const scaleX = shape.scaleX()
     const scaleY = shape.scaleY()
-    
+
     console.log(`🔧 图形几何属性: x=${x}, y=${y}, scaleX=${scaleX}, scaleY=${scaleY}`)
-    
+
     // 根据图形ID推测类型和生成对应路径
     const shapeId = shape.id() || ''
-    
+
     if (shapeId.includes('circle')) {
       // 圆形路径重建
       const width = Math.abs(scaleX * 60) // 假设基础宽度60
@@ -1918,9 +1968,11 @@ export class Path {
       const radiusY = height / 2
       const centerX = radiusX
       const centerY = radiusY
-      
-      console.log(`🔧 重建圆形路径: centerX=${centerX}, centerY=${centerY}, radiusX=${radiusX}, radiusY=${radiusY}`)
-      
+
+      console.log(
+        `🔧 重建圆形路径: centerX=${centerX}, centerY=${centerY}, radiusX=${radiusX}, radiusY=${radiusY}`
+      )
+
       // 生成椭圆路径（匹配原有的椭圆路径格式）
       const pathData = `M${centerX},${centerY} m-${radiusX},0 a${radiusX},${radiusY} 0 1,0 ${width},0 a${radiusX},${radiusY} 0 1,0 -${width},0`
       console.log(`🔧 重建的圆形路径: ${pathData}`)
@@ -1933,7 +1985,7 @@ export class Path {
       console.log(`🔧 重建的矩形路径: ${pathData}`)
       return pathData
     }
-    
+
     console.warn(`⚠️ 无法识别图形类型进行路径重建: ${shapeId}`)
     return ''
   }
