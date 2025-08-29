@@ -30,11 +30,13 @@ npm install
 ### 3. 设置开发环境
 
 **Windows 用户:**
+
 ```powershell
 .\setup-dev-env.ps1
 ```
 
 **Linux/macOS 用户:**
+
 ```bash
 chmod +x setup-dev-env.sh
 ./setup-dev-env.sh
@@ -57,11 +59,13 @@ npm run dev
 ### 环境变量设置
 
 **Windows PowerShell:**
+
 ```powershell
 .\emsdk\emsdk_env.ps1
 ```
 
 **Linux/macOS:**
+
 ```bash
 source emsdk/emsdk_env.sh
 ```
@@ -97,10 +101,12 @@ svg-editor/
 ### 常见问题
 
 1. **emcc 命令未找到**
+
    - 确保已运行环境变量设置脚本
    - 重新运行开发环境设置脚本
 
 2. **编译失败**
+
    - 检查 emsdk 是否正确安装
    - 确保 Clipper2 源码完整
 

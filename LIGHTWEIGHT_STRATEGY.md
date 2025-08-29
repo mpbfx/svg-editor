@@ -1,11 +1,13 @@
 # 轻量级项目策略
 
 ## 🎯 目标
+
 保持项目轻量级，同时保留所有必要的开发功能。
 
 ## 📦 当前策略
 
 ### 保留的文件
+
 - ✅ `Clipper2/CPP/Clipper2Lib/` - 核心源码（用于编译）
 - ✅ `Clipper2/CPP/CMakeLists.txt` - 构建配置
 - ✅ `public/*.wasm` - 编译好的 WASM 文件
@@ -13,6 +15,7 @@
 - ✅ `emsdk/` 核心文件 - 用于开发环境
 
 ### 忽略的文件
+
 - ❌ `Clipper2/CPP/Examples/` - 示例代码（大文件）
 - ❌ `Clipper2/CPP/Tests/` - 测试文件（大文件）
 - ❌ `Clipper2/CPP/BenchMark/` - 基准测试（大文件）
@@ -25,12 +28,14 @@
 ## 🔄 工作流程
 
 ### 开发时
+
 1. 克隆项目
 2. 运行 `npm install`
 3. 如果需要修改 Clipper2 源码，编辑 `Clipper2/CPP/Clipper2Lib/`
 4. 使用设置脚本重新编译 WASM
 
 ### 发布时
+
 1. 确保 `public/` 目录包含最新的 WASM 文件
 2. 提交更改
 3. 其他人克隆后可以直接使用，无需重新编译

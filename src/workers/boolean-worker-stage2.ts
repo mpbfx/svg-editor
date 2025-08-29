@@ -69,15 +69,15 @@ const MODE_CONFIGS: Record<string, ModeConfig> = {
     samplingRate: 0.1, // 少采样点（Bezier → polyline 采样稀疏）
     enableTopologyFix: false, // 不做拓扑修复
     enableSimplification: true,
-    simplificationTolerance: 2.0
+    simplificationTolerance: 2.0,
   },
   'high-precision': {
     precision: 1e6, // 高精度整数化（缩放倍数大）
     samplingRate: 0.01, // 高采样率
     enableTopologyFix: true, // 自相交修复
     enableSimplification: false, // 不简化，保证正确性
-    simplificationTolerance: 0.1
-  }
+    simplificationTolerance: 0.1,
+  },
 }
 
 // 添加 Worker 初始化日志
@@ -176,7 +176,7 @@ async function handleLoadEngine(id: string): Promise<void> {
     sendResult(id, {
       success: true,
       engineType: engine.type,
-      message: `${engine.type.toUpperCase()} 引擎加载成功`
+      message: `${engine.type.toUpperCase()} 引擎加载成功`,
     })
   } catch (error) {
     sendError(id, error as Error)
@@ -222,7 +222,7 @@ function processPathsForMode(pathSegments: any[], mode: string): any {
   // 应用精度缩放
   processedPoints = processedPoints.map(point => ({
     x: Math.round(point.x * config.precision) / config.precision,
-    y: Math.round(point.y * config.precision) / config.precision
+    y: Math.round(point.y * config.precision) / config.precision,
   }))
 
   console.log(`📊 ${mode} 模式处理后的点:`, processedPoints)
@@ -233,20 +233,23 @@ function processPathsForMode(pathSegments: any[], mode: string): any {
         points: processedPoints,
       },
     ],
-    config
+    config,
   }
 }
 
 /**
  * 简化路径（Douglas-Peucker 算法简化版）
  */
-function simplifyPath(points: { x: number; y: number }[], tolerance: number): { x: number; y: number }[] {
+function simplifyPath(
+  points: { x: number; y: number }[],
+  tolerance: number
+): { x: number; y: number }[] {
   if (points.length <= 2) return points
 
   const result: { x: number; y: number }[] = []
   const first = points[0]
   const last = points[points.length - 1]
-  
+
   result.push(first)
 
   // 找到距离最远的点
@@ -265,7 +268,7 @@ function simplifyPath(points: { x: number; y: number }[], tolerance: number): { 
   if (maxDistance > tolerance) {
     const left = simplifyPath(points.slice(0, maxIndex + 1), tolerance)
     const right = simplifyPath(points.slice(maxIndex), tolerance)
-    
+
     // 合并结果（避免重复点）
     result.push(...left.slice(1, -1))
     result.push(...right)
@@ -279,7 +282,11 @@ function simplifyPath(points: { x: number; y: number }[], tolerance: number): { 
 /**
  * 计算点到线段的距离
  */
-function pointToLineDistance(point: { x: number; y: number }, lineStart: { x: number; y: number }, lineEnd: { x: number; y: number }): number {
+function pointToLineDistance(
+  point: { x: number; y: number },
+  lineStart: { x: number; y: number },
+  lineEnd: { x: number; y: number }
+): number {
   const A = point.x - lineStart.x
   const B = point.y - lineStart.y
   const C = lineEnd.x - lineStart.x
@@ -287,7 +294,7 @@ function pointToLineDistance(point: { x: number; y: number }, lineStart: { x: nu
 
   const dot = A * C + B * D
   const lenSq = C * C + D * D
-  
+
   if (lenSq === 0) {
     // 线段长度为0，返回点到起点的距离
     return Math.sqrt(A * A + B * B)
@@ -376,7 +383,7 @@ async function executeBooleanOp(
     if (engine.type === 'wasm') {
       // 使用 WASM 引擎
       console.log(`🔧 使用 WASM 引擎执行 ${mode} 模式运算...`)
-      
+
       // 根据操作类型调用相应的函数
       switch (operation) {
         case 'union':
@@ -397,7 +404,7 @@ async function executeBooleanOp(
     } else {
       // 使用 JS fallback 引擎
       console.log(`🔧 使用 JS fallback 引擎执行 ${mode} 模式运算...`)
-      
+
       // 这里需要根据实际的 JS 引擎 API 进行调整
       // 暂时返回 mock 结果
       result = {
@@ -415,18 +422,21 @@ async function executeBooleanOp(
     }
 
     const processingTime = performance.now() - startTime
-    
+
     // 验证性能要求
     if (mode === 'realtime' && processingTime > 16) {
       console.warn(`⚠️ Realtime 模式超时: ${processingTime.toFixed(2)}ms > 16ms`)
     }
-    
+
     console.log(`✅ ${operation} 运算完成 (${mode} 模式)，耗时: ${processingTime.toFixed(2)}ms`)
 
     return { result, processingTime, config }
   } catch (error) {
     const processingTime = performance.now() - startTime
-    console.error(`❌ ${operation} 运算失败 (${mode} 模式)，耗时: ${processingTime.toFixed(2)}ms:`, error)
+    console.error(
+      `❌ ${operation} 运算失败 (${mode} 模式)，耗时: ${processingTime.toFixed(2)}ms:`,
+      error
+    )
     throw error
   }
 }
@@ -441,7 +451,7 @@ async function handleBooleanOp(id: string, payload: BooleanOpParams, mode?: stri
 
   // 默认使用 realtime 模式
   const operationMode = mode || 'realtime'
-  
+
   try {
     console.log('🔄 开始处理布尔运算请求:', payload.operation)
     console.log('📊 输入路径A:', payload.pathA.length, '段')
@@ -494,7 +504,7 @@ async function handleBooleanOp(id: string, payload: BooleanOpParams, mode?: stri
         engineUsed: engine.type,
         cacheHit: false,
         precision: config.precision,
-        samplingRate: config.samplingRate
+        samplingRate: config.samplingRate,
       },
     }
 
@@ -515,7 +525,7 @@ async function handleTest(id: string, payload: any): Promise<void> {
   try {
     // 测试引擎加载
     const engine = await loadEngine()
-    
+
     const testResult = {
       success: true,
       message: 'Worker 测试成功！',
@@ -524,7 +534,7 @@ async function handleTest(id: string, payload: any): Promise<void> {
       engineInfo: {
         type: engine.type,
         loaded: engineLoaded,
-        status: 'ready'
+        status: 'ready',
       },
       modeConfigs: MODE_CONFIGS,
       capabilities: {
@@ -533,8 +543,8 @@ async function handleTest(id: string, payload: any): Promise<void> {
         engine: engine.type,
         wasm: true,
         jsFallback: true,
-        dualMode: true
-      }
+        dualMode: true,
+      },
     }
 
     sendResult(id, testResult)
@@ -548,7 +558,7 @@ async function handleTest(id: string, payload: any): Promise<void> {
  */
 function handlePing(id: string): void {
   console.log('🏓 处理 ping 请求')
-  
+
   const pongResponse = {
     id,
     type: 'pong',
@@ -558,11 +568,11 @@ function handlePing(id: string): void {
       workerStatus: 'ready',
       engineStatus: {
         loaded: engineLoaded,
-        type: engineType
+        type: engineType,
       },
       supportedModes: Object.keys(MODE_CONFIGS),
-      modeConfigs: MODE_CONFIGS
-    }
+      modeConfigs: MODE_CONFIGS,
+    },
   }
 
   self.postMessage(pongResponse)
@@ -575,7 +585,7 @@ function sendResult(id: string, result: any): void {
   const response: WorkerResponse = {
     id,
     type: 'result',
-    payload: result
+    payload: result,
   }
 
   console.log('📤 发送结果:', response)
@@ -594,9 +604,9 @@ function sendError(id: string, error: Error): void {
         code: 'WORKER_ERROR',
         message: `Worker 错误: ${error.message}`,
         details: error.stack,
-        name: 'BooleanWorkerError'
-      }
-    }
+        name: 'BooleanWorkerError',
+      },
+    },
   }
 
   console.error('❌ 发送错误:', response)
@@ -608,11 +618,11 @@ function sendError(id: string, error: Error): void {
  */
 function initializeWorker(): void {
   // 设置错误处理
-  self.onerror = (event) => {
+  self.onerror = event => {
     console.error('Worker 错误:', event)
   }
 
-  self.onunhandledrejection = (event) => {
+  self.onunhandledrejection = event => {
     console.error('Worker 未处理的 Promise 拒绝:', event)
   }
 

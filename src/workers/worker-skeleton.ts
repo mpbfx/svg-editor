@@ -1,4 +1,4 @@
-xieyige/**
+/**
  * Worker 骨架 - 阶段 0：基础消息协议和 mock 结果
  * 目标：保证 UI → Worker → 算法 mock → 返回可跑通
  */
@@ -70,7 +70,7 @@ function handleBooleanOp(id: string, payload: any, mode?: string): void {
           { type: 'L', points: [100, 0] },
           { type: 'L', points: [100, 100] },
           { type: 'L', points: [0, 100] },
-          { type: 'Z', points: [] }
+          { type: 'Z', points: [] },
         ],
         polygons: [
           {
@@ -78,10 +78,10 @@ function handleBooleanOp(id: string, payload: any, mode?: string): void {
               { x: 0, y: 0 },
               { x: 100, y: 0 },
               { x: 100, y: 100 },
-              { x: 0, y: 100 }
+              { x: 0, y: 100 },
             ],
-            closed: true
-          }
+            closed: true,
+          },
         ],
         metadata: {
           operation: payload.operation || 'union',
@@ -90,8 +90,8 @@ function handleBooleanOp(id: string, payload: any, mode?: string): void {
           outputComplexity: 5,
           processingTime: 50,
           engineUsed: 'mock',
-          cacheHit: false
-        }
+          cacheHit: false,
+        },
       }
 
       console.log('✅ Mock 布尔运算完成:', mockResult)
@@ -116,8 +116,8 @@ function handleTest(id: string, payload: any): void {
     capabilities: {
       booleanOp: true,
       modes: ['realtime', 'high-precision'],
-      mock: true
-    }
+      mock: true,
+    },
   }
 
   sendResult(id, testResult)
@@ -128,15 +128,15 @@ function handleTest(id: string, payload: any): void {
  */
 function handlePing(id: string): void {
   console.log('🏓 处理 ping 请求')
-  
+
   const pongResponse = {
     id,
     type: 'pong',
     payload: {
       message: 'pong',
       timestamp: Date.now(),
-      workerStatus: 'ready'
-    }
+      workerStatus: 'ready',
+    },
   }
 
   self.postMessage(pongResponse)
@@ -149,7 +149,7 @@ function sendResult(id: string, result: any): void {
   const response: WorkerResponse = {
     id,
     type: 'result',
-    payload: result
+    payload: result,
   }
 
   console.log('📤 发送结果:', response)
@@ -168,9 +168,9 @@ function sendError(id: string, error: Error): void {
         code: 'WORKER_ERROR',
         message: `Worker 错误: ${error.message}`,
         details: error.stack,
-        name: 'WorkerSkeletonError'
-      }
-    }
+        name: 'WorkerSkeletonError',
+      },
+    },
   }
 
   console.error('❌ 发送错误:', response)
@@ -182,11 +182,11 @@ function sendError(id: string, error: Error): void {
  */
 function initializeWorker(): void {
   // 设置错误处理
-  self.onerror = (event) => {
+  self.onerror = event => {
     console.error('Worker 错误:', event)
   }
 
-  self.onunhandledrejection = (event) => {
+  self.onunhandledrejection = event => {
     console.error('Worker 未处理的 Promise 拒绝:', event)
   }
 

@@ -9,12 +9,12 @@ export interface Point2D {
 }
 
 export interface TransformMatrix {
-  a: number  // scaleX * cos(rotation)
-  b: number  // scaleX * sin(rotation) 
-  c: number  // -scaleY * sin(rotation)
-  d: number  // scaleY * cos(rotation)
-  e: number  // translateX
-  f: number  // translateY
+  a: number // scaleX * cos(rotation)
+  b: number // scaleX * sin(rotation)
+  c: number // -scaleY * sin(rotation)
+  d: number // scaleY * cos(rotation)
+  e: number // translateX
+  f: number // translateY
 }
 
 export class AffineTransform {
@@ -22,8 +22,13 @@ export class AffineTransform {
 
   constructor(matrix?: Partial<TransformMatrix>) {
     this.matrix = {
-      a: 1, b: 0, c: 0, d: 1, e: 0, f: 0,
-      ...matrix
+      a: 1,
+      b: 0,
+      c: 0,
+      d: 1,
+      e: 0,
+      f: 0,
+      ...matrix,
     }
   }
 
@@ -39,7 +44,12 @@ export class AffineTransform {
    */
   static translate(tx: number, ty: number): AffineTransform {
     return new AffineTransform({
-      a: 1, b: 0, c: 0, d: 1, e: tx, f: ty
+      a: 1,
+      b: 0,
+      c: 0,
+      d: 1,
+      e: tx,
+      f: ty,
     })
   }
 
@@ -48,7 +58,12 @@ export class AffineTransform {
    */
   static scale(sx: number, sy: number = sx): AffineTransform {
     return new AffineTransform({
-      a: sx, b: 0, c: 0, d: sy, e: 0, f: 0
+      a: sx,
+      b: 0,
+      c: 0,
+      d: sy,
+      e: 0,
+      f: 0,
     })
   }
 
@@ -59,7 +74,12 @@ export class AffineTransform {
     const cos = Math.cos(angleRadians)
     const sin = Math.sin(angleRadians)
     return new AffineTransform({
-      a: cos, b: sin, c: -sin, d: cos, e: 0, f: 0
+      a: cos,
+      b: sin,
+      c: -sin,
+      d: cos,
+      e: 0,
+      f: 0,
     })
   }
 
@@ -67,7 +87,7 @@ export class AffineTransform {
    * 创建旋转变换（角度制）
    */
   static rotateDegrees(angleDegrees: number): AffineTransform {
-    return AffineTransform.rotate(angleDegrees * Math.PI / 180)
+    return AffineTransform.rotate((angleDegrees * Math.PI) / 180)
   }
 
   /**
@@ -82,8 +102,12 @@ export class AffineTransform {
   /**
    * 围绕指定点旋转（角度制）
    */
-  static rotateAroundDegrees(angleDegrees: number, centerX: number, centerY: number): AffineTransform {
-    return AffineTransform.rotateAround(angleDegrees * Math.PI / 180, centerX, centerY)
+  static rotateAroundDegrees(
+    angleDegrees: number,
+    centerX: number,
+    centerY: number
+  ): AffineTransform {
+    return AffineTransform.rotateAround((angleDegrees * Math.PI) / 180, centerX, centerY)
   }
 
   /**
@@ -120,14 +144,14 @@ export class AffineTransform {
   combine(other: AffineTransform): AffineTransform {
     const a = this.matrix
     const b = other.matrix
-    
+
     return new AffineTransform({
       a: a.a * b.a + a.b * b.c,
       b: a.a * b.b + a.b * b.d,
       c: a.c * b.a + a.d * b.c,
       d: a.c * b.b + a.d * b.d,
       e: a.e * b.a + a.f * b.c + b.e,
-      f: a.e * b.b + a.f * b.d + b.f
+      f: a.e * b.b + a.f * b.d + b.f,
     })
   }
 
@@ -138,7 +162,7 @@ export class AffineTransform {
     const { a, b, c, d, e, f } = this.matrix
     return {
       x: a * point.x + c * point.y + e,
-      y: b * point.x + d * point.y + f
+      y: b * point.x + d * point.y + f,
     }
   }
 
@@ -172,12 +196,14 @@ export class AffineTransform {
   isIdentity(): boolean {
     const { a, b, c, d, e, f } = this.matrix
     const epsilon = 1e-10
-    return Math.abs(a - 1) < epsilon &&
-           Math.abs(b) < epsilon &&
-           Math.abs(c) < epsilon &&
-           Math.abs(d - 1) < epsilon &&
-           Math.abs(e) < epsilon &&
-           Math.abs(f) < epsilon
+    return (
+      Math.abs(a - 1) < epsilon &&
+      Math.abs(b) < epsilon &&
+      Math.abs(c) < epsilon &&
+      Math.abs(d - 1) < epsilon &&
+      Math.abs(e) < epsilon &&
+      Math.abs(f) < epsilon
+    )
   }
 
   /**
@@ -189,7 +215,7 @@ export class AffineTransform {
   }
 
   /**
-   * 转换为SVG transform字符串  
+   * 转换为SVG transform字符串
    */
   toSVGTransform(): string {
     const { a, b, c, d, e, f } = this.matrix
@@ -208,15 +234,7 @@ export class AffineTransform {
     centerX?: number
     centerY?: number
   }): AffineTransform {
-    const {
-      x = 0,
-      y = 0,
-      scaleX = 1,
-      scaleY = 1,
-      rotation = 0,
-      centerX = 0,
-      centerY = 0
-    } = shape
+    const { x = 0, y = 0, scaleX = 1, scaleY = 1, rotation = 0, centerX = 0, centerY = 0 } = shape
 
     // 变换顺序：平移到中心 → 缩放 → 旋转 → 平移回位置
     let transform = AffineTransform.identity()
@@ -254,6 +272,8 @@ export class AffineTransform {
    */
   debug(): string {
     const { a, b, c, d, e, f } = this.matrix
-    return `AffineTransform[${a.toFixed(3)}, ${b.toFixed(3)}, ${c.toFixed(3)}, ${d.toFixed(3)}, ${e.toFixed(3)}, ${f.toFixed(3)}]`
+    return `AffineTransform[${a.toFixed(3)}, ${b.toFixed(3)}, ${c.toFixed(3)}, ${d.toFixed(
+      3
+    )}, ${e.toFixed(3)}, ${f.toFixed(3)}]`
   }
 }

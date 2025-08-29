@@ -1,0 +1,19 @@
+# 构建产物
+dist/
+build/
+coverage/
+
+# 依赖
+node_modules/
+
+# 第三方库文件（有ESLint错误）
+public/clipper2*.js
+src/clipper2.js
+package-info.js
+
+# 其他有问题的文件
+src/workers/worker-skeleton.ts
+
+# 临时文件
+*.tmp
+*.temp

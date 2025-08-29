@@ -147,7 +147,7 @@ async function handleLoadEngine(id: string): Promise<void> {
     sendResult(id, {
       success: true,
       engineType: engine.type,
-      message: `${engine.type.toUpperCase()} 引擎加载成功`
+      message: `${engine.type.toUpperCase()} 引擎加载成功`,
     })
   } catch (error) {
     sendError(id, error as Error)
@@ -257,7 +257,7 @@ async function executeBooleanOp(
     if (engine.type === 'wasm') {
       // 使用 WASM 引擎
       console.log('🔧 使用 WASM 引擎执行运算...')
-      
+
       // 根据操作类型调用相应的函数
       switch (operation) {
         case 'union':
@@ -278,7 +278,7 @@ async function executeBooleanOp(
     } else {
       // 使用 JS fallback 引擎
       console.log('🔧 使用 JS fallback 引擎执行运算...')
-      
+
       // 这里需要根据实际的 JS 引擎 API 进行调整
       // 暂时返回 mock 结果
       result = {
@@ -384,7 +384,7 @@ async function handleTest(id: string, payload: any): Promise<void> {
   try {
     // 测试引擎加载
     const engine = await loadEngine()
-    
+
     const testResult = {
       success: true,
       message: 'Worker 测试成功！',
@@ -393,15 +393,15 @@ async function handleTest(id: string, payload: any): Promise<void> {
       engineInfo: {
         type: engine.type,
         loaded: engineLoaded,
-        status: 'ready'
+        status: 'ready',
       },
       capabilities: {
         booleanOp: true,
         modes: ['realtime', 'high-precision'],
         engine: engine.type,
         wasm: true,
-        jsFallback: true
-      }
+        jsFallback: true,
+      },
     }
 
     sendResult(id, testResult)
@@ -415,7 +415,7 @@ async function handleTest(id: string, payload: any): Promise<void> {
  */
 function handlePing(id: string): void {
   console.log('🏓 处理 ping 请求')
-  
+
   const pongResponse = {
     id,
     type: 'pong',
@@ -425,9 +425,9 @@ function handlePing(id: string): void {
       workerStatus: 'ready',
       engineStatus: {
         loaded: engineLoaded,
-        type: engineType
-      }
-    }
+        type: engineType,
+      },
+    },
   }
 
   self.postMessage(pongResponse)
@@ -440,7 +440,7 @@ function sendResult(id: string, result: any): void {
   const response: WorkerResponse = {
     id,
     type: 'result',
-    payload: result
+    payload: result,
   }
 
   console.log('📤 发送结果:', response)
@@ -459,9 +459,9 @@ function sendError(id: string, error: Error): void {
         code: 'WORKER_ERROR',
         message: `Worker 错误: ${error.message}`,
         details: error.stack,
-        name: 'BooleanWorkerError'
-      }
-    }
+        name: 'BooleanWorkerError',
+      },
+    },
   }
 
   console.error('❌ 发送错误:', response)
@@ -473,11 +473,11 @@ function sendError(id: string, error: Error): void {
  */
 function initializeWorker(): void {
   // 设置错误处理
-  self.onerror = (event) => {
+  self.onerror = event => {
     console.error('Worker 错误:', event)
   }
 
-  self.onunhandledrejection = (event) => {
+  self.onunhandledrejection = event => {
     console.error('Worker 未处理的 Promise 拒绝:', event)
   }
 

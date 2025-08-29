@@ -129,7 +129,7 @@ export async function executePathOffset(
   pathsJson: string,
   delta: number,
   joinType: number = 1, // Round
-  endType: number = 0,  // Polygon
+  endType: number = 0, // Polygon
   miterLimit: number = 2.0,
   arcTolerance: number = 0.0
 ): Promise<string> {

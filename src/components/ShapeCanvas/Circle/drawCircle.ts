@@ -54,7 +54,7 @@ export function startCircleDrawing(
     const r = Math.sqrt(dx * dx + dy * dy)
 
     previewCircle.radius(Math.max(1, r))
-    
+
     layer.batchDraw()
   }
 
