@@ -66,7 +66,7 @@ export default class PathProcessPanel extends Component {
     }
     
     .panel-content {
-      padding: 16px;
+      padding: 4px;
       display: none;
     }
     

@@ -20,7 +20,7 @@ export const penIsDrawing = signal<boolean>(false)
 export const penPathClosed = signal<boolean>(false)
 export const penPreviewPoint = signal<{ x: number; y: number } | null>(null)
 
-export const penHandlesSymmetryMode = signal<HandlesSymmetryMode>('full')
+export const penHandlesSymmetryMode = signal<HandlesSymmetryMode>('independent')
 export const penHoveredPathIndex = signal<HoveredPathIndex | null>(null)
 export const penHoverPreviewPoint = signal<HoverPreviewPoint | null>(null)
 
@@ -37,6 +37,10 @@ export const penDashArray = computed<number[]>(() => {
       return []
   }
 })
+
+// 多选：锚点与控制柄
+export const penSelectedAnchors = signal<number[]>([])
+export const penSelectedHandles = signal<{ index: number; controlType: 'cp1' | 'cp2' }[]>([])
 
 let currentPenInstance: any | null = null
 export const setPenToolInstance = (inst: any | null) => {
@@ -60,6 +64,17 @@ export const setPenHandlesSymmetryMode = (mode: HandlesSymmetryMode | string) =>
   const v = mode as HandlesSymmetryMode
   if (v === 'full' || v === 'angle' || v === 'length' || v === 'independent') {
     penHandlesSymmetryMode.value = v
+  }
+}
+
+// 优先设置选中点/指定点的对称模式；如果外部未选中点，请调用 setPenHandlesSymmetryMode 以更新全局默认
+export const penSetPointHandlesSymmetryMode = (
+  mode: HandlesSymmetryMode | string,
+  pointIndex?: number
+) => {
+  const v = mode as HandlesSymmetryMode
+  if (v === 'full' || v === 'angle' || v === 'length' || v === 'independent') {
+    currentPenInstance?.setPointHandlesSymmetryMode?.(v, pointIndex)
   }
 }
 

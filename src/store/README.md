@@ -189,18 +189,77 @@ executeWithHistory('添加矩形', () => {
 
 - `historyItems: Signal<HistoryItem[]>` - 历史记录列表
 - `currentHistoryIndex: Signal<number>` - 当前历史记录索引
+- `maxHistorySize: Signal<number>` - 最大历史记录数量
+- `isUndoRedoing: Signal<boolean>` - 是否正在执行undo/redo操作
+- `booleanResults: Signal<BooleanResultSnapshot[]>` - 布尔运算结果集合
 
 #### 计算属性
 
 - `historyInfo: Computed<object>` - 历史记录信息
+- `historyList: Computed<object[]>` - 用于UI显示的历史记录列表
 
 #### 操作函数
 
 - `undo(): boolean` - 撤销操作
 - `redo(): boolean` - 重做操作
 - `addHistoryItem(description: string)` - 添加历史记录
-- `executeWithHistory<T>(description: string, operation: () => T): T` - 执行操作
+- `executeWithHistory<T>(description: string, operation: () => T): T` - 执行操作并自动添加历史记录
 - `jumpToHistory(index: number): boolean` - 跳转到指定历史记录
+- `setMaxHistorySize(size: number)` - 设置最大历史记录数量
+- `restoreFromStorage(): Promise<boolean>` - 从本地存储恢复历史记录
+- `addBooleanResult(pathData: string): string` - 添加布尔运算结果
+- `clearBooleanResults()` - 清除所有布尔运算结果
+
+#### 事件
+
+HistoryPanel组件会触发以下自定义事件：
+
+- `history-item-selected` - 当用户点击历史记录项时触发
+- `history-panel-toggled` - 当用户切换历史记录面板开/关状态时触发
+
+#### 使用示例
+
+```
+// 撤销操作
+import { undo } from '@/store/historyState'
+
+if (undo()) {
+  console.log('撤销成功')
+} else {
+  console.log('无法撤销')
+}
+
+// 重做操作
+import { redo } from '@/store/historyState'
+
+if (redo()) {
+  console.log('重做成功')
+} else {
+  console.log('无法重做')
+}
+
+// 执行操作并自动添加历史记录
+import { executeWithHistory } from '@/store/historyState'
+
+executeWithHistory('添加矩形', () => {
+  // 添加元素的逻辑
+  addElement({
+    id: 'rect1',
+    type: 'rectangle',
+    attrs: { width: 100, height: 100 },
+    style: { fill: '#3b82f6' }
+  })
+})
+
+// 跳转到指定历史记录
+import { jumpToHistory } from '@/store/historyState'
+
+// 跳转到历史记录列表中的第3个记录
+jumpToHistory(2)
+
+// 跳转到初始状态
+jumpToHistory(-1)
+```
 
 **使用示例**
 
@@ -222,7 +281,7 @@ const dispose = effect(() => {
 
 ### 4. **类型安全**
 
-```typescript
+```
 // ✅ 正确：使用类型约束
 export const currentTheme = signal<'light' | 'dark'>('light')
 
