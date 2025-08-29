@@ -938,7 +938,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         this.updateSelectionStatus([node])
       }
     })
-
+    document.addEventListener('layer-action', this._onLayerAction)
     // 初始化 Path 模块
     Path.setup(this.layer, this.transformer, this.stage)
 
@@ -1381,22 +1381,51 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     const evt = new CustomEvent('external-select', { detail: { nodeId: shape.detail.id() } })
     document.dispatchEvent(evt)
   }
+  private getSelectedNode(): Konva.Node | null {
+    const t = this.transformer?.nodes?.()[0]
+    if (t) return t
+    if (this.currentSelectedId && this.stage) {
+      return this.stage.findOne('#' + this.currentSelectedId) as Konva.Node
+    }
+    return null
+  }
+  private _onLayerAction = (e: any) => {
+    const t = e?.detail?.type
+    if (t === 'moveUp') this.moveUp()
+    else if (t === 'moveDown') this.moveDown()
+    else if (t === 'moveToTop') this.moveToTop()
+    else if (t === 'moveToBottom') this.moveToBottom()
+  }
   moveUp() {
-    this.transformer?.nodes()[0].moveUp()
-    this.undateLayer()
+    const n = this.getSelectedNode()
+    if (!n) return
+    n.moveUp()
+    n.getLayer()?.batchDraw()
+    this.updateLayer()
   }
   moveDown() {
-    this.transformer?.nodes()[0].moveDown()
-    this.undateLayer()
-  }
-  moveToBottom() {
-    this.transformer?.nodes()[0].setZIndex(9)
-    this.undateLayer()
+    const n = this.getSelectedNode()
+    if (!n) return
+    n.moveDown()
+    n.getLayer()?.batchDraw()
+    this.updateLayer()
   }
   moveToTop() {
-    this.transformer?.nodes()[0].moveToTop()
-    this.undateLayer()
+    const n = this.getSelectedNode()
+    if (!n) return
+    n.moveToTop()
+    n.getLayer()?.batchDraw()
+    this.updateLayer()
   }
+  moveToBottom() {
+    const n = this.getSelectedNode()
+    if (!n) return
+    n.moveToBottom()
+    n.getLayer()?.batchDraw()
+    this.updateLayer()
+  }
+
+  updateLayer = this.undateLayer
   // ✅ 统一的图层列表刷新：首帧拿不到节点时自动下一帧重试；永远包含背景分组
   undateLayer() {
     // 保护：必须有 stage 和主绘制层
@@ -4731,7 +4760,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     if (this.navigationKeyHandler) {
       window.removeEventListener('keydown', this.navigationKeyHandler)
     }
-
+    document.removeEventListener('layer-action', this._onLayerAction)
     // 清理虚拟化渲染定时器
     if (this.visibilityUpdateTimer) {
       clearTimeout(this.visibilityUpdateTimer)

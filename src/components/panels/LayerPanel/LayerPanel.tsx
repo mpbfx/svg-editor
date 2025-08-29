@@ -287,7 +287,7 @@ export default class TreeLayers extends Component<TreeLayersProps> {
         <div class="layers-header">
           <h3 class="layers-title">测试按钮</h3>
         </div>
-        <button onClick={() => this.fileInputRef?.click()}>导入背景图</button>
+        <button onClick={() => this.fileInputRef?.click()}>导入图片</button>
         <input
           type="file"
           accept="image/*"
@@ -330,10 +330,43 @@ export default class TreeLayers extends Component<TreeLayersProps> {
           >
             搜索
           </button>
-          <button onClick={() => this.fire('moveUp')}>上移一层</button>
-          <button onClick={() => this.fire('moveDown')}>下移一层</button>
-          <button onClick={() => this.fire('moveToTop')}>移动到最前</button>
-          <button onClick={() => this.fire('moveToBottom')}>移动到最后</button>
+          <button
+            onClick={() =>
+              document.dispatchEvent(
+                new CustomEvent('layer-action', { detail: { type: 'moveUp' } })
+              )
+            }
+          >
+            上移一层
+          </button>
+          <button
+            onClick={() =>
+              document.dispatchEvent(
+                new CustomEvent('layer-action', { detail: { type: 'moveDown' } })
+              )
+            }
+          >
+            下移一层
+          </button>
+          <button
+            onClick={() =>
+              document.dispatchEvent(
+                new CustomEvent('layer-action', { detail: { type: 'moveToTop' } })
+              )
+            }
+          >
+            移动到最前
+          </button>
+          <button
+            onClick={() =>
+              document.dispatchEvent(
+                new CustomEvent('layer-action', { detail: { type: 'moveToBottom' } })
+              )
+            }
+          >
+            移动到最后
+          </button>
+
           <button onClick={() => this.fire('makeComponent')}>变为组件</button>
         </div>
       </div>
@@ -416,13 +449,14 @@ export default class TreeLayers extends Component<TreeLayersProps> {
     this.fire('layer-select', layer)
 
     // 新增：派发一个全局事件，让画布监听到选择变化
-    document.dispatchEvent(
-      new CustomEvent('select-shape-on-canvas', {
-        detail: {
-          nodeId: layerId,
-        },
-      })
-    )
+    document.addEventListener('select-shape-on-canvas', (e: any) => {
+      const id = e?.detail?.nodeId
+      const node = this.stage?.findOne('#' + id) as Konva.Node
+      if (!node) return
+      this.currentSelectedId = id // 保险起见保存一下 id
+      this.transformer?.nodes([node])
+      node.getLayer()?.batchDraw()
+    })
 
     this.update()
   }
@@ -472,7 +506,6 @@ export default class TreeLayers extends Component<TreeLayersProps> {
     const newLocked = !(data.attrs?.locked || false)
 
     if (node) {
-      // 调 Canvas 的统一函数（若你不方便跨组件，可直接内联同样的操作）
       ;(window as any).__canvasSetLocked
         ? (window as any).__canvasSetLocked(node, newLocked)
         : (() => {
