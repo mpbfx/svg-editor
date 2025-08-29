@@ -280,13 +280,31 @@ export default class TreeLayers extends Component<TreeLayersProps> {
 
   selectedLayerId = ''
   expandedLayers: Set<string> = new Set()
-
+  private fileInputRef: HTMLInputElement | null = null
   private renderTextButton(layerId: string, layerName: string) {
     return (
       <div>
         <div class="layers-header">
           <h3 class="layers-title">测试按钮</h3>
         </div>
+        <button onClick={() => this.fileInputRef?.click()}>导入背景图</button>
+        <input
+          type="file"
+          accept="image/*"
+          multiple
+          style="display:none"
+          ref={(el: HTMLInputElement) => (this.fileInputRef = el)}
+          onChange={(e: any) => {
+            const files = e.target.files
+            if (files && files.length) {
+              document.dispatchEvent(
+                new CustomEvent('import-background-image-files', { detail: { files } })
+              )
+              // 清理选择（允许导入同名文件时再次触发 change）
+              e.target.value = ''
+            }
+          }}
+        />
         <button onClick={() => this.fire('group-selected')}>组合为group</button>
         <button onClick={() => this.fire('ungroup')}>解组</button>
         <div class="layers-search">
@@ -448,30 +466,38 @@ export default class TreeLayers extends Component<TreeLayersProps> {
 
   // 切换锁定状态
 
-  toggleLock = (layerId: string, layer: Layer) => {
-    const newLocked = !layer.attrs.locked
-    console.log('切换锁定状态:', layerId, '从', layer.attrs.locked, '到', newLocked)
+  private toggleLock = (layerId: string, data: Layer) => {
+    const stage = (window as any).globalStage as Konva.Stage | undefined
+    const node = stage?.findOne('#' + layerId) ?? null
+    const newLocked = !(data.attrs?.locked || false)
 
-    // 在Canvas中找到对应的Konva节点并更新其锁定状态
-    const stage = (window as any).globalStage
-    if (stage && stage.children[1]) {
-      const targetLayer = stage.children[1]
-      const targetNode = targetLayer.findOne('#' + layerId)
-      if (targetNode) {
-        targetNode.draggable(!newLocked)
-        console.log('✅ 已更新Konva节点锁定状态:', layerId, newLocked)
-      } else {
-        console.log('❌ 未找到Konva节点:', layerId)
-      }
+    if (node) {
+      // 调 Canvas 的统一函数（若你不方便跨组件，可直接内联同样的操作）
+      ;(window as any).__canvasSetLocked
+        ? (window as any).__canvasSetLocked(node, newLocked)
+        : (() => {
+            node.setAttr('locked', newLocked)
+            if ((node as any).draggable) (node as any).draggable(!newLocked)
+            node.listening(!newLocked)
+            const tr = stage?.findOne('Transformer') as Konva.Transformer
+            if (newLocked && tr) {
+              const next = tr.nodes().filter(n => n !== node)
+              tr.nodes(next)
+              tr.getLayer()?.batchDraw()
+            }
+            node.getLayer()?.batchDraw()
+          })()
     }
 
-    // 更新图层数据
-    layer.attrs.locked = newLocked
-    this.props.onLayerToggleLock?.(layerId, newLocked)
+    // 同步面板数据
+    data.attrs = { ...(data.attrs || {}), locked: newLocked }
 
+    // 可选：让 Canvas 重新生成 allElements
+    document.dispatchEvent(new CustomEvent('undatelayer'))
+
+    this.props.onLayerToggleLock?.(layerId, newLocked)
     this.update()
   }
-
   // 清除拖拽样式
   clearDragOverStyles() {
     const els = document.querySelectorAll('.layer-item.drag-over, .layer-item.dragging')

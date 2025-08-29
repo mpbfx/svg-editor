@@ -234,7 +234,8 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
   stage: Konva.Stage | null = null
   layer: Konva.Layer | null = null
   transformer: Konva.Transformer | null = null
-
+  private backgroundImagesGroup: Konva.Group | null = null
+  private importBgHandler: ((e: CustomEvent) => void) | null = null
   private reconcile(next: ElementData[]) {
     if (!this.layer) return
 
@@ -255,6 +256,8 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         const created = this.createNode(el)
         if (created) {
           this.layer!.add(created)
+          this.backgroundImagesGroup?.moveToBottom()
+          this.ensureBackgroundImagesVisible()
           this.nodeMap.set(el.id, created)
         }
       } else {
@@ -407,7 +410,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     node.scale({ x: el.transform.scaleX, y: el.transform.scaleY })
     node.visible(el.visible !== false)
     node.listening(el.locked ? false : true)
-
+    if ((node as any).draggable) (node as any).draggable(!el.locked)
     // 几何与文本
     if (node instanceof Konva.Rect) {
       node.width(Number(el.attrs.width ?? node.width()))
@@ -794,13 +797,24 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     // 暴露stage实例和allElements到全局，供LayerPanel访问
     ;(window as any).globalStage = this.stage
     ;(window as any).allElements = allElements
-
+    ;(window as any).__canvasSetLocked = (node: Konva.Node, locked: boolean) => {
+      this.setNodeLocked(node, locked)
+    }
     // 创建背景层（网格）
     this.backgroundLayer = new Konva.Layer()
     this.stage.add(this.backgroundLayer)
     this.createGridBackground()
 
     this.layer = new Konva.Layer()
+    // 背景图分组（承载所有背景图片节点）
+    this.backgroundImagesGroup = new Konva.Group({
+      id: 'background-images-group',
+      name: 'background-group',
+    })
+    this.layer.add(this.backgroundImagesGroup)
+    // 永远放在最底层（在 main layer 内部的最下方）
+    this.backgroundImagesGroup.moveToBottom()
+
     this.stage.add(this.layer)
 
     // 创建辅助线图层（在主图层之上）
@@ -949,6 +963,70 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     registerKonva(this.stage!, this.layer!)
     console.log('✅ Konva 初始化完成')
   }
+  // 工具：根据舞台尺寸做 contain 缩放（可选）
+  private fitImageSizeToStage(img: HTMLImageElement) {
+    if (!this.stage) return { width: img.width, height: img.height, x: 0, y: 0 }
+    const maxW = this.stage.width()
+    const maxH = this.stage.height()
+    const scale = Math.min(maxW / img.width, maxH / img.height, 1)
+    const w = Math.round(img.width * scale)
+    const h = Math.round(img.height * scale)
+    // 居中放置
+    const x = Math.round((maxW - w) / 2)
+    const y = Math.round((maxH - h) / 2)
+    return { width: w, height: h, x, y }
+  }
+
+  // 核心：从 File 导入背景图
+  public importBackgroundImageFromFile(file: File, fit: 'contain' | 'none' = 'contain') {
+    return new Promise<void>((resolve, reject) => {
+      const url = URL.createObjectURL(file)
+      const img = new Image()
+      img.onload = () => {
+        try {
+          const id = `bg-${Date.now()}-${Math.random().toString(16).slice(2)}`
+          const size =
+            fit === 'contain'
+              ? this.fitImageSizeToStage(img)
+              : { width: img.width, height: img.height, x: 0, y: 0 }
+
+          const konvaImage = new Konva.Image({
+            id,
+            name: 'shape',
+            image: img,
+            x: size.x,
+            y: size.y,
+            width: size.width,
+            height: size.height,
+            draggable: true, // 默认可拖拽
+            visible: true,
+            listening: true,
+          })
+          // 自定义属性存一下源（用于图层面板/回显）
+          konvaImage.setAttr('src', url)
+          konvaImage.setAttr('isBackground', true)
+          konvaImage.setAttr('locked', false)
+          // 绑定已有的拖拽同步逻辑
+          this.bindDragEvents(konvaImage)
+
+          // 加入背景分组
+          this.backgroundImagesGroup?.add(konvaImage)
+          // 确保分组在最底层（即使后续有其他 add 操作）
+          this.backgroundImagesGroup?.moveToBottom()
+
+          // 重绘并同步到面板
+          this.layer?.draw()
+          this.undateLayer() // 刷新 allElements -> 触发 layer-panel-update
+
+          resolve()
+        } catch (err) {
+          reject(err)
+        }
+      }
+      img.onerror = reject
+      img.src = url
+    })
+  }
 
   // 设置无限画布事件监听器
   private setupInfiniteCanvasEvents() {
@@ -1051,6 +1129,31 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       }
     })
   }
+  // 统一设置节点锁定/解锁（适用于 Image/Path/Rect/Group 等）
+  private setNodeLocked(node: Konva.Node, locked: boolean) {
+    node.setAttr('locked', locked)
+
+    // 1) 不能拖拽
+    if ((node as any).draggable) (node as any).draggable(!locked)
+
+    // 2) 不参与任何命中（点击/hover/transform 选择）
+    node.listening(!locked)
+
+    // 3) 如果已在 Transformer 里，锁定时把它移除
+    if (locked && this.transformer) {
+      const cur = this.transformer.nodes()
+      const next = cur.filter(n => n !== node)
+      if (next.length !== cur.length) {
+        this.transformer.nodes(next)
+        this.layer?.draw()
+      }
+    }
+
+    // 4) 可选：为性能关闭完美命中（不是必须）
+    // node.perfectDrawEnabled(!locked)
+
+    node.getLayer()?.batchDraw()
+  }
 
   // 将Konva图形同步到全局状态
   private syncKonvaToGlobalState(konvaNode: Konva.Node) {
@@ -1146,44 +1249,86 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       const scaleX = node.scaleX()
       const scaleY = node.scaleY()
 
-      // 检查节点是否为Shape类型（有fill、stroke等属性）
-      const isShape = 'fill' in node && 'stroke' in node && 'strokeWidth' in node
+      // 是否为 shape：Image 没有 fill/stroke，也要被当作普通图层项
+      const className = node.getClassName()
 
-      // 🔥 修复：正确处理Group的子节点
+      // ---- 递归处理 Group 子节点（保持不变）----
       let children: any[] = []
-      if (node.getClassName() === 'Group' && node.children) {
-        // 过滤掉hit-rect和其他系统节点，只保留真实的图形节点
-        const realChildren = node.children.filter(child => {
-          const id = child.id()
+      if (className === 'Group' && node.children) {
+        const realChildren = node.children.filter(c => {
+          const id = c.id()
           return id !== 'hit-rect' && id !== 'selection-rectangle' && id !== 'transformer'
         })
-        // 递归转换子节点
-        children = this.convertKonvaNodesToElementData(realChildren)
+        children = this.convertKonvaNodesToElementData(realChildren as unknown as Konva.Node[])
       }
 
+      // ---- 针对不同类型读取几何 ----
+      let width = 60 * Math.abs(scaleX)
+      let height = 52 * Math.abs(scaleY)
+      if ((node as any).width && (node as any).height) {
+        // Rect/Text/Image... 都有 width/height 接口
+        width = (node as any).width() * Math.abs(scaleX)
+        height = (node as any).height() * Math.abs(scaleY)
+      }
+      if (className === 'Image') {
+        // Image 通常 width/height 是“当前像素尺寸”，scale 已经体现在上面乘法里
+        // 这里也可以把原始 src 带回 attrs 里，便于面板展示
+        const src = node.getAttr('src') || ''
+        return {
+          id: node.id(),
+          type: 'image',
+          name: node.id(),
+          attrs: {
+            id: node.id(),
+            name: node.id(),
+            x: node.x(),
+            y: node.y(),
+            width,
+            height,
+            src,
+            locked: node.getAttr('locked') || false,
+            visible: node.visible() !== false,
+            opacity: node.opacity() || 1,
+          },
+          className: 'image',
+          style: { opacity: node.opacity() || 1 },
+          transform: {
+            x: node.x(),
+            y: node.y(),
+            rotation: node.rotation(),
+            scaleX,
+            scaleY,
+          },
+          layerId: 'default-layer',
+          locked: node.getAttr('locked') || false,
+          visible: node.visible() !== false,
+          children,
+        }
+      }
+
+      // ---- 默认分支（保持之前的行为）----
+      const isShape = 'fill' in node && 'stroke' in node && 'strokeWidth' in node
       return {
         id: node.id(),
-        type: node.getClassName().toLowerCase(),
+        type: className.toLowerCase(),
         name: node.id(),
         attrs: {
-          id: node.id(), // 🔥 添加id到attrs中，供LayerPanel使用
+          id: node.id(),
           name: node.id(),
           x: node.x(),
           y: node.y(),
-          width: 60 * Math.abs(scaleX),
-          height: 52 * Math.abs(scaleY),
+          width,
+          height,
           fill: isShape ? (node as any).fill() || '#000000' : '#000000',
           stroke: isShape ? (node as any).stroke() || 'transparent' : 'transparent',
           strokeWidth: isShape ? (node as any).strokeWidth() || 0 : 0,
           locked: node.getAttr('locked') || false,
           visible: node.visible() !== false,
           opacity: node.opacity() || 1,
-          ...(node.getClassName() === 'Path' ? { d: (node as Konva.Path).data() } : {}),
+          ...(className === 'Path' ? { d: (node as Konva.Path).data() } : {}),
         },
-        className: node.getClassName().toLowerCase(), // 🔥 添加className供LayerPanel使用
-        style: {
-          opacity: node.opacity() || 1,
-        },
+        className: className.toLowerCase(),
+        style: { opacity: node.opacity() || 1 },
         transform: {
           x: node.x(),
           y: node.y(),
@@ -1194,9 +1339,67 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         layerId: 'default-layer',
         locked: node.getAttr('locked') || false,
         visible: node.visible() !== false,
-        children: children, // 🔥 使用转换后的子节点数组
+        children,
       }
     })
+  }
+
+  undateLayer() {
+    // 保护：必须有 stage 和主绘制层
+    if (!this.stage) return
+
+    // 你项目里主绘制层通常是 this.stage.children[1]，若不存在则退回 this.layer
+    const mainLayer =
+      this.stage.children && this.stage.children[1] ? this.stage.children[1] : this.layer
+    if (!mainLayer) return
+
+    // 背景分组：永远压到底部，并保持可见（防止被误隐藏）
+    this.backgroundImagesGroup?.moveToBottom()
+    if (this.backgroundImagesGroup && !this.backgroundImagesGroup.visible()) {
+      this.backgroundImagesGroup.visible(true)
+    }
+
+    // 过滤系统节点 & 钢笔覆盖层（不要用索引截断）
+    const konvaNodes = (mainLayer.children || []).filter((child: Konva.Node) => {
+      const id = child.id()
+      // 系统/内部节点
+      if (id === 'selection-rectangle' || id === 'hit-rect' || id === 'transformer') return false
+      // 钢笔编辑覆盖物
+      if (child.getAttr && child.getAttr('penOverlay') === true) return false
+      if (child.getAttr && child.getAttr('penEditingHidden') === true) return false
+      // 其它节点都要（包括 background-images-group 及其子节点；递归在 convert 函数里完成）
+      return true
+    })
+
+    //  关键：如果这一帧还没拿到可用节点，别清空面板；下一帧再试一次，避免空快照把列表清空
+    if (konvaNodes.length === 0) {
+      requestAnimationFrame(() => this.undateLayer())
+      return
+    }
+
+    // 转换为面板可读结构（convertKonvaNodesToElementData 会递归 Group，包括背景分组的子图片）
+    const convertedElements = this.convertKonvaNodesToElementData(konvaNodes as any)
+
+    // --- 智能去重逻辑（保持你原来的行为）---
+    const uniqueElementsMap = new Map<string, any>()
+    for (const element of convertedElements) {
+      if (!element?.id) continue // 忽略没有有效ID的元素
+      const existing = uniqueElementsMap.get(element.id)
+      // Map中尚无此ID，或新元素的 name 更完整，则更新
+      if (!existing || (element.name && !existing.name)) {
+        uniqueElementsMap.set(element.id, element)
+      }
+    }
+    const uniqueElements = Array.from(uniqueElementsMap.values())
+    // --- 去重结束 ---
+
+    // 同步到全局 & 通知图层面板
+    allElements.value = uniqueElements
+    const layerPanelUpdateEvent = new CustomEvent('layer-panel-update', {
+      detail: { elements: uniqueElements },
+    })
+    document.dispatchEvent(layerPanelUpdateEvent)
+    this.ensureBackgroundImagesVisible()
   }
 
   groupSelected() {
@@ -1209,7 +1412,14 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     this.undateLayer()
 
     if (this.stage && this.stage.children[1]) {
-      const konvaNodes = this.stage.children[1].children.filter((child, index) => index >= 9)
+      const konvaNodes = this.stage.children[1].children.filter(child => {
+        const id = child.id()
+        // 过滤系统节点 & 钢笔 overlay
+        if (id === 'selection-rectangle' || id === 'hit-rect' || id === 'transformer') return false
+        if (child.getAttr('penOverlay') === true) return false
+        // 其它节点都要（包括 background-images-group 及其子节点）
+        return true
+      })
       // 只有当有节点时才更新allElements，避免覆盖钢笔工具的更新
       if (konvaNodes.length > 0) {
         allElements.value = this.convertKonvaNodesToElementData(konvaNodes)
@@ -1245,38 +1455,73 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     this.undateLayer()
   }
   undateLayer() {
-    if (this.stage && this.stage.children[1]) {
-      const konvaNodes = this.stage.children[1].children.filter((child, index) => index >= 9)
+    // 保护：必须有 stage 和主绘制层
+    if (!this.stage) return
 
-      if (konvaNodes.length > 0) {
-        const convertedElements = this.convertKonvaNodesToElementData(konvaNodes)
+    // 项目里主绘制层通常是 this.stage.children[1]，若不存在则退回 this.layer
+    const mainLayer =
+      this.stage.children && this.stage.children[1] ? this.stage.children[1] : this.layer
+    if (!mainLayer) return
 
-        // --- 智能去重逻辑 ---
-        const uniqueElementsMap = new Map<string, any>()
-        for (const element of convertedElements) {
-          // 忽略没有有效ID的元素
-          if (!element.id) continue
+    // 背景分组：永远压到底部，并保持可见（防止被误隐藏）
+    this.backgroundImagesGroup?.moveToBottom()
+    if (this.backgroundImagesGroup && !this.backgroundImagesGroup.visible()) {
+      this.backgroundImagesGroup.visible(true)
+    }
 
-          const existingElement = uniqueElementsMap.get(element.id)
-          // 如果Map中尚无此ID的元素，或者新元素的name属性比已有的更完整，则更新Map
-          if (!existingElement || (element.name && !existingElement.name)) {
-            uniqueElementsMap.set(element.id, element)
-          }
-        }
-        const uniqueElements = Array.from(uniqueElementsMap.values())
-        // --- 去重结束 ---
+    // 过滤系统节点 & 钢笔覆盖层（不要用索引截断）
+    const konvaNodes = (mainLayer.children || []).filter((child: Konva.Node) => {
+      const id = child.id()
+      // 系统/内部节点
+      if (id === 'selection-rectangle' || id === 'hit-rect' || id === 'transformer') return false
+      // 钢笔编辑覆盖物
+      if (child.getAttr && child.getAttr('penOverlay') === true) return false
+      if (child.getAttr && child.getAttr('penEditingHidden') === true) return false
+      // 其它节点都要（包括 background-images-group 及其子节点；递归在 convert 函数里完成）
+      return true
+    })
 
-        allElements.value = uniqueElements
+    // ⚠️ 关键：如果这一帧还没拿到可用节点，别清空面板；下一帧再试一次，避免空快照把列表清空
+    if (konvaNodes.length === 0) {
+      requestAnimationFrame(() => this.undateLayer())
+      return
+    }
 
-        // 触发图层面板更新
-        const layerPanelUpdateEvent = new CustomEvent('layer-panel-update', {
-          detail: { elements: uniqueElements },
-        })
-        document.dispatchEvent(layerPanelUpdateEvent)
-      } else {
-        allElements.value = []
+    // 转换为面板可读结构（convertKonvaNodesToElementData 会递归 Group，包括背景分组的子图片）
+    const convertedElements = this.convertKonvaNodesToElementData(konvaNodes as any)
+
+    // --- 智能去重逻辑---
+    const uniqueElementsMap = new Map<string, any>()
+    for (const element of convertedElements) {
+      if (!element?.id) continue // 忽略没有有效ID的元素
+      const existing = uniqueElementsMap.get(element.id)
+      // Map中尚无此ID，或新元素的 name 更完整，则更新
+      if (!existing || (element.name && !existing.name)) {
+        uniqueElementsMap.set(element.id, element)
       }
     }
+    const uniqueElements = Array.from(uniqueElementsMap.values())
+    // --- 去重结束 ---
+
+    // 同步到全局 & 通知图层面板
+    allElements.value = uniqueElements
+    const layerPanelUpdateEvent = new CustomEvent('layer-panel-update', {
+      detail: { elements: uniqueElements },
+    })
+    document.dispatchEvent(layerPanelUpdateEvent)
+  }
+  // 背景分组“保显”兜底
+  private ensureBackgroundImagesVisible = () => {
+    if (!this.backgroundImagesGroup) return
+    // 分组本身显
+    if (!this.backgroundImagesGroup.visible()) {
+      this.backgroundImagesGroup.visible(true)
+    }
+    // 子图片全显
+    this.backgroundImagesGroup.getChildren().forEach(n => {
+      if (!n.visible()) n.visible(true)
+    })
+    this.backgroundImagesGroup.getLayer()?.batchDraw()
   }
   makeComponent() {
     this.group.makeComponent()
@@ -2780,26 +3025,26 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     )
   }
 
-  // 虚拟化渲染：更新可见性
+  // 虚拟化不要隐藏整个背景分组
   private updateNodeVisibility() {
     if (!this.layer) return
 
     const children = this.layer.getChildren()
     children.forEach(child => {
-      if (child === this.transformer) return // 跳过transformer
+      if (child === this.transformer) return
+      if (child.getAttr('penEditingHidden') === true) return
+      if (child.getAttr('penOverlay') === true) return
 
-      // 若节点被钢笔编辑流程显式隐藏，不参与虚拟化切换
-      const penEditingHidden = child.getAttr('penEditingHidden')
-      if (penEditingHidden === true) {
+      // ✅ 背景分组：分组与子图片都“不参与虚拟化隐藏”
+      if (child === this.backgroundImagesGroup || child.hasName('background-group')) {
+        if (!child.visible()) child.visible(true)
+        ;(child as Konva.Group).getChildren().forEach(imgNode => {
+          if (!imgNode.visible()) imgNode.visible(true)
+        })
         return
       }
 
-      // 钢笔工具覆盖图形（预览线/点/高亮/控制柄等）不参与虚拟化切换
-      const isPenOverlay = child.getAttr('penOverlay')
-      if (isPenOverlay === true) {
-        return
-      }
-
+      // 其它节点正常虚拟化
       const shouldBeVisible = this.isNodeInViewport(child)
       if (child.visible() !== shouldBeVisible) {
         child.visible(shouldBeVisible)
@@ -3787,6 +4032,20 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       }, 100)
     }
     window.addEventListener('resize', this.resizeHandler)
+
+    this.importBgHandler = (e: CustomEvent) => {
+      const files: FileList | File[] = e.detail?.files
+      if (!files || (files as any).length === 0) return
+      const arr = Array.from(files as any as File[])
+      // 串行或并行都可。这里并行。
+      Promise.all(arr.map(f => this.importBackgroundImageFromFile(f, 'contain'))).catch(err =>
+        console.error('导入背景图失败：', err)
+      )
+    }
+    document.addEventListener(
+      'import-background-image-files',
+      this.importBgHandler as EventListener
+    )
 
     // 标记事件监听器已设置
     this.eventListenersSetup = true
