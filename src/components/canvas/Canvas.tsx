@@ -1400,28 +1400,28 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     const n = this.getSelectedNode()
     if (!n) return
     n.moveUp()
-    n.getLayer()?.batchDraw()
+
     this.updateLayer()
   }
   moveDown() {
     const n = this.getSelectedNode()
     if (!n) return
     n.moveDown()
-    n.getLayer()?.batchDraw()
+
     this.updateLayer()
   }
   moveToTop() {
     const n = this.getSelectedNode()
     if (!n) return
     n.moveToTop()
-    n.getLayer()?.batchDraw()
+
     this.updateLayer()
   }
   moveToBottom() {
     const n = this.getSelectedNode()
     if (!n) return
     n.moveToBottom()
-    n.getLayer()?.batchDraw()
+
     this.updateLayer()
   }
 
@@ -1438,7 +1438,6 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
     // 背景分组：永远压到底部，并强制可见
     this.backgroundImagesGroup?.moveToBottom()
-    this.ensureBackgroundImagesVisible()
 
     // 过滤系统节点 & 钢笔覆盖层（不要用索引截断）
     const konvaNodes = (mainLayer.children || []).filter((child: Konva.Node) => {
@@ -1477,19 +1476,6 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     )
   }
 
-  // 背景分组“保显”兜底
-  private ensureBackgroundImagesVisible = () => {
-    if (!this.backgroundImagesGroup) return
-    // 分组本身显
-    if (!this.backgroundImagesGroup.visible()) {
-      this.backgroundImagesGroup.visible(true)
-    }
-    // 子图片全显
-    this.backgroundImagesGroup.getChildren().forEach(n => {
-      if (!n.visible()) n.visible(true)
-    })
-    this.backgroundImagesGroup.getLayer()?.batchDraw()
-  }
   makeComponent() {
     this.group.makeComponent()
   }
