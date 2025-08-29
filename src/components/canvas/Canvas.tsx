@@ -3727,6 +3727,11 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     }
     document.addEventListener('boolean-group-result-hide', this.booleanGroupResultHideHandler)
 
+    // 监听新组件实例创建事件，并触发图层更新
+    document.addEventListener('undatelayer', () => {
+      this.undateLayer()
+    })
+
     // 🔥 添加Shape Builder悬停探测事件监听器
     document.addEventListener('enable-shape-builder-hover', this.enableShapeBuilderHoverHandler)
     document.addEventListener('disable-shape-builder-hover', this.disableShapeBuilderHoverHandler)

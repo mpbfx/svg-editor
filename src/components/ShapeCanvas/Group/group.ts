@@ -132,6 +132,8 @@ export default class Group {
             const realInstance = componentManager.createInstance(componentId, pos.x, pos.y)
             if (realInstance) {
               this.layer.add(realInstance)
+              // 派发事件通知 Canvas 更新图层
+              document.dispatchEvent(new CustomEvent('undatelayer'))
             }
           }
         }
