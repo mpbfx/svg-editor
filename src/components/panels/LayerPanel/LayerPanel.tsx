@@ -317,6 +317,44 @@ export default class TreeLayers extends Component<TreeLayersProps> {
           <button onClick={() => this.fire('moveToTop')}>移动到最前</button>
           <button onClick={() => this.fire('moveToBottom')}>移动到最后</button>
           <button onClick={() => this.fire('makeComponent')}>变为组件</button>
+          <select class="blend-mode-select">
+            <option value="multiply">正片叠底 (multiply)</option>
+            <option value="screen">滤色 (screen)</option>
+            <option value="overlay">叠加 (overlay)</option>
+            <option value="lighten">变亮 (lighten)</option>
+            <option value="darken">变暗 (darken)</option>
+            <option value="color-dodge">颜色减淡</option>
+            <option value="color-burn">颜色加深</option>
+            <option value="hard-light">强光</option>
+            <option value="soft-light">柔光</option>
+            <option value="difference">差值</option>
+            <option value="exclusion">排除</option>
+            <option value="source-over">正常 (normal)</option>
+          </select>
+          <button
+            onClick={e => {
+              // 接收 event 参数
+              // 1. 找到当前按钮的父容器（div.layers-search）
+              const parentContainer = e.target.closest('.layers-search')
+              if (!parentContainer) return // 防止容器不存在
+
+              // 2. 在父容器中查询 select（类名匹配）
+              const blendModeSelect = parentContainer.querySelector('.blend-mode-select')
+              if (!blendModeSelect) {
+                console.error('未找到混合模式选择框')
+                return
+              }
+
+              // 3. 获取选中的 value（不是获取整个元素！）
+              const blendModeValue = blendModeSelect.value
+              console.log('选中的混合模式：', blendModeValue)
+
+              // 4. 传递 value 给事件
+              this.fire('combineLayer', { blendMode: blendModeValue })
+            }}
+          >
+            🔄 按位置合成
+          </button>
         </div>
       </div>
     )

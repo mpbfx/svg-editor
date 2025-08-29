@@ -113,6 +113,9 @@ export default class Layout extends (Component as any) {
                   onMoveToTop={layer => this.canvasRef.current?.moveToTop(layer)}
                   onUpdateLayer={() => this.canvasRef.current?.undateLayer()}
                   onMakeComponent={() => this.canvasRef.current?.makeComponent()}
+                  onCombineLayer={(blendMode: any) =>
+                    this.canvasRef.current?.combineLayer(blendMode.detail.blendMode)
+                  }
                 />
               )}
             </div>
