@@ -608,7 +608,6 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
     // 根据ID和className推断实际的图形类型
     let shapeType = className.toLowerCase()
-
     // 获取路径数据
     let pathData = (node as KonvaNodeWithProps).data ? (node as KonvaNodeWithProps).data() : ''
 
@@ -619,7 +618,9 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         shapeType = 'diamond'
       } else if (id.includes('heart')) {
         shapeType = 'heart'
-      } else if (id.includes('rect')) {
+      } else if (id.includes('arrow')) {
+        shapeType = 'arrow'
+      } else if (id.includes('rect') && !id.includes('test')) {
         const width = 60 * Math.abs(node.scaleX())
         const height = 52 * Math.abs(node.scaleY())
         baseInfo.width = width
@@ -628,7 +629,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         pathData = `M0 0 H${width} V${height} H0 Z`
         baseInfo.scaleX = 1
         baseInfo.scaleY = 1
-      } else if (id.includes('circle')) {
+      } else if (id.includes('circle') && !id.includes('test')) {
         const rx = 30 * Math.abs(node.scaleX())
         const ry = 26 * Math.abs(node.scaleY())
         pathData = `M${rx} 0 A${rx} ${ry} 0 1 0 ${rx - 0.01} 0 Z`
@@ -643,12 +644,12 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         baseInfo.y = node.y() + ry
         baseInfo.scaleX = 1
         baseInfo.scaleY = 1
-      } else if (id.includes('triangle')) {
+      } else if (id.includes('triangle') && !id.includes('test')) {
         shapeType = 'triangle'
         const width = 60 * Math.abs(node.scaleX())
         const height = 52 * Math.abs(node.scaleY())
-        baseInfo.width = width
-        baseInfo.height = height
+        baseInfo.width = width + 90
+        baseInfo.height = height + 78
         pathData = `M${width / 2} 0 L${width} ${height} L0 ${height} Z`
         baseInfo.x = node.x() + width / 2
         baseInfo.y = node.y() + (height * 2) / 3
@@ -683,8 +684,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         return { ...originalInfo, type: shapeType, pathData }
       } else {
         // 其他Path类型
-
-        return { ...baseInfo, type: 'path', pathData }
+        return { ...baseInfo, type: shapeType, pathData }
       }
     }
 
@@ -852,8 +852,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       }
 
       // 如果点击的是图形，处理选择
-
-      if (e.target.hasName('shape')) {
+      if (e.target.className === 'Path' || e.target.hasName('shape')) {
         const currentNodes = this.transformer!.nodes()
         const clickedNode = e.target
 
