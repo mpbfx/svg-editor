@@ -1050,15 +1050,6 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
                 onInput={this.handleNumberInput('strokeWidth')}
               />
             </div>
-            <div class="property-item">
-              <label class="property-label">边框内宽细</label>
-              <input
-                type="number"
-                class="property-input"
-                min="0"
-                value={String(Math.max(0, Math.round((data as any).innerStrokeWidth ?? 0)))}
-              />
-            </div>
           </div>
         </div>
 
