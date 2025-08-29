@@ -103,24 +103,33 @@ export class Path {
   private static isShiftPressed: boolean = false
   private static shiftKeyBound = false
 
-  // ✅ 新增：生成正图形的方法
+  // ✅ 优化：生成精确正图形的方法
   private static generateRegularShape(shapeType: string, size: number): string {
     switch (shapeType) {
       case 'rectangle':
-        // 生成正方形
+        // 生成精确正方形
         return `M0 0 H${size} V${size} H0 Z`
       case 'circle':
-        // 生成正圆（使用圆形路径）
+        // 生成精确正圆（使用4段贝塞尔曲线近似，更平滑）
         const radius = size / 2
-        return `M${radius},${radius} m-${radius},0 a${radius},${radius} 0 1,0 ${size},0 a${radius},${radius} 0 1,0 -${size},0`
+        const kappa = 0.5522847498 // 贝塞尔曲线控制点系数
+        const offset = radius * kappa
+
+        return [
+          `M${radius},0`,
+          `C${radius + offset},0 ${size},${radius - offset} ${size},${radius}`,
+          `C${size},${radius + offset} ${radius + offset},${size} ${radius},${size}`,
+          `C${radius - offset},${size} 0,${radius + offset} 0,${radius}`,
+          `C0,${radius - offset} ${radius - offset},0 ${radius},0 Z`,
+        ].join(' ')
       case 'line':
         // 生成45度对角线
         return `M0 0 L${size} ${size}`
       case 'triangle':
-        // 生成正三角形（等边三角形）
+        // 生成精确正三角形（等边三角形）
         const height = (size * Math.sqrt(3)) / 2
         const halfWidth = size / 2
-        return `M${halfWidth} 0 L${size} ${height} L0 ${height} Z`
+        return `M${halfWidth},0 L${size},${height} L0,${height} Z`
       default:
         return ''
     }
@@ -159,9 +168,11 @@ export class Path {
         })(),
       // ✨ 新增：阴影方向控制参数的读取
       shadowAngle: (shape.getAttr('shadowAngle') as number) ?? 315, // 默认315度（右下角）
-      shadowOffsetX: (shape.getAttr('shadowOffsetX') as number) ??
+      shadowOffsetX:
+        (shape.getAttr('shadowOffsetX') as number) ??
         (typeof shape.shadowOffsetX === 'function' ? shape.shadowOffsetX() : 0),
-      shadowOffsetY: (shape.getAttr('shadowOffsetY') as number) ??
+      shadowOffsetY:
+        (shape.getAttr('shadowOffsetY') as number) ??
         (typeof shape.shadowOffsetY === 'function' ? shape.shadowOffsetY() : 0),
       borderRadius: (shape.getAttr('borderRadius') as number | undefined) ?? undefined,
       borderStyle: (shape.getAttr('borderStyle') as any) ?? undefined,
@@ -584,8 +595,8 @@ export class Path {
         name: shape.name || 'custom-path',
       })
 
-        // 设置pathOffset初始值
-        ; (previewPath as any).pathOffset = 0
+      // 设置pathOffset初始值
+      ;(previewPath as any).pathOffset = 0
 
       // 保存原始路径数据
       const pathId = shape.id || previewPath._id.toString()
@@ -599,91 +610,115 @@ export class Path {
         const dx = currentPos.x - startX
         const dy = currentPos.y - startY
 
-        let scaleX = Math.abs(dx) < 1 ? 0.1 : dx / 60
-        let scaleY = Math.abs(dy) < 1 ? 0.1 : dy / 52
+        const scaleX = Math.abs(dx) < 1 ? 0.1 : dx / 60
+        const scaleY = Math.abs(dy) < 1 ? 0.1 : dy / 52
 
-        // ✅ 新增：Shift键约束逻辑
+        // ✅ 重新设计：Shift键绘制真正的正图形，尺寸与实际拖拽匹配
         if (this.isShiftPressed) {
           const shapeName = shape.name || shape.id
+          const size = Math.max(Math.abs(dx), Math.abs(dy))
+
+          // 计算实际尺寸，不使用固定比例
+          const actualWidth = Math.abs(dx)
+          const actualHeight = Math.abs(dy)
+          const actualSize = Math.max(actualWidth, actualHeight)
+
+          // 根据拖拽方向确定起始点
+          const startPosX = dx < 0 ? startX - actualSize : startX
+          const startPosY = dy < 0 ? startY - actualSize : startY
 
           if (shapeName.includes('rectangle')) {
-            // 矩形：按住Shift绘制正方形，保持宽高比为1
-            const maxScale = Math.max(Math.abs(scaleX), Math.abs(scaleY))
-            scaleX = scaleX >= 0 ? maxScale : -maxScale
-            scaleY = scaleY >= 0 ? maxScale : -maxScale
-
-            // 生成正方形路径数据
-            const size = Math.max(Math.abs(dx), Math.abs(dy))
-            const squarePath = this.generateRegularShape('rectangle', size)
+            // 矩形：生成真正的正方形，尺寸=实际拖拽距离
+            const squarePath = this.generateRegularShape('rectangle', actualSize)
             previewPath.data(squarePath)
+            previewPath.x(startPosX)
+            previewPath.y(startPosY)
+            previewPath.scaleX(1)
+            previewPath.scaleY(1)
           } else if (shapeName.includes('circle')) {
-            // 椭圆：按住Shift绘制正圆，保持长轴和短轴相等
-            const maxScale = Math.max(Math.abs(scaleX), Math.abs(scaleY))
-            scaleX = scaleX >= 0 ? maxScale : -maxScale
-            scaleY = scaleY >= 0 ? maxScale : -maxScale
-
-            // 生成正圆路径数据
-            const size = Math.max(Math.abs(dx), Math.abs(dy))
-            const circlePath = this.generateRegularShape('circle', size)
+            // 椭圆：生成真正的正圆，直径=实际拖拽距离
+            const circlePath = this.generateRegularShape('circle', actualSize)
             previewPath.data(circlePath)
+            previewPath.x(startPosX)
+            previewPath.y(startPosY)
+            previewPath.scaleX(1)
+            previewPath.scaleY(1)
           } else if (shapeName.includes('line')) {
-            // 横线：按住Shift自动调整为45度角
-            const maxScale = Math.max(Math.abs(scaleX), Math.abs(scaleY))
-            scaleX = scaleX >= 0 ? maxScale : -maxScale
-            scaleY = scaleY >= 0 ? maxScale : -maxScale
-
-            // 生成45度对角线路径数据
-            const size = Math.max(Math.abs(dx), Math.abs(dy))
-            const linePath = this.generateRegularShape('line', size)
+            // 线条：生成45度线，长度=实际拖拽距离
+            const linePath = this.generateRegularShape('line', actualSize)
             previewPath.data(linePath)
+            previewPath.x(startPosX)
+            previewPath.y(startPosY)
+            previewPath.scaleX(1)
+            previewPath.scaleY(1)
           } else if (shapeName.includes('triangle')) {
-            // 三角形：按住Shift绘制正三角形，保持三边相等
-            const maxScale = Math.max(Math.abs(scaleX), Math.abs(scaleY))
-            scaleX = scaleX >= 0 ? maxScale : -maxScale
-            scaleY = scaleY >= 0 ? maxScale : -maxScale
-
-            // 生成正三角形路径数据
-            const size = Math.max(Math.abs(dx), Math.abs(dy))
-            const trianglePath = this.generateRegularShape('triangle', size)
+            // 三角形：生成真正的正三角形，边长=实际拖拽距离
+            const trianglePath = this.generateRegularShape('triangle', actualSize)
             previewPath.data(trianglePath)
+            previewPath.x(startPosX)
+            previewPath.y(startPosY)
+            previewPath.scaleX(1)
+            previewPath.scaleY(1)
           }
+
+          // 不再使用缩放，直接使用实际尺寸
+          return
         }
 
-        previewPath.scaleX(scaleX)
-        previewPath.scaleY(scaleY)
-        this.layer!.draw()
+        // 非Shift模式：保持原有缩放逻辑
+        previewPath.to({
+          scaleX: scaleX,
+          scaleY: scaleY,
+          duration: 0.05,
+          easing: Konva.Easings.EaseOut,
+        })
+
+        this.layer!.batchDraw()
       }
 
       const handleMouseUp = () => {
-        // ✅ 新增：处理Shift键绘制的正图形
+        // ✅ 重新设计：处理Shift键绘制真正的正图形，尺寸与实际拖拽匹配
         if (this.isShiftPressed) {
           const shapeName = shape.name || shape.id
           const currentPos = this.stage!.getPointerPosition()!
           const dx = currentPos.x - startX
           const dy = currentPos.y - startY
-          const size = Math.max(Math.abs(dx), Math.abs(dy))
 
-          // 根据形状类型生成正确的路径数据
+          // 计算实际尺寸，不使用固定比例
+          const actualWidth = Math.abs(dx)
+          const actualHeight = Math.abs(dy)
+          const actualSize = Math.max(actualWidth, actualHeight)
+
+          // 根据拖拽方向确定起始点
+          const finalX = dx < 0 ? startX - actualSize : startX
+          const finalY = dy < 0 ? startY - actualSize : startY
+
+          // 根据形状类型生成精确的路径数据
           let finalPath = ''
           if (shapeName.includes('rectangle')) {
-            finalPath = this.generateRegularShape('rectangle', size)
+            // 矩形：生成真正的正方形，边长=实际拖拽距离
+            finalPath = this.generateRegularShape('rectangle', actualSize)
           } else if (shapeName.includes('circle')) {
-            finalPath = this.generateRegularShape('circle', size)
+            // 椭圆：生成真正的正圆，直径=实际拖拽距离
+            finalPath = this.generateRegularShape('circle', actualSize)
           } else if (shapeName.includes('line')) {
-            finalPath = this.generateRegularShape('line', size)
+            // 线条：生成45度线，长度=实际拖拽距离
+            finalPath = this.generateRegularShape('line', actualSize)
           } else if (shapeName.includes('triangle')) {
-            finalPath = this.generateRegularShape('triangle', size)
+            // 三角形：生成真正的正三角形，边长=实际拖拽距离
+            finalPath = this.generateRegularShape('triangle', actualSize)
           }
 
           if (finalPath) {
-            // 设置正确的路径数据
+            // 设置精确的路径数据
             previewPath.data(finalPath)
-            // 重置缩放为1，因为路径数据已经包含了正确的尺寸
+            // 重置缩放为1，因为路径数据已经包含了精确的尺寸
             previewPath.scaleX(1)
             previewPath.scaleY(1)
-            // 调整位置，确保图形从起始点开始
-            if (dx < 0) previewPath.x(startX - size)
-            if (dy < 0) previewPath.y(startY - size)
+
+            // 精确定位，确保图形从起始点开始
+            previewPath.x(finalX)
+            previewPath.y(finalY)
           }
         }
         if (this.currentTool !== 'draw') return
@@ -729,7 +764,7 @@ export class Path {
         try {
           const layer = this.stage?.children?.[1] as any
           const kids = (layer?.children || []).filter((_: any, index: number) => index >= 9)
-            ; (allElements as any).value = kids as any
+          ;(allElements as any).value = kids as any
         } catch (error) {
           void error
         }
@@ -743,13 +778,30 @@ export class Path {
 
             // 检查节点是否为Shape类型（有fill、stroke等属性）
             const isShape = 'fill' in node && 'stroke' in node && 'strokeWidth' in node
+
+            // ✅ 重新设计：计算实际尺寸，考虑Shift键绘制的正图形
+            let actualWidth = 60 * Math.abs(scaleX)
+            let actualHeight = 52 * Math.abs(scaleY)
+
+            // 对于Path类型，从路径数据中提取实际尺寸
+            if (node.getClassName() === 'Path' && node.scaleX() === 1 && node.scaleY() === 1) {
+              // 当scale为1时，可能是Shift键绘制的正图形，使用实际路径尺寸
+              const pathData = (node as Konva.Path).data()
+              if (pathData) {
+                // 从路径数据中提取边界框尺寸
+                const bounds = this.calculatePathBounds(pathData)
+                actualWidth = bounds.width
+                actualHeight = bounds.height
+              }
+            }
+
             return {
               id: node.id(),
               type: node.getClassName().toLowerCase() as ElementType,
               name: node.id(),
               attrs: {
-                width: 60 * Math.abs(scaleX),
-                height: 52 * Math.abs(scaleY),
+                width: actualWidth,
+                height: actualHeight,
                 fill: isShape ? (node as any).fill() || '#000000' : '#000000',
                 stroke: isShape ? (node as any).stroke() || 'transparent' : 'transparent',
                 strokeWidth: isShape ? (node as any).strokeWidth() || 0 : 0,
@@ -824,7 +876,7 @@ export class Path {
 
     // 拖拽更新历史：start 记录 before，end 记录 after
     path.on('dragstart', () => {
-      ; (path as any)._historyBefore = this.snapshot(path)
+      ;(path as any)._historyBefore = this.snapshot(path)
     })
     path.on('dragmove', () => {
       this.emitDataChange()
@@ -841,7 +893,7 @@ export class Path {
 
     // 变换（缩放/旋转）
     path.on('transformstart', () => {
-      ; (path as any)._historyBefore = this.snapshot(path)
+      ;(path as any)._historyBefore = this.snapshot(path)
     })
     path.on('transform', () => {
       path.getLayer()?.batchDraw()
@@ -882,6 +934,37 @@ export class Path {
     // 这里仅设置状态，确保不干扰其他事件
   }
 
+  // ✅ 新增：计算SVG路径的边界框
+  private static calculatePathBounds(pathData: string): { width: number; height: number } {
+    if (!pathData) return { width: 60, height: 52 }
+
+    // 简单的SVG路径解析，提取坐标值
+    const numbers = pathData.match(/[-+]?\d*\.?\d+/g)
+    if (!numbers || numbers.length === 0) return { width: 60, height: 52 }
+
+    const coords = numbers.map(Number)
+    const xs = []
+    const ys = []
+
+    // 提取x和y坐标
+    for (let i = 0; i < coords.length; i += 2) {
+      if (i < coords.length) xs.push(coords[i])
+      if (i + 1 < coords.length) ys.push(coords[i + 1])
+    }
+
+    if (xs.length === 0 || ys.length === 0) return { width: 60, height: 52 }
+
+    const minX = Math.min(...xs)
+    const maxX = Math.max(...xs)
+    const minY = Math.min(...ys)
+    const maxY = Math.max(...ys)
+
+    return {
+      width: Math.max(maxX - minX, 1), // 确保最小宽度为1
+      height: Math.max(maxY - minY, 1), // 确保最小高度为1
+    }
+  }
+
   // ✅ 新增：对外暴露当前选中图形的数据
   static getSelectedData(): PathData | null {
     if (!this.selectedShape) return null
@@ -890,13 +973,26 @@ export class Path {
     const scaleX = shape.scaleX()
     const scaleY = shape.scaleY()
 
-    // 根据原始 path 尺寸（宽60，高52）计算实际宽高
+    // ✅ 重新设计：计算实际尺寸，考虑Shift键绘制的正图形
+    let actualWidth = 60 * Math.abs(scaleX)
+    let actualHeight = 52 * Math.abs(scaleY)
+
+    // 对于Path类型且scale为1的情况，使用实际路径尺寸
+    if (shape.getClassName() === 'Path' && scaleX === 1 && scaleY === 1) {
+      const pathData = (shape as Konva.Path).data()
+      if (pathData) {
+        const bounds = this.calculatePathBounds(pathData)
+        actualWidth = bounds.width
+        actualHeight = bounds.height
+      }
+    }
+
     return {
       id: shape.id() || shape._id.toString(), // 防止无id
       x: shape.x(),
       y: shape.y(),
-      width: 60 * Math.abs(scaleX),
-      height: 52 * Math.abs(scaleY),
+      width: actualWidth,
+      height: actualHeight,
       rotation: shape.rotation(),
       scaleX: scaleX,
       scaleY: scaleY,
@@ -933,9 +1029,11 @@ export class Path {
         })(),
       // ✨ 新增：阴影方向控制参数的读取
       shadowAngle: (shape.getAttr('shadowAngle') as number) ?? 315, // 默认315度（右下角）
-      shadowOffsetX: (shape.getAttr('shadowOffsetX') as number) ??
+      shadowOffsetX:
+        (shape.getAttr('shadowOffsetX') as number) ??
         (typeof shape.shadowOffsetX === 'function' ? shape.shadowOffsetX() : 0),
-      shadowOffsetY: (shape.getAttr('shadowOffsetY') as number) ??
+      shadowOffsetY:
+        (shape.getAttr('shadowOffsetY') as number) ??
         (typeof shape.shadowOffsetY === 'function' ? shape.shadowOffsetY() : 0),
       borderRadius: (shape.getAttr('borderRadius') as number | undefined) ?? undefined,
       borderStyle: (shape.getAttr('borderStyle') as any) ?? undefined,
@@ -977,7 +1075,7 @@ export class Path {
     }
 
     if (updates.data !== undefined && this.isKonvaPath(shape)) {
-      ; (shape as Konva.Path).data(updates.data)
+      ;(shape as Konva.Path).data(updates.data)
     }
     if (updates.locked !== undefined) {
       this.setLocked(updates.locked, shape)
@@ -1010,10 +1108,12 @@ export class Path {
 
     // ✨ 新增：直接的X、Y偏移控制
     if (updates.shadowOffsetX !== undefined || updates.shadowOffsetY !== undefined) {
-      const offsetX = updates.shadowOffsetX ??
+      const offsetX =
+        updates.shadowOffsetX ??
         (shape.getAttr('shadowOffsetX') as number) ??
         (typeof shape.shadowOffsetX === 'function' ? shape.shadowOffsetX() : 0)
-      const offsetY = updates.shadowOffsetY ??
+      const offsetY =
+        updates.shadowOffsetY ??
         (shape.getAttr('shadowOffsetY') as number) ??
         (typeof shape.shadowOffsetY === 'function' ? shape.shadowOffsetY() : 0)
 
@@ -1106,8 +1206,8 @@ export class Path {
       const newPathOffset = updates.pathOffset
       const oldPathOffset = (shape as any).pathOffset || 0
 
-        // 更新pathOffset值
-        ; (shape as any).pathOffset = newPathOffset
+      // 更新pathOffset值
+      ;(shape as any).pathOffset = newPathOffset
 
       // 如果pathOffset发生变化，重新计算路径
       if (newPathOffset !== oldPathOffset) {
@@ -1224,10 +1324,10 @@ export class Path {
     if (updates.strokeWidth !== undefined) shape.strokeWidth(updates.strokeWidth)
     if (updates.opacity !== undefined) shape.opacity(updates.opacity)
     if (updates.text !== undefined && 'text' in shape && typeof shape.text === 'function') {
-      ; (shape as Konva.Text).text(updates.text)
+      ;(shape as Konva.Text).text(updates.text)
     }
     if (updates.fontSize !== undefined && 'fontSize' in shape) {
-      ; (shape as Konva.Text).fontSize(updates.fontSize)
+      ;(shape as Konva.Text).fontSize(updates.fontSize)
     }
     // 其他属性...
     shape.getLayer()?.batchDraw()
@@ -1411,7 +1511,7 @@ export class Path {
         let originalFill = actualOriginalShape.fill()
         if (actualOriginalShape.name() !== 'original-shape') {
           // 保存原始填充色
-          ; (actualOriginalShape as any).originalFill = originalFill
+          ;(actualOriginalShape as any).originalFill = originalFill
 
           // 将原图形设置为不可选择状态
           actualOriginalShape.draggable(false)
@@ -1444,9 +1544,9 @@ export class Path {
           listening: true, // 可响应鼠标事件
         })
 
-          // 设置偏移属性
-          ; (offsetShape as any).pathOffset = offset
-          ; (offsetShape as any).originalShapeId = actualOriginalPathId
+        // 设置偏移属性
+        ;(offsetShape as any).pathOffset = offset
+        ;(offsetShape as any).originalShapeId = actualOriginalPathId
 
         // 为偏移图形绑定事件
         this.bindEvents(offsetShape)
@@ -1499,8 +1599,8 @@ export class Path {
         const newPathId = newShape.id() || newShape._id.toString()
         this.originalPathData.set(newPathId, originalPath)
 
-          // 设置新图形的pathOffset属性
-          ; (newShape as any).pathOffset = offset
+        // 设置新图形的pathOffset属性
+        ;(newShape as any).pathOffset = offset
 
         // 添加到图层
         this.layer!.add(newShape)
@@ -1574,7 +1674,7 @@ export class Path {
 
       // 确保pathOffset属性存在
       if ((this.selectedShape as any).pathOffset === undefined) {
-        ; (this.selectedShape as any).pathOffset = 0
+        ;(this.selectedShape as any).pathOffset = 0
       }
     }
 
@@ -1609,7 +1709,12 @@ export class Path {
   }
 
   // ===== 辅助：应用渐变 =====
-  private static applyGradient(shape: Konva.Path, type: 'linear' | 'radial', colors: string[], data?: Partial<PathData>) {
+  private static applyGradient(
+    shape: Konva.Path,
+    type: 'linear' | 'radial',
+    colors: string[],
+    data?: Partial<PathData>
+  ) {
     const shapeBox = shape.getClientRect()
     const width = shapeBox.width || 60
     const height = shapeBox.height || 52
@@ -1632,8 +1737,12 @@ export class Path {
       // 使用自定义起始和结束点，或根据角度计算
       let startPoint, endPoint
 
-      if (data?.gradientStartX !== undefined || data?.gradientStartY !== undefined ||
-        data?.gradientEndX !== undefined || data?.gradientEndY !== undefined) {
+      if (
+        data?.gradientStartX !== undefined ||
+        data?.gradientStartY !== undefined ||
+        data?.gradientEndX !== undefined ||
+        data?.gradientEndY !== undefined
+      ) {
         // 使用自定义点
         startPoint = { x: startX * width, y: startY * height }
         endPoint = { x: endX * width, y: endY * height }
@@ -1645,11 +1754,11 @@ export class Path {
 
         startPoint = {
           x: centerPointX - Math.cos(radians) * maxDistance,
-          y: centerPointY - Math.sin(radians) * maxDistance
+          y: centerPointY - Math.sin(radians) * maxDistance,
         }
         endPoint = {
           x: centerPointX + Math.cos(radians) * maxDistance,
-          y: centerPointY + Math.sin(radians) * maxDistance
+          y: centerPointY + Math.sin(radians) * maxDistance,
         }
       }
 
@@ -1675,7 +1784,7 @@ export class Path {
       // 径向渐变
       const center = {
         x: centerX * width,
-        y: centerY * height
+        y: centerY * height,
       }
       const gradientRadius = radius * Math.max(width, height)
 
@@ -1755,9 +1864,9 @@ export class Path {
       // 将当前偏移图形转换为新的原图形
       const currentOffsetShape = this.selectedShape
 
-        // 清理偏移相关的属性，使其成为正常的原图形
-        ; (currentOffsetShape as any).originalShapeId = undefined
-        ; (currentOffsetShape as any).pathOffset = 0
+      // 清理偏移相关的属性，使其成为正常的原图形
+      ;(currentOffsetShape as any).originalShapeId = undefined
+      ;(currentOffsetShape as any).pathOffset = 0
 
       // 保存新的原图形的路径数据供未来偏移使用
       const newShapeId = currentOffsetShape.id() || currentOffsetShape._id.toString()
@@ -1806,7 +1915,7 @@ export class Path {
         // 恢复原始填充色
         const originalFill = (originalShape as any).originalFill
         if (originalFill !== undefined) {
-          ; (originalShape as Konva.Shape).fill(originalFill)
+          ;(originalShape as Konva.Shape).fill(originalFill)
         }
 
         // 确保原图形在正确的层级
