@@ -240,14 +240,9 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
   private reconcile(next: ElementData[]) {
     if (!this.layer) return
 
-    console.log('🎨 Canvas reconcile 被调用，元素数量:', next.length)
     if (next.length > 0) {
       console.log('🎨 Canvas reconcile 第一个元素:', next[0])
     }
-
-    // 添加当前nodeMap状态的日志
-    console.log('🎨 Canvas reconcile 当前nodeMap大小:', this.nodeMap.size)
-    console.log('🎨 Canvas reconcile 当前nodeMap中的ID:', Array.from(this.nodeMap.keys()))
 
     const nextIds = new Set(next.map(e => e.id))
 
@@ -313,9 +308,6 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         this.applyElementToNode(node, el) // 属性/样式/变换的更新
       }
     }
-
-    console.log('🎨 Canvas reconcile 完成后nodeMap大小:', this.nodeMap.size)
-    console.log('🎨 Canvas reconcile 完成后nodeMap中的ID:', Array.from(this.nodeMap.keys()))
 
     // 验证实际渲染的节点
     if (this.layer) {
@@ -583,15 +575,12 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       // 更新path节点的样式属性（从attrs中获取）
       if (el.attrs.stroke !== undefined) {
         node.stroke(el.attrs.stroke)
-        console.log('🎨 Canvas applyElementToNode Path stroke更新:', el.attrs.stroke)
       }
       if (el.attrs.fill !== undefined) {
         node.fill(el.attrs.fill)
-        console.log('🎨 Canvas applyElementToNode Path fill更新:', el.attrs.fill)
       }
       if (el.attrs.strokeWidth !== undefined) {
         node.strokeWidth(Number(el.attrs.strokeWidth))
-        console.log('🎨 Canvas applyElementToNode Path strokeWidth更新:', el.attrs.strokeWidth)
       }
 
       // 验证path节点的最终状态
@@ -727,7 +716,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       this.triggerShapeChangeRecalculation(selectedNodes.map(node => this.extractShapeInfo(node)))
     } else {
       // 🔥 当选中图形少于2个时，清除高亮效果
-      console.log('🔄 选中图形少于2个，清除高亮效果')
+
       this.clearShapeBuilderHighlights()
 
       // 清空检测到的区域数据
