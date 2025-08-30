@@ -238,11 +238,21 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
   private reconcile(next: ElementData[]) {
     if (!this.layer) return
 
+    console.log('🎨 Canvas reconcile 被调用，元素数量:', next.length)
+    if (next.length > 0) {
+      console.log('🎨 Canvas reconcile 第一个元素:', next[0])
+    }
+
+    // 添加当前nodeMap状态的日志
+    console.log('🎨 Canvas reconcile 当前nodeMap大小:', this.nodeMap.size)
+    console.log('🎨 Canvas reconcile 当前nodeMap中的ID:', Array.from(this.nodeMap.keys()))
+
     const nextIds = new Set(next.map(e => e.id))
 
     // 1) 删除：Konva 上有但 store 里没有的
     for (const [id, node] of this.nodeMap) {
       if (!nextIds.has(id)) {
+        console.log('🎨 Canvas reconcile 删除节点:', id)
         node.destroy()
         this.nodeMap.delete(id)
       }
@@ -250,16 +260,103 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
     // 2) 新增 / 更新
     for (const el of next) {
+      console.log('🎨 Canvas reconcile 处理元素:', el.id, el.type, 'attrs:', el.attrs)
+
       const node = this.nodeMap.get(el.id)
       if (!node) {
+        console.log('🎨 Canvas reconcile 创建新节点:', el.id, el.type)
         const created = this.createNode(el)
         if (created) {
+          console.log('🎨 Canvas reconcile 节点创建成功，添加到layer:', el.id)
           this.layer!.add(created)
           this.nodeMap.set(el.id, created)
+        } else {
+          console.error('🎨 Canvas reconcile 节点创建失败:', el.id, el.type)
         }
       } else {
+        console.log('🎨 Canvas reconcile 更新现有节点:', el.id, '类型:', el.type)
+        if (el.type === 'path') {
+          console.log('🎨 Canvas reconcile Path节点更新详情:', {
+            id: el.id,
+            attrs: el.attrs,
+            transform: el.transform,
+            visible: el.visible,
+            style: el.style,
+          })
+
+          // 验证path数据的有效性
+          const pathData = el.attrs?.d || el.attrs?.data
+          if (pathData) {
+            console.log('🎨 Canvas reconcile Path数据验证:', {
+              data: pathData,
+              length: pathData.length,
+              isEmpty: !pathData.trim(),
+              hasValidCommands: /^[MLHVCSQTAZ\s\d.-]+$/i.test(pathData),
+            })
+          }
+        } else if (el.type === 'rectangle') {
+          console.log('🎨 Canvas reconcile Rectangle节点详情:', {
+            id: el.id,
+            attrs: el.attrs,
+            transform: el.transform,
+            visible: el.visible,
+            style: el.style,
+            width: el.attrs?.width,
+            height: el.attrs?.height,
+            x: el.attrs?.x,
+            y: el.attrs?.y,
+          })
+        }
         this.applyElementToNode(node, el) // 属性/样式/变换的更新
       }
+    }
+
+    console.log('🎨 Canvas reconcile 完成后nodeMap大小:', this.nodeMap.size)
+    console.log('🎨 Canvas reconcile 完成后nodeMap中的ID:', Array.from(this.nodeMap.keys()))
+
+    // 验证实际渲染的节点
+    if (this.layer) {
+      const renderedNodes = this.layer.getChildren(node => node.hasName('shape'))
+      console.log('🎨 Canvas reconcile 实际渲染的节点数量:', renderedNodes.length)
+      renderedNodes.forEach(node => {
+        console.log('🎨 Canvas reconcile 渲染节点:', {
+          id: node.id(),
+          type: node.getClassName(),
+          visible: node.visible(),
+          position: { x: node.x(), y: node.y() },
+          scale: { x: node.scaleX(), y: node.scaleY() },
+          rotation: node.rotation(),
+          opacity: node.opacity(),
+        })
+
+        // 对于Path节点，添加额外的验证
+        if (node instanceof Konva.Path) {
+          console.log('🎨 Canvas reconcile Path节点渲染详情:', {
+            id: node.id(),
+            data: node.data(),
+            dataLength: node.data().length,
+            stroke: node.stroke(),
+            strokeWidth: node.strokeWidth(),
+            fill: node.fill(),
+            bounds: node.getClientRect(),
+          })
+        }
+
+        // 对于Rectangle节点，添加额外的验证
+        if (node instanceof Konva.Rect) {
+          console.log('🎨 Canvas reconcile Rectangle节点渲染详情:', {
+            id: node.id(),
+            width: node.width(),
+            height: node.height(),
+            stroke: node.stroke(),
+            strokeWidth: node.strokeWidth(),
+            fill: node.fill(),
+            bounds: node.getClientRect(),
+            position: { x: node.x(), y: node.y() },
+            scale: { x: node.scaleX(), y: node.scaleY() },
+          })
+        }
+      })
     }
 
     this.layer.draw()
@@ -270,6 +367,22 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
     switch (el.type) {
       case 'rectangle': {
+        // 确保矩形节点有合理的默认样式
+        const defaultStroke = el.attrs?.stroke || '#000000' // 默认黑色描边
+        const defaultFill = el.attrs?.fill || 'transparent' // 默认透明填充
+        const defaultStrokeWidth = Number(el.attrs?.strokeWidth ?? 1) // 默认1px描边宽度
+
+        console.log('🎨 Canvas: Rectangle节点样式设置:', {
+          id: el.id,
+          stroke: defaultStroke,
+          fill: defaultFill,
+          strokeWidth: defaultStrokeWidth,
+          originalStroke: el.attrs?.stroke,
+          originalFill: el.attrs?.fill,
+          hasOriginalStroke: el.attrs?.stroke !== undefined,
+          hasOriginalFill: el.attrs?.fill !== undefined,
+        })
+
         node = new Konva.Rect({
           id: el.id,
           name: 'shape',
@@ -281,7 +394,9 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
           width: Number(el.attrs.width ?? 0),
           height: Number(el.attrs.height ?? 0),
           cornerRadius: Math.max(Number(el.attrs.rx ?? 0), Number(el.attrs.ry ?? 0)),
-          ...this.styleToKonva(el.style),
+          stroke: defaultStroke,
+          fill: defaultFill,
+          strokeWidth: defaultStrokeWidth,
           draggable: true,
           visible: el.visible !== false,
           listening: el.locked ? false : true,
@@ -325,6 +440,34 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       case 'path': {
         const t = el.transform ?? {}
         const a = el.attrs ?? {}
+
+        // 检查path数据是否存在
+        const pathData = String(a.data ?? a.d ?? '')
+        if (!pathData || pathData.trim() === '') {
+          console.warn('🎨 Canvas: Path节点数据为空，跳过创建:', el.id, el)
+          return null
+        }
+
+        console.log('🎨 Canvas: 创建Path节点:', el.id, '数据长度:', pathData.length)
+
+        // 确保path节点有合理的默认样式
+        const defaultStroke = a.stroke || '#000000' // 默认黑色描边
+        const defaultFill = a.fill || 'transparent' // 默认透明填充
+        const defaultStrokeWidth = Number(a.strokeWidth ?? 1) // 默认1px描边宽度
+
+        console.log('🎨 Canvas: Path节点样式设置:', {
+          id: el.id,
+          stroke: defaultStroke,
+          fill: defaultFill,
+          strokeWidth: defaultStrokeWidth,
+          originalStroke: a.stroke,
+          originalFill: a.fill,
+          hasOriginalStroke: a.stroke !== undefined,
+          hasOriginalFill: a.fill !== undefined,
+          attrsKeys: Object.keys(a),
+          fullAttrs: a,
+        })
+
         const pathNode = new Konva.Path({
           id: el.id,
           name: 'shape',
@@ -334,13 +477,19 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
           scaleX: Number(t.scaleX ?? 1),
           scaleY: Number(t.scaleY ?? 1),
           rotation: Number(t.rotation ?? 0),
-          data: String(a.data ?? a.d ?? ''), // 确保传入字符串
-          stroke: a.stroke ?? '#3b82f6',
-          strokeWidth: Number(a.strokeWidth ?? 2),
-          fill: a.fill ?? 'rgba(59,130,246,0.1)',
+          data: pathData,
+          stroke: defaultStroke,
+          strokeWidth: defaultStrokeWidth,
+          fill: defaultFill,
           visible: el.visible !== false,
           listening: el.locked ? false : true,
         })
+
+        if (!pathNode) {
+          console.error('🎨 Canvas: Path节点创建失败:', el.id)
+          return null
+        }
+
         this.bindDragEvents(pathNode)
         return pathNode // 注意这里直接 return，下面的通用绑定不会再执行
       }
@@ -419,7 +568,41 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     } else if (node instanceof Konva.Line) {
       node.points((el.attrs.points ?? (node as Konva.Line).points()) as number[])
     } else if (node instanceof Konva.Path) {
-      node.data(String(el.attrs.d ?? (node as Konva.Path).data()))
+      const newData = String(el.attrs.d ?? (node as Konva.Path).data())
+      console.log('🎨 Canvas applyElementToNode Path数据更新:', {
+        id: el.id,
+        oldData: (node as Konva.Path).data(),
+        newData: newData,
+        dataLength: newData.length,
+      })
+      node.data(newData)
+
+      // 更新path节点的样式属性（从attrs中获取）
+      if (el.attrs.stroke !== undefined) {
+        node.stroke(el.attrs.stroke)
+        console.log('🎨 Canvas applyElementToNode Path stroke更新:', el.attrs.stroke)
+      }
+      if (el.attrs.fill !== undefined) {
+        node.fill(el.attrs.fill)
+        console.log('🎨 Canvas applyElementToNode Path fill更新:', el.attrs.fill)
+      }
+      if (el.attrs.strokeWidth !== undefined) {
+        node.strokeWidth(Number(el.attrs.strokeWidth))
+        console.log('🎨 Canvas applyElementToNode Path strokeWidth更新:', el.attrs.strokeWidth)
+      }
+
+      // 验证path节点的最终状态
+      console.log('🎨 Canvas applyElementToNode Path节点最终状态:', {
+        id: el.id,
+        position: { x: node.x(), y: node.y() },
+        scale: { x: node.scaleX(), y: node.scaleY() },
+        rotation: node.rotation(),
+        visible: node.visible(),
+        stroke: node.stroke(),
+        strokeWidth: node.strokeWidth(),
+        fill: node.fill(),
+        opacity: node.opacity(),
+      })
     } else if (node instanceof Konva.Text) {
       node.text(String(el.attrs.text ?? (node as Konva.Text).text()))
       node.fontSize(Number(el.attrs.fontSize ?? (node as Konva.Text).fontSize()))
@@ -427,12 +610,21 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       node.fontStyle(String(el.attrs.fontWeight ?? (node as Konva.Text).fontStyle()))
     }
 
-    // 样式
-    const s = this.styleToKonva(el.style)
-    node.fill(s.fill as any)
-    node.stroke(s.stroke as any)
-    node.strokeWidth(Number(s.strokeWidth ?? 1))
-    node.opacity(Number(s.opacity ?? 1))
+    // 样式 - 对于path节点，避免覆盖已经设置的样式
+    if (!(node instanceof Konva.Path)) {
+      const s = this.styleToKonva(el.style)
+      node.fill(s.fill as any)
+      node.stroke(s.stroke as any)
+      node.strokeWidth(Number(s.strokeWidth ?? 1))
+      node.opacity(Number(s.opacity ?? 1))
+    } else {
+      // Path节点只更新opacity，保持stroke和fill不变
+      const s = this.styleToKonva(el.style)
+      if (s.opacity !== undefined) {
+        node.opacity(Number(s.opacity))
+      }
+      console.log('🎨 Canvas applyElementToNode Path节点跳过通用样式更新，保持stroke和fill')
+    }
   }
 
   private handleStageResize = () => {
@@ -2440,6 +2632,14 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       // 防御：即使将来改动，也避免再崩
       const fn = (this as any).commitTransformToStore
       if (typeof fn === 'function') fn(shape)
+
+      // 在图形变换结束时，自动更新元素状态并记录历史
+      if (eventType === 'transformend' || eventType === 'dragend') {
+        // 异步调用，但不等待结果
+        this.updateElementTransformAndHistory(shape, transformData).catch(error => {
+          console.error('🎨 Canvas: 更新元素变换历史失败:', error)
+        })
+      }
     }
 
     if (eventType === 'transform' || eventType === 'dragmove') {
@@ -2489,6 +2689,140 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     shape: Konva.Shape,
     transformData: TransformData
   ): void
+
+  /**
+   * 更新元素变换状态并记录历史
+   */
+  private async updateElementTransformAndHistory(shape: Konva.Shape, transformData: TransformData) {
+    const shapeId = shape.id()
+
+    // 查找对应的元素数据
+    const element = elements.value.find(el => el.id === shapeId)
+    if (!element) {
+      console.warn('🎨 Canvas: 未找到要更新的元素:', shapeId)
+      return
+    }
+
+    // 更新元素的变换属性
+    const updatedTransform = {
+      x: transformData.x,
+      y: transformData.y,
+      rotation: transformData.rotation,
+      scaleX: transformData.scaleX,
+      scaleY: transformData.scaleY,
+    }
+
+    // 检查变换是否有实际变化
+    const hasTransformChange =
+      element.transform.x !== updatedTransform.x ||
+      element.transform.y !== updatedTransform.y ||
+      element.transform.rotation !== updatedTransform.rotation ||
+      element.transform.scaleX !== updatedTransform.scaleY ||
+      element.transform.scaleY !== updatedTransform.scaleY
+
+    if (hasTransformChange) {
+      console.log('🎨 Canvas: 检测到图形变换，更新状态并记录历史:', {
+        id: shapeId,
+        oldTransform: element.transform,
+        newTransform: updatedTransform,
+      })
+
+      // 更新元素状态
+      updateElement(shapeId, { transform: updatedTransform })
+
+      // 记录历史
+      const { addHistoryItem } = await import('@/store/historyState')
+      addHistoryItem(`移动图形: ${shapeId}`)
+    }
+  }
+
+  /**
+   * 更新元素属性并记录历史
+   */
+  private async updateElementPropertyAndHistory(
+    elementId: string,
+    property: string,
+    oldValue: any,
+    newValue: any
+  ) {
+    // 查找对应的元素数据
+    const element = elements.value.find(el => el.id === elementId)
+    if (!element) {
+      console.warn('🎨 Canvas: 未找到要更新的元素:', elementId)
+      return
+    }
+
+    console.log('🎨 Canvas: 检测到属性变化，更新状态并记录历史:', {
+      id: elementId,
+      property,
+      oldValue,
+      newValue,
+    })
+
+    // 根据属性类型更新元素状态
+    let updateData: any = {}
+
+    switch (property) {
+      case 'x':
+      case 'y':
+        // 位置变化更新transform
+        updateData = {
+          transform: {
+            ...element.transform,
+            [property]: newValue,
+          },
+        }
+        break
+      case 'width':
+      case 'height':
+        // 尺寸变化更新attrs
+        updateData = {
+          attrs: {
+            ...element.attrs,
+            [property]: newValue,
+          },
+        }
+        break
+      case 'fill':
+      case 'stroke':
+      case 'strokeWidth':
+        // 样式变化更新attrs
+        updateData = {
+          attrs: {
+            ...element.attrs,
+            [property]: newValue,
+          },
+        }
+        break
+      case 'opacity':
+        // 透明度变化更新style
+        updateData = {
+          style: {
+            ...element.style,
+            opacity: newValue,
+          },
+        }
+        break
+      case 'rotation':
+        // 旋转变化更新transform
+        updateData = {
+          transform: {
+            ...element.transform,
+            rotation: newValue,
+          },
+        }
+        break
+    }
+
+    if (Object.keys(updateData).length > 0) {
+      // 更新元素状态
+      updateElement(elementId, updateData)
+
+      // 记录历史
+      const { addHistoryItem } = await import('@/store/historyState')
+      addHistoryItem(`修改${property}: ${elementId}`)
+    }
+  }
 
   /**
    * 设置Transformer变换监听回调
@@ -2640,6 +2974,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       this.setupResizeListener()
 
       effect(() => {
+        console.log('🎨 Canvas effect 触发，elements变化:', elements.value.length, '个元素')
         this.reconcile(elements.value) // 核心：把 store 与 Konva 同步
       })
     }, 100)
@@ -3065,24 +3400,38 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     const node = nodes[0]
     const numValue = parseFloat(value) || 0
 
+    // 记录属性变化前的值，用于历史记录
+    let oldValue: any = null
+    let hasPropertyChange = false
+
     switch (property) {
       case 'x':
+        oldValue = node.x()
+        hasPropertyChange = oldValue !== numValue
         node.x(numValue)
         break
       case 'y':
+        oldValue = node.y()
+        hasPropertyChange = oldValue !== numValue
         node.y(numValue)
         break
       case 'width':
         if (node.className === 'Text') {
           // 文本节点通过fontSize控制大小
+          oldValue = node.fontSize()
+          hasPropertyChange = oldValue !== numValue
           node.fontSize(numValue)
         } else if (node.className === 'Path' && node.name() === 'custom-path') {
           // Path图形通过scaleX控制宽度（原始宽度为60）
           const originalWidth = 60
           const currentScaleX = node.scaleX()
           const newScaleX = (currentScaleX < 0 ? -1 : 1) * (numValue / originalWidth)
+          oldValue = node.width()
+          hasPropertyChange = oldValue !== numValue
           node.scaleX(newScaleX)
         } else {
+          oldValue = node.width()
+          hasPropertyChange = oldValue !== numValue
           node.width(numValue)
         }
         break
@@ -3094,29 +3443,51 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
           const originalHeight = 52
           const currentScaleY = node.scaleY()
           const newScaleY = (currentScaleY < 0 ? -1 : 1) * (numValue / originalHeight)
+          oldValue = node.height()
+          hasPropertyChange = oldValue !== numValue
           node.scaleY(newScaleY)
         } else {
+          oldValue = node.height()
+          hasPropertyChange = oldValue !== numValue
           node.height(numValue)
         }
         break
       case 'fill':
+        oldValue = node.fill()
+        hasPropertyChange = oldValue !== value
         node.fill(value)
         break
       case 'stroke':
+        oldValue = node.stroke()
+        hasPropertyChange = oldValue !== value
         node.stroke(value)
         break
       case 'strokeWidth':
+        oldValue = node.strokeWidth()
+        hasPropertyChange = oldValue !== numValue
         node.strokeWidth(numValue)
         break
       case 'opacity':
+        oldValue = node.opacity()
+        hasPropertyChange = oldValue !== numValue / 100
         node.opacity(numValue / 100)
         break
       case 'rotation':
+        oldValue = node.rotation()
+        hasPropertyChange = oldValue !== numValue
         node.rotation(numValue)
         break
     }
 
     this.layer.draw()
+
+    // 如果有属性变化，更新元素状态并记录历史
+    if (hasPropertyChange) {
+      // 异步调用，但不等待结果
+      this.updateElementPropertyAndHistory(elementId, property, oldValue, value).catch(error => {
+        console.error('🎨 Canvas: 更新元素属性历史失败:', error)
+      })
+    }
   }
 
   initCanvas = () => {

@@ -78,16 +78,50 @@ export const historyList = computed(() => {
 
 // 创建状态快照
 const createSnapshot = () => {
-  return {
+  const snapshot = {
     elements: elements.value.map(el => ({ ...el })),
     selectedElementIds: [...selectedElementIds.value],
     layers: layers.value.map(layer => ({ ...layer })),
     booleanResults: booleanResults.value.map(r => ({ ...r })),
   }
+
+  // 添加快照创建时的详细日志
+  console.log('🔄 创建快照，元素详情:')
+  snapshot.elements.forEach((el, index) => {
+    if (el.type === 'path') {
+      console.log(`🔄 快照元素 ${index} (path):`, {
+        id: el.id,
+        hasStroke: el.attrs?.stroke !== undefined,
+        hasFill: el.attrs?.fill !== undefined,
+        stroke: el.attrs?.stroke,
+        fill: el.attrs?.fill,
+        strokeWidth: el.attrs?.strokeWidth,
+        attrsKeys: Object.keys(el.attrs || {}),
+        styleKeys: Object.keys(el.style || {}),
+      })
+    }
+  })
+
+  return snapshot
 }
 
 // 应用状态快照
 const applySnapshot = (snapshot: HistoryItem['snapshot']) => {
+  console.log('🔄 应用状态快照，元素数量:', snapshot.elements.length)
+  if (snapshot.elements.length > 0) {
+    console.log('🔄 快照中的第一个元素:', snapshot.elements[0])
+  }
+
+  // 添加更详细的快照内容日志
+  snapshot.elements.forEach((el, index) => {
+    console.log(`🔄 快照元素 ${index}:`, {
+      id: el.id,
+      type: el.type,
+      attrs: el.attrs,
+      transform: el.transform,
+    })
+  })
+
   isUndoRedoing.value = true
 
   elements.value = snapshot.elements.map(el => ({ ...el }))
@@ -133,6 +167,15 @@ const applySnapshot = (snapshot: HistoryItem['snapshot']) => {
   // 延迟重置标志，确保状态更新完成
   setTimeout(() => {
     isUndoRedoing.value = false
+
+    // 添加状态验证日志
+    console.log('🔄 快照应用完成，当前状态验证:')
+    console.log('🔄 elements数量:', elements.value.length)
+    console.log(
+      '🔄 elements内容:',
+      elements.value.map(el => ({ id: el.id, type: el.type }))
+    )
+    console.log('🔄 selectedElementIds:', selectedElementIds.value)
   }, 0)
 }
 
@@ -140,10 +183,12 @@ const applySnapshot = (snapshot: HistoryItem['snapshot']) => {
 export const addHistoryItem = (description: string) => {
   // 如果正在执行undo/redo或批量操作，不记录历史
   if (isUndoRedoing.value) {
+    console.log('🔄 跳过历史记录：正在执行undo/redo操作')
     return
   }
 
   const snapshot = createSnapshot()
+  console.log('🔄 添加历史记录:', description, '元素数量:', snapshot.elements.length)
 
   // 清除当前位置之后的历史记录
   if (currentHistoryIndex.value < historyItems.value.length - 1) {
@@ -167,16 +212,35 @@ export const addHistoryItem = (description: string) => {
     historyItems.value = historyItems.value.slice(1)
     currentHistoryIndex.value--
   }
+
+  console.log(
+    '🔄 历史记录添加完成，当前索引:',
+    currentHistoryIndex.value,
+    '总数:',
+    historyItems.value.length
+  )
 }
 
 // 撤销操作
 export const undo = (): boolean => {
   const startTime = performance.now()
-  if (currentHistoryIndex.value <= -1) return false
+  console.log(
+    '🔄 执行撤销操作，当前索引:',
+    currentHistoryIndex.value,
+    '历史记录总数:',
+    historyItems.value.length
+  )
+
+  if (currentHistoryIndex.value <= -1) {
+    console.log('🔄 无法撤销：已经是初始状态')
+    return false
+  }
+
   currentHistoryIndex.value--
 
   // 如果索引为-1，恢复到初始状态
   if (currentHistoryIndex.value === -1) {
+    console.log('🔄 恢复到初始状态')
     applySnapshot({
       elements: [],
       selectedElementIds: [],
@@ -194,8 +258,15 @@ export const undo = (): boolean => {
     })
   } else {
     const historyItem = historyItems.value[currentHistoryIndex.value]
+    console.log(
+      '🔄 恢复到历史记录:',
+      historyItem.description,
+      '元素数量:',
+      historyItem.snapshot.elements.length
+    )
     applySnapshot(historyItem.snapshot)
   }
+
   const duration = performance.now() - startTime
   recordPerf('state.undo', duration, { historyIndex: currentHistoryIndex.value })
   return true
