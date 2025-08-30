@@ -414,6 +414,12 @@ export default class Group {
     // ✅ 保持原有的 transformer 选中逻辑
     group.on('click tap', e => {
       if (e.target === group || e.target === hitRect) {
+        // 新增：派发全局事件，通知外部“组被选中”
+        document.dispatchEvent(
+          new CustomEvent('group-selected', {
+            detail: { groupId: group.id() },
+          })
+        )
         this.transformer.nodes([group])
         this.layer.draw()
         console.log('  ✅ 组已被transformer选中')
@@ -562,7 +568,7 @@ export default class Group {
       // 4. 绘制目标图层（第一个图形）
       this.drawShapeToCanvas(targetNode, offCtx)
       // 5. 设置混合模式，绘制源图层（第二个图形）
-      offCtx.globalCompositeOperation = combine
+      offCtx.globalCompositeOperation = combine as GlobalCompositeOperation
       this.drawShapeToCanvas(sourceNode, offCtx)
 
       // 6. 每次都新建 Konva.Image，不复用旧的，实现多次触发生成新图形
@@ -595,7 +601,10 @@ export default class Group {
     ctx.scale(shape.scaleX(), shape.scaleY())
 
     if (shape instanceof Konva.Image) {
-      ctx.drawImage(shape.image(), 0, 0, shape.width(), shape.height())
+      const img = shape.image()
+      if (img) {
+        ctx.drawImage(img, 0, 0, shape.width(), shape.height())
+      }
     } else if (shape instanceof Konva.Circle) {
       ctx.beginPath()
       ctx.arc(0, 0, shape.radius(), 0, Math.PI * 2)
