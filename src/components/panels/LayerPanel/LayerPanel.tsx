@@ -279,6 +279,7 @@ export default class TreeLayers extends Component<TreeLayersProps> {
   `
 
   selectedLayerId = ''
+  selectedLayer: Konva.Layer | null = null
   expandedLayers: Set<string> = new Set()
 
   private renderTextButton(layerId: string, layerName: string) {
@@ -355,6 +356,8 @@ export default class TreeLayers extends Component<TreeLayersProps> {
           >
             🔄 按位置合成
           </button>
+          {/* 对齐按钮，仅选中Group时显示 */}
+          {this.renderAlignButtons()}
         </div>
       </div>
     )
@@ -430,8 +433,14 @@ export default class TreeLayers extends Component<TreeLayersProps> {
   }
 
   // 选择图层
-  selectLayer = (layerId: string, layer: Konva.Layer) => {
+  selectLayer = (layerId: string, layer: any) => {
     this.selectedLayerId = layerId
+    // 只要 className === 'Group' 就赋值
+    if (layer.className === 'Group') {
+      this.selectedLayer = layer
+    } else {
+      this.selectedLayer = null
+    }
     // this.props.onLayerSelect?.(layerId)
     this.fire('layer-select', layer)
 
@@ -443,8 +452,88 @@ export default class TreeLayers extends Component<TreeLayersProps> {
         },
       })
     )
-
     this.update()
+  }
+  // 对齐操作
+  alignGroupShapes = (type: 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom') => {
+    const group = this.selectedLayer
+    if (!group || !group.children || !Array.isArray(group.children)) {
+      alert('请先选中一个组再进行对齐操作！')
+      return
+    }
+    const children =
+      group.children.filter(child => child.className !== 'Rect' || child.attrs.id !== 'hit-rect') ||
+      []
+    if (children.length === 0) {
+      alert('组内没有可对齐的图形！')
+      return
+    }
+
+    // 计算边界
+    const bboxes = children.map(child => child.getClientRect())
+    const minX = Math.min(...bboxes.map(b => b.x))
+    const maxX = Math.max(...bboxes.map(b => b.x + b.width))
+    const minY = Math.min(...bboxes.map(b => b.y))
+    const maxY = Math.max(...bboxes.map(b => b.y + b.height))
+    const groupCenterX = (minX + maxX) / 2
+    const groupCenterY = (minY + maxY) / 2
+
+    children.forEach((child, i) => {
+      const bbox = bboxes[i]
+      let dx = 0,
+        dy = 0
+      switch (type) {
+        case 'left':
+          dx = minX - bbox.x
+          break
+        case 'center':
+          dx = groupCenterX - (bbox.x + bbox.width / 2)
+          break
+        case 'right':
+          dx = maxX - (bbox.x + bbox.width)
+          break
+        case 'top':
+          dy = minY - bbox.y
+          break
+        case 'middle':
+          dy = groupCenterY - (bbox.y + bbox.height / 2)
+          break
+        case 'bottom':
+          dy = maxY - (bbox.y + bbox.height)
+          break
+      }
+      child.x(child.x() + dx)
+      child.y(child.y() + dy)
+    })
+    if (typeof group.getLayer === 'function') {
+      group.getLayer()?.batchDraw()
+    }
+    this.update()
+  }
+  // 渲染对齐按钮，仅在选中Group时显示
+  renderAlignButtons() {
+    return (
+      <div style={{ display: 'flex', gap: '4px', padding: '8px 16px' }}>
+        <button title="左对齐" onClick={() => this.alignGroupShapes('left')}>
+          左
+        </button>
+        <button title="水平居中" onClick={() => this.alignGroupShapes('center')}>
+          水平居中
+        </button>
+        <button title="右对齐" onClick={() => this.alignGroupShapes('right')}>
+          右
+        </button>
+        <button title="顶对齐" onClick={() => this.alignGroupShapes('top')}>
+          上
+        </button>
+        <button title="垂直居中" onClick={() => this.alignGroupShapes('middle')}>
+          垂直居中
+        </button>
+        <button title="底对齐" onClick={() => this.alignGroupShapes('bottom')}>
+          下
+        </button>
+      </div>
+    )
   }
 
   // 切换可见性
@@ -841,6 +930,7 @@ export default class TreeLayers extends Component<TreeLayersProps> {
             </svg>
           </button>
         </div>
+
         {/* Layers List */}
         <div class="layers-list">
           {layers.flatMap((layer, index) => this.renderLayerItem(layer, 0, index))}
@@ -853,6 +943,22 @@ export default class TreeLayers extends Component<TreeLayersProps> {
   installed() {
     this.editingLayerId = null
     this.editingLayerName = ''
+    document.addEventListener('group-selected', (e: any) => {
+      const groupId = e.detail?.groupId
+      if (!groupId) return
+      this.selectedLayerId = groupId
+      const stage = (window as any).globalStage
+      if (stage && stage.children[1]) {
+        const mainLayer = stage.children[1]
+        const groupNode = mainLayer.findOne(`#${groupId}`)
+        if (groupNode && groupNode.getClassName() === 'Group') {
+          this.selectedLayer = groupNode
+        } else {
+          this.selectedLayer = null
+        }
+      }
+      this.update()
+    })
   }
 
   // 更新图层名称的方法
