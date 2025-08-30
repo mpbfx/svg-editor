@@ -258,7 +258,6 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         if (created) {
           this.layer!.add(created)
           this.backgroundImagesGroup?.moveToBottom()
-          this.ensureBackgroundImagesVisible()
           this.nodeMap.set(el.id, created)
         }
       } else {
