@@ -282,18 +282,153 @@ export default class TreeLayers extends Component<TreeLayersProps> {
   expandedLayers: Set<string> = new Set()
 
   private renderTextButton(layerId: string, layerName: string) {
+    const buttonStyle = {
+      padding: '8px 12px',
+      borderRadius: '8px',
+      border: 'none',
+      fontSize: '12px',
+      fontWeight: '500',
+      cursor: 'pointer',
+      transition: 'all 0.2s ease',
+      transform: 'translateY(0)',
+    }
+
+    const createButton = (
+      text: string,
+      onClick: () => void,
+      colorConfig: {
+        bg: string
+        hoverBg: string
+        shadow: string
+        hoverShadow: string
+        icon?: string
+      }
+    ) => (
+      <button
+        onClick={onClick}
+        style={{
+          ...buttonStyle,
+          background: colorConfig.bg,
+          color: 'white',
+          boxShadow: colorConfig.shadow,
+        }}
+        onMouseEnter={e => {
+          const target = e.currentTarget as HTMLElement
+          target.style.transform = 'translateY(-1px)'
+          target.style.boxShadow = colorConfig.hoverShadow
+          target.style.background = colorConfig.hoverBg
+        }}
+        onMouseLeave={e => {
+          const target = e.currentTarget as HTMLElement
+          target.style.transform = 'translateY(0)'
+          target.style.boxShadow = colorConfig.shadow
+          target.style.background = colorConfig.bg
+        }}
+        onMouseDown={e => {
+          const target = e.currentTarget as HTMLElement
+          target.style.transform = 'translateY(0)'
+          target.style.boxShadow = `0 1px 4px ${colorConfig.shadow.replace(/[^,]+(?=\))/, '0.2')}`
+        }}
+      >
+        {colorConfig.icon && <span style={{ marginRight: '4px' }}>{colorConfig.icon}</span>}
+        {text}
+      </button>
+    )
+
     return (
-      <div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
         <div class="layers-header">
-          <h3 class="layers-title">测试按钮</h3>
+          <h3
+            class="layers-title"
+            style={{ margin: 0, fontSize: '14px', fontWeight: '600', color: '#374151' }}
+          >
+            图层操作
+          </h3>
         </div>
-        <button onClick={() => this.fire('group-selected')}>组合为group</button>
-        <button onClick={() => this.fire('ungroup')}>解组</button>
-        <div class="layers-search">
+
+        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+          {createButton('组合为group', () => this.fire('group-selected'), {
+            bg: 'linear-gradient(135deg, #3b82f6, #2563eb)',
+            hoverBg: 'linear-gradient(135deg, #2563eb, #1d4ed8)',
+            shadow: '0 2px 8px rgba(59, 130, 246, 0.3)',
+            hoverShadow: '0 4px 12px rgba(59, 130, 246, 0.4)',
+            icon: '🔗',
+          })}
+          {createButton('解组', () => this.fire('ungroup'), {
+            bg: 'linear-gradient(135deg, #ef4444, #dc2626)',
+            hoverBg: 'linear-gradient(135deg, #dc2626, #b91c1c)',
+            shadow: '0 2px 8px rgba(239, 68, 68, 0.3)',
+            hoverShadow: '0 4px 12px rgba(239, 68, 68, 0.4)',
+            icon: '✂️',
+          })}
+        </div>
+
+        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+          {createButton('上移一层', () => this.fire('moveUp'), {
+            bg: 'linear-gradient(135deg, #8b5cf6, #7c3aed)',
+            hoverBg: 'linear-gradient(135deg, #7c3aed, #6d28d9)',
+            shadow: '0 2px 8px rgba(139, 92, 246, 0.3)',
+            hoverShadow: '0 4px 12px rgba(139, 92, 246, 0.4)',
+            icon: '⬆️',
+          })}
+          {createButton('下移一层', () => this.fire('moveDown'), {
+            bg: 'linear-gradient(135deg, #8b5cf6, #7c3aed)',
+            hoverBg: 'linear-gradient(135deg, #7c3aed, #6d28d9)',
+            shadow: '0 2px 8px rgba(139, 92, 246, 0.3)',
+            hoverShadow: '0 4px 12px rgba(139, 92, 246, 0.4)',
+            icon: '⬇️',
+          })}
+          {createButton('最前', () => this.fire('moveToTop'), {
+            bg: 'linear-gradient(135deg, #f59e0b, #d97706)',
+            hoverBg: 'linear-gradient(135deg, #d97706, #b45309)',
+            shadow: '0 2px 8px rgba(245, 158, 11, 0.3)',
+            hoverShadow: '0 4px 12px rgba(245, 158, 11, 0.4)',
+            icon: '🔝',
+          })}
+          {createButton('最后', () => this.fire('moveToBottom'), {
+            bg: 'linear-gradient(135deg, #f59e0b, #d97706)',
+            hoverBg: 'linear-gradient(135deg, #d97706, #b45309)',
+            shadow: '0 2px 8px rgba(245, 158, 11, 0.3)',
+            hoverShadow: '0 4px 12px rgba(245, 158, 11, 0.4)',
+            icon: '🔚',
+          })}
+        </div>
+
+        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+          {createButton('变为组件', () => this.fire('makeComponent'), {
+            bg: 'linear-gradient(135deg, #06b6d4, #0891b2)',
+            hoverBg: 'linear-gradient(135deg, #0891b2, #0e7490)',
+            shadow: '0 2px 8px rgba(6, 182, 212, 0.3)',
+            hoverShadow: '0 4px 12px rgba(6, 182, 212, 0.4)',
+            icon: '📦',
+          })}
+        </div>
+
+        <div
+          class="layers-search"
+          style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}
+        >
           <input
             type="text"
             placeholder="搜索图层"
             value={this.searchQuery}
+            style={{
+              padding: '8px 12px',
+              borderRadius: '8px',
+              border: '1px solid #d1d5db',
+              fontSize: '12px',
+              outline: 'none',
+              transition: 'border-color 0.2s',
+              minWidth: '120px',
+            }}
+            onFocus={e => {
+              const target = e.currentTarget as HTMLElement
+              target.style.borderColor = '#3b82f6'
+            }}
+            onBlur={e => {
+              const target = e.currentTarget as HTMLElement
+              target.style.borderColor = '#d1d5db'
+            }}
             onInput={e => (this.searchQuery = e.target.value)}
             onKeyDown={e => {
               if (e.key === 'Enter') {
@@ -304,20 +439,38 @@ export default class TreeLayers extends Component<TreeLayersProps> {
             }}
             onClick={e => e.stopPropagation()}
           />
-          <button
-            onClick={e => {
-              e.stopPropagation()
-              this.getFilteredLayers()
+          {createButton('搜索', () => this.getFilteredLayers(), {
+            bg: 'linear-gradient(135deg, #6366f1, #4f46e5)',
+            hoverBg: 'linear-gradient(135deg, #4f46e5, #4338ca)',
+            shadow: '0 2px 8px rgba(99, 102, 241, 0.3)',
+            hoverShadow: '0 4px 12px rgba(99, 102, 241, 0.4)',
+            icon: '🔍',
+          })}
+          <select
+            class="blend-mode-select"
+            style={{
+              padding: '8px 12px',
+              borderRadius: '8px',
+              border: '1px solid #d1d5db',
+              fontSize: '12px',
+              background: 'linear-gradient(135deg, #ffffff, #f9fafb)',
+              color: '#374151',
+              cursor: 'pointer',
+              outline: 'none',
+              transition: 'all 0.2s ease',
+              minWidth: '140px',
+            }}
+            onFocus={e => {
+              const target = e.currentTarget as HTMLElement
+              target.style.borderColor = '#3b82f6'
+              target.style.boxShadow = '0 0 0 3px rgba(59, 130, 246, 0.1)'
+            }}
+            onBlur={e => {
+              const target = e.currentTarget as HTMLElement
+              target.style.borderColor = '#d1d5db'
+              target.style.boxShadow = 'none'
             }}
           >
-            搜索
-          </button>
-          <button onClick={() => this.fire('moveUp')}>上移一层</button>
-          <button onClick={() => this.fire('moveDown')}>下移一层</button>
-          <button onClick={() => this.fire('moveToTop')}>移动到最前</button>
-          <button onClick={() => this.fire('moveToBottom')}>移动到最后</button>
-          <button onClick={() => this.fire('makeComponent')}>变为组件</button>
-          <select class="blend-mode-select">
             <option value="multiply">正片叠底 (multiply)</option>
             <option value="screen">滤色 (screen)</option>
             <option value="overlay">叠加 (overlay)</option>
@@ -351,6 +504,34 @@ export default class TreeLayers extends Component<TreeLayersProps> {
 
               // 4. 传递 value 给事件
               this.fire('combineLayer', { blendMode: blendModeValue })
+            }}
+            style={{
+              padding: '8px 12px',
+              borderRadius: '8px',
+              border: 'none',
+              background: 'linear-gradient(135deg, #10b981, #059669)',
+              color: 'white',
+              fontSize: '12px',
+              fontWeight: '500',
+              cursor: 'pointer',
+              boxShadow: '0 2px 8px rgba(16, 185, 129, 0.3)',
+              transition: 'all 0.2s ease',
+              transform: 'translateY(0)',
+            }}
+            onMouseEnter={e => {
+              const target = e.currentTarget as HTMLElement
+              target.style.transform = 'translateY(-1px)'
+              target.style.boxShadow = '0 4px 12px rgba(16, 185, 129, 0.4)'
+            }}
+            onMouseLeave={e => {
+              const target = e.currentTarget as HTMLElement
+              target.style.transform = 'translateY(0)'
+              target.style.boxShadow = '0 2px 8px rgba(16, 185, 129, 0.3)'
+            }}
+            onMouseDown={e => {
+              const target = e.currentTarget as HTMLElement
+              target.style.transform = 'translateY(0)'
+              target.style.boxShadow = '0 1px 4px rgba(16, 185, 129, 0.3)'
             }}
           >
             🔄 按位置合成
