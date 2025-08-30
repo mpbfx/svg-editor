@@ -448,15 +448,29 @@ export default class TreeLayers extends Component<TreeLayersProps> {
     // this.props.onLayerSelect?.(layerId)
     this.fire('layer-select', layer)
 
-    // 新增：派发一个全局事件，让画布监听到选择变化
-    document.addEventListener('select-shape-on-canvas', (e: any) => {
+    // 确保只绑定一次事件监听器
+    const handleLayerSelection = (e: any) => {
       const id = e?.detail?.nodeId
       const node = this.stage?.findOne('#' + id) as Konva.Node
       if (!node) return
       this.currentSelectedId = id // 保险起见保存一下 id
       this.transformer?.nodes([node])
       node.getLayer()?.batchDraw()
-    })
+      // 移除事件监听，确保只触发一次
+      document.removeEventListener('select-shape-on-canvas', handleLayerSelection)
+    }
+
+    // 添加事件监听
+    document.addEventListener('select-shape-on-canvas', handleLayerSelection)
+
+    // 派发一个全局事件，让画布监听到选择变化
+    document.dispatchEvent(
+      new CustomEvent('select-shape-on-canvas', {
+        detail: {
+          nodeId: layerId,
+        },
+      })
+    )
 
     this.update()
   }
