@@ -113,6 +113,106 @@ export class Path {
     }
   }
 
+  // ✅ 新增：将图形添加到全局 elements 状态中，确保历史记录能正确恢复
+  private static addShapeToElements(shape: Konva.Shape, originalShape: Shape) {
+    try {
+      // 根据形状类型确定 elementType
+      let elementType: ElementType = 'path'
+      if (originalShape.name?.includes('rectangle')) {
+        elementType = 'rectangle'
+      } else if (originalShape.name?.includes('circle')) {
+        elementType = 'circle'
+      } else if (originalShape.name?.includes('line')) {
+        elementType = 'line'
+      } else if (originalShape.name?.includes('triangle')) {
+        elementType = 'path' // 三角形使用 path 类型
+      }
+
+      // 创建 element 数据
+      const element = {
+        id: shape.id(),
+        type: elementType,
+        name: shape.id(),
+        attrs: {
+          id: shape.id(),
+          name: shape.id(),
+          x: shape.x(),
+          y: shape.y(),
+          width: 60 * Math.abs(shape.scaleX()),
+          height: 52 * Math.abs(shape.scaleY()),
+          fill: (shape as any).fill() || 'transparent',
+          stroke: (shape as any).stroke() || '#000000',
+          strokeWidth: (shape as any).strokeWidth() || 2,
+          ...(elementType === 'path' ? { d: this.isKonvaPath(shape) ? shape.data() : '' } : {}),
+        },
+        className: elementType,
+        style: {
+          opacity: shape.opacity() || 1,
+        },
+        transform: {
+          x: shape.x(),
+          y: shape.y(),
+          rotation: shape.rotation(),
+          scaleX: shape.scaleX(),
+          scaleY: shape.scaleY(),
+        },
+        layerId: 'default-layer',
+        locked: shape.getAttr('locked') || false,
+        visible: shape.visible() !== false,
+        children: [],
+      }
+
+      console.log('🔷 图形工具：准备添加图形到 elements 状态:', element)
+      console.log('🔷 图形工具：调用 addElement 前的 elements 数量:', allElements.value.length)
+      console.log('🔷 图形工具：addElement 函数类型:', typeof addElement)
+      console.log('🔷 图形工具：当前要添加的元素ID:', element.id)
+
+      try {
+        addElement(element)
+        console.log('🔷 图形工具：addElement 调用成功')
+
+        // 立即检查 elements 状态是否更新
+        console.log(
+          '🔷 图形工具：addElement 调用后立即检查 elements 数量:',
+          allElements.value.length
+        )
+
+        // 验证元素是否真的被添加了
+        const addedElement = allElements.value.find(el => el.id === element.id)
+        if (addedElement) {
+          console.log('🔷 图形工具：元素成功添加到 elements 状态:', addedElement.id)
+        } else {
+          console.warn('🔷 图形工具：元素未找到，addElement 可能没有生效')
+        }
+      } catch (error) {
+        console.error('🔷 图形工具：addElement 调用失败:', error)
+      }
+
+      // 验证元素是否成功添加到 elements 状态
+      console.log('🔷 图形工具：elements 状态更新后:', allElements.value.length, '个元素')
+      if (allElements.value.length > 0) {
+        console.log('🔷 图形工具：最新添加的元素:', allElements.value[allElements.value.length - 1])
+      } else {
+        console.warn('🔷 图形工具：elements 状态为空，addElement 可能没有生效')
+      }
+
+      // 添加全局历史记录
+      const shapeName = this.getShapeDisplayName(originalShape.name || originalShape.id)
+      addHistoryItem(`创建${shapeName}`)
+    } catch (error) {
+      console.error('🔷 图形工具：添加图形到 elements 状态失败:', error)
+    }
+  }
+
+  // ✅ 新增：获取图形的显示名称
+  private static getShapeDisplayName(shapeName: string): string {
+    if (shapeName.includes('rectangle')) return '矩形'
+    if (shapeName.includes('circle')) return '圆形'
+    if (shapeName.includes('line')) return '直线'
+    if (shapeName.includes('triangle')) return '三角形'
+    return '图形'
+  }
+
   private static snapshot(shape: Konva.Path): PathData {
     const scaleX = shape.scaleX()
     const scaleY = shape.scaleY()
@@ -897,7 +997,7 @@ export class Path {
       strokeWidth: shape.strokeWidth(),
       opacity: shape.opacity(),
 
-      data: shape.data(), // 返回 SVG path d 属性
+      data: this.isKonvaPath(shape) ? (shape as Konva.Path).data() : '', // 返回 SVG path d 属性
 
       // 扩展样式（通过自定义 attr 存储）
       gradientType: (shape.getAttr('gradientType') as any) || 'none',
