@@ -43,9 +43,23 @@ export interface PathData {
   // 🔽 可选的样式扩展，供属性面板使用
   gradientType?: 'none' | 'linear' | 'radial'
   gradientColors?: string[]
+  // ✨ 新增：更精细的渐变控制
+  gradientAngle?: number // 线性渐变角度（度）
+  gradientStartX?: number // 渐变起始点X（0-1）
+  gradientStartY?: number // 渐变起始点Y（0-1）
+  gradientEndX?: number // 渐变结束点X（0-1）
+  gradientEndY?: number // 渐变结束点Y（0-1）
+  gradientCenterX?: number // 径向渐变中心X（0-1）
+  gradientCenterY?: number // 径向渐变中心Y（0-1）
+  gradientRadius?: number // 径向渐变半径（0-1）
+  gradientColorStops?: Array<{ color: string; position: number }> // 颜色停止点
   shadowBlur?: number
   shadowColor?: string
   shadowDistance?: number
+  // ✨ 新增：阴影方向控制
+  shadowAngle?: number // 阴影角度（度，0度=向右，90度=向下）
+  shadowOffsetX?: number // 阴影X偏移
+  shadowOffsetY?: number // 阴影Y偏移
   borderRadius?: number
   borderStyle?: 'solid' | 'dashed' | 'dotted' | 'double'
 }
@@ -145,6 +159,14 @@ export class Path {
           const d = Math.max(Math.abs(ox || 0), Math.abs(oy || 0))
           return d || undefined
         })(),
+      // ✨ 新增：阴影方向控制参数的读取
+      shadowAngle: (shape.getAttr('shadowAngle') as number) ?? 315, // 默认315度（右下角）
+      shadowOffsetX:
+        (shape.getAttr('shadowOffsetX') as number) ??
+        (typeof shape.shadowOffsetX === 'function' ? shape.shadowOffsetX() : 0),
+      shadowOffsetY:
+        (shape.getAttr('shadowOffsetY') as number) ??
+        (typeof shape.shadowOffsetY === 'function' ? shape.shadowOffsetY() : 0),
       borderRadius: (shape.getAttr('borderRadius') as number | undefined) ?? undefined,
       borderStyle: (shape.getAttr('borderStyle') as any) ?? undefined,
     }
@@ -178,7 +200,27 @@ export class Path {
     if (snap.shadowColor) shape.shadowColor(snap.shadowColor)
     if (snap.shadowDistance != null) {
       shape.setAttr('shadowDistance', snap.shadowDistance)
-      shape.shadowOffset({ x: snap.shadowDistance, y: snap.shadowDistance })
+      // 使用新的角度控制方式，如果有角度参数则使用，否则使用默认值
+      const shadowAngle = snap.shadowAngle ?? 315 // 默认右下角
+      this.applyShadowWithAngle(shape, snap.shadowDistance, shadowAngle)
+    }
+
+    // ✨ 新增：阴影方向控制参数的恢复
+    if (snap.shadowAngle != null) {
+      shape.setAttr('shadowAngle', snap.shadowAngle)
+    }
+    if (snap.shadowOffsetX != null) {
+      shape.setAttr('shadowOffsetX', snap.shadowOffsetX)
+    }
+    if (snap.shadowOffsetY != null) {
+      shape.setAttr('shadowOffsetY', snap.shadowOffsetY)
+    }
+
+    // 如果有直接的偏移值，优先使用它们
+    if (snap.shadowOffsetX != null || snap.shadowOffsetY != null) {
+      const offsetX = snap.shadowOffsetX ?? 0
+      const offsetY = snap.shadowOffsetY ?? 0
+      shape.shadowOffset({ x: offsetX, y: offsetY })
     }
     if (
       snap.gradientType &&
@@ -188,7 +230,7 @@ export class Path {
     ) {
       shape.setAttr('gradientType', snap.gradientType)
       shape.setAttr('gradientColors', snap.gradientColors)
-      this.applyGradient(shape, snap.gradientType, snap.gradientColors)
+      this.applyGradient(shape, snap.gradientType, snap.gradientColors, snap)
     }
     if (snap.borderRadius != null) {
       shape.setAttr('borderRadius', snap.borderRadius)
@@ -1026,6 +1068,16 @@ export class Path {
       // 扩展样式（通过自定义 attr 存储）
       gradientType: (shape.getAttr('gradientType') as any) || 'none',
       gradientColors: (shape.getAttr('gradientColors') as any) || undefined,
+      // ✨ 新增：读取精细的渐变控制参数
+      gradientAngle: (shape.getAttr('gradientAngle') as number) ?? 0,
+      gradientStartX: (shape.getAttr('gradientStartX') as number) ?? 0,
+      gradientStartY: (shape.getAttr('gradientStartY') as number) ?? 0,
+      gradientEndX: (shape.getAttr('gradientEndX') as number) ?? 1,
+      gradientEndY: (shape.getAttr('gradientEndY') as number) ?? 0,
+      gradientCenterX: (shape.getAttr('gradientCenterX') as number) ?? 0.5,
+      gradientCenterY: (shape.getAttr('gradientCenterY') as number) ?? 0.5,
+      gradientRadius: (shape.getAttr('gradientRadius') as number) ?? 0.5,
+      gradientColorStops: (shape.getAttr('gradientColorStops') as any) || undefined,
       shadowBlur: shape.shadowBlur?.(),
       shadowColor: shape.shadowColor?.(),
       shadowDistance:
@@ -1036,6 +1088,14 @@ export class Path {
           const d = Math.max(Math.abs(ox || 0), Math.abs(oy || 0))
           return d || undefined
         })(),
+      // ✨ 新增：阴影方向控制参数的读取
+      shadowAngle: (shape.getAttr('shadowAngle') as number) ?? 315, // 默认315度（右下角）
+      shadowOffsetX:
+        (shape.getAttr('shadowOffsetX') as number) ??
+        (typeof shape.shadowOffsetX === 'function' ? shape.shadowOffsetX() : 0),
+      shadowOffsetY:
+        (shape.getAttr('shadowOffsetY') as number) ??
+        (typeof shape.shadowOffsetY === 'function' ? shape.shadowOffsetY() : 0),
       borderRadius: (shape.getAttr('borderRadius') as number | undefined) ?? undefined,
       borderStyle: (shape.getAttr('borderStyle') as any) ?? undefined,
     }
@@ -1095,7 +1155,33 @@ export class Path {
     }
     if (updates.shadowDistance !== undefined) {
       shape.setAttr('shadowDistance', updates.shadowDistance)
-      shape.shadowOffset({ x: updates.shadowDistance, y: updates.shadowDistance })
+      // 获取当前的阴影角度，如果没有则使用默认值（315度，右下角）
+      const shadowAngle = (shape.getAttr('shadowAngle') as number) ?? 315
+      this.applyShadowWithAngle(shape, updates.shadowDistance, shadowAngle)
+    }
+
+    // ✨ 新增：阴影角度控制
+    if (updates.shadowAngle !== undefined) {
+      shape.setAttr('shadowAngle', updates.shadowAngle)
+      // 保持当前距离，重新计算偏移
+      const shadowDistance = (shape.getAttr('shadowDistance') as number) ?? 0
+      this.applyShadowWithAngle(shape, shadowDistance, updates.shadowAngle)
+    }
+
+    // ✨ 新增：直接的X、Y偏移控制
+    if (updates.shadowOffsetX !== undefined || updates.shadowOffsetY !== undefined) {
+      const offsetX =
+        updates.shadowOffsetX ??
+        (shape.getAttr('shadowOffsetX') as number) ??
+        (typeof shape.shadowOffsetX === 'function' ? shape.shadowOffsetX() : 0)
+      const offsetY =
+        updates.shadowOffsetY ??
+        (shape.getAttr('shadowOffsetY') as number) ??
+        (typeof shape.shadowOffsetY === 'function' ? shape.shadowOffsetY() : 0)
+
+      shape.setAttr('shadowOffsetX', offsetX)
+      shape.setAttr('shadowOffsetY', offsetY)
+      shape.shadowOffset({ x: offsetX, y: offsetY })
     }
 
     // 🔽 扩展：边框样式
@@ -1145,13 +1231,54 @@ export class Path {
       const defaultColors = [baseColor, '#000000']
       shape.setAttr('gradientColors', defaultColors)
     }
+
+    // ✨ 新增：保存所有渐变参数到shape属性中
+    if (updates.gradientAngle !== undefined) {
+      shape.setAttr('gradientAngle', updates.gradientAngle)
+    }
+    if (updates.gradientStartX !== undefined) {
+      shape.setAttr('gradientStartX', updates.gradientStartX)
+    }
+    if (updates.gradientStartY !== undefined) {
+      shape.setAttr('gradientStartY', updates.gradientStartY)
+    }
+    if (updates.gradientEndX !== undefined) {
+      shape.setAttr('gradientEndX', updates.gradientEndX)
+    }
+    if (updates.gradientEndY !== undefined) {
+      shape.setAttr('gradientEndY', updates.gradientEndY)
+    }
+    if (updates.gradientCenterX !== undefined) {
+      shape.setAttr('gradientCenterX', updates.gradientCenterX)
+    }
+    if (updates.gradientCenterY !== undefined) {
+      shape.setAttr('gradientCenterY', updates.gradientCenterY)
+    }
+    if (updates.gradientRadius !== undefined) {
+      shape.setAttr('gradientRadius', updates.gradientRadius)
+    }
+    if (updates.gradientColorStops !== undefined) {
+      shape.setAttr('gradientColorStops', updates.gradientColorStops)
+    }
     // 根据当前（或更新后的）类型与颜色应用渐变
     const gType = (updates.gradientType ?? (shape.getAttr('gradientType') as any)) || 'none'
     const gColors = (updates.gradientColors ?? (shape.getAttr('gradientColors') as any)) as
       | string[]
       | undefined
     if (gType !== 'none' && gColors && gColors.length >= 2) {
-      this.applyGradient(shape, gType, gColors)
+      // 收集渐变相关的更新数据
+      const gradientData = {
+        gradientAngle: updates.gradientAngle ?? shape.getAttr('gradientAngle'),
+        gradientStartX: updates.gradientStartX ?? shape.getAttr('gradientStartX'),
+        gradientStartY: updates.gradientStartY ?? shape.getAttr('gradientStartY'),
+        gradientEndX: updates.gradientEndX ?? shape.getAttr('gradientEndX'),
+        gradientEndY: updates.gradientEndY ?? shape.getAttr('gradientEndY'),
+        gradientCenterX: updates.gradientCenterX ?? shape.getAttr('gradientCenterX'),
+        gradientCenterY: updates.gradientCenterY ?? shape.getAttr('gradientCenterY'),
+        gradientRadius: updates.gradientRadius ?? shape.getAttr('gradientRadius'),
+        gradientColorStops: updates.gradientColorStops ?? shape.getAttr('gradientColorStops'),
+      }
+      this.applyGradient(shape, gType, gColors, gradientData)
     } else if (gType === 'none') {
       // 回到纯色
       shape.fill(shape.fill() || '#000000')
@@ -1721,62 +1848,105 @@ export class Path {
   }
 
   // ===== 辅助：应用渐变 =====
+  private static applyGradient(
+    shape: Konva.Path,
+    type: 'linear' | 'radial',
+    colors: string[],
+    data?: Partial<PathData>
+  ) {
+    const shapeBox = shape.getClientRect()
+    const width = shapeBox.width || 60
+    const height = shapeBox.height || 52
 
-  private static applyGradient(shape: Konva.Path, type: 'linear' | 'radial', colors: string[]) {
-    const c1 = colors[0]
-    const c2 = colors[1]
-
-    // 检查路径是否闭合（闭合则对 fill 应用渐变；未闭合则对 stroke 应用渐变）
-    const data = shape.data?.() || ''
-    const isClosed = /[zZ]/.test(data) || shape.getAttr('penClosed') === true
-
-    // 使用真实自我矩形作为渐变尺寸基准
-    const rect = shape.getSelfRect?.() || { x: 0, y: 0, width: 60, height: 52 }
-    const width = Math.max(1, rect.width || 60)
-    const height = Math.max(1, rect.height || 52)
-    const startX = rect.x
-    const startY = rect.y
-    const endX = rect.x + width
-    const endY = rect.y + height
-
-    // 先清理另一类渐变，避免残留（在不同目标之间切换时）
-    if (isClosed) {
-      ;(shape as any).strokeLinearGradientColorStops?.(undefined as any)
-      ;(shape as any).strokeRadialGradientColorStops?.(undefined as any)
-    } else {
-      shape.fillLinearGradientColorStops(undefined as any)
-      shape.fillRadialGradientColorStops(undefined as any)
-    }
+    // 获取渐变参数，提供默认值
+    const angle = data?.gradientAngle ?? 0
+    const startX = data?.gradientStartX ?? 0
+    const startY = data?.gradientStartY ?? 0
+    const endX = data?.gradientEndX ?? 1
+    const endY = data?.gradientEndY ?? 0
+    const centerX = data?.gradientCenterX ?? 0.5
+    const centerY = data?.gradientCenterY ?? 0.5
+    const radius = data?.gradientRadius ?? 0.5
+    const colorStops = data?.gradientColorStops
 
     if (type === 'linear') {
-      if (isClosed) {
-        shape.fillLinearGradientStartPoint({ x: startX, y: startY })
-        shape.fillLinearGradientEndPoint({ x: endX, y: startY })
+      // 计算线性渐变的起始和结束点（基于角度）
+      const radians = (angle * Math.PI) / 180
+
+      // 使用自定义起始和结束点，或根据角度计算
+      let startPoint, endPoint
+
+      if (
+        data?.gradientStartX !== undefined ||
+        data?.gradientStartY !== undefined ||
+        data?.gradientEndX !== undefined ||
+        data?.gradientEndY !== undefined
+      ) {
+        // 使用自定义点
+        startPoint = { x: startX * width, y: startY * height }
+        endPoint = { x: endX * width, y: endY * height }
+      } else {
+        // 根据角度计算
+        const centerPointX = width / 2
+        const centerPointY = height / 2
+        const maxDistance = Math.max(width, height) / 2
+
+        startPoint = {
+          x: centerPointX - Math.cos(radians) * maxDistance,
+          y: centerPointY - Math.sin(radians) * maxDistance,
+        }
+        endPoint = {
+          x: centerPointX + Math.cos(radians) * maxDistance,
+          y: centerPointY + Math.sin(radians) * maxDistance,
+        }
+      }
+
+      shape.fillLinearGradientStartPoint(startPoint)
+      shape.fillLinearGradientEndPoint(endPoint)
+
+      // 设置颜色停止点
+      if (colorStops && colorStops.length > 0) {
+        const stops: (string | number)[] = []
+        colorStops.forEach(stop => {
+          stops.push(stop.position, stop.color)
+        })
+        shape.fillLinearGradientColorStops(stops)
+      } else {
+        // 使用默认两色渐变
+        const c1 = colors[0] || '#ffffff'
+        const c2 = colors[1] || '#000000'
         shape.fillLinearGradientColorStops([0, c1, 1, c2])
-        shape.fillPriority('linear-gradient')
-      } else {
-        ;(shape as any).strokeLinearGradientStartPoint?.({ x: startX, y: startY })
-        ;(shape as any).strokeLinearGradientEndPoint?.({ x: endX, y: startY })
-        ;(shape as any).strokeLinearGradientColorStops?.([0, c1, 1, c2])
       }
+
+      shape.fillPriority('linear-gradient')
     } else {
-      const cx = startX + width / 2
-      const cy = startY + height / 2
-      const radius = Math.max(width, height) / 2
-      if (isClosed) {
-        shape.fillRadialGradientStartPoint({ x: cx, y: cy })
-        shape.fillRadialGradientEndPoint({ x: cx, y: cy })
-        shape.fillRadialGradientStartRadius(0)
-        shape.fillRadialGradientEndRadius(radius)
-        shape.fillRadialGradientColorStops([0, c1, 1, c2])
-        shape.fillPriority('radial-gradient')
-      } else {
-        ;(shape as any).strokeRadialGradientStartPoint?.({ x: cx, y: cy })
-        ;(shape as any).strokeRadialGradientEndPoint?.({ x: cx, y: cy })
-        ;(shape as any).strokeRadialGradientStartRadius?.(0)
-        ;(shape as any).strokeRadialGradientEndRadius?.(radius)
-        ;(shape as any).strokeRadialGradientColorStops?.([0, c1, 1, c2])
+      // 径向渐变
+      const center = {
+        x: centerX * width,
+        y: centerY * height,
       }
+      const gradientRadius = radius * Math.max(width, height)
+
+      shape.fillRadialGradientStartPoint(center)
+      shape.fillRadialGradientEndPoint(center)
+      shape.fillRadialGradientStartRadius(0)
+      shape.fillRadialGradientEndRadius(gradientRadius)
+
+      // 设置颜色停止点
+      if (colorStops && colorStops.length > 0) {
+        const stops: (string | number)[] = []
+        colorStops.forEach(stop => {
+          stops.push(stop.position, stop.color)
+        })
+        shape.fillRadialGradientColorStops(stops)
+      } else {
+        // 使用默认两色渐变
+        const c1 = colors[0] || '#ffffff'
+        const c2 = colors[1] || '#000000'
+        shape.fillRadialGradientColorStops([0, c1, 1, c2])
+      }
+
+      shape.fillPriority('radial-gradient')
     }
   }
 
@@ -2055,6 +2225,29 @@ export class Path {
 
     // 移除偏移路径
     this.removeOffsetPath(pathId)
+  }
+
+  /**
+   * ✨ 根据角度和距离应用阴影偏移
+   * @param shape 图形对象
+   * @param distance 阴影距离
+   * @param angle 阴影角度（度，0度=向右，90度=向下）
+   */
+  private static applyShadowWithAngle(shape: Konva.Shape, distance: number, angle: number): void {
+    // 将角度转换为弧度
+    const angleRad = (angle * Math.PI) / 180
+
+    // 计算X和Y偏移
+    // 注意：这里使用负sin是因为UI坐标系中Y轴向下为正
+    const offsetX = distance * Math.cos(angleRad)
+    const offsetY = distance * Math.sin(angleRad)
+
+    // 存储计算出的偏移值
+    shape.setAttr('shadowOffsetX', offsetX)
+    shape.setAttr('shadowOffsetY', offsetY)
+
+    // 应用到Konva的阴影偏移
+    shape.shadowOffset({ x: offsetX, y: offsetY })
   }
 }
 

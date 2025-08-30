@@ -102,8 +102,8 @@ export default class PenTool extends Component<PenToolProps> {
         const nextPreset: 'solid' | 'dashed' | 'dotted' = isSame(v, [8, 4])
           ? 'dashed'
           : v.length > 0
-          ? 'dotted'
-          : 'solid'
+            ? 'dotted'
+            : 'solid'
         this.dashPreset.value = nextPreset
       },
     },
@@ -334,7 +334,7 @@ export default class PenTool extends Component<PenToolProps> {
             try {
               this.editingNode.visible(true)
               const layerOfNode = this.editingNode.getLayer ? this.editingNode.getLayer() : null
-              ;(layerOfNode || this.layer)?.draw()
+                ; (layerOfNode || this.layer)?.draw()
             } finally {
               this.editingNode = null
             }
@@ -407,7 +407,7 @@ export default class PenTool extends Component<PenToolProps> {
               this.editingNode.setAttr('penEditingHidden', false)
               this.editingNode.visible(true)
               const layerOfNode = this.editingNode.getLayer ? this.editingNode.getLayer() : null
-              ;(layerOfNode || this.layer)?.draw()
+                ; (layerOfNode || this.layer)?.draw()
             } finally {
               this.editingNode = null
             }
@@ -486,15 +486,15 @@ export default class PenTool extends Component<PenToolProps> {
           node.setAttr('penEditingHidden', true)
           node.visible(false)
           const layerOfNode = node.getLayer ? node.getLayer() : null
-          ;(layerOfNode || this.layer)?.draw()
+            ; (layerOfNode || this.layer)?.draw()
 
           // 使用相对图层的变换矩阵（节点→图层），避免叠加舞台缩放
           const adjustedTransform = this.layer
             ? this.layer
-                .getAbsoluteTransform()
-                .copy()
-                .invert()
-                .multiply(node.getAbsoluteTransform())
+              .getAbsoluteTransform()
+              .copy()
+              .invert()
+              .multiply(node.getAbsoluteTransform())
             : node.getTransform()
           const adjustedPoints = transformPathPoints(penPoints, adjustedTransform)
 
@@ -976,15 +976,15 @@ export default class PenTool extends Component<PenToolProps> {
       // 若存在控制柄，同步位移
       cp1: currentPoint.cp1
         ? {
-            x: currentPoint.cp1.x + deltaX,
-            y: currentPoint.cp1.y + deltaY,
-          }
+          x: currentPoint.cp1.x + deltaX,
+          y: currentPoint.cp1.y + deltaY,
+        }
         : currentPoint.cp1,
       cp2: currentPoint.cp2
         ? {
-            x: currentPoint.cp2.x + deltaX,
-            y: currentPoint.cp2.y + deltaY,
-          }
+          x: currentPoint.cp2.x + deltaX,
+          y: currentPoint.cp2.y + deltaY,
+        }
         : currentPoint.cp2,
     }
 
@@ -1401,6 +1401,7 @@ export default class PenTool extends Component<PenToolProps> {
           stroke: this.props.strokeColor || '#000000',
           strokeWidth: this.strokeWidthState.value,
           dash: this.dashArray.value,
+          fill: payload.closed ? (this.editingNode.fill() === 'transparent' ? 'rgba(59,130,246,0.1)' : this.editingNode.fill()) : 'transparent',
         })
         this.editingNode.setAttr('penEditingHidden', false)
         this.editingNode.visible(true)
@@ -1461,15 +1462,15 @@ export default class PenTool extends Component<PenToolProps> {
           stroke: this.props.strokeColor || '#000000',
           strokeWidth: this.strokeWidthState.value,
           dash: this.dashArray.value,
-          fill: 'transparent',
+          fill: closed ? 'rgba(59,130,246,0.1)' : 'transparent', // 闭合路径使用默认填充，开放路径透明
           lineCap: 'round',
           lineJoin: 'round',
           name: 'shape',
           draggable: true,
           id: `path_${Date.now()}`,
         })
-        // 附加可编辑元数据，存储相对于节点原点的坐标（因为节点创建时position为(0,0)）
-        ;(node as any).setAttrs({ penPoints: payload.points, penClosed: payload.closed })
+          // 附加可编辑元数据，存储相对于节点原点的坐标（因为节点创建时position为(0,0)）
+          ; (node as any).setAttrs({ penPoints: payload.points, penClosed: payload.closed })
 
         // 双击进入编辑模式（仅当右侧为属性面板时允许）
         node.on('dblclick dbltap', () => {
@@ -1487,7 +1488,7 @@ export default class PenTool extends Component<PenToolProps> {
             node.setAttr('penEditingHidden', true)
             node.visible(false)
             const layerOfNode = node.getLayer ? node.getLayer() : null
-            ;(layerOfNode || this.layer)?.draw()
+              ; (layerOfNode || this.layer)?.draw()
             // 进入编辑前清理预览状态
             this.hoverPreviewPoint.value = null
             this.hoveredPathIndex.value = null
@@ -1499,10 +1500,10 @@ export default class PenTool extends Component<PenToolProps> {
             // 使用相对图层的变换矩阵（节点→图层），避免叠加舞台缩放
             const adjustedTransform = this.layer
               ? this.layer
-                  .getAbsoluteTransform()
-                  .copy()
-                  .invert()
-                  .multiply(node.getAbsoluteTransform())
+                .getAbsoluteTransform()
+                .copy()
+                .invert()
+                .multiply(node.getAbsoluteTransform())
               : node.getTransform()
             const adjustedPoints = transformPathPoints(points, adjustedTransform)
 
@@ -1535,7 +1536,7 @@ export default class PenTool extends Component<PenToolProps> {
             node.setAttr('penEditingHidden', true)
             node.visible(false)
             const layerOfNode2 = node.getLayer ? node.getLayer() : null
-            ;(layerOfNode2 || this.layer)?.draw()
+              ; (layerOfNode2 || this.layer)?.draw()
             // 进入编辑前清理预览状态
             this.hoverPreviewPoint.value = null
             this.hoveredPathIndex.value = null
@@ -1547,10 +1548,10 @@ export default class PenTool extends Component<PenToolProps> {
             // 使用相对图层的变换矩阵（节点→图层），避免叠加舞台缩放
             const adjustedTransform = this.layer
               ? this.layer
-                  .getAbsoluteTransform()
-                  .copy()
-                  .invert()
-                  .multiply(node.getAbsoluteTransform())
+                .getAbsoluteTransform()
+                .copy()
+                .invert()
+                .multiply(node.getAbsoluteTransform())
               : node.getTransform()
             const adjustedPoints = transformPathPoints(points, adjustedTransform)
 
