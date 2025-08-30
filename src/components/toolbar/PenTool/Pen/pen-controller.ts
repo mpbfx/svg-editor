@@ -72,7 +72,7 @@ function collectSceneNodeLinesWithCache(ctx: PenContext): { xs: number[]; ys: nu
   const xs: number[] = []
   const ys: number[] = []
   try {
-    const nodes = layer.getChildren(node => true) || []
+    const nodes = layer.getChildren(() => true) || []
     nodes.forEach(node => {
       const attr = (node as any).attrs || {}
       if (attr.penOverlay) return
@@ -376,12 +376,12 @@ function handleCreateModeMouseDown(
       const subpathLength = lastIndex - subStartIndex + 1
       if (clickedPointIndex === subStartIndex && subpathLength >= 3) {
         // 点击当前子路径的起点：闭合当前整条路径
-        closePath(ctx)
+        softCloseCurrentSubpath(ctx)
         return
       }
       if (clickedPointIndex > subStartIndex && subpathLength >= 3) {
         // 点击当前子路径中的任意中间点：智能连接到起点并闭合
-        closePath(ctx)
+        softCloseCurrentSubpath(ctx)
         return
       }
       // 其他情况：结束当前子路径
@@ -396,6 +396,8 @@ function handleCreateModeMouseDown(
       ctx.emitPathUpdated()
       return
     }
+    // 创建模式下未处于绘制流程：点击现有点不应打断闭合或消费 subpathBreakPending，直接忽略
+    return
   }
 
   // 点击空白：
@@ -405,7 +407,17 @@ function handleCreateModeMouseDown(
     if (ctx.subpathBreakPending?.value) {
       // 消费标记，仅用于下一次点击
       ctx.subpathBreakPending.value = false
-      // 不保存到完成集合；保留已存在的 pathPoints（将在下方起点逻辑中自动以 M 开启新子路径）
+      const wasClosed = ctx.pathClosed.value
+      // 新起子路径：取消全局闭合，以避免跨子路径错误闭合
+      ctx.pathClosed.value = false
+      // 若上一次是软闭合（闭合状态），此次空白点击视为提交当前路径
+      if (wasClosed && ctx.pathPoints.value.length > 1) {
+        const toSave = [...ctx.pathPoints.value]
+        ctx.completedPaths.value = [...ctx.completedPaths.value, { points: toSave, closed: true }]
+        // 清空当前编辑路径，准备新路径
+        ctx.pathPoints.value = []
+        ctx.selectedPointIndex.value = null
+      }
     } else if (ctx.pathClosed.value || ctx.pathPoints.value.length > 1) {
       // 保存当前路径到已完成路径集合
       if (ctx.pathPoints.value.length > 0) {
@@ -449,6 +461,8 @@ function handleCreateModeMouseDown(
       type: 'M',
       id: generatePointId(),
     }
+    // 开启新子路径时，明确退出闭合状态，避免后续误将尾段视为闭合段
+    ctx.pathClosed.value = false
   } else if (updatedPoints.length === 0) {
     const snap2 = calculateSnapForLayerPos(ctx, pos)
     const usePos = snap2.pos
@@ -1373,6 +1387,7 @@ function updateControlPosition(
 }
 
 /** 在指定位置添加新的点 */
+
 function addPointAtPosition(ctx: PenContext, previewPoint: HoverPreviewPoint) {
   const { pathIndex, segmentIndex, x, y, t } = previewPoint
 
@@ -1436,37 +1451,31 @@ function addPointAtPosition(ctx: PenContext, previewPoint: HoverPreviewPoint) {
 
 // =============== 路径操作 ===============
 
-/** 闭合当前路径并移动到已完成集合 */
-function closePath(ctx: PenContext) {
+/**
+ * 软闭合当前路径：结束绘制并标记为闭合，但不提交到 completedPaths。
+ * 下一次点击允许以 M 开启新的子路径。
+ */
+function softCloseCurrentSubpath(ctx: PenContext) {
   ctx.pathClosed.value = true
   ctx.isDrawing.value = false
   if (ctx.shapes?.previewLine) {
     ctx.shapes.previewLine.visible(false)
   }
 
-  // 彻底清理预览状态
+  // 清理预览状态
   ctx.clearPathHover()
   ctx.selectedPointIndex.value = null
 
-  // 闭合后移动到已完成集合
-  if (ctx.pathPoints.value.length > 0) {
-    ctx.completedPaths.value = [
-      ...ctx.completedPaths.value,
-      { points: [...ctx.pathPoints.value], closed: true },
-    ]
-
-    // 触发完成事件
-    ctx.emitPathFinished(true)
-
-    // 重置当前路径状态
-    ctx.pathPoints.value = []
-    ctx.pathClosed.value = false
-  }
+  // 标记：下一次点击在当前路径内开启新子路径（不提交）
+  if (ctx.subpathBreakPending) ctx.subpathBreakPending.value = true
 
   ctx.updateVisualization()
+  ctx.emitPathUpdated()
 }
 
-/** 完成当前路径（不闭合）并移动到已完成集合 */
+// 原先的 closePath(ctx) 被软闭合替代；显式完成/提交请使用 finishPath/finishEditPath
+
+/** 完成当前路径：保留当前闭合状态并移动到已完成集合 */
 function finishPath(ctx: PenContext) {
   ctx.isDrawing.value = false
   if (ctx.shapes?.previewLine) {
@@ -1479,14 +1488,17 @@ function finishPath(ctx: PenContext) {
 
   // 完成后移动到已完成集合
   if (ctx.pathPoints.value.length > 0) {
-    const sanitizedPoints = sanitizeOpenEndpointsForAllSubpaths(ctx.pathPoints.value)
+    const isClosed = !!ctx.pathClosed.value
+    const pointsToSave = isClosed
+      ? [...ctx.pathPoints.value]
+      : sanitizeOpenEndpointsForAllSubpaths(ctx.pathPoints.value)
     ctx.completedPaths.value = [
       ...ctx.completedPaths.value,
-      { points: sanitizedPoints, closed: false },
+      { points: pointsToSave, closed: isClosed },
     ]
 
     // 触发完成事件
-    ctx.emitPathFinished(false)
+    ctx.emitPathFinished(isClosed)
 
     // 重置当前路径状态
     ctx.pathPoints.value = []
