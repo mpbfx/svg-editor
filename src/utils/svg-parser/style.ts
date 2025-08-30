@@ -86,6 +86,14 @@ export function computeNodeStyle(el: Element, parent: StyleMap, rules: StyleRule
     if (v != null) out[k] = v
   }
 
+  // 4) 继承父元素样式，如果子元素没有设置特定属性，则使用父元素的样式
+  if (!out.fill) {
+    out.fill = parent.fill || 'transparent' // 默认为透明
+  }
+  if (!out.stroke) {
+    out.stroke = parent.stroke || 'none' // 默认为无描边
+  }
+
   return out
 }
 
