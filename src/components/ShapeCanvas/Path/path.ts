@@ -2,10 +2,6 @@
 import Konva from 'konva'
 
 // 定义图形结构
-import type { ElementType } from '@/store/types'
-
-import { addHistoryItem } from '@/store/historyState'
-import { allElements, addElement } from '@/store/shapesState'
 import { PathOffsetUtils } from '@/utils/pathOffset'
 import { ShapeToPathConverter } from '@/utils/shapeToPath'
 
@@ -724,7 +720,7 @@ export class Path {
       }
 
       const handleMouseUp = () => {
-        // ✅ 新增：处理Shift键绘制的正图形
+        // ✅ Shift 正图形逻辑（原样保留）
         if (this.isShiftPressed) {
           const shapeName = shape.name || shape.id
           const currentPos = this.stage!.getPointerPosition()!
@@ -732,7 +728,6 @@ export class Path {
           const dy = currentPos.y - startY
           const size = Math.max(Math.abs(dx), Math.abs(dy))
 
-          // 根据形状类型生成正确的路径数据
           let finalPath = ''
           if (shapeName.includes('rectangle')) {
             finalPath = this.generateRegularShape('rectangle', size)
@@ -745,50 +740,36 @@ export class Path {
           }
 
           if (finalPath) {
-            // 设置正确的路径数据
             previewPath.data(finalPath)
-            // 重置缩放为1，因为路径数据已经包含了正确的尺寸
             previewPath.scaleX(1)
             previewPath.scaleY(1)
-            // 调整位置，确保图形从起始点开始
             if (dx < 0) previewPath.x(startX - size)
             if (dy < 0) previewPath.y(startY - size)
           }
         }
 
         if (this.currentTool !== 'draw') return
-        // const finalScaleX = previewPath.scaleX()
-        // const finalScaleY = previewPath.scaleY()
 
         previewPath
           .dash([])
           .opacity(1)
           .draggable(true)
-          // 再次确保最终图形笔画不随缩放改变
           .strokeScaleEnabled(false)
-
-          // .name('custom-path')
-          .setAttr('locked', shape.locked === true) // ✅ 确保属性保留
+          .name('shape') // ✅ 关键：让吸附/选择/面板逻辑识别
+          .setAttr('locked', shape.locked === true)
           .setAttr('visible', shape.visible)
 
         this.bindEvents(previewPath)
         this.transformer?.nodes([previewPath])
-        this.selectedShape = previewPath // ✅ 创建后自动设为选中
+        this.selectedShape = previewPath
 
         this.layer!.draw()
-        // 通知选中变化
         this.emitSelectionChange()
-
-        // 将图形添加到全局 elements 状态中，确保历史记录能正确恢复
-        this.addShapeToElements(previewPath, shape)
-
-        // 记录添加历史（保留原有的 Path 历史记录系统，同时添加全局历史记录）
         this.recordAdd(previewPath)
-        // ✅ 清理当前拖拽事件
 
+        // 清理临时事件
         this.stage!.off('mousemove.draw', handleMouseMove)
         this.stage!.off('mouseup.draw', handleMouseUp)
-
         if (this.currentTool === 'draw') {
           this.stage!.off('mousedown.draw', handleMouseDown)
           this.stage!.on('mousedown.draw', handleMouseDown)
@@ -796,128 +777,16 @@ export class Path {
           this.stopDrawing()
         }
 
-        // ✅ 重置状态
+        // 重置状态
         this.stage!.container().style.cursor = 'default'
         document.body.style.cursor = 'default'
         this.currentTool = 'select'
-        // 同步舞台中的 Konva 节点到全局 elements（类型上此处仅占位，避免类型错误）
-        try {
-          const layer = this.stage?.children?.[1] as any
-          const kids = (layer?.children || []).filter((_: any, index: number) => {
-            // 基础索引过滤
-            if (index < 9) return false
 
-            // 过滤掉系统内部对象和空Group
-            const child = layer.children[index]
-            const id = child.id?.() || child.id
-            if (id === 'selection-rectangle' || id === 'hit-rect' || id === 'transformer')
-              return false
-
-            // 过滤掉空的Group
-            if (child.getClassName?.() === 'Group') {
-              const realChildren =
-                child.children?.filter(
-                  (c: any) => c.id?.() !== 'hit-rect' && c.id?.() !== 'selection-rectangle'
-                ) || []
-              return realChildren.length > 0
-            }
-
-            return true
-          })
-          ;(allElements as any).value = kids as any
-        } catch (error) {
-          void error
-        }
-
-        // 更新allElements以同步到图层面板
-        if (this.stage && this.stage.children[1]) {
-          const konvaNodes = this.stage.children[1].children.filter((child, index) => {
-            // 基础索引过滤 + 有效性检查
-            if (index < 9) return false
-
-            // 过滤掉系统内部对象
-            const id = child.id()
-            if (id === 'selection-rectangle' || id === 'hit-rect' || id === 'transformer')
-              return false
-
-            // 过滤掉空的Group（没有有效子元素）
-            if (child.getClassName() === 'Group') {
-              const group = child as Konva.Group
-              const realChildren =
-                group.children?.filter(
-                  c => c.id() !== 'hit-rect' && c.id() !== 'selection-rectangle'
-                ) || []
-              return realChildren.length > 0
-            }
-
-            return true
-          })
-          const convertKonvaNodesToElementData = (nodes: Konva.Node[]): any[] => {
-            return nodes.map(node => {
-              const scaleX = node.scaleX()
-              const scaleY = node.scaleY()
-
-              // 检查节点是否为Shape类型（有fill、stroke等属性）
-              const isShape = 'fill' in node && 'stroke' in node && 'strokeWidth' in node
-
-              // 🔥 修复：正确处理Group的子节点
-              let children: any[] = []
-              if (node.getClassName() === 'Group' && node.children) {
-                // 过滤掉hit-rect和其他系统节点，只保留真实的图形节点
-                const realChildren = node.children.filter(child => {
-                  const id = child.id()
-                  return id !== 'hit-rect' && id !== 'selection-rectangle' && id !== 'transformer'
-                })
-                // 递归转换子节点
-                children = convertKonvaNodesToElementData(realChildren)
-              }
-
-              return {
-                id: node.id(),
-                type: node.getClassName().toLowerCase() as ElementType,
-                name: node.id(),
-                attrs: {
-                  id: node.id(),
-                  name: node.id(),
-                  x: node.x(),
-                  y: node.y(),
-                  width: 60 * Math.abs(scaleX),
-                  height: 52 * Math.abs(scaleY),
-                  fill: isShape ? (node as any).fill() || '#000000' : '#000000',
-                  stroke: isShape ? (node as any).stroke() || 'transparent' : 'transparent',
-                  strokeWidth: isShape ? (node as any).strokeWidth() || 0 : 0,
-                  locked: node.getAttr('locked') || false,
-                  visible: node.visible() !== false,
-                  opacity: node.opacity() || 1,
-                  ...(node.getClassName() === 'Path' ? { d: (node as Konva.Path).data() } : {}),
-                },
-                className: node.getClassName().toLowerCase(),
-                style: {
-                  opacity: node.opacity() || 1,
-                },
-                transform: {
-                  x: node.x(),
-                  y: node.y(),
-                  rotation: node.rotation(),
-                  scaleX,
-                  scaleY,
-                },
-                layerId: 'default-layer',
-                locked: node.getAttr('locked') || false,
-                visible: node.visible() !== false,
-                children: children,
-              }
-            })
-          }
-          const elementDataArray = convertKonvaNodesToElementData(konvaNodes)
-          allElements.value = elementDataArray
-
-          // 触发图层面板更新
-          const layerPanelUpdateEvent = new CustomEvent('layer-panel-update', {
-            detail: { elements: elementDataArray },
-          })
-          document.dispatchEvent(layerPanelUpdateEvent)
-        }
+        // ✅ 用统一刷新替代“索引<9”的手搓逻辑，背景分组也能及时出现
+        this.layer?.batchDraw()
+        this.undateLayer()
+        // （可选）首帧兜底，防止图片/组尚未 ready
+        requestAnimationFrame(() => this.undateLayer())
       }
 
       this.stage!.on('mousemove.draw', handleMouseMove)

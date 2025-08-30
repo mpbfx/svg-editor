@@ -168,7 +168,7 @@ export async function executePathOffset(
 export async function executeBatchBooleanOp(
   subjectsJson: string[],
   opType: BooleanOpType,
-  fillRule: FillRule
+  fillRule: FillRule = FillRule.EvenOdd // 默认使用 EvenOdd
 ): Promise<string> {
   try {
     const module = await loadClipper2Module()
@@ -205,7 +205,7 @@ export async function executeBatchBooleanOp(
         fillRuleType = FillRule.Negative
         break
       default:
-        fillRuleType = FillRule.NonZero
+        fillRuleType = FillRule.EvenOdd // 默认 EvenOdd
     }
 
     console.log('🔧 执行 Clipper2 批量布尔运算:', {
@@ -216,13 +216,51 @@ export async function executeBatchBooleanOp(
     })
     console.log('📊 输入路径数量:', subjectsJson.length)
 
+    // 检查路径方向并强制闭合
+    function ensureClosedAndCounterClockwise(paths: any[]): any[] {
+      return paths.map(path => {
+        let points = path.points
+        // 强制闭合
+        if (
+          points.length > 0 &&
+          (points[0].x !== points[points.length - 1].x ||
+            points[0].y !== points[points.length - 1].y)
+        ) {
+          points.push({ ...points[0] })
+        }
+        // 检查方向（Shoelace 公式）
+        let sum = 0
+        for (let i = 0; i < points.length - 1; i++) {
+          const p1 = points[i]
+          const p2 = points[(i + 1) % points.length]
+          sum += (p2.x - p1.x) * (p2.y + p1.y)
+        }
+        if (sum > 0) {
+          // 顺时针，翻转为逆时针
+          points = points.reverse()
+          points.pop() // 移除重复的闭合点
+          points.push({ ...points[0] }) // 重新闭合
+        }
+        return { points }
+      })
+    }
+
     let currentResult = subjectsJson[0]
     for (let i = 1; i < subjectsJson.length; i++) {
       console.log(`🔄 处理第 ${i} 个图形`)
       const nextJson = subjectsJson[i]
       console.log('🔍 当前结果路径:', JSON.parse(currentResult).paths)
       console.log('🔍 下一个输入路径:', JSON.parse(nextJson).paths)
+
+      // 执行布尔运算
       currentResult = module.booleanOpJSON(currentResult, nextJson, clipType, fillRuleType)
+
+      // 修正输出路径：确保闭合和逆时针
+      const resultObj = JSON.parse(currentResult)
+      resultObj.paths = ensureClosedAndCounterClockwise(resultObj.paths)
+      currentResult = JSON.stringify(resultObj)
+
+      console.log(`🔍 第 ${i} 次运算结果:`, JSON.parse(currentResult).paths)
     }
 
     console.log('📊 Clipper2 批量运算结果:', currentResult)
