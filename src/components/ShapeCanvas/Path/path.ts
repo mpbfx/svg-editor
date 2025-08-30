@@ -821,61 +821,85 @@ export class Path {
             return true
           })
           const convertKonvaNodesToElementData = (nodes: Konva.Node[]): any[] => {
-            return nodes.map(node => {
-              const scaleX = node.scaleX()
-              const scaleY = node.scaleY()
+            return nodes
+              .map(node => {
+                const scaleX = node.scaleX()
+                const scaleY = node.scaleY()
 
-              // 检查节点是否为Shape类型（有fill、stroke等属性）
-              const isShape = 'fill' in node && 'stroke' in node && 'strokeWidth' in node
+                // 检查节点是否为Shape类型（有fill、stroke等属性）
+                const isShape = 'fill' in node && 'stroke' in node && 'strokeWidth' in node
+                const className = node.getClassName().toLowerCase()
+                const typeMap: Record<string, any> = {
+                  path: 'path',
+                  rect: 'rectangle',
+                  rectangle: 'rectangle',
+                  circle: 'circle',
+                  line: 'line',
+                  text: 'text',
+                  group: 'group',
+                  image: 'image',
+                }
+                const elementType = typeMap[className] ?? 'path'
 
-              // 🔥 修复：正确处理Group的子节点
-              let children: any[] = []
-              if (node.getClassName() === 'Group' && node.children) {
-                // 过滤掉hit-rect和其他系统节点，只保留真实的图形节点
-                const realChildren = node.children.filter(child => {
-                  const id = child.id()
-                  return id !== 'hit-rect' && id !== 'selection-rectangle' && id !== 'transformer'
-                })
-                // 递归转换子节点
-                children = convertKonvaNodesToElementData(realChildren)
-              }
+                // 🔥 修复：正确处理Group的子节点
+                let children: any[] = []
+                if (node.getClassName() === 'Group' && (node as any).children) {
+                  // 过滤掉hit-rect和其他系统节点，只保留真实的图形节点
+                  const realChildren = (node as any).children.filter((child: any) => {
+                    const id = child.id()
+                    return id !== 'hit-rect' && id !== 'selection-rectangle' && id !== 'transformer'
+                  })
+                  // 递归转换子节点
+                  children = convertKonvaNodesToElementData(realChildren)
+                }
 
-              return {
-                id: node.id(),
-                type: node.getClassName().toLowerCase() as ElementType,
-                name: node.id(),
-                attrs: {
+                return {
                   id: node.id(),
+                  type: elementType,
                   name: node.id(),
-                  x: node.x(),
-                  y: node.y(),
-                  width: 60 * Math.abs(scaleX),
-                  height: 52 * Math.abs(scaleY),
-                  fill: isShape ? (node as any).fill() || '#000000' : '#000000',
-                  stroke: isShape ? (node as any).stroke() || 'transparent' : 'transparent',
-                  strokeWidth: isShape ? (node as any).strokeWidth() || 0 : 0,
+                  attrs: {
+                    id: node.id(),
+                    name: node.id(),
+                    x: node.x(),
+                    y: node.y(),
+                    width: 60 * Math.abs(scaleX),
+                    height: 52 * Math.abs(scaleY),
+                    fill: isShape ? (node as any).fill() || '#000000' : '#000000',
+                    stroke: isShape ? (node as any).stroke() || 'transparent' : 'transparent',
+                    strokeWidth: isShape ? (node as any).strokeWidth() || 0 : 0,
+                    locked: node.getAttr('locked') || false,
+                    visible: node.visible() !== false,
+                    opacity: node.opacity() || 1,
+                    ...(node.getClassName() === 'Path' ? { d: (node as Konva.Path).data() } : {}),
+                  },
+                  className: node.getClassName().toLowerCase(),
+                  style: {
+                    opacity: node.opacity() || 1,
+                  },
+                  transform: {
+                    x: node.x(),
+                    y: node.y(),
+                    rotation: node.rotation(),
+                    scaleX,
+                    scaleY,
+                  },
+                  layerId: 'default-layer',
                   locked: node.getAttr('locked') || false,
                   visible: node.visible() !== false,
-                  opacity: node.opacity() || 1,
-                  ...(node.getClassName() === 'Path' ? { d: (node as Konva.Path).data() } : {}),
-                },
-                className: node.getClassName().toLowerCase(),
-                style: {
-                  opacity: node.opacity() || 1,
-                },
-                transform: {
-                  x: node.x(),
-                  y: node.y(),
-                  rotation: node.rotation(),
-                  scaleX,
-                  scaleY,
-                },
-                layerId: 'default-layer',
-                locked: node.getAttr('locked') || false,
-                visible: node.visible() !== false,
-                children: children,
-              }
-            })
+                  children: children,
+                }
+              })
+              .filter(element => {
+                // 🔥 新增：过滤掉空的Group（解组后产生的空Group）
+                if (
+                  element.type === 'group' &&
+                  (!element.children || element.children.length === 0)
+                ) {
+                  console.log(`🗑️ 过滤空Group: ${element.id}`)
+                  return false
+                }
+                return true
+              })
           }
           const elementDataArray = convertKonvaNodesToElementData(konvaNodes)
           allElements.value = elementDataArray
