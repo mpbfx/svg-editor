@@ -254,6 +254,9 @@ export default class Layout extends (Component as any) {
                   onLayerSelect={this.handleLayerSelect}
                   onLayerToggleVisibility={this.handleLayerToggleVisibility}
                   onLayerToggleLock={this.handleLayerToggleLock}
+                  onCombineLayer={(blendMode: any) =>
+                    this.canvasRef.current?.combineLayer(blendMode.detail.blendMode)
+                  }
                 />
               )}
             </div>

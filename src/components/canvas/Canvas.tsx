@@ -1145,7 +1145,6 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     return nodes.map(node => {
       const scaleX = node.scaleX()
       const scaleY = node.scaleY()
-
       // 检查节点是否为Shape类型（有fill、stroke等属性）
       const isShape = 'fill' in node && 'stroke' in node && 'strokeWidth' in node
 
@@ -1250,7 +1249,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
       if (konvaNodes.length > 0) {
         const convertedElements = this.convertKonvaNodesToElementData(konvaNodes)
-
+        console.log(convertedElements, konvaNodes)
         // --- 智能去重逻辑 ---
         const uniqueElementsMap = new Map<string, any>()
         for (const element of convertedElements) {
@@ -1280,6 +1279,10 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
   }
   makeComponent() {
     this.group.makeComponent()
+  }
+  combineLayer(blendMode: string) {
+    this.group.combineLayer(blendMode)
+    this.undateLayer()
   }
 
   /**
