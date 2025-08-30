@@ -800,7 +800,6 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
     // 根据ID和className推断实际的图形类型
     let shapeType = className.toLowerCase()
-
     // 获取路径数据
     let pathData = (node as KonvaNodeWithProps).data ? (node as KonvaNodeWithProps).data() : ''
 
@@ -811,7 +810,9 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         shapeType = 'diamond'
       } else if (id.includes('heart')) {
         shapeType = 'heart'
-      } else if (id.includes('rect')) {
+      } else if (id.includes('arrow')) {
+        shapeType = 'arrow'
+      } else if (id.includes('rect') && !id.includes('test')) {
         const width = 60 * Math.abs(node.scaleX())
         const height = 52 * Math.abs(node.scaleY())
         baseInfo.width = width
@@ -820,7 +821,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         pathData = `M0 0 H${width} V${height} H0 Z`
         baseInfo.scaleX = 1
         baseInfo.scaleY = 1
-      } else if (id.includes('circle')) {
+      } else if (id.includes('circle') && !id.includes('test')) {
         const rx = 30 * Math.abs(node.scaleX())
         const ry = 26 * Math.abs(node.scaleY())
         pathData = `M${rx} 0 A${rx} ${ry} 0 1 0 ${rx - 0.01} 0 Z`
@@ -835,12 +836,12 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         baseInfo.y = node.y() + ry
         baseInfo.scaleX = 1
         baseInfo.scaleY = 1
-      } else if (id.includes('triangle')) {
+      } else if (id.includes('triangle') && !id.includes('test')) {
         shapeType = 'triangle'
         const width = 60 * Math.abs(node.scaleX())
         const height = 52 * Math.abs(node.scaleY())
-        baseInfo.width = width
-        baseInfo.height = height
+        baseInfo.width = width + 90
+        baseInfo.height = height + 78
         pathData = `M${width / 2} 0 L${width} ${height} L0 ${height} Z`
         baseInfo.x = node.x() + width / 2
         baseInfo.y = node.y() + (height * 2) / 3
@@ -875,8 +876,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         return { ...originalInfo, type: shapeType, pathData }
       } else {
         // 其他Path类型
-
-        return { ...baseInfo, type: 'path', pathData }
+        return { ...baseInfo, type: shapeType, pathData }
       }
     }
 
@@ -1044,8 +1044,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       }
 
       // 如果点击的是图形，处理选择
-
-      if (e.target.hasName('shape')) {
+      if (e.target.className === 'Path' || e.target.hasName('shape')) {
         const currentNodes = this.transformer!.nodes()
         const clickedNode = e.target
 
@@ -1438,18 +1437,36 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     this.undateLayer()
   }
   undateLayer() {
-    // allElements.value = this.stage.children[1].children.filter((child, index) => index >= 9)
     if (this.stage && this.stage.children[1]) {
       const konvaNodes = this.stage.children[1].children.filter((child, index) => index >= 9)
-      // 只有当有节点时才更新allElements，避免覆盖钢笔工具的更新
+
       if (konvaNodes.length > 0) {
-        allElements.value = this.convertKonvaNodesToElementData(konvaNodes)
+        const convertedElements = this.convertKonvaNodesToElementData(konvaNodes)
+
+        // --- 智能去重逻辑 ---
+        const uniqueElementsMap = new Map<string, any>()
+        for (const element of convertedElements) {
+          // 忽略没有有效ID的元素
+          if (!element.id) continue
+
+          const existingElement = uniqueElementsMap.get(element.id)
+          // 如果Map中尚无此ID的元素，或者新元素的name属性比已有的更完整，则更新Map
+          if (!existingElement || (element.name && !existingElement.name)) {
+            uniqueElementsMap.set(element.id, element)
+          }
+        }
+        const uniqueElements = Array.from(uniqueElementsMap.values())
+        // --- 去重结束 ---
+
+        allElements.value = uniqueElements
 
         // 触发图层面板更新
         const layerPanelUpdateEvent = new CustomEvent('layer-panel-update', {
-          detail: { elements: allElements.value },
+          detail: { elements: uniqueElements },
         })
         document.dispatchEvent(layerPanelUpdateEvent)
+      } else {
+        allElements.value = []
       }
     }
   }
@@ -4097,6 +4114,30 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       }
     }
     document.addEventListener('boolean-group-result-hide', this.booleanGroupResultHideHandler)
+
+    // 监听新组件实例创建事件，并触发图层更新
+    document.addEventListener('undatelayer', () => {
+      this.undateLayer()
+    })
+
+    // 监听来自图层面板的选择事件
+    document.addEventListener('select-shape-on-canvas', (e: CustomEvent) => {
+      const { nodeId } = e.detail
+      if (!nodeId || !this.layer || !this.transformer) return
+
+      const nodeToSelect = this.layer.findOne('#' + nodeId)
+
+      if (nodeToSelect) {
+        this.transformer.nodes([nodeToSelect])
+        this.layer.draw()
+
+        // 通知选择状态变化，确保属性面板能够获取到选中的图形
+        this.updateSelectionStatus([nodeToSelect])
+
+        // 通知Path模块选择状态变化（供属性面板使用）
+        Path.setSelectedShape(nodeToSelect as Konva.Shape)
+      }
+    })
 
     // 🔥 添加Shape Builder悬停探测事件监听器
     document.addEventListener('enable-shape-builder-hover', this.enableShapeBuilderHoverHandler)

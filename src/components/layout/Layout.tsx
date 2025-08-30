@@ -1,11 +1,12 @@
 import { tag, Component, createRef } from 'omi'
 
 import '../canvas/Canvas'
-import { setRightPanel } from '@/store'
-import { allElements } from '@/store/shapesState'
 import '@/components/panels/LayerPanel/LayerPanel'
 import '@/components/panels/HistoryPanel/HistoryPanel'
 import '@/components/testing/HistoryDemo'
+import { Path } from '@/components/ShapeCanvas/Path/path'
+import { setRightPanel } from '@/store'
+import { allElements } from '@/store/shapesState'
 
 interface LayoutState {
   activePanel: 'properties' | 'import-export' | 'boolean-ops' | 'layer'
@@ -20,12 +21,15 @@ export default class Layout extends (Component as any) {
   }
   canvasRef = createRef()
 
+  // 事件监听器引用
+  private layerPanelUpdateHandler?: (event: any) => void
+
   installed() {
     // 监听HistoryPanel的事件
     this.host?.addEventListener('history-item-selected', this.handleHistoryItemSelected)
     this.host?.addEventListener('history-panel-toggled', this.handleHistoryPanelToggled)
     // 监听图层面板更新事件
-    const handleLayerPanelUpdate = (event: any) => {
+    const handleLayerPanelUpdate = (_event: any) => {
       if (this.state.activePanel === 'layer') {
         this.update()
       }
@@ -47,12 +51,12 @@ export default class Layout extends (Component as any) {
     }
   }
 
-  handleHistoryItemSelected = (event: CustomEvent) => {
+  handleHistoryItemSelected = (_event: CustomEvent) => {
     // 当用户点击历史记录项时显示demo区域
     this.setState({ showDemo: true })
   }
 
-  handleHistoryPanelToggled = (event: CustomEvent) => {
+  handleHistoryPanelToggled = (_event: CustomEvent) => {
     // 可以根据需要处理面板展开/收起事件
     // 这里我们暂时不做什么特殊处理
   }
@@ -61,23 +65,42 @@ export default class Layout extends (Component as any) {
     this.state.activePanel = panel
     this.update()
     setRightPanel(panel) // 合并 feature 的全局 store 调用
+
+    // 当切换到属性面板时，主动获取当前选中的图形
+    if (panel === 'properties') {
+      this.refreshPropertyPanelSelection()
+    }
+  }
+
+  // 新增：刷新属性面板选择状态
+  private refreshPropertyPanelSelection = () => {
+    // 获取当前Canvas中选中的图形
+    const stage = (window as any).globalStage
+    if (stage && stage.children[1]) {
+      const targetLayer = stage.children[1]
+      const transformer = targetLayer.findOne('Transformer')
+
+      if (transformer && transformer.nodes && transformer.nodes().length > 0) {
+        const selectedNode = transformer.nodes()[0]
+
+        // 通知Path模块更新选择状态
+        Path.setSelectedShape(selectedNode)
+      }
+    }
   }
 
   // 图层选择处理函数
-  handleLayerSelect = (layerId: string) => {
-    console.log('图层选择:', layerId)
+  handleLayerSelect = (_layerId: string) => {
     // 这里可以添加图层选择的逻辑
   }
 
   // 图层可见性切换处理函数
-  handleLayerToggleVisibility = (layerId: string, visible: boolean) => {
-    console.log('图层可见性切换:', layerId, visible)
+  handleLayerToggleVisibility = (_layerId: string, _visible: boolean) => {
     // 这里可以添加图层可见性切换的逻辑
   }
 
   // 图层锁定切换处理函数
-  handleLayerToggleLock = (layerId: string, locked: boolean) => {
-    console.log('图层锁定切换:', layerId, locked)
+  handleLayerToggleLock = (_layerId: string, _locked: boolean) => {
     // 这里可以添加图层锁定切换的逻辑
   }
 
@@ -227,20 +250,10 @@ export default class Layout extends (Component as any) {
               {this.state.activePanel === 'boolean-ops' && <boolean-ops-panel></boolean-ops-panel>}
               {this.state.activePanel === 'layer' && (
                 <layer-panel
-                  // layers={allElements.value}
-                  onGroup-selected={() => this.canvasRef.current?.groupSelected()}
-                  onUngroup={() => this.canvasRef.current?.ungroup()}
-                  onLayerSelect={layer => this.canvasRef.current?.setSelectedPath(layer)}
-                  onMoveUp={layer => this.canvasRef.current?.moveUp(layer)}
-                  onMoveDown={layer => this.canvasRef.current?.moveDown(layer)}
-                  onMoveToBottom={layer => this.canvasRef.current?.moveToBottom(layer)}
-                  onMoveToTop={layer => this.canvasRef.current?.moveToTop(layer)}
-                  onUpdateLayer={() => this.canvasRef.current?.undateLayer()}
                   layers={this.convertElementsToLayers(allElements.value)}
                   onLayerSelect={this.handleLayerSelect}
                   onLayerToggleVisibility={this.handleLayerToggleVisibility}
                   onLayerToggleLock={this.handleLayerToggleLock}
-                  onMakeComponent={() => this.canvasRef.current?.makeComponent()}
                 />
               )}
             </div>

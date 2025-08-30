@@ -1228,10 +1228,29 @@ export class Path {
       if (updates.gradientType === 'none') {
         shape.fillLinearGradientColorStops(undefined as any)
         shape.fillRadialGradientColorStops(undefined as any)
+        // 也清理描边渐变，避免残留影响
+        ;(shape as any).strokeLinearGradientColorStops?.(undefined as any)
+        ;(shape as any).strokeRadialGradientColorStops?.(undefined as any)
       }
     }
     if (updates.gradientColors !== undefined) {
       shape.setAttr('gradientColors', updates.gradientColors)
+    }
+    // 若仅切换了类型而未设置颜色，初始化默认颜色并立即应用
+    if (
+      updates.gradientType &&
+      updates.gradientType !== 'none' &&
+      updates.gradientColors === undefined &&
+      !(shape.getAttr('gradientColors') as any)
+    ) {
+      const isPath = shape instanceof Konva.Path
+      const dataStr = isPath ? (shape as Konva.Path).data() : ''
+      const isClosed = /[zZ]/.test(dataStr) || shape.getAttr('penClosed') === true
+      const baseColor = isClosed
+        ? (typeof shape.fill() === 'string' && (shape.fill() as string)) || '#4a90e2'
+        : (typeof shape.stroke() === 'string' && (shape.stroke() as string)) || '#4a90e2'
+      const defaultColors = [baseColor, '#000000']
+      shape.setAttr('gradientColors', defaultColors)
     }
     // 根据当前（或更新后的）类型与颜色应用渐变
     const gType = (updates.gradientType ?? (shape.getAttr('gradientType') as any)) || 'none'
@@ -1813,22 +1832,58 @@ export class Path {
   private static applyGradient(shape: Konva.Path, type: 'linear' | 'radial', colors: string[]) {
     const c1 = colors[0]
     const c2 = colors[1]
-    if (type === 'linear') {
-      // 基于基准宽高 60x52，水平线性渐变
-      shape.fillLinearGradientStartPoint({ x: 0, y: 0 })
-      shape.fillLinearGradientEndPoint({ x: 60, y: 0 })
-      shape.fillLinearGradientColorStops([0, c1, 1, c2])
-      // 优先使用渐变
-      shape.fillPriority('linear-gradient')
+
+    // 检查路径是否闭合（闭合则对 fill 应用渐变；未闭合则对 stroke 应用渐变）
+    const data = shape.data?.() || ''
+    const isClosed = /[zZ]/.test(data) || shape.getAttr('penClosed') === true
+
+    // 使用真实自我矩形作为渐变尺寸基准
+    const rect = shape.getSelfRect?.() || { x: 0, y: 0, width: 60, height: 52 }
+    const width = Math.max(1, rect.width || 60)
+    const height = Math.max(1, rect.height || 52)
+    const startX = rect.x
+    const startY = rect.y
+    const endX = rect.x + width
+    const endY = rect.y + height
+
+    // 先清理另一类渐变，避免残留（在不同目标之间切换时）
+    if (isClosed) {
+      ;(shape as any).strokeLinearGradientColorStops?.(undefined as any)
+      ;(shape as any).strokeRadialGradientColorStops?.(undefined as any)
     } else {
-      // 径向渐变，以中心为起点
-      shape.fillRadialGradientStartPoint({ x: 30, y: 26 })
-      shape.fillRadialGradientEndPoint({ x: 30, y: 26 })
-      const radius = Math.max(30, 26)
-      shape.fillRadialGradientStartRadius(0)
-      shape.fillRadialGradientEndRadius(radius)
-      shape.fillRadialGradientColorStops([0, c1, 1, c2])
-      shape.fillPriority('radial-gradient')
+      shape.fillLinearGradientColorStops(undefined as any)
+      shape.fillRadialGradientColorStops(undefined as any)
+    }
+
+    if (type === 'linear') {
+      if (isClosed) {
+        shape.fillLinearGradientStartPoint({ x: startX, y: startY })
+        shape.fillLinearGradientEndPoint({ x: endX, y: startY })
+        shape.fillLinearGradientColorStops([0, c1, 1, c2])
+        shape.fillPriority('linear-gradient')
+      } else {
+        ;(shape as any).strokeLinearGradientStartPoint?.({ x: startX, y: startY })
+        ;(shape as any).strokeLinearGradientEndPoint?.({ x: endX, y: startY })
+        ;(shape as any).strokeLinearGradientColorStops?.([0, c1, 1, c2])
+      }
+    } else {
+      const cx = startX + width / 2
+      const cy = startY + height / 2
+      const radius = Math.max(width, height) / 2
+      if (isClosed) {
+        shape.fillRadialGradientStartPoint({ x: cx, y: cy })
+        shape.fillRadialGradientEndPoint({ x: cx, y: cy })
+        shape.fillRadialGradientStartRadius(0)
+        shape.fillRadialGradientEndRadius(radius)
+        shape.fillRadialGradientColorStops([0, c1, 1, c2])
+        shape.fillPriority('radial-gradient')
+      } else {
+        ;(shape as any).strokeRadialGradientStartPoint?.({ x: cx, y: cy })
+        ;(shape as any).strokeRadialGradientEndPoint?.({ x: cx, y: cy })
+        ;(shape as any).strokeRadialGradientStartRadius?.(0)
+        ;(shape as any).strokeRadialGradientEndRadius?.(radius)
+        ;(shape as any).strokeRadialGradientColorStops?.([0, c1, 1, c2])
+      }
     }
   }
 
