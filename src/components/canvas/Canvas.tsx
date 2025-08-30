@@ -928,8 +928,6 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     Path.setup(this.layer, this.transformer, this.stage)
 
     this.group = new Group(this.stage, this.layer, this.transformer)
-    // this.on('group-selected', this.group.groupSelected(this.transformer.nodes()))
-    // this.on('ungroup', this.group.ungroup(this.transformer.nodes()))
 
     // 添加鼠标事件监听器
     this.stage.on('mousedown', this.handleKonvaMouseDown)

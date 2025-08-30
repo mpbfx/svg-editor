@@ -105,24 +105,33 @@ export class Path {
   private static isShiftPressed: boolean = false
   private static shiftKeyBound = false
 
-  // ✅ 新增：生成正图形的方法
+  // ✅ 优化：生成精确正图形的方法
   private static generateRegularShape(shapeType: string, size: number): string {
     switch (shapeType) {
       case 'rectangle':
-        // 生成正方形
+        // 生成精确正方形
         return `M0 0 H${size} V${size} H0 Z`
       case 'circle':
-        // 生成正圆（使用圆形路径）
+        // 生成精确正圆（使用4段贝塞尔曲线近似，更平滑）
         const radius = size / 2
-        return `M${radius},${radius} m-${radius},0 a${radius},${radius} 0 1,0 ${size},0 a${radius},${radius} 0 1,0 -${size},0`
+        const kappa = 0.5522847498 // 贝塞尔曲线控制点系数
+        const offset = radius * kappa
+
+        return [
+          `M${radius},0`,
+          `C${radius + offset},0 ${size},${radius - offset} ${size},${radius}`,
+          `C${size},${radius + offset} ${radius + offset},${size} ${radius},${size}`,
+          `C${radius - offset},${size} 0,${radius + offset} 0,${radius}`,
+          `C0,${radius - offset} ${radius - offset},0 ${radius},0 Z`,
+        ].join(' ')
       case 'line':
         // 生成45度对角线
         return `M0 0 L${size} ${size}`
       case 'triangle':
-        // 生成正三角形（等边三角形）
+        // 生成精确正三角形（等边三角形）
         const height = (size * Math.sqrt(3)) / 2
         const halfWidth = size / 2
-        return `M${halfWidth} 0 L${size} ${height} L0 ${height} Z`
+        return `M${halfWidth},0 L${size},${height} L0,${height} Z`
       default:
         return ''
     }
@@ -607,91 +616,115 @@ export class Path {
         const dx = currentPos.x - startX
         const dy = currentPos.y - startY
 
-        let scaleX = Math.abs(dx) < 1 ? 0.1 : dx / 60
-        let scaleY = Math.abs(dy) < 1 ? 0.1 : dy / 52
+        const scaleX = Math.abs(dx) < 1 ? 0.1 : dx / 60
+        const scaleY = Math.abs(dy) < 1 ? 0.1 : dy / 52
 
-        // ✅ 新增：Shift键约束逻辑
+        // ✅ 重新设计：Shift键绘制真正的正图形，尺寸与实际拖拽匹配
         if (this.isShiftPressed) {
           const shapeName = shape.name || shape.id
+          const size = Math.max(Math.abs(dx), Math.abs(dy))
+
+          // 计算实际尺寸，不使用固定比例
+          const actualWidth = Math.abs(dx)
+          const actualHeight = Math.abs(dy)
+          const actualSize = Math.max(actualWidth, actualHeight)
+
+          // 根据拖拽方向确定起始点
+          const startPosX = dx < 0 ? startX - actualSize : startX
+          const startPosY = dy < 0 ? startY - actualSize : startY
 
           if (shapeName.includes('rectangle')) {
-            // 矩形：按住Shift绘制正方形，保持宽高比为1
-            const maxScale = Math.max(Math.abs(scaleX), Math.abs(scaleY))
-            scaleX = scaleX >= 0 ? maxScale : -maxScale
-            scaleY = scaleY >= 0 ? maxScale : -maxScale
-
-            // 生成正方形路径数据
-            const size = Math.max(Math.abs(dx), Math.abs(dy))
-            const squarePath = this.generateRegularShape('rectangle', size)
+            // 矩形：生成真正的正方形，尺寸=实际拖拽距离
+            const squarePath = this.generateRegularShape('rectangle', actualSize)
             previewPath.data(squarePath)
+            previewPath.x(startPosX)
+            previewPath.y(startPosY)
+            previewPath.scaleX(1)
+            previewPath.scaleY(1)
           } else if (shapeName.includes('circle')) {
-            // 椭圆：按住Shift绘制正圆，保持长轴和短轴相等
-            const maxScale = Math.max(Math.abs(scaleX), Math.abs(scaleY))
-            scaleX = scaleX >= 0 ? maxScale : -maxScale
-            scaleY = scaleY >= 0 ? maxScale : -maxScale
-
-            // 生成正圆路径数据
-            const size = Math.max(Math.abs(dx), Math.abs(dy))
-            const circlePath = this.generateRegularShape('circle', size)
+            // 椭圆：生成真正的正圆，直径=实际拖拽距离
+            const circlePath = this.generateRegularShape('circle', actualSize)
             previewPath.data(circlePath)
+            previewPath.x(startPosX)
+            previewPath.y(startPosY)
+            previewPath.scaleX(1)
+            previewPath.scaleY(1)
           } else if (shapeName.includes('line')) {
-            // 横线：按住Shift自动调整为45度角
-            const maxScale = Math.max(Math.abs(scaleX), Math.abs(scaleY))
-            scaleX = scaleX >= 0 ? maxScale : -maxScale
-            scaleY = scaleY >= 0 ? maxScale : -maxScale
-
-            // 生成45度对角线路径数据
-            const size = Math.max(Math.abs(dx), Math.abs(dy))
-            const linePath = this.generateRegularShape('line', size)
+            // 线条：生成45度线，长度=实际拖拽距离
+            const linePath = this.generateRegularShape('line', actualSize)
             previewPath.data(linePath)
+            previewPath.x(startPosX)
+            previewPath.y(startPosY)
+            previewPath.scaleX(1)
+            previewPath.scaleY(1)
           } else if (shapeName.includes('triangle')) {
-            // 三角形：按住Shift绘制正三角形，保持三边相等
-            const maxScale = Math.max(Math.abs(scaleX), Math.abs(scaleY))
-            scaleX = scaleX >= 0 ? maxScale : -maxScale
-            scaleY = scaleY >= 0 ? maxScale : -maxScale
-
-            // 生成正三角形路径数据
-            const size = Math.max(Math.abs(dx), Math.abs(dy))
-            const trianglePath = this.generateRegularShape('triangle', size)
+            // 三角形：生成真正的正三角形，边长=实际拖拽距离
+            const trianglePath = this.generateRegularShape('triangle', actualSize)
             previewPath.data(trianglePath)
+            previewPath.x(startPosX)
+            previewPath.y(startPosY)
+            previewPath.scaleX(1)
+            previewPath.scaleY(1)
           }
+
+          // 不再使用缩放，直接使用实际尺寸
+          return
         }
 
-        previewPath.scaleX(scaleX)
-        previewPath.scaleY(scaleY)
-        this.layer!.draw()
+        // 非Shift模式：保持原有缩放逻辑
+        previewPath.to({
+          scaleX: scaleX,
+          scaleY: scaleY,
+          duration: 0.05,
+          easing: Konva.Easings.EaseOut,
+        })
+
+        this.layer!.batchDraw()
       }
 
       const handleMouseUp = () => {
-        // ✅ 新增：处理Shift键绘制的正图形
+        // ✅ 重新设计：处理Shift键绘制真正的正图形，尺寸与实际拖拽匹配
         if (this.isShiftPressed) {
           const shapeName = shape.name || shape.id
           const currentPos = this.stage!.getPointerPosition()!
           const dx = currentPos.x - startX
           const dy = currentPos.y - startY
-          const size = Math.max(Math.abs(dx), Math.abs(dy))
 
-          // 根据形状类型生成正确的路径数据
+          // 计算实际尺寸，不使用固定比例
+          const actualWidth = Math.abs(dx)
+          const actualHeight = Math.abs(dy)
+          const actualSize = Math.max(actualWidth, actualHeight)
+
+          // 根据拖拽方向确定起始点
+          const finalX = dx < 0 ? startX - actualSize : startX
+          const finalY = dy < 0 ? startY - actualSize : startY
+
+          // 根据形状类型生成精确的路径数据
           let finalPath = ''
           if (shapeName.includes('rectangle')) {
-            finalPath = this.generateRegularShape('rectangle', size)
+            // 矩形：生成真正的正方形，边长=实际拖拽距离
+            finalPath = this.generateRegularShape('rectangle', actualSize)
           } else if (shapeName.includes('circle')) {
-            finalPath = this.generateRegularShape('circle', size)
+            // 椭圆：生成真正的正圆，直径=实际拖拽距离
+            finalPath = this.generateRegularShape('circle', actualSize)
           } else if (shapeName.includes('line')) {
-            finalPath = this.generateRegularShape('line', size)
+            // 线条：生成45度线，长度=实际拖拽距离
+            finalPath = this.generateRegularShape('line', actualSize)
           } else if (shapeName.includes('triangle')) {
-            finalPath = this.generateRegularShape('triangle', size)
+            // 三角形：生成真正的正三角形，边长=实际拖拽距离
+            finalPath = this.generateRegularShape('triangle', actualSize)
           }
 
           if (finalPath) {
-            // 设置正确的路径数据
+            // 设置精确的路径数据
             previewPath.data(finalPath)
-            // 重置缩放为1，因为路径数据已经包含了正确的尺寸
+            // 重置缩放为1，因为路径数据已经包含了精确的尺寸
             previewPath.scaleX(1)
             previewPath.scaleY(1)
-            // 调整位置，确保图形从起始点开始
-            if (dx < 0) previewPath.x(startX - size)
-            if (dy < 0) previewPath.y(startY - size)
+
+            // 精确定位，确保图形从起始点开始
+            previewPath.x(finalX)
+            previewPath.y(finalY)
           }
         }
 
@@ -1037,6 +1070,37 @@ export class Path {
     // 这里仅设置状态，确保不干扰其他事件
   }
 
+  // ✅ 新增：计算SVG路径的边界框
+  private static calculatePathBounds(pathData: string): { width: number; height: number } {
+    if (!pathData) return { width: 60, height: 52 }
+
+    // 简单的SVG路径解析，提取坐标值
+    const numbers = pathData.match(/[-+]?\d*\.?\d+/g)
+    if (!numbers || numbers.length === 0) return { width: 60, height: 52 }
+
+    const coords = numbers.map(Number)
+    const xs = []
+    const ys = []
+
+    // 提取x和y坐标
+    for (let i = 0; i < coords.length; i += 2) {
+      if (i < coords.length) xs.push(coords[i])
+      if (i + 1 < coords.length) ys.push(coords[i + 1])
+    }
+
+    if (xs.length === 0 || ys.length === 0) return { width: 60, height: 52 }
+
+    const minX = Math.min(...xs)
+    const maxX = Math.max(...xs)
+    const minY = Math.min(...ys)
+    const maxY = Math.max(...ys)
+
+    return {
+      width: Math.max(maxX - minX, 1), // 确保最小宽度为1
+      height: Math.max(maxY - minY, 1), // 确保最小高度为1
+    }
+  }
+
   // ✅ 新增：对外暴露当前选中图形的数据
   static getSelectedData(): PathData | null {
     if (!this.selectedShape) return null
@@ -1045,13 +1109,26 @@ export class Path {
     const scaleX = shape.scaleX()
     const scaleY = shape.scaleY()
 
-    // 根据原始 path 尺寸（宽60，高52）计算实际宽高
+    // ✅ 重新设计：计算实际尺寸，考虑Shift键绘制的正图形
+    let actualWidth = 60 * Math.abs(scaleX)
+    let actualHeight = 52 * Math.abs(scaleY)
+
+    // 对于Path类型且scale为1的情况，使用实际路径尺寸
+    if (shape.getClassName() === 'Path' && scaleX === 1 && scaleY === 1) {
+      const pathData = (shape as Konva.Path).data()
+      if (pathData) {
+        const bounds = this.calculatePathBounds(pathData)
+        actualWidth = bounds.width
+        actualHeight = bounds.height
+      }
+    }
+
     return {
       id: shape.id() || shape._id.toString(), // 防止无id
       x: shape.x(),
       y: shape.y(),
-      width: 60 * Math.abs(scaleX),
-      height: 52 * Math.abs(scaleY),
+      width: actualWidth,
+      height: actualHeight,
       rotation: shape.rotation(),
       scaleX: scaleX,
       scaleY: scaleY,
