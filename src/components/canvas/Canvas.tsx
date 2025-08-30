@@ -16,6 +16,7 @@ import {
   clearBooleanSelection,
   addElement,
 } from '@/store'
+import { undo, redo } from '@/store/historyState'
 import { setSelectedElements, allElements } from '@/store/shapesState'
 import { createBooleanResultTransformer } from '@/utils/boolean-ops/booleanResultTransformer'
 interface Shape {
@@ -1527,6 +1528,30 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       }
       if (e.key === 'Alt' && !this.state.isAltPressed) {
         updates.isAltPressed = true
+      }
+
+      // 处理撤销/重做快捷键
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
+        if (e.key === 'z' || e.key === 'Z') {
+          e.preventDefault()
+          const success = undo()
+          if (success) {
+            console.log('🔄 撤销操作成功')
+          } else {
+            console.log('⚠️ 没有可撤销的操作')
+          }
+          return
+        }
+        if (e.key === 'y' || e.key === 'Y') {
+          e.preventDefault()
+          const success = redo()
+          if (success) {
+            console.log('🔄 重做操作成功')
+          } else {
+            console.log('⚠️ 没有可重做的操作')
+          }
+          return
+        }
       }
 
       if (Object.keys(updates).length > 0) {
