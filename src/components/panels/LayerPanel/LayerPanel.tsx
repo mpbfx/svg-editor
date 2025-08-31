@@ -281,7 +281,7 @@ export default class TreeLayers extends Component<TreeLayersProps> {
   selectedLayerId = ''
   selectedLayer: Konva.Layer | null = null
   expandedLayers: Set<string> = new Set()
-
+  private fileInputRef: HTMLInputElement | null = null
   private renderTextButton(layerId: string, layerName: string) {
     const buttonStyle = {
       padding: '8px 12px',
@@ -346,199 +346,256 @@ export default class TreeLayers extends Component<TreeLayersProps> {
             图层操作
           </h3>
         </div>
+        <button onClick={() => this.fileInputRef?.click()}>导入图片</button>
+        <input
+          type="file"
+          accept="image/*"
+          multiple
+          style="display:none"
+          ref={(el: HTMLInputElement) => (this.fileInputRef = el)}
+          onChange={(e: any) => {
+            const files = e.target.files
+            if (files && files.length) {
+              document.dispatchEvent(
+                new CustomEvent('import-background-image-files', { detail: { files } })
+              )
+              // 清理选择（允许导入同名文件时再次触发 change）
+              e.target.value = ''
+            }
+          }}
+        />
+        <div class="layers-search">
+          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+            {createButton('组合为group', () => this.fire('group-selected'), {
+              bg: 'linear-gradient(135deg, #3b82f6, #2563eb)',
+              hoverBg: 'linear-gradient(135deg, #2563eb, #1d4ed8)',
+              shadow: '0 2px 8px rgba(59, 130, 246, 0.3)',
+              hoverShadow: '0 4px 12px rgba(59, 130, 246, 0.4)',
+              icon: '🔗',
+            })}
+            {createButton('解组', () => this.fire('ungroup'), {
+              bg: 'linear-gradient(135deg, #ef4444, #dc2626)',
+              hoverBg: 'linear-gradient(135deg, #dc2626, #b91c1c)',
+              shadow: '0 2px 8px rgba(239, 68, 68, 0.3)',
+              hoverShadow: '0 4px 12px rgba(239, 68, 68, 0.4)',
+              icon: '✂️',
+            })}
+          </div>
 
-        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-          {createButton('组合为group', () => this.fire('group-selected'), {
-            bg: 'linear-gradient(135deg, #3b82f6, #2563eb)',
-            hoverBg: 'linear-gradient(135deg, #2563eb, #1d4ed8)',
-            shadow: '0 2px 8px rgba(59, 130, 246, 0.3)',
-            hoverShadow: '0 4px 12px rgba(59, 130, 246, 0.4)',
-            icon: '🔗',
-          })}
-          {createButton('解组', () => this.fire('ungroup'), {
-            bg: 'linear-gradient(135deg, #ef4444, #dc2626)',
-            hoverBg: 'linear-gradient(135deg, #dc2626, #b91c1c)',
-            shadow: '0 2px 8px rgba(239, 68, 68, 0.3)',
-            hoverShadow: '0 4px 12px rgba(239, 68, 68, 0.4)',
-            icon: '✂️',
-          })}
-        </div>
+          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+            {createButton('上移一层', () => this.fire('moveUp'), {
+              bg: 'linear-gradient(135deg, #8b5cf6, #7c3aed)',
+              hoverBg: 'linear-gradient(135deg, #7c3aed, #6d28d9)',
+              shadow: '0 2px 8px rgba(139, 92, 246, 0.3)',
+              hoverShadow: '0 4px 12px rgba(139, 92, 246, 0.4)',
+              icon: '⬆️',
+            })}
+            {createButton('下移一层', () => this.fire('moveDown'), {
+              bg: 'linear-gradient(135deg, #8b5cf6, #7c3aed)',
+              hoverBg: 'linear-gradient(135deg, #7c3aed, #6d28d9)',
+              shadow: '0 2px 8px rgba(139, 92, 246, 0.3)',
+              hoverShadow: '0 4px 12px rgba(139, 92, 246, 0.4)',
+              icon: '⬇️',
+            })}
+            {createButton('最前', () => this.fire('moveToTop'), {
+              bg: 'linear-gradient(135deg, #f59e0b, #d97706)',
+              hoverBg: 'linear-gradient(135deg, #d97706, #b45309)',
+              shadow: '0 2px 8px rgba(245, 158, 11, 0.3)',
+              hoverShadow: '0 4px 12px rgba(245, 158, 11, 0.4)',
+              icon: '🔝',
+            })}
+            {createButton('最后', () => this.fire('moveToBottom'), {
+              bg: 'linear-gradient(135deg, #f59e0b, #d97706)',
+              hoverBg: 'linear-gradient(135deg, #d97706, #b45309)',
+              shadow: '0 2px 8px rgba(245, 158, 11, 0.3)',
+              hoverShadow: '0 4px 12px rgba(245, 158, 11, 0.4)',
+              icon: '🔚',
+            })}
+          </div>
 
-        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-          {createButton('上移一层', () => this.fire('moveUp'), {
-            bg: 'linear-gradient(135deg, #8b5cf6, #7c3aed)',
-            hoverBg: 'linear-gradient(135deg, #7c3aed, #6d28d9)',
-            shadow: '0 2px 8px rgba(139, 92, 246, 0.3)',
-            hoverShadow: '0 4px 12px rgba(139, 92, 246, 0.4)',
-            icon: '⬆️',
-          })}
-          {createButton('下移一层', () => this.fire('moveDown'), {
-            bg: 'linear-gradient(135deg, #8b5cf6, #7c3aed)',
-            hoverBg: 'linear-gradient(135deg, #7c3aed, #6d28d9)',
-            shadow: '0 2px 8px rgba(139, 92, 246, 0.3)',
-            hoverShadow: '0 4px 12px rgba(139, 92, 246, 0.4)',
-            icon: '⬇️',
-          })}
-          {createButton('最前', () => this.fire('moveToTop'), {
-            bg: 'linear-gradient(135deg, #f59e0b, #d97706)',
-            hoverBg: 'linear-gradient(135deg, #d97706, #b45309)',
-            shadow: '0 2px 8px rgba(245, 158, 11, 0.3)',
-            hoverShadow: '0 4px 12px rgba(245, 158, 11, 0.4)',
-            icon: '🔝',
-          })}
-          {createButton('最后', () => this.fire('moveToBottom'), {
-            bg: 'linear-gradient(135deg, #f59e0b, #d97706)',
-            hoverBg: 'linear-gradient(135deg, #d97706, #b45309)',
-            shadow: '0 2px 8px rgba(245, 158, 11, 0.3)',
-            hoverShadow: '0 4px 12px rgba(245, 158, 11, 0.4)',
-            icon: '🔚',
-          })}
-        </div>
+          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+            {createButton('变为组件', () => this.fire('makeComponent'), {
+              bg: 'linear-gradient(135deg, #06b6d4, #0891b2)',
+              hoverBg: 'linear-gradient(135deg, #0891b2, #0e7490)',
+              shadow: '0 2px 8px rgba(6, 182, 212, 0.3)',
+              hoverShadow: '0 4px 12px rgba(6, 182, 212, 0.4)',
+              icon: '📦',
+            })}
+          </div>
 
-        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-          {createButton('变为组件', () => this.fire('makeComponent'), {
-            bg: 'linear-gradient(135deg, #06b6d4, #0891b2)',
-            hoverBg: 'linear-gradient(135deg, #0891b2, #0e7490)',
-            shadow: '0 2px 8px rgba(6, 182, 212, 0.3)',
-            hoverShadow: '0 4px 12px rgba(6, 182, 212, 0.4)',
-            icon: '📦',
-          })}
-        </div>
-
-        <div
-          class="layers-search"
-          style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}
-        >
-          <input
-            type="text"
-            placeholder="搜索图层"
-            value={this.searchQuery}
-            style={{
-              padding: '8px 12px',
-              borderRadius: '8px',
-              border: '1px solid #d1d5db',
-              fontSize: '12px',
-              outline: 'none',
-              transition: 'border-color 0.2s',
-              minWidth: '120px',
-            }}
-            onFocus={e => {
-              const target = e.currentTarget as HTMLElement
-              target.style.borderColor = '#3b82f6'
-            }}
-            onBlur={e => {
-              const target = e.currentTarget as HTMLElement
-              target.style.borderColor = '#d1d5db'
-            }}
-            onInput={e => (this.searchQuery = e.target.value)}
-            onKeyDown={e => {
-              if (e.key === 'Enter') {
-                console.log('this.searchQuery', this.searchQuery)
-              } else if (e.key === 'Escape') {
-                this.searchQuery = ''
-              }
-            }}
-            onClick={e => e.stopPropagation()}
-          />
-          {createButton('搜索', () => this.getFilteredLayers(), {
-            bg: 'linear-gradient(135deg, #6366f1, #4f46e5)',
-            hoverBg: 'linear-gradient(135deg, #4f46e5, #4338ca)',
-            shadow: '0 2px 8px rgba(99, 102, 241, 0.3)',
-            hoverShadow: '0 4px 12px rgba(99, 102, 241, 0.4)',
-            icon: '🔍',
-          })}
-          <select
-            class="blend-mode-select"
-            style={{
-              padding: '8px 12px',
-              borderRadius: '8px',
-              border: '1px solid #d1d5db',
-              fontSize: '12px',
-              background: 'linear-gradient(135deg, #ffffff, #f9fafb)',
-              color: '#374151',
-              cursor: 'pointer',
-              outline: 'none',
-              transition: 'all 0.2s ease',
-              minWidth: '140px',
-            }}
-            onFocus={e => {
-              const target = e.currentTarget as HTMLElement
-              target.style.borderColor = '#3b82f6'
-              target.style.boxShadow = '0 0 0 3px rgba(59, 130, 246, 0.1)'
-            }}
-            onBlur={e => {
-              const target = e.currentTarget as HTMLElement
-              target.style.borderColor = '#d1d5db'
-              target.style.boxShadow = 'none'
-            }}
+          <div
+            class="layers-search"
+            style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}
           >
-            <option value="multiply">正片叠底 (multiply)</option>
-            <option value="screen">滤色 (screen)</option>
-            <option value="overlay">叠加 (overlay)</option>
-            <option value="lighten">变亮 (lighten)</option>
-            <option value="darken">变暗 (darken)</option>
-            <option value="color-dodge">颜色减淡</option>
-            <option value="color-burn">颜色加深</option>
-            <option value="hard-light">强光</option>
-            <option value="soft-light">柔光</option>
-            <option value="difference">差值</option>
-            <option value="exclusion">排除</option>
-            <option value="source-over">正常 (normal)</option>
-          </select>
-          <button
-            onClick={e => {
-              // 接收 event 参数
-              // 1. 找到当前按钮的父容器（div.layers-search）
-              const parentContainer = e.target.closest('.layers-search')
-              if (!parentContainer) return // 防止容器不存在
+            <input
+              type="text"
+              placeholder="搜索图层"
+              value={this.searchQuery}
+              style={{
+                padding: '8px 12px',
+                borderRadius: '8px',
+                border: '1px solid #d1d5db',
+                fontSize: '12px',
+                outline: 'none',
+                transition: 'border-color 0.2s',
+                minWidth: '120px',
+              }}
+              onFocus={e => {
+                const target = e.currentTarget as HTMLElement
+                target.style.borderColor = '#3b82f6'
+              }}
+              onBlur={e => {
+                const target = e.currentTarget as HTMLElement
+                target.style.borderColor = '#d1d5db'
+              }}
+              onInput={e => (this.searchQuery = e.target.value)}
+              onKeyDown={e => {
+                if (e.key === 'Enter') {
+                  console.log('this.searchQuery', this.searchQuery)
+                } else if (e.key === 'Escape') {
+                  this.searchQuery = ''
+                }
+              }}
+              onClick={e => e.stopPropagation()}
+            />
+            {createButton('搜索', () => this.getFilteredLayers(), {
+              bg: 'linear-gradient(135deg, #6366f1, #4f46e5)',
+              hoverBg: 'linear-gradient(135deg, #4f46e5, #4338ca)',
+              shadow: '0 2px 8px rgba(99, 102, 241, 0.3)',
+              hoverShadow: '0 4px 12px rgba(99, 102, 241, 0.4)',
+              icon: '🔍',
+            })}
+            <select
+              class="blend-mode-select"
+              style={{
+                padding: '8px 12px',
+                borderRadius: '8px',
+                border: '1px solid #d1d5db',
+                fontSize: '12px',
+                background: 'linear-gradient(135deg, #ffffff, #f9fafb)',
+                color: '#374151',
+                cursor: 'pointer',
+                outline: 'none',
+                transition: 'all 0.2s ease',
+                minWidth: '140px',
+              }}
+              onFocus={e => {
+                const target = e.currentTarget as HTMLElement
+                target.style.borderColor = '#3b82f6'
+                target.style.boxShadow = '0 0 0 3px rgba(59, 130, 246, 0.1)'
+              }}
+              onBlur={e => {
+                const target = e.currentTarget as HTMLElement
+                target.style.borderColor = '#d1d5db'
+                target.style.boxShadow = 'none'
+              }}
+            >
+              <option value="multiply">正片叠底 (multiply)</option>
+              <option value="screen">滤色 (screen)</option>
+              <option value="overlay">叠加 (overlay)</option>
+              <option value="lighten">变亮 (lighten)</option>
+              <option value="darken">变暗 (darken)</option>
+              <option value="color-dodge">颜色减淡</option>
+              <option value="color-burn">颜色加深</option>
+              <option value="hard-light">强光</option>
+              <option value="soft-light">柔光</option>
+              <option value="difference">差值</option>
+              <option value="exclusion">排除</option>
+              <option value="source-over">正常 (normal)</option>
+            </select>
+            <button
+              onClick={e => {
+                // 接收 event 参数
+                // 1. 找到当前按钮的父容器（div.layers-search）
+                const parentContainer = e.target.closest('.layers-search')
+                if (!parentContainer) return // 防止容器不存在
 
-              // 2. 在父容器中查询 select（类名匹配）
-              const blendModeSelect = parentContainer.querySelector('.blend-mode-select')
-              if (!blendModeSelect) {
-                console.error('未找到混合模式选择框')
-                return
+                // 2. 在父容器中查询 select（类名匹配）
+                const blendModeSelect = parentContainer.querySelector('.blend-mode-select')
+                if (!blendModeSelect) {
+                  console.error('未找到混合模式选择框')
+                  return
+                }
+
+                // 3. 获取选中的 value（不是获取整个元素！）
+                const blendModeValue = blendModeSelect.value
+                console.log('选中的混合模式：', blendModeValue)
+
+                // 4. 传递 value 给事件
+                this.fire('combineLayer', { blendMode: blendModeValue })
+              }}
+              style={{
+                padding: '8px 12px',
+                borderRadius: '8px',
+                border: 'none',
+                background: 'linear-gradient(135deg, #10b981, #059669)',
+                color: 'white',
+                fontSize: '12px',
+                fontWeight: '500',
+                cursor: 'pointer',
+                boxShadow: '0 2px 8px rgba(16, 185, 129, 0.3)',
+                transition: 'all 0.2s ease',
+                transform: 'translateY(0)',
+              }}
+              onMouseEnter={e => {
+                const target = e.currentTarget as HTMLElement
+                target.style.transform = 'translateY(-1px)'
+                target.style.boxShadow = '0 4px 12px rgba(16, 185, 129, 0.4)'
+              }}
+              onMouseLeave={e => {
+                const target = e.currentTarget as HTMLElement
+                target.style.transform = 'translateY(0)'
+                target.style.boxShadow = '0 2px 8px rgba(16, 185, 129, 0.3)'
+              }}
+              onMouseDown={e => {
+                const target = e.currentTarget as HTMLElement
+                target.style.transform = 'translateY(0)'
+                target.style.boxShadow = '0 1px 4px rgba(16, 185, 129, 0.3)'
+              }}
+            >
+              🔄 按位置合成
+            </button>
+            <button
+              onClick={() =>
+                document.dispatchEvent(
+                  new CustomEvent('layer-action', { detail: { type: 'moveUp' } })
+                )
               }
+            >
+              上移一层
+            </button>
+            <button
+              onClick={() =>
+                document.dispatchEvent(
+                  new CustomEvent('layer-action', { detail: { type: 'moveDown' } })
+                )
+              }
+            >
+              下移一层
+            </button>
+            <button
+              onClick={() =>
+                document.dispatchEvent(
+                  new CustomEvent('layer-action', { detail: { type: 'moveToTop' } })
+                )
+              }
+            >
+              移动到最前
+            </button>
+            <button
+              onClick={() =>
+                document.dispatchEvent(
+                  new CustomEvent('layer-action', { detail: { type: 'moveToBottom' } })
+                )
+              }
+            >
+              移动到最后
+            </button>
 
-              // 3. 获取选中的 value（不是获取整个元素！）
-              const blendModeValue = blendModeSelect.value
-              console.log('选中的混合模式：', blendModeValue)
-
-              // 4. 传递 value 给事件
-              this.fire('combineLayer', { blendMode: blendModeValue })
-            }}
-            style={{
-              padding: '8px 12px',
-              borderRadius: '8px',
-              border: 'none',
-              background: 'linear-gradient(135deg, #10b981, #059669)',
-              color: 'white',
-              fontSize: '12px',
-              fontWeight: '500',
-              cursor: 'pointer',
-              boxShadow: '0 2px 8px rgba(16, 185, 129, 0.3)',
-              transition: 'all 0.2s ease',
-              transform: 'translateY(0)',
-            }}
-            onMouseEnter={e => {
-              const target = e.currentTarget as HTMLElement
-              target.style.transform = 'translateY(-1px)'
-              target.style.boxShadow = '0 4px 12px rgba(16, 185, 129, 0.4)'
-            }}
-            onMouseLeave={e => {
-              const target = e.currentTarget as HTMLElement
-              target.style.transform = 'translateY(0)'
-              target.style.boxShadow = '0 2px 8px rgba(16, 185, 129, 0.3)'
-            }}
-            onMouseDown={e => {
-              const target = e.currentTarget as HTMLElement
-              target.style.transform = 'translateY(0)'
-              target.style.boxShadow = '0 1px 4px rgba(16, 185, 129, 0.3)'
-            }}
-          >
-            🔄 按位置合成
-          </button>
-          {/* 对齐按钮，仅选中Group时显示 */}
-          {this.renderAlignButtons()}
+            <button onClick={() => this.fire('makeComponent')}>变为组件</button>
+            {/* 对齐按钮，仅选中Group时显示 */}
+            {this.renderAlignButtons()}
+          </div>
         </div>
       </div>
     )
@@ -625,7 +682,22 @@ export default class TreeLayers extends Component<TreeLayersProps> {
     // this.props.onLayerSelect?.(layerId)
     this.fire('layer-select', layer)
 
-    // 新增：派发一个全局事件，让画布监听到选择变化
+    // 确保只绑定一次事件监听器
+    const handleLayerSelection = (e: any) => {
+      const id = e?.detail?.nodeId
+      const node = this.stage?.findOne('#' + id) as Konva.Node
+      if (!node) return
+      this.currentSelectedId = id // 保险起见保存一下 id
+      this.transformer?.nodes([node])
+      node.getLayer()?.batchDraw()
+      // 移除事件监听，确保只触发一次
+      document.removeEventListener('select-shape-on-canvas', handleLayerSelection)
+    }
+
+    // 添加事件监听
+    document.addEventListener('select-shape-on-canvas', handleLayerSelection)
+
+    // 派发一个全局事件，让画布监听到选择变化
     document.dispatchEvent(
       new CustomEvent('select-shape-on-canvas', {
         detail: {
@@ -756,30 +828,37 @@ export default class TreeLayers extends Component<TreeLayersProps> {
 
   // 切换锁定状态
 
-  toggleLock = (layerId: string, layer: Layer) => {
-    const newLocked = !layer.attrs.locked
-    console.log('切换锁定状态:', layerId, '从', layer.attrs.locked, '到', newLocked)
+  private toggleLock = (layerId: string, data: Layer) => {
+    const stage = (window as any).globalStage as Konva.Stage | undefined
+    const node = stage?.findOne('#' + layerId) ?? null
+    const newLocked = !(data.attrs?.locked || false)
 
-    // 在Canvas中找到对应的Konva节点并更新其锁定状态
-    const stage = (window as any).globalStage
-    if (stage && stage.children[1]) {
-      const targetLayer = stage.children[1]
-      const targetNode = targetLayer.findOne('#' + layerId)
-      if (targetNode) {
-        targetNode.draggable(!newLocked)
-        console.log('✅ 已更新Konva节点锁定状态:', layerId, newLocked)
-      } else {
-        console.log('❌ 未找到Konva节点:', layerId)
-      }
+    if (node) {
+      ;(window as any).__canvasSetLocked
+        ? (window as any).__canvasSetLocked(node, newLocked)
+        : (() => {
+            node.setAttr('locked', newLocked)
+            if ((node as any).draggable) (node as any).draggable(!newLocked)
+            node.listening(!newLocked)
+            const tr = stage?.findOne('Transformer') as Konva.Transformer
+            if (newLocked && tr) {
+              const next = tr.nodes().filter(n => n !== node)
+              tr.nodes(next)
+              tr.getLayer()?.batchDraw()
+            }
+            node.getLayer()?.batchDraw()
+          })()
     }
 
-    // 更新图层数据
-    layer.attrs.locked = newLocked
-    this.props.onLayerToggleLock?.(layerId, newLocked)
+    // 同步面板数据
+    data.attrs = { ...(data.attrs || {}), locked: newLocked }
 
+    // 可选：让 Canvas 重新生成 allElements
+    document.dispatchEvent(new CustomEvent('undatelayer'))
+
+    this.props.onLayerToggleLock?.(layerId, newLocked)
     this.update()
   }
-
   // 清除拖拽样式
   clearDragOverStyles() {
     const els = document.querySelectorAll('.layer-item.drag-over, .layer-item.dragging')
