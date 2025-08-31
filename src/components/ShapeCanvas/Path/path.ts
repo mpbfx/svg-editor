@@ -1,6 +1,7 @@
 // components/Path.ts
 import Konva from 'konva'
 
+import { allElements } from '@/store'
 // 定义图形结构
 import { PathOffsetUtils } from '@/utils/pathOffset'
 import { ShapeToPathConverter } from '@/utils/shapeToPath'
@@ -658,6 +659,7 @@ export class Path {
 
       this.layer!.add(previewPath)
       this.layer!.draw()
+      this.emitSelectionChange()
 
       const handleMouseMove = () => {
         const currentPos = this.stage!.getPointerPosition()!
@@ -781,12 +783,7 @@ export class Path {
         this.stage!.container().style.cursor = 'default'
         document.body.style.cursor = 'default'
         this.currentTool = 'select'
-
-        // ✅ 用统一刷新替代“索引<9”的手搓逻辑，背景分组也能及时出现
-        this.layer?.batchDraw()
-        this.undateLayer()
-        // （可选）首帧兜底，防止图片/组尚未 ready
-        requestAnimationFrame(() => this.undateLayer())
+        this.requestLayerSync()
       }
 
       this.stage!.on('mousemove.draw', handleMouseMove)
@@ -806,6 +803,9 @@ export class Path {
     }
     document.removeEventListener('keydown', handleKeyDown)
     document.addEventListener('keydown', handleKeyDown)
+  }
+  private static requestLayerSync() {
+    document.dispatchEvent(new CustomEvent('undatelayer', { detail: { source: 'path' } }))
   }
 
   private static bindEvents(path: Konva.Shape) {

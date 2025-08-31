@@ -111,16 +111,6 @@ function shapeToElement(shape: Shape, layerId: string): ElementData | null {
 
   // 2) 样式：同时兼容 strokeWidth 与 'stroke-width'
   const style: ElementData['style'] = {}
-  const fill = toPrimitive(a.fill)
-  if (fill !== undefined) style.fill = fill
-
-  const stroke = toPrimitive(a.stroke)
-  if (stroke !== undefined) style.stroke = stroke
-
-  const strokeWidth =
-    toPrimitive((a as AttrsMap)['strokeWidth']) ?? toPrimitive((a as AttrsMap)['stroke-width'])
-  if (typeof strokeWidth === 'number') style.strokeWidth = strokeWidth
-
   const opacity = toPrimitive(a.opacity)
   if (typeof opacity === 'number') style.opacity = opacity
 
@@ -136,12 +126,15 @@ function shapeToElement(shape: Shape, layerId: string): ElementData | null {
         height: getNumber(a, 'height') ?? 0,
         ...(rx !== undefined ? { rx } : {}),
         ...(ry !== undefined ? { ry } : {}),
+        fill: toPrimitive(a.fill), // fill 移动到 attrs
+        stroke: toPrimitive(a.stroke), // stroke 移动到 attrs
+        strokeWidth: toPrimitive(a.strokeWidth) ?? toPrimitive(a['stroke-width']),
       }
       break
     }
     case 'circle': {
       const radius = getNumber(a, 'radius') ?? getNumber(a, 'r') ?? 0
-      attrs = { radius }
+      attrs = { radius, fill: toPrimitive(a.fill), stroke: toPrimitive(a.stroke) }
       break
     }
     case 'line': {
@@ -151,15 +144,19 @@ function shapeToElement(shape: Shape, layerId: string): ElementData | null {
         const y1 = getNumber(a, 'y1') ?? 0
         const x2 = getNumber(a, 'x2') ?? 0
         const y2 = getNumber(a, 'y2') ?? 0
-        attrs = { points: [x1, y1, x2, y2] }
+        attrs = {
+          points: [x1, y1, x2, y2],
+          fill: toPrimitive(a.fill),
+          stroke: toPrimitive(a.stroke),
+        }
       } else {
-        attrs = { points: pts }
+        attrs = { points: pts, fill: toPrimitive(a.fill), stroke: toPrimitive(a.stroke) }
       }
       break
     }
     case 'path': {
       const d = getString(a, 'd') ?? ''
-      attrs = { d }
+      attrs = { d, fill: toPrimitive(a.fill), stroke: toPrimitive(a.stroke) }
       break
     }
     case 'text': {
@@ -174,6 +171,8 @@ function shapeToElement(shape: Shape, layerId: string): ElementData | null {
         ...(fontSize !== undefined ? { fontSize } : {}),
         ...(fontFamily !== undefined ? { fontFamily } : {}),
         ...(fontWeight !== undefined ? { fontWeight } : {}),
+        fill: toPrimitive(a.fill), // fill 移动到 attrs
+        stroke: toPrimitive(a.stroke), // stroke 移动到 attrs
       }
       break
     }
@@ -181,17 +180,6 @@ function shapeToElement(shape: Shape, layerId: string): ElementData | null {
 
   // 4) metadata：放置 bbox / 椭圆半径 / 完整矩阵等“附加信息”
   const metadata: ElementData['metadata'] = {}
-
-  // ellipse→path：把 rx/ry 保存在 metadata.ellipseR，供 bbox 计算与 UI 使用
-  const src = a['__source' as keyof typeof a]
-  if (shape.type === 'path' && typeof src === 'string' && src === 'ellipse') {
-    const rx = toNum(a['__rx' as keyof typeof a])
-    const ry = toNum(a['__ry' as keyof typeof a])
-    if (rx != null && ry != null) {
-      metadata.source = 'ellipse'
-      metadata.ellipseR = { rx, ry }
-    }
-  }
 
   if (matrix) {
     metadata.matrix = matrix // 可选：若后续不用，可不存，减小状态体积

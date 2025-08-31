@@ -268,6 +268,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
           this.layer!.add(created)
           this.backgroundImagesGroup?.moveToBottom()
           this.nodeMap.set(el.id, created)
+          this.undateLayer() // 更新图层
         } else {
           console.error('🎨 Canvas reconcile 节点创建失败:', el.id, el.type)
         }
@@ -281,7 +282,6 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
             visible: el.visible,
             style: el.style,
           })
-
           // 验证path数据的有效性
           const pathData = el.attrs?.d || el.attrs?.data
           if (pathData) {
@@ -355,11 +355,12 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     }
 
     this.layer.draw()
+    this.undateLayer() // 确保图层同步更新
   }
 
   private createNode(el: ElementData): Konva.Shape | null {
     let node: Konva.Shape | null = null
-
+    this.undateLayer()
     switch (el.type) {
       case 'rectangle': {
         // 确保矩形节点有合理的默认样式
@@ -678,7 +679,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
   private updateSelectionStatus(selectedNodes: Konva.Node[]) {
     // 先组装当前选中的图形信息
     const shapeObjs = selectedNodes.map(node => this.extractShapeInfo(node))
-
+    this.undateLayer()
     console.log(selectedNodes)
 
     // 创建自定义事件，通知布尔运算面板选择状态变化
@@ -1300,6 +1301,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         this.throttledUpdateVisibility()
         // 更新网格背景
         this.createGridBackground()
+        this.undateLayer()
       }
     })
 
@@ -1341,7 +1343,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     const attrs = konvaNode.attrs
     const elementId = attrs.id || `konva-${Date.now()}`
 
-    // 检查元素是否已存在于全局状态中
+    /// 检查元素是否已存在于全局状态中
     const existingElement = elements.value.find(el => el.id === elementId)
 
     if (!existingElement) {
@@ -1386,6 +1388,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       // 如果元素已存在，只需要选中它
       setSelectedElements([elementId])
     }
+    this.undateLayer()
   }
 
   handleKonvaMouseDown = (e: Konva.KonvaEventObject<MouseEvent>) => {
@@ -1408,6 +1411,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         this.layer?.draw()
         // 同步更新全局状态
         setSelectedElements([])
+        this.undateLayer() // 确保图层更新
       } else if (
         target.name() === 'editable-text' ||
         target.name() === 'custom-path' ||
@@ -1419,6 +1423,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         this.layer?.draw()
         // 同步更新全局状态
         this.syncKonvaToGlobalState(target)
+        this.undateLayer() // 确保图层更新
       }
       return
     }
@@ -1432,7 +1437,16 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
       // 是否为 shape：Image 没有 fill/stroke，也要被当作普通图层项
       const className = node.getClassName()
-
+      console.log('处理节点:', {
+        id: node.id(),
+        className,
+        x: node.x(),
+        y: node.y(),
+        width: node.width(),
+        height: node.height(),
+        scaleX,
+        scaleY,
+      })
       // ---- 递归处理 Group 子节点（保持不变）----
       let children: any[] = []
       if (className === 'Group' && node.children) {
@@ -3219,6 +3233,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       ...this.state,
       ...newState,
     })
+    this.undateLayer()
   }
 
   /**
@@ -3931,10 +3946,9 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
           this.layer!.add(arrow)
         }
       })
-
+      this.undateLayer()
       // 重绘 Konva 层
       this.layer!.draw()
-      this.undateLayer()
 
       // 测试图形已创建
     }
@@ -5150,13 +5164,15 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
           },
         })
         // 状态已更新
+        this.undateLayer()
       } else {
         this.state.selectedShapeId = null
         // 状态已更新
+        this.undateLayer()
       }
       return
     }
-
+    this.undateLayer()
     this.state.isDrawing = true
     // 状态已更新
 
@@ -5171,6 +5187,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       this.ctx.beginPath()
       this.ctx.moveTo(this.startX, this.startY)
     }
+    this.undateLayer()
   }
 
   handleMouseMove = (e: MouseEvent) => {
@@ -5212,8 +5229,10 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       })
 
       this.state.shapes = updatedShapes
+      this.undateLayer()
       // 状态已更新
       this.redrawCanvas()
+
       return
     }
 
@@ -5267,6 +5286,8 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       this.ctx.beginPath()
       this.ctx.moveTo(currentX, currentY)
     }
+
+    this.undateLayer()
   }
 
   handleMouseUp = (e: MouseEvent) => {
@@ -5317,10 +5338,13 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         shapes: [...this.state.shapes, newShape],
       })
       // 状态已更新
+      this.undateLayer()
     } else {
       this.state.isDrawing = false
       // 状态已更新
+      this.undateLayer()
     }
+    this.undateLayer()
   }
 
   createTextAtPosition = (x: number, y: number) => {
@@ -5344,11 +5368,13 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       },
     })
     // 状态已更新
+    this.undateLayer()
   }
 
   finishTextInput = () => {
     if (!this.state.textInput || !this.state.textInput.text.trim()) {
       Object.assign(this.state, { isEditingText: false, textInput: null })
+      this.undateLayer()
       // 状态已更新
       return
     }
@@ -5596,6 +5622,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         }
       }
     })
+    this.undateLayer()
   }
 
   renderRulerMarks = (isHorizontal: boolean, length: number) => {
