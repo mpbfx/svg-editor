@@ -153,9 +153,9 @@ export default class PenTool extends Component<PenToolProps> {
 
   // 派生：是否启用段级 hover 命中
   activeForHover = computed<boolean>(() => {
-    return (
-      this.mode.value === 'edit' && this.dragState.value.mode === 'none' && !this.isDrawing.value
-    )
+    const idle = this.dragState.value.mode === 'none' && !this.isDrawing.value
+    // 编辑模式下启用；创建模式在空闲（未绘制）时也启用以便插点与高亮
+    return (this.mode.value === 'edit' && idle) || (this.mode.value === 'create' && idle)
   })
 
   /** 对外暴露：获取状态快照，供布局组件同步 */
@@ -370,6 +370,19 @@ export default class PenTool extends Component<PenToolProps> {
         if (nextActive) {
           // 激活时绑定舞台事件
           this.ensureStageBindingOnActivate()
+
+          // 重置钢笔工具的核心状态，确保每次激活都从干净状态开始
+          this.mode.value = 'create'
+          this.selectedPointIndex.value = null
+          this.isDrawing.value = false
+          this.pathPoints.value = []
+          this.pathClosed.value = false
+          this.completedPaths.value = []
+          this.editingNode = null
+
+          // 清理路径悬浮和预览状态
+          this.clearPathHover()
+
           // 重新显示钢笔工具的覆盖形状（上一次退出时可能被隐藏）
           if (this.shapes) {
             this.shapes.pathShape.visible(true)
@@ -393,6 +406,11 @@ export default class PenTool extends Component<PenToolProps> {
           // 重置渲染缓存，确保后续更新不使用旧数据
           this.renderCache.lastHighlightData = ''
           this.renderCache.lastHoverHighlightData = ''
+
+          // 更新主路径数据和可视化
+          this.updateMainPathData()
+          this.updateVisualization()
+
           // 触发一次可视化同步，按当前状态决定是否展示高亮
           this.updateHighlightPath()
           this.updateHoverHighlightPath()
@@ -473,10 +491,15 @@ export default class PenTool extends Component<PenToolProps> {
       const nodes = transformer ? transformer.nodes() : []
       if (nodes && nodes.length === 1) {
         const node = nodes[0] as Konva.Path
-        // 仅处理我们用钢笔生成的Path（带有 penPoints 元数据）
+        // 支持单路径与复合路径两种元数据
         const penPoints = (node as any).attrs?.penPoints as PathPoint[] | undefined
         const penClosed = !!(node as any).attrs?.penClosed
-        if (node?.getClassName?.() === 'Path' && Array.isArray(penPoints) && penPoints.length > 0) {
+        const penCompletedPaths = (node as any).attrs?.penCompletedPaths as
+          | CompletedPath[]
+          | undefined
+        const hasCompound = Array.isArray(penCompletedPaths) && penCompletedPaths.length > 0
+        const hasSingle = Array.isArray(penPoints) && penPoints.length > 0
+        if (node?.getClassName?.() === 'Path' && (hasCompound || hasSingle)) {
           e.preventDefault()
           // 切换到钢笔工具并载入编辑
           toolbarState.setActiveTool('pen')
@@ -496,9 +519,19 @@ export default class PenTool extends Component<PenToolProps> {
                 .invert()
                 .multiply(node.getAbsoluteTransform())
             : node.getTransform()
-          const adjustedPoints = transformPathPoints(penPoints, adjustedTransform)
 
-          this.loadForEditing(adjustedPoints, penClosed)
+          if (hasCompound && penCompletedPaths) {
+            // 进入编辑时默认激活第一条子路径，确保立即显示点与控制柄
+            const adjustedCompound = penCompletedPaths.map(cp => ({
+              points: transformPathPoints(cp.points, adjustedTransform),
+              closed: !!cp.closed,
+            }))
+            this.loadCompoundForEditing(adjustedCompound)
+          } else if (hasSingle && penPoints) {
+            const adjustedPoints = transformPathPoints(penPoints, adjustedTransform)
+            this.loadForEditing(adjustedPoints, penClosed)
+          }
+
           // 取消当前选择
           if (transformer) {
             transformer.nodes([])
@@ -742,6 +775,14 @@ export default class PenTool extends Component<PenToolProps> {
       this.mode.value = 'edit'
       this.selectedPointIndex.value = segmentIndex + 1
 
+      // 在切换到该子路径为当前编辑路径前，先保存原当前路径到已完成集合
+      if (this.pathPoints.value.length > 0) {
+        completedPaths.push({
+          points: this.pathPoints.value.map(p => ({ ...p })),
+          closed: this.pathClosed.value,
+        })
+      }
+
       // 将编辑路径设置为当前编辑状态
       this.pathPoints.value = newPoints
 
@@ -878,6 +919,13 @@ export default class PenTool extends Component<PenToolProps> {
       const target = cps[info.pathIndex]
       if (target) {
         this.mode.value = 'edit'
+        // 在切换前，将当前编辑路径保存到已完成集合
+        if (this.pathPoints.value.length > 0) {
+          cps.push({
+            points: this.pathPoints.value.map(p => ({ ...p })),
+            closed: this.pathClosed.value,
+          })
+        }
         this.pathPoints.value = [...target.points]
         // 保持闭合状态
         this.pathClosed.value = target.closed
@@ -915,6 +963,13 @@ export default class PenTool extends Component<PenToolProps> {
       const target = cps[info.pathIndex]
       if (target) {
         this.mode.value = 'edit'
+        // 在切换前，将当前编辑路径保存到已完成集合
+        if (this.pathPoints.value.length > 0) {
+          cps.push({
+            points: this.pathPoints.value.map(p => ({ ...p })),
+            closed: this.pathClosed.value,
+          })
+        }
         this.pathPoints.value = [...target.points]
         this.pathClosed.value = target.closed
         cps.splice(info.pathIndex, 1)
@@ -1138,6 +1193,10 @@ export default class PenTool extends Component<PenToolProps> {
         this.setPathHover({ pathIndex: info.pathIndex, segmentIndex: info.segmentIndex })
       },
       onSegmentClick: (info: SegmentClickInfo) => {
+        // 创建模式空闲时，段点击不触发拖拽，避免误打断闭合或串连老路径
+        const idle = this.dragState.value.mode === 'none' && !this.isDrawing.value
+        if (this.mode.value === 'create' && idle) return
+
         // Cmd/Ctrl 拖拽段：进入 Bend；否则移动整段
         if ((info as any).modifiers?.cmd) {
           this.startBendDrag(info as any)
@@ -1156,6 +1215,7 @@ export default class PenTool extends Component<PenToolProps> {
     if (!this.shapes) return
     updatePointGrips(
       this.shapes,
+      this.completedPaths.value,
       this.pathPoints.value,
       this.selectedPointIndex.value,
       this.selectedAnchors.value,
@@ -1182,6 +1242,7 @@ export default class PenTool extends Component<PenToolProps> {
     if (!this.shapes) return
     updateControlGrips(
       this.shapes,
+      this.completedPaths.value,
       this.pathPoints.value,
       this.selectedPointIndex.value,
       this.selectedAnchors.value,
@@ -1284,6 +1345,46 @@ export default class PenTool extends Component<PenToolProps> {
     this.updateVisualization()
   }
 
+  /** 载入复合路径（多子路径）进入编辑模式 */
+  loadCompoundForEditing(items: CompletedPath[]) {
+    // 将外部复合子路径载入编辑：默认激活第一条子路径，其他作为已完成路径保留
+    const normalized: CompletedPath[] = items.map(cp => ({
+      points: cp.points.map(p => ({ ...p })),
+      closed: !!cp.closed,
+    }))
+
+    // 若存在子路径，默认选择第一条进入“当前编辑路径”，这样能立即显示锚点与控制柄
+    if (normalized.length > 0) {
+      const active = normalized[0]
+      const rest = normalized.slice(1)
+      this.pathPoints.value = active.points.map(p => ({ ...p }))
+      this.pathClosed.value = !!active.closed
+      this.completedPaths.value = rest
+    } else {
+      // 无子路径则保持空状态
+      this.pathPoints.value = []
+      this.pathClosed.value = false
+      this.completedPaths.value = []
+    }
+
+    this.mode.value = 'edit'
+    this.selectedPointIndex.value = null
+    this.isDrawing.value = false
+
+    // 清理悬浮/预览
+    this.hoverPreviewPoint.value = null
+    this.hoveredPathIndex.value = null
+    if (this.shapes) {
+      this.shapes.hoverPreviewPointShape.visible(false)
+      this.shapes.previewLine.visible(false)
+    }
+
+    // 刷新显示（包含点抓手与控制柄）
+    this.updateMainPathData()
+    this.updateHighlightPath()
+    this.updateVisualization()
+  }
+
   /** 公开：设置选中点或指定点的控制柄对称模式（供 store/属性面板调用） */
   public setPointHandlesSymmetryMode(mode: HandlesSymmetryMode, pointIndex?: number) {
     this.applyPointHandlesSymmetryMode(mode, pointIndex)
@@ -1373,35 +1474,68 @@ export default class PenTool extends Component<PenToolProps> {
         // 使用节点相对图层的逆变换将图层坐标转换回节点局部坐标
         const nodeLocalTransform = this.editingNode.getTransform()
         const inverseTransform = nodeLocalTransform.copy().invert()
-        const relativePoints = payload.points.map(p => {
-          // 逆变换主坐标点
-          const relativePoint = inverseTransform.point({ x: p.x, y: p.y })
 
-          // 逆变换控制点
-          const relativeCp1 = p.cp1 ? inverseTransform.point({ x: p.cp1.x, y: p.cp1.y }) : undefined
-          const relativeCp2 = p.cp2 ? inverseTransform.point({ x: p.cp2.x, y: p.cp2.y }) : undefined
+        // 若原节点是复合路径，保持复合结构；否则按单路径更新
+        const originalCompound = (this.editingNode as any).attrs?.penCompletedPaths as
+          | CompletedPath[]
+          | undefined
 
-          return {
-            ...p,
-            x: relativePoint.x,
-            y: relativePoint.y,
-            cp1: relativeCp1,
-            cp2: relativeCp2,
-          }
-        })
+        if (Array.isArray(originalCompound) && originalCompound.length > 0) {
+          // 将当前状态视图（completedPaths + 当前路径）转回节点局部并合并
+          const compoundSubpaths: CompletedPath[] =
+            this.completedPaths.value.length > 0
+              ? this.completedPaths.value.map(cp => ({ points: cp.points, closed: cp.closed }))
+              : [{ points: this.pathPoints.value, closed: payload.closed }]
 
-        // 使用相对坐标生成路径数据，这样节点移动后路径形状依然正确
-        const updatedPathData = generateSVGPathFromPoints(relativePoints, payload.closed)
+          const relativeCompound = compoundSubpaths.map(cp => ({
+            points: cp.points.map(p => {
+              const rp = inverseTransform.point({ x: p.x, y: p.y })
+              const rcp1 = p.cp1 ? inverseTransform.point({ x: p.cp1.x, y: p.cp1.y }) : undefined
+              const rcp2 = p.cp2 ? inverseTransform.point({ x: p.cp2.x, y: p.cp2.y }) : undefined
+              return { ...p, x: rp.x, y: rp.y, cp1: rcp1, cp2: rcp2 }
+            }),
+            closed: !!cp.closed,
+          }))
 
-        // 更新并显示原节点
-        this.editingNode.data(updatedPathData)
-        this.editingNode.setAttrs({
-          penPoints: relativePoints,
-          penClosed: payload.closed,
-          stroke: this.props.strokeColor || '#000000',
-          strokeWidth: this.strokeWidthState.value,
-          dash: this.dashArray.value,
-        })
+          const updatedData = relativeCompound
+            .map(cp => generateSVGPathFromPoints(cp.points, cp.closed))
+            .filter(Boolean)
+            .join(' ')
+
+          this.editingNode.data(updatedData)
+          this.editingNode.setAttrs({
+            penCompletedPaths: relativeCompound,
+            stroke: this.props.strokeColor || '#000000',
+            strokeWidth: this.strokeWidthState.value,
+            dash: this.dashArray.value,
+          })
+        } else {
+          const relativePoints = payload.points.map(p => {
+            const relativePoint = inverseTransform.point({ x: p.x, y: p.y })
+            const relativeCp1 = p.cp1
+              ? inverseTransform.point({ x: p.cp1.x, y: p.cp1.y })
+              : undefined
+            const relativeCp2 = p.cp2
+              ? inverseTransform.point({ x: p.cp2.x, y: p.cp2.y })
+              : undefined
+            return {
+              ...p,
+              x: relativePoint.x,
+              y: relativePoint.y,
+              cp1: relativeCp1,
+              cp2: relativeCp2,
+            }
+          })
+          const updatedPathData = generateSVGPathFromPoints(relativePoints, payload.closed)
+          this.editingNode.data(updatedPathData)
+          this.editingNode.setAttrs({
+            penPoints: relativePoints,
+            penClosed: payload.closed,
+            stroke: this.props.strokeColor || '#000000',
+            strokeWidth: this.strokeWidthState.value,
+            dash: this.dashArray.value,
+          })
+        }
         this.editingNode.setAttr('penEditingHidden', false)
         this.editingNode.visible(true)
         this.layer.draw()
@@ -1433,31 +1567,28 @@ export default class PenTool extends Component<PenToolProps> {
         return
       }
 
-      // 创建新路径的情况：仅使用"刚完成的那条路径"生成路径数据
-      const lastCompleted =
+      // 创建新路径：将 completedPaths 与当前路径合并为一个复合 Path（单节点）
+      const compoundSubpaths: CompletedPath[] =
         this.completedPaths.value.length > 0
-          ? this.completedPaths.value[this.completedPaths.value.length - 1]
-          : null
-      const lastPathData = lastCompleted
-        ? generateSVGPathFromPoints(lastCompleted.points, lastCompleted.closed)
-        : generateSVGPathFromPoints(this.pathPoints.value, this.pathClosed.value)
+          ? this.completedPaths.value.map(cp => ({ points: cp.points, closed: cp.closed }))
+          : [{ points: this.pathPoints.value, closed: payload.closed }]
 
-      if (lastPathData && this.layer) {
-        // 在可视层添加节点前，先从内部绘制视图中移除该路径，避免与 pathShape 叠加产生“重复”
-        if (lastCompleted) {
-          // 仅移除刚完成的最后一条
-          this.completedPaths.value = this.completedPaths.value.slice(0, -1)
-        }
-        // 清空当前编辑路径
+      if (compoundSubpaths.length > 0 && this.layer) {
+        // 在导出前，清空内部编辑路径以避免与 pathShape 重叠
         this.pathPoints.value = []
         this.pathClosed.value = false
-        // 立即刷新可视化，移除 pathShape 中的路径数据
+        // 立即刷新可视化
         this.updateMainPathData()
         this.requestDraw()
 
-        // 在当前 Konva 图层上创建一个可变换/可选择的 Path 节点
+        // 组装复合 Path 的 d 字符串
+        const compoundData = compoundSubpaths
+          .map(cp => generateSVGPathFromPoints(cp.points, cp.closed))
+          .filter(Boolean)
+          .join(' ')
+
         const node = new Konva.Path({
-          data: lastPathData,
+          data: compoundData,
           stroke: this.props.strokeColor || '#000000',
           strokeWidth: this.strokeWidthState.value,
           dash: this.dashArray.value,
@@ -1468,35 +1599,27 @@ export default class PenTool extends Component<PenToolProps> {
           draggable: true,
           id: `path_${Date.now()}`,
         })
-        // 附加可编辑元数据，存储相对于节点原点的坐标（因为节点创建时position为(0,0)）
-        ;(node as any).setAttrs({ penPoints: payload.points, penClosed: payload.closed })
+        // 附加复合元数据（相对于节点原点）
+        ;(node as any).setAttrs({ penCompletedPaths: compoundSubpaths })
 
-        // 双击进入编辑模式（仅当右侧为属性面板时允许）
+        // 绑定进入编辑：复合路径载入
         node.on('dblclick dbltap', () => {
-          if (rightPanel.value !== 'properties') {
-            return
-          }
+          if (rightPanel.value !== 'properties') return
           const attrs = (node as any).attrs || {}
-          const points = (attrs.penPoints as PathPoint[]) || []
-          const closed = !!attrs.penClosed
-          if (points.length > 0) {
-            // 切换到钢笔工具并载入编辑
+          const compound = (attrs.penCompletedPaths as CompletedPath[]) || []
+          if (compound.length > 0) {
             toolbarState.setActiveTool('pen')
-            // 标记为编辑现有节点并隐藏原节点，避免与内部编辑视图重复
             this.editingNode = node
             node.setAttr('penEditingHidden', true)
             node.visible(false)
             const layerOfNode = node.getLayer ? node.getLayer() : null
             ;(layerOfNode || this.layer)?.draw()
-            // 进入编辑前清理预览状态
             this.hoverPreviewPoint.value = null
             this.hoveredPathIndex.value = null
             if (this.shapes) {
               this.shapes.hoverPreviewPointShape.visible(false)
               this.shapes.previewLine.visible(false)
             }
-
-            // 使用相对图层的变换矩阵（节点→图层），避免叠加舞台缩放
             const adjustedTransform = this.layer
               ? this.layer
                   .getAbsoluteTransform()
@@ -1504,10 +1627,11 @@ export default class PenTool extends Component<PenToolProps> {
                   .invert()
                   .multiply(node.getAbsoluteTransform())
               : node.getTransform()
-            const adjustedPoints = transformPathPoints(points, adjustedTransform)
-
-            this.loadForEditing(adjustedPoints, closed)
-            // 取消当前选择
+            const adjustedCompound = compound.map(cp => ({
+              points: transformPathPoints(cp.points, adjustedTransform),
+              closed: !!cp.closed,
+            }))
+            this.loadCompoundForEditing(adjustedCompound)
             const transformer = this.layer!.findOne<Konva.Transformer>('Transformer')
             if (transformer) {
               transformer.nodes([])
@@ -1516,35 +1640,27 @@ export default class PenTool extends Component<PenToolProps> {
           }
         })
 
-        // 已选中状态下再次点击进入编辑模式（仅当右侧为属性面板时允许）
         node.on('click tap', () => {
-          if (rightPanel.value !== 'properties') {
-            return
-          }
+          if (rightPanel.value !== 'properties') return
           const transformer = this.layer!.findOne<Konva.Transformer>('Transformer')
           if (!transformer) return
           const isSelected = transformer.nodes().some(n => n === node)
           if (!isSelected) return
           const attrs = (node as any).attrs || {}
-          const points = (attrs.penPoints as PathPoint[]) || []
-          const closed = !!attrs.penClosed
-          if (points.length > 0) {
+          const compound = (attrs.penCompletedPaths as CompletedPath[]) || []
+          if (compound.length > 0) {
             toolbarState.setActiveTool('pen')
-            // 标记为编辑现有节点并隐藏
             this.editingNode = node
             node.setAttr('penEditingHidden', true)
             node.visible(false)
             const layerOfNode2 = node.getLayer ? node.getLayer() : null
             ;(layerOfNode2 || this.layer)?.draw()
-            // 进入编辑前清理预览状态
             this.hoverPreviewPoint.value = null
             this.hoveredPathIndex.value = null
             if (this.shapes) {
               this.shapes.hoverPreviewPointShape.visible(false)
               this.shapes.previewLine.visible(false)
             }
-
-            // 使用相对图层的变换矩阵（节点→图层），避免叠加舞台缩放
             const adjustedTransform = this.layer
               ? this.layer
                   .getAbsoluteTransform()
@@ -1552,15 +1668,24 @@ export default class PenTool extends Component<PenToolProps> {
                   .invert()
                   .multiply(node.getAbsoluteTransform())
               : node.getTransform()
-            const adjustedPoints = transformPathPoints(points, adjustedTransform)
-
-            this.loadForEditing(adjustedPoints, closed)
-            transformer.nodes([])
-            this.layer!.draw()
+            const adjustedCompound = compound.map(cp => ({
+              points: transformPathPoints(cp.points, adjustedTransform),
+              closed: !!cp.closed,
+            }))
+            this.loadCompoundForEditing(adjustedCompound)
+            const transformer2 = this.layer!.findOne<Konva.Transformer>('Transformer')
+            if (transformer2) {
+              transformer2.nodes([])
+              this.layer!.draw()
+            }
           }
         })
+
         this.layer.add(node)
         this.layer.draw()
+
+        // 清空 completedPaths（所有已导出）
+        this.completedPaths.value = []
 
         // 更新allElements以同步到图层面板
         const { allElements } = await import('@/store/shapesState')
@@ -1623,11 +1748,9 @@ export default class PenTool extends Component<PenToolProps> {
 
         // 先切换到选择工具，避免 Path 模块因钢笔模式而忽略选择事件
         toolbarState.setActiveTool('move')
-        // 通知 Canvas 选择该节点（统一由 Canvas 管理 Transformer 与选择状态）
+        // 通知 Canvas 选择新创建的复合节点
         const selectEvent = new CustomEvent('external-select', { detail: { nodeId: node.id() } })
         document.dispatchEvent(selectEvent)
-
-        // 将 Transformer 选中该节点
         if (this.stage && this.layer) {
           const transformer = this.layer.findOne<Konva.Transformer>('Transformer')
           if (transformer) {
@@ -1645,8 +1768,7 @@ export default class PenTool extends Component<PenToolProps> {
           },
         })
         document.dispatchEvent(selEvent)
-
-        // 清理已在上方完成（仅移除刚完成的那条 + 清空当前 points）
+        // 清理已在上方完成（所有已导出 + 清空当前 points 已处理）
       }
     } catch {
       // 忽略可选化失败，不影响主流程
