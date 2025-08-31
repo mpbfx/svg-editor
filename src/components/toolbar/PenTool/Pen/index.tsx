@@ -1387,6 +1387,11 @@ export default class PenTool extends Component<PenToolProps> {
           stroke: this.props.strokeColor || '#000000',
           strokeWidth: this.strokeWidthState.value,
           dash: this.dashArray.value,
+          fill: payload.closed
+            ? this.editingNode.fill() === 'transparent'
+              ? 'rgba(59,130,246,0.1)'
+              : this.editingNode.fill()
+            : 'transparent',
         })
 
         // 更新 elements 状态中的路径数据，确保历史记录能正确恢复

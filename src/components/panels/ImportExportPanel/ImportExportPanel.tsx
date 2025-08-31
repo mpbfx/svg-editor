@@ -269,9 +269,8 @@ export default class ImportExportPanel extends Component<
                 <div class="export-actions">
                   <div class="button-grid">
                     <button
-                      class={`action-button import-button ${
-                        this.state.exporting.downloading ? 'loading' : ''
-                      }`}
+                      class={`action-button import-button ${this.state.exporting.downloading ? 'loading' : ''
+                        }`}
                       onClick={this.handleExportFile}
                       disabled={this.state.exporting.downloading}
                     >
@@ -279,9 +278,8 @@ export default class ImportExportPanel extends Component<
                     </button>
 
                     <button
-                      class={`action-button import-button ${
-                        this.state.exporting.copying ? 'loading' : ''
-                      }`}
+                      class={`action-button import-button ${this.state.exporting.copying ? 'loading' : ''
+                        }`}
                       onClick={this.handleCopyToClipboard}
                       disabled={this.state.exporting.copying}
                     >
@@ -289,9 +287,8 @@ export default class ImportExportPanel extends Component<
                     </button>
 
                     <button
-                      class={`action-button import-button ${
-                        this.state.exporting.previewing ? 'loading' : ''
-                      }`}
+                      class={`action-button import-button ${this.state.exporting.previewing ? 'loading' : ''
+                        }`}
                       onClick={this.handlePreviewSVG}
                       disabled={this.state.exporting.previewing}
                     >

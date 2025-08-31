@@ -1124,8 +1124,6 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     Path.setup(this.layer, this.transformer, this.stage)
 
     this.group = new Group(this.stage, this.layer, this.transformer)
-    // this.on('group-selected', this.group.groupSelected(this.transformer.nodes()))
-    // this.on('ungroup', this.group.ungroup(this.transformer.nodes()))
 
     // 添加鼠标事件监听器
     this.stage.on('mousedown', this.handleKonvaMouseDown)
@@ -1434,6 +1432,8 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     return nodes.map(node => {
       const scaleX = node.scaleX()
       const scaleY = node.scaleY()
+      // 检查节点是否为Shape类型（有fill、stroke等属性）
+      const isShape = 'fill' in node && 'stroke' in node && 'strokeWidth' in node
 
       // 是否为 shape：Image 没有 fill/stroke，也要被当作普通图层项
       const className = node.getClassName()
@@ -1502,7 +1502,6 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       }
 
       // ---- 默认分支（保持之前的行为）----
-      const isShape = 'fill' in node && 'stroke' in node && 'strokeWidth' in node
       return {
         id: node.id(),
         type: className.toLowerCase(),
@@ -1672,6 +1671,10 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
   makeComponent() {
     this.group.makeComponent()
+  }
+  combineLayer(blendMode: string) {
+    this.group.combineLayer(blendMode)
+    this.undateLayer()
   }
 
   /**
@@ -5191,11 +5194,14 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
   }
 
   handleMouseMove = (e: MouseEvent) => {
-    if (!this.canvasRef || !this.ctx) return
+    if (!this.canvasRef || !this.ctx || !this.stage) return
 
-    const rect = this.canvasRef.getBoundingClientRect()
-    const currentX = e.clientX - rect.left
-    const currentY = e.clientY - rect.top
+    // 使用Konva的getPointerPosition获取考虑缩放和平移的正确坐标
+    const pos = this.stage.getPointerPosition()
+    if (!pos) return
+
+    const currentX = pos.x
+    const currentY = pos.y
 
     // 如果正在拖拽形状
     if (this.state.isDragging && this.state.selectedShapeId) {
@@ -5298,11 +5304,14 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       return
     }
 
-    if (!this.state.isDrawing || !this.canvasRef || !this.ctx) return
+    if (!this.state.isDrawing || !this.canvasRef || !this.ctx || !this.stage) return
 
-    const rect = this.canvasRef.getBoundingClientRect()
-    let endX = e.clientX - rect.left
-    let endY = e.clientY - rect.top
+    // 使用Konva的getPointerPosition获取考虑缩放和平移的正确坐标
+    const pos = this.stage.getPointerPosition()
+    if (!pos) return
+
+    let endX = pos.x
+    let endY = pos.y
 
     // 如果是形状工具且按住Shift键，创建正方形
     if (

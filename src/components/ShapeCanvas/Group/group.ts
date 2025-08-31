@@ -216,7 +216,6 @@ export default class Group {
 
   private endSelection() {
     if (!this.selectionRect) return
-
     const rect = this.selectionRect.getClientRect()
     const nodesToSelect: Konva.Node[] = []
 
@@ -234,6 +233,7 @@ export default class Group {
         nodesToSelect.push(shape)
       }
     })
+    console.log('endSelection nodesToSelect:', nodesToSelect)
 
     this.transformer.nodes(nodesToSelect)
     this.cleanup()
@@ -252,7 +252,6 @@ export default class Group {
     this.selectionStart = null
     this.layer.batchDraw()
   }
-
   /**
    * 将选中的节点组合成 Group
    */
@@ -415,6 +414,12 @@ export default class Group {
     // ✅ 保持原有的 transformer 选中逻辑
     group.on('click tap', e => {
       if (e.target === group || e.target === hitRect) {
+        // 新增：派发全局事件，通知外部“组被选中”
+        document.dispatchEvent(
+          new CustomEvent('group-selected', {
+            detail: { groupId: group.id() },
+          })
+        )
         this.transformer.nodes([group])
         this.layer.draw()
         console.log('  ✅ 组已被transformer选中')
@@ -518,6 +523,164 @@ export default class Group {
       realChildren.map(child => child.id())
     )
     return true
+  }
+  public combineLayer(combine: string) {
+    const nodes = this.transformer.nodes()
+    if (nodes.length !== 2) {
+      alert('请选择两个元素进行混合')
+      return
+    }
+
+    // 1. 计算两个原图形的共同包围盒（决定混合结果的尺寸和位置）
+    let minX = Infinity,
+      minY = Infinity
+    let maxX = -Infinity,
+      maxY = -Infinity
+    nodes.forEach(shape => {
+      const rect = shape.getClientRect()
+      minX = Math.min(minX, rect.x)
+      minY = Math.min(minY, rect.y)
+      maxX = Math.max(maxX, rect.x + rect.width)
+      maxY = Math.max(maxY, rect.y + rect.height)
+    })
+    const width = maxX - minX // 原图形组合后的宽度
+    const height = maxY - minY // 原图形组合后的高度
+
+    // 2. 创建离屏 Canvas，尺寸与原图形包围盒一致
+    const offscreen = document.createElement('canvas')
+    offscreen.width = width
+    offscreen.height = height
+    const offCtx = offscreen.getContext('2d')
+    if (!offCtx) {
+      alert('浏览器不支持 Canvas 2D 上下文，无法混合')
+      return
+    }
+
+    try {
+      // 3. 清空离屏画布，并平移坐标系到包围盒相对位置
+      offCtx.clearRect(0, 0, width, height)
+      // 平移到包围盒左上角，让图形绘制在正确位置
+      offCtx.translate(-minX, -minY)
+
+      const sourceNode = nodes[0]
+      const targetNode = nodes[1]
+
+      // 4. 绘制目标图层（第一个图形）
+      this.drawShapeToCanvas(targetNode, offCtx)
+      // 5. 设置混合模式，绘制源图层（第二个图形）
+      offCtx.globalCompositeOperation = combine as GlobalCompositeOperation
+      this.drawShapeToCanvas(sourceNode, offCtx)
+
+      // 6. 每次都新建 Konva.Image，不复用旧的，实现多次触发生成新图形
+      const compositeImage = new Konva.Image({
+        x: minX, // 与原图形包围盒位置对齐
+        y: minY,
+        width: width, // 尺寸和原图形包围盒一致
+        height: height,
+        image: offscreen,
+        draggable: true,
+        name: 'composite-result',
+      })
+      this.layer.add(compositeImage)
+
+      this.layer.draw()
+    } catch (error) {
+      console.error('混合图层失败:', error)
+      alert('混合过程中出现错误，请重试')
+    } finally {
+      offscreen.remove()
+    }
+  }
+
+  // 保持 drawShapeToCanvas 方法不变（负责绘制单个图形到 Canvas）
+  private drawShapeToCanvas(shape: Konva.Node, ctx: CanvasRenderingContext2D) {
+    ctx.save()
+    // 应用图形自身的位置、旋转、缩放变换
+    ctx.translate(shape.x(), shape.y())
+    ctx.rotate((shape.rotation() * Math.PI) / 180)
+    ctx.scale(shape.scaleX(), shape.scaleY())
+
+    if (shape instanceof Konva.Image) {
+      const img = shape.image()
+      if (img) {
+        ctx.drawImage(img, 0, 0, shape.width(), shape.height())
+      }
+    } else if (shape instanceof Konva.Circle) {
+      ctx.beginPath()
+      ctx.arc(0, 0, shape.radius(), 0, Math.PI * 2)
+      ctx.fillStyle = shape.fill() || 'transparent'
+      ctx.globalAlpha = shape.opacity() || 1
+      ctx.fill()
+      if (shape.stroke()) {
+        ctx.strokeStyle = shape.stroke()!
+        ctx.lineWidth = shape.strokeWidth()!
+        ctx.stroke()
+      }
+    } else if (shape instanceof Konva.Rect) {
+      ctx.beginPath()
+      ctx.rect(-shape.width() / 2, -shape.height() / 2, shape.width(), shape.height())
+      ctx.fillStyle = shape.fill() || 'transparent'
+      ctx.globalAlpha = shape.opacity() || 1
+      ctx.fill()
+      if (shape.stroke()) {
+        ctx.strokeStyle = shape.stroke()!
+        ctx.lineWidth = shape.strokeWidth()!
+        ctx.stroke()
+      }
+    } else if (shape instanceof Konva.Path) {
+      const path = new Path2D(shape.data())
+      ctx.fillStyle = shape.fill() || 'transparent'
+      ctx.globalAlpha = shape.opacity() || 1
+      ctx.fill(path)
+      if (shape.stroke()) {
+        ctx.strokeStyle = shape.stroke()!
+        ctx.lineWidth = shape.strokeWidth()!
+        ctx.stroke(path)
+      }
+    } else if (shape instanceof Konva.Star) {
+      const points = this.getStarPoints(
+        0,
+        0,
+        shape.outerRadius(),
+        shape.innerRadius(),
+        shape.numPoints()
+      )
+      ctx.beginPath()
+      ctx.moveTo(points[0].x, points[0].y)
+      points.slice(1).forEach(point => ctx.lineTo(point.x, point.y))
+      ctx.closePath()
+      ctx.fillStyle = shape.fill() || 'transparent'
+      ctx.globalAlpha = shape.opacity() || 1
+      ctx.fill()
+      if (shape.stroke()) {
+        ctx.strokeStyle = shape.stroke()!
+        ctx.lineWidth = shape.strokeWidth()!
+        ctx.stroke()
+      }
+    }
+
+    ctx.restore()
+  }
+
+  // 计算星形顶点坐标（复用原有逻辑）
+  private getStarPoints(
+    cx: number,
+    cy: number,
+    outerRadius: number,
+    innerRadius: number,
+    numPoints: number
+  ) {
+    const points: { x: number; y: number }[] = []
+    const angleStep = Math.PI / numPoints
+    for (let i = 0; i < 2 * numPoints; i++) {
+      const radius = i % 2 === 0 ? outerRadius : innerRadius
+      const angle = i * angleStep
+      points.push({
+        x: cx + radius * Math.cos(angle),
+        y: cy + radius * Math.sin(angle),
+      })
+    }
+    return points
   }
 
   /**
