@@ -110,14 +110,14 @@
 }
 
 .tab-panel {
-  padding: 16px 0;
+  padding: 12px 0;
 }
 
 /* 属性组 */
 .property-group {
-  margin-bottom: 24px;
+  margin-bottom: 18px;
   border-bottom: 1px solid #f3f4f6;
-  padding-bottom: 16px;
+  padding-bottom: 12px;
 }
 
 .property-group:last-child {
@@ -126,13 +126,13 @@
 }
 
 .group-title {
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
   color: #6b7280;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  margin-bottom: 12px;
-  padding: 0 20px;
+  margin-bottom: 8px;
+  padding: 0 12px;
   display: flex;
   align-items: center;
 }
@@ -148,9 +148,9 @@
 /* 属性行 */
 .property-row {
   display: flex;
-  gap: 12px;
-  margin-bottom: 12px;
-  padding: 0 20px;
+  gap: 10px;
+  margin-bottom: 10px;
+  padding: 0 12px;
   align-items: flex-end;
 }
 
@@ -160,11 +160,13 @@
 
 /* 属性项 */
 .property-item {
-  width: fit-content;
-  flex: 1;
+  flex: 0 1 35%;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
+  min-width: 0;
+  max-width: 120px;
+  /* 防止flex收缩问题 */
 }
 
 .property-item.full-width {
@@ -174,29 +176,31 @@
 
 /* 属性标签 */
 .property-label {
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 500;
   color: #4b5563;
-  margin-bottom: 4px;
+  margin-bottom: 2px;
+  line-height: 1.2;
 }
 
 /* 属性值显示 */
 .property-value {
-  font-size: 12px;
+  font-size: 11px;
   color: #6b7280;
-  margin-left: 8px;
-  min-width: 40px;
+  margin-left: 6px;
+  min-width: 35px;
   text-align: right;
+  line-height: 1.2;
 }
 
 /* 输入框 */
 .property-input {
   width: 100%;
-  height: 32px;
+  height: 30px;
   padding: 0 8px;
   border: 1px solid #d1d5db;
-  border-radius: 6px;
-  font-size: 13px;
+  border-radius: 4px;
+  font-size: 12px;
   background: #ffffff;
   transition: all 0.15s ease;
 }
@@ -230,11 +234,11 @@ select.property-input {
 }
 
 .color-input {
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
   padding: 0;
   border: 1px solid #d1d5db;
-  border-radius: 6px;
+  border-radius: 4px;
   cursor: pointer;
   background: none;
   transition: all 0.15s ease;
@@ -246,11 +250,11 @@ select.property-input {
 
 .color-text {
   flex: 1;
-  height: 32px;
-  padding: 0 8px;
+  height: 28px;
+  padding: 0 6px;
   border: 1px solid #d1d5db;
-  border-radius: 6px;
-  font-size: 13px;
+  border-radius: 4px;
+  font-size: 11px;
   font-family: 'SF Mono', Monaco, monospace;
   background: #f9fafb;
   transition: all 0.15s ease;
@@ -275,12 +279,12 @@ select.property-input {
 
 .property-slider::-webkit-slider-thumb {
   appearance: none;
-  width: 16px;
-  height: 16px;
+  width: 14px;
+  height: 14px;
   border-radius: 50%;
   background: #3b82f6;
   cursor: pointer;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
   transition: all 0.15s ease;
 }
 
@@ -290,8 +294,8 @@ select.property-input {
 }
 
 .property-slider::-moz-range-thumb {
-  width: 16px;
-  height: 16px;
+  width: 14px;
+  height: 14px;
   border-radius: 50%;
   background: #3b82f6;
   cursor: pointer;
@@ -328,16 +332,20 @@ select.property-input {
 
 /* 操作按钮样式 */
 .action-button {
-  padding: 8px 16px;
+  padding: 6px 12px;
   border: 1px solid #d1d5db;
-  border-radius: 6px;
+  border-radius: 4px;
   background: #ffffff;
   color: #374151;
-  font-size: 13px;
+  font-size: 11px;
   font-weight: 500;
   cursor: pointer;
   transition: all 0.15s ease;
   flex: 1;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .action-button:hover {
@@ -355,19 +363,29 @@ select.property-input {
   border-color: #d1d5db;
 }
 
-/* 响应式调整 */
-@media (max-width: 1200px) {
+/* 响应式调整 - 针对较窄的属性面板 */
+@media (max-width: 350px) {
   .property-row {
     flex-direction: column;
-    gap: 8px;
+    gap: 6px;
   }
 
   .property-item {
+    flex: 1 1 auto;
+    max-width: none;
+  }
+
+  .property-item.full-width {
     width: 100%;
   }
 
-  .button-grid {
-    grid-template-columns: 1fr;
+  .action-button {
+    font-size: 10px;
+    padding: 4px 8px;
+  }
+
+  .color-input-wrapper {
+    gap: 6px;
   }
 }
 
@@ -385,7 +403,7 @@ select.property-input {
 .panel-content {
   flex: 1;
   overflow-y: auto;
-  padding: 16px;
+  padding: 4px;
 }
 
 /* 属性和图层之间的间距 */
@@ -492,4 +510,256 @@ select.property-input {
 .btn-small {
   padding: 2px 6px;
   font-size: 11px;
+}
+
+/* ✨ 新增：更精细的渐变控制样式 */
+.gradient-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.gradient-param-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.gradient-param-item {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.gradient-param-label {
+  font-size: 12px;
+  color: #6b7280;
+  font-weight: 500;
+}
+
+.gradient-angle-control {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: #f9fafb;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+}
+
+.angle-value {
+  font-family: 'SF Mono', Monaco, monospace;
+  font-size: 12px;
+  color: #374151;
+  min-width: 30px;
+  text-align: right;
+}
+
+/* 位置控制网格 */
+.position-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.position-control {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.position-label {
+  font-size: 11px;
+  color: #6b7280;
+  text-align: center;
+}
+
+.position-slider {
+  width: 100%;
+  height: 3px;
+  background: #e5e7eb;
+  border-radius: 2px;
+  outline: none;
+  appearance: none;
+}
+
+.position-slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #3b82f6;
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+  transition: all 0.15s ease;
+}
+
+.position-slider::-webkit-slider-thumb:hover {
+  background: #2563eb;
+  transform: scale(1.1);
+}
+
+/* 径向渐变中心点可视化 */
+.radial-center-preview {
+  width: 100%;
+  height: 60px;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  margin-top: 8px;
+  position: relative;
+  background: #f9fafb;
+  overflow: hidden;
+}
+
+.center-point {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  background: #ef4444;
+  border: 2px solid #ffffff;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+  transition: all 0.2s ease;
+}
+
+.center-point:hover {
+  transform: translate(-50%, -50%) scale(1.2);
+}
+
+/* 渐变预览增强 */
+.enhanced-gradient-preview {
+  width: 100%;
+  height: 40px;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  margin: 8px 0;
+  position: relative;
+  overflow: hidden;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.1);
+}
+
+.preview-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  border-radius: 8px;
+  pointer-events: none;
+}
+
+/* 渐变停止点指示器 */
+.gradient-stops {
+  position: absolute;
+  bottom: -4px;
+  left: 0;
+  right: 0;
+  height: 8px;
+  display: flex;
+  align-items: center;
+}
+
+.gradient-stop {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  background: #ffffff;
+  border: 1px solid #d1d5db;
+  border-radius: 50%;
+  transform: translateX(-50%);
+  cursor: grab;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+}
+
+.gradient-stop:hover {
+  border-color: #3b82f6;
+  box-shadow: 0 1px 3px rgba(59, 130, 246, 0.3);
+}
+
+.gradient-stop.active {
+  border-color: #3b82f6;
+  background: #3b82f6;
+}
+
+/* 数值输入增强 */
+.param-input {
+  width: 60px;
+  padding: 4px 8px;
+  border: 1px solid #d1d5db;
+  border-radius: 4px;
+  font-size: 12px;
+  font-family: 'SF Mono', Monaco, monospace;
+  text-align: center;
+  background: #ffffff;
+}
+
+.param-input:focus {
+  outline: none;
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+}
+
+/* 响应式设计 */
+@media (max-width: 480px) {
+  .position-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .gradient-param-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+/* ✨ 阴影方向指示器样式 */
+.shadow-direction-indicator {
+  width: 32px;
+  height: 32px;
+  border: 1px solid #e5e7eb;
+  border-radius: 50%;
+  position: relative;
+  background: linear-gradient(135deg, #f9fafb 0%, #e5e7eb 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 2px;
+}
+
+.direction-pointer {
+  width: 0;
+  height: 0;
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-bottom: 8px solid #3b82f6;
+  transform-origin: center 5px;
+  transition: transform 0.2s ease;
+}
+
+.direction-pointer::before {
+  content: '';
+  position: absolute;
+  top: 8px;
+  left: -1px;
+  width: 2px;
+  height: 5px;
+  background: #3b82f6;
+  border-radius: 1px;
+}
+
+/* 方向指示器悬停效果 */
+.shadow-direction-indicator:hover {
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+}
+
+.shadow-direction-indicator:hover .direction-pointer {
+  border-bottom-color: #2563eb;
+}
+
+.shadow-direction-indicator:hover .direction-pointer::before {
+  background: #2563eb;
 }

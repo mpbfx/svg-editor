@@ -101,7 +101,7 @@
   text-transform: uppercase;
   letter-spacing: 0.05em;
   margin-bottom: 12px;
-  padding: 0 20px;
+  padding: 0 10px;
   display: flex;
   align-items: center;
 }
@@ -119,7 +119,7 @@
   display: flex;
   gap: 12px;
   margin-bottom: 12px;
-  padding: 0 20px;
+  padding: 0 10px;
   align-items: flex-end;
 }
 
@@ -137,7 +137,7 @@
 
 .property-item.full-width {
   flex: none;
-  width: 100%;
+  width: 75%;
 }
 
 /* 属性标签 */
@@ -159,7 +159,7 @@
 
 /* 输入框 */
 .property-input {
-  width: 100%;
+  width: 60%;
   height: 32px;
   padding: 0 8px;
   border: 1px solid #d1d5db;
@@ -287,6 +287,16 @@ select.property-input {
   border-radius: 4px;
   margin-top: 5px;
   cursor: pointer;
+  position: relative;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.1);
+  transition: all 0.2s ease;
+}
+
+.gradient-preview:hover {
+  border-color: #3b82f6;
+  box-shadow:
+    inset 0 1px 3px rgba(0, 0, 0, 0.1),
+    0 0 0 3px rgba(59, 130, 246, 0.1);
 }
 
 .gradient-preview.linear {
