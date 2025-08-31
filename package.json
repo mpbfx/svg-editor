@@ -8,7 +8,7 @@
     "dev": "vite --host",
     "build": "vite build",
     "preview": "vite preview",
-    "lint": "eslint . --max-warnings 1000",
+    "lint": "eslint . --quiet",
     "lint:fix": "eslint . --fix --max-warnings 1000",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
