@@ -407,7 +407,7 @@ select.property-input {
 }
 
 /* 属性和图层之间的间距 */
-.properties-section+.layers-section {
+.properties-section + .layers-section {
   margin-top: 16px;
   padding-top: 12px;
   border-top: 1px solid #f0f0f0;
