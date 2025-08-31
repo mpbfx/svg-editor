@@ -1770,17 +1770,17 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     this.transformer.on('transformstart', () => {
       const nodes = this.transformer!.nodes()
       if (nodes.length > 0) {
-        console.log(`🔄 Transformer: 开始变换 (${nodes.length}个图形)`)
+        // console.log(`🔄 Transformer: 开始变换 (${nodes.length}个图形)`)
 
         // 🔥 为每个图形触发变换开始事件
         nodes.forEach((node, index) => {
           const shape = node as Konva.Shape
 
           if (process.env.NODE_ENV === 'development') {
-            console.log(`🔄 处理图形变换开始 [${index + 1}/${nodes.length}]:`, {
-              id: shape.id(),
-              type: shape.getClassName(),
-            })
+            // console.log(`🔄 处理图形变换开始 [${index + 1}/${nodes.length}]:`, {
+            //   id: shape.id(),
+            //   type: shape.getClassName(),
+            // })
           }
 
           // 触发自定义事件
@@ -1890,7 +1890,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
               }
 
               if (process.env.NODE_ENV === 'development' && index === 0) {
-                console.log(`🔄 处理${nodes.length}个图形的变换事件`)
+                // console.log(`🔄 处理${nodes.length}个图形的变换事件`)
               }
 
               // 为每个图形触发实时变换事件
@@ -1906,7 +1906,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     this.transformer.on('transformend', () => {
       const nodes = this.transformer!.nodes()
       if (nodes.length > 0) {
-        console.log(`✅ Transformer: 变换结束 (${nodes.length}个图形)`)
+        // console.log(`✅ Transformer: 变换结束 (${nodes.length}个图形)`)
 
         // 🔥 修复：处理所有图形的最终变换结果
         nodes.forEach((node, index) => {
