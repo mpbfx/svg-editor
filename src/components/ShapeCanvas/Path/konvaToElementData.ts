@@ -1,5 +1,6 @@
 import Konva from 'konva'
-import { ElementData, ElementType } from './types' // 导入你的类型定义
+
+import { ElementData, ElementType } from '@/store/types' // 导入你的类型定义
 
 // 定义属性值和样式值的类型
 type AttrValue = string | number | boolean | null
