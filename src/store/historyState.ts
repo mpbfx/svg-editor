@@ -4,7 +4,7 @@
  */
 
 import localforage from 'localforage'
-import { signal, computed } from 'omi'
+import { signal, computed, effect } from 'omi'
 
 import { currentPage, updateCurrentPageSnapshot, updateCurrentPageHistory } from './pageState'
 import { elements, selectedElementIds, layers } from './shapesState'
@@ -372,6 +372,48 @@ export const jumpToHistory = (index: number): boolean => {
 export const setMaxHistorySize = (size: number) => {
   maxHistorySize.value = Math.max(10, size)
 }
+
+// 删除指定索引的历史记录
+export const deleteHistoryItem = (index: number): boolean => {
+  const currentPageData = currentPage.value
+  if (!currentPageData || index < 0 || index >= currentPageData.historyItems.length) {
+    return false
+  }
+
+  const pageHistoryItems = [...currentPageData.historyItems]
+  let pageCurrentIndex = currentPageData.currentHistoryIndex
+
+  // 删除指定索引的历史记录
+  pageHistoryItems.splice(index, 1)
+
+  // 调整当前索引
+  if (pageCurrentIndex > index) {
+    pageCurrentIndex--
+  } else if (pageCurrentIndex === index) {
+    // 如果删除的是当前历史记录，调整到前一个
+    pageCurrentIndex = Math.max(-1, pageCurrentIndex - 1)
+  }
+
+  // 更新页面的历史记录
+  updateCurrentPageHistory(pageHistoryItems, pageCurrentIndex)
+
+  console.log('🗑️ 删除历史记录，索引:', index, '调整后当前索引:', pageCurrentIndex)
+  return true
+}
+
+// 自动保存历史记录到本地存储
+effect(() => {
+  try {
+    const data = {
+      items: historyItems.value,
+      currentIndex: currentHistoryIndex.value,
+      timestamp: Date.now(),
+    }
+    localforage.setItem('svg-editor-history', data)
+  } catch {
+    // 静默处理存储失败
+  }
+})
 
 // 从本地存储恢复历史记录（已废弃，由pageState管理）
 export const restoreFromStorage = async (): Promise<boolean> => {
