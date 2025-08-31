@@ -63,21 +63,29 @@ export default defineConfig([
       '@typescript-eslint/no-require-imports': 'off',
       'no-case-declarations': 'off',
 
-      // 将噪声较大的规则关闭以避免阻塞CI
-      '@typescript-eslint/ban-ts-comment': 'off',
-      '@typescript-eslint/no-unsafe-function-type': 'off',
-      '@typescript-eslint/no-this-alias': 'off',
-      '@typescript-eslint/no-unused-expressions': 'off',
-      'no-prototype-builtins': 'off',
-      'no-constant-condition': 'off',
-      'no-redeclare': 'off',
-      'no-sparse-arrays': 'off',
-      'no-useless-escape': 'off',
-      'no-useless-catch': 'off',
-      'no-empty': 'off',
+      // 🔥 将一些严格的错误降级为警告，避免lint:fix失败
+      '@typescript-eslint/ban-ts-comment': 'warn', // @ts-ignore 改为警告
+      '@typescript-eslint/no-unsafe-function-type': 'warn', // Function类型改为警告
+      '@typescript-eslint/no-this-alias': 'warn', // this别名改为警告
+      '@typescript-eslint/no-unused-expressions': 'warn', // 未使用表达式改为警告
+      'no-prototype-builtins': 'warn', // 原型方法访问改为警告
+      'no-constant-condition': 'warn', // 常量条件改为警告
+      'no-redeclare': 'warn', // 重复声明改为警告
+      'no-sparse-arrays': 'warn', // 稀疏数组改为警告
+      'no-useless-escape': 'warn', // 无用转义改为警告
+      'no-useless-catch': 'warn', // 无用catch改为警告
+      'no-empty': 'warn', // 空语句块改为警告
 
-      // 关闭未使用变量警告（保留未使用导入为错误）
-      'unused-imports/no-unused-vars': 'off',
+      // 检测未使用的变量，忽略以下划线开头的变量和参数
+      'unused-imports/no-unused-vars': [
+        'warn',
+        {
+          vars: 'all',
+          varsIgnorePattern: '^_',
+          args: 'after-used',
+          argsIgnorePattern: '^_',
+        },
+      ],
       // 检测并报错未使用的导入语句
       'unused-imports/no-unused-imports': 'error',
       // 导入排序规则，确保导入语句有序，提高代码可读性
@@ -103,8 +111,8 @@ export default defineConfig([
           },
         },
       ],
-      // 允许使用 console
-      'no-console': 'off',
+      // 将console语句视为警告，提醒开发者避免在生产代码中使用
+      'no-console': ['warn', { allow: ['warn', 'error'] }],
     },
   },
 ])
