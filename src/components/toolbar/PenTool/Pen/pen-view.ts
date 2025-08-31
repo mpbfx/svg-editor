@@ -610,7 +610,8 @@ export function updateControlGrips(
   if (isEdit) {
     for (const cp of completedPaths) {
       cp.points.forEach((point, index) => {
-        if (point.type === 'C' && (point.cp1 || point.cp2)) {
+        // 显示任何带有控制柄的点（包括起点 'M' 的 cp1/cp2）
+        if (point.cp1 || point.cp2) {
           const effectiveMode = point.handlesSymmetryMode ?? handlesSymmetryMode
           createControlVisualization(shapes, point, index, false, effectiveMode, onControlDragMove)
         }
@@ -624,7 +625,8 @@ export function updateControlGrips(
     currentPoints.forEach((point, index) => {
       const handleSelectedForPoint = selectedHandles.some(h => h.index === index)
       const shouldShow =
-        point.type === 'C' &&
+        // 允许任何带控制柄的点显示（不再限制为 'C'）
+        (point.cp1 || point.cp2) &&
         ((selectedPointIndex === null && !isDrawing) ||
           selectedPointIndex === index ||
           selectedAnchors.includes(index) ||
@@ -656,6 +658,31 @@ export function updateControlGrips(
         effectiveMode,
         onControlDragMove
       )
+    }
+
+    // 闭合拖拽场景：同时显示当前子路径起点的控制柄（首点在闭合时会生成 cp1）
+    // 通过从末尾向前查找最近的 'M' 点来定位当前子路径的起点
+    let subStartIndex = 0
+    for (let i = lastIndex; i >= 0; i--) {
+      if (currentPoints[i]?.type === 'M') {
+        subStartIndex = i
+        break
+      }
+    }
+    if (subStartIndex >= 0 && subStartIndex < currentPoints.length) {
+      const startPoint = currentPoints[subStartIndex]
+      // 仅在闭合拖拽阶段显示：首点在闭合拖拽时会生成 cp1；开放状态下首点不应显示
+      if (startPoint.cp1 && subStartIndex !== lastIndex) {
+        const effectiveModeStart = startPoint.handlesSymmetryMode ?? handlesSymmetryMode
+        createControlVisualization(
+          shapes,
+          startPoint,
+          subStartIndex,
+          false,
+          effectiveModeStart,
+          onControlDragMove
+        )
+      }
     }
   }
 }
