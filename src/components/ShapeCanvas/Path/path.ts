@@ -1301,15 +1301,15 @@ export class Path {
    * 停止绘制模式（供Canvas工具切换时调用）
    */
 
-  static stopDrawing() {
-    if (this.currentTool === 'draw' && this.stage) {
-      this.stage.container().style.cursor = 'default'
-      document.body.style.cursor = 'default'
-      this.currentTool = 'select'
-      // 移除所有绘制相关的事件监听器
-      this.stage.off('mousedown mousemove mouseup')
-    }
-  }
+  // static stopDrawing() {
+  //   if (this.currentTool === 'draw' && this.stage) {
+  //     this.stage.container().style.cursor = 'default'
+  //     document.body.style.cursor = 'default'
+  //     this.currentTool = 'select'
+  //     // 移除所有绘制相关的事件监听器
+  //     this.stage.off('mousedown mousemove mouseup')
+  //   }
+  // }
 
   /**
    * 设置锁定状态（外部调用）
