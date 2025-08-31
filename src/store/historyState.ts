@@ -255,8 +255,6 @@ export const undo = (): boolean => {
 
   const newIndex = currentPageData.currentHistoryIndex - 1
 
-  // 如果索引为-1，恢复到初始状态
-  if (newIndex === -1) {
   console.log(
     '🔄 执行撤销操作，当前索引:',
     currentHistoryIndex.value,
@@ -291,7 +289,7 @@ export const undo = (): boolean => {
     })
   } else {
     const historyItem = currentPageData.historyItems[newIndex]
-     console.log(
+    console.log(
       '🔄 恢复到历史记录:',
       historyItem.description,
       '元素数量:',
