@@ -375,29 +375,29 @@ export const setMaxHistorySize = (size: number) => {
 
 // 删除指定索引的历史记录
 export const deleteHistoryItem = (index: number): boolean => {
-  if (index < 0 || index >= historyItems.value.length) {
+  const currentPageData = currentPage.value
+  if (!currentPageData || index < 0 || index >= currentPageData.historyItems.length) {
     return false
   }
 
-  const newHistoryItems = [...historyItems.value]
-  let newCurrentIndex = currentHistoryIndex.value
+  const pageHistoryItems = [...currentPageData.historyItems]
+  let pageCurrentIndex = currentPageData.currentHistoryIndex
 
   // 删除指定索引的历史记录
-  newHistoryItems.splice(index, 1)
+  pageHistoryItems.splice(index, 1)
 
   // 调整当前索引
-  if (newCurrentIndex > index) {
-    newCurrentIndex--
-  } else if (newCurrentIndex === index) {
+  if (pageCurrentIndex > index) {
+    pageCurrentIndex--
+  } else if (pageCurrentIndex === index) {
     // 如果删除的是当前历史记录，调整到前一个
-    newCurrentIndex = Math.max(-1, newCurrentIndex - 1)
+    pageCurrentIndex = Math.max(-1, pageCurrentIndex - 1)
   }
 
-  // 更新历史记录
-  historyItems.value = newHistoryItems
-  currentHistoryIndex.value = newCurrentIndex
+  // 更新页面的历史记录
+  updateCurrentPageHistory(pageHistoryItems, pageCurrentIndex)
 
-  console.log('🗑️ 删除历史记录，索引:', index, '调整后当前索引:', newCurrentIndex)
+  console.log('🗑️ 删除历史记录，索引:', index, '调整后当前索引:', pageCurrentIndex)
   return true
 }
 
