@@ -3762,7 +3762,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
   // 更新Konva节点属性
   private updateKonvaNodeProperty(elementId: string, property: string, value: string) {
     if (!this.layer) return
-
+    Path.updateSelectedData({ [property]: value })
     // 查找对应的Konva节点 - 精确匹配elementId
     const nodes = this.layer.find(node => {
       return node.id() === elementId
