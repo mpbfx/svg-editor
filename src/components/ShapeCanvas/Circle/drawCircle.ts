@@ -1,6 +1,6 @@
 import Konva from 'konva'
 
-import type { ElementData } from '@/store/types'
+import type { ElementData, AttrValue } from '@/store/types'
 
 import { addElement, selectedElements, updateElement, selectElement } from '@/store/shapesState'
 
@@ -23,7 +23,8 @@ export function startCircleDrawing(
   const handleMouseDown = (e: Konva.KonvaEventObject<MouseEvent>) => {
     if (e.evt.button !== 0) return
     isDrawing = true
-    const pos = stage.getPointerPosition()
+    // 使用 getRelativePointerPosition 获取相对于 stage 的坐标
+    const pos = stage.getRelativePointerPosition()
     if (!pos) return
 
     startX = pos.x
@@ -45,13 +46,15 @@ export function startCircleDrawing(
 
   const handleMouseMove = () => {
     if (!isDrawing || !previewCircle) return
-    const pos = stage.getPointerPosition()
+    const pos = stage.getRelativePointerPosition()
     if (!pos) return
 
     const dx = pos.x - startX
     const dy = pos.y - startY
     const r = Math.sqrt(dx * dx + dy * dy)
+
     previewCircle.radius(Math.max(1, r))
+
     layer.batchDraw()
   }
 
@@ -128,12 +131,14 @@ export function updateSelectedCircle(attrs: Partial<ElementData['attrs']>): bool
   }
 
   // 更新全局状态
-  updateElement(selected.id, {
-    attrs: {
-      ...selected.attrs,
-      ...attrs,
-    },
+  const nextAttrs: Record<string, AttrValue> = { ...selected.attrs }
+  Object.entries(attrs).forEach(([key, value]) => {
+    if (value !== undefined) {
+      nextAttrs[key] = value as AttrValue
+    }
   })
+
+  updateElement(selected.id, { attrs: nextAttrs })
 
   // 重绘
   circleNode.getLayer()?.batchDraw()

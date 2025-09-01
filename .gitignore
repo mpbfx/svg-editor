@@ -22,3 +22,53 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+
+# Emscripten SDK - 忽略大文件，保留核心文件
+emsdk/node_modules/
+emsdk/downloads/
+emsdk/upstream/
+emsdk/upstream/emscripten/
+emsdk/upstream/node/
+emsdk/upstream/binaryen/
+emsdk/upstream/llvm/
+emsdk/cache/
+emsdk/.emscripten
+emsdk/test/
+emsdk/docker/
+emsdk/.circleci/
+emsdk/.github/
+emsdk/bazel/
+emsdk/python/
+emsdk/node/
+emsdk/emsdk_manifest.json
+emsdk/emscripten-releases-tags.json
+
+# Clipper2 - 只忽略大文件和编译产物，保留核心源码
+Clipper2/CPP/Examples/
+Clipper2/CPP/Tests/
+Clipper2/CPP/BenchMark/
+Clipper2/CSharp/
+Clipper2/Delphi/
+Clipper2/DLL/
+Clipper2/Tests/
+Clipper2/*.wasm
+Clipper2/*.js
+Clipper2/*.o
+Clipper2/*.obj
+Clipper2/*.a
+Clipper2/*.so
+Clipper2/*.dll
+Clipper2/*.dylib
+
+# 保留编译好的 WASM 文件
+!public/*.wasm
+!public/*.js
+
+# 临时编译文件
+*.o
+*.obj
+*.a
+*.so
+*.dll
+*.dylib

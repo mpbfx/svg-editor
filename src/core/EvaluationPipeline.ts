@@ -64,6 +64,74 @@ export class EvaluationPipeline {
   constructor() {
     // 启动管线处理循环
     this.startProcessingLoop()
+    this.setupShapeChangeListener()
+  }
+
+  // 🔥 修复：监听图形变化事件，触发相关布尔组的重新计算
+  private setupShapeChangeListener() {
+    document.addEventListener('shape-change-detected', ((e: CustomEvent) => {
+      const { shapes, timestamp, triggerType = 'property-change' } = e.detail
+      console.log('🔄 EvaluationPipeline接收到图形变化事件:', {
+        shapesCount: shapes?.length,
+        timestamp,
+        triggerType,
+      })
+
+      if (!shapes || !Array.isArray(shapes)) {
+        return
+      }
+
+      // 提取变化图形的ID
+      const changedShapeIds = shapes.map((shape: any) => shape.id).filter(Boolean)
+
+      if (changedShapeIds.length === 0) {
+        return
+      }
+
+      console.log('🔍 检测到图形变化:', changedShapeIds)
+
+      // 找出包含这些图形的布尔组
+      const affectedGroupIds = new Set<string>()
+
+      console.log(`🔍 检查 ${this.booleanGroups.size} 个布尔组的依赖关系`)
+
+      for (const [groupId, group] of this.booleanGroups) {
+        // 检查布尔组的源元素是否包含变化的图形
+        const sourceElementIds = group.sourceElementIds
+        const matchingElements = changedShapeIds.filter(shapeId =>
+          sourceElementIds.includes(shapeId)
+        )
+
+        if (matchingElements.length > 0) {
+          affectedGroupIds.add(groupId)
+          console.log(`🎯 布尔组 ${group.name} 包含变化的图形:`, {
+            groupId,
+            sourceElements: sourceElementIds,
+            changedElements: matchingElements,
+            enabled: group.enabled,
+          })
+        } else {
+          console.log(`⚪ 布尔组 ${group.name} 不包含变化的图形`, {
+            sourceElements: sourceElementIds,
+            changedElements: changedShapeIds,
+          })
+        }
+      }
+
+      // 触发受影响布尔组的重新计算
+      for (const groupId of affectedGroupIds) {
+        console.log(`⚡ 调度布尔组 ${groupId} 重新计算（高优先级）`)
+        this.scheduleEvaluation(groupId, 'high')
+      }
+
+      if (affectedGroupIds.size > 0) {
+        console.log(`✅ 共触发 ${affectedGroupIds.size} 个布尔组的重新计算`)
+      } else {
+        console.log(`🔵 没有布尔组需要重新计算`)
+      }
+    }) as EventListener)
+
+    console.log('🔍 EvaluationPipeline图形变化监听器已设置')
   }
 
   // ===== 布尔组管理 =====
@@ -323,6 +391,13 @@ export class EvaluationPipeline {
     const group = this.booleanGroups.get(groupId)
     if (!group) return
 
+    // 🔥 修复：标记依赖节点为脏，确保任务不会被跳过
+    const node = this.dependencyGraph.get(groupId)
+    if (node) {
+      node.isDirty = true
+      console.log(`🔄 标记布尔组为脏: ${groupId}`)
+    }
+
     // 检查是否已有相同组的任务在队列中
     const existingTaskIndex = this.taskQueue.findIndex(task => task.groupId === groupId)
     if (existingTaskIndex !== -1) {
@@ -335,6 +410,7 @@ export class EvaluationPipeline {
         // 重新排序队列
         this.sortTaskQueue()
       }
+      console.log(`🔄 更新现有任务优先级: ${groupId}`)
       return
     }
 
@@ -355,6 +431,10 @@ export class EvaluationPipeline {
     this.taskQueue.push(task)
     this.sortTaskQueue()
     this.updateStats()
+
+    console.log(
+      `📋 新调度任务: ${groupId}, 优先级: ${priority}, 队列长度: ${this.taskQueue.length}`
+    )
 
     // 启动处理循环（如果尚未运行）
     if (!this.isProcessing) {
@@ -431,6 +511,13 @@ export class EvaluationPipeline {
         throw new Error(`布尔组不存在: ${task.groupId}`)
       }
 
+      // 🔥 防止无限循环：检查任务是否已被处理
+      const node = this.dependencyGraph.get(task.groupId)
+      if (node && !node.isDirty) {
+        console.log(`⚠️ 跳过已处理的任务: ${task.groupId}`)
+        return
+      }
+
       // 执行求值
       const pathData = await group.evaluate()
       const endTime = performance.now()
@@ -453,7 +540,6 @@ export class EvaluationPipeline {
       this.stats.peakComputeTime = Math.max(this.stats.peakComputeTime, computeTime)
 
       // 清理脏标记
-      const node = this.dependencyGraph.get(task.groupId)
       if (node) {
         node.isDirty = false
       }
@@ -496,6 +582,19 @@ export class EvaluationPipeline {
   private cancelTasksForGroup(groupId: string) {
     this.taskQueue = this.taskQueue.filter(task => task.groupId !== groupId)
     this.updateStats()
+  }
+
+  // 🔥 紧急停止所有任务
+  clearAllTasks() {
+    this.taskQueue = []
+    this.isProcessing = false
+    this.stats.isProcessing = false
+    if (this.frameId) {
+      cancelAnimationFrame(this.frameId)
+      this.frameId = null
+    }
+    this.updateStats()
+    console.log('🚨 已清空所有任务队列')
   }
 
   // ===== 统计信息 =====

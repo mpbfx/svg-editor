@@ -1,6 +1,6 @@
 import { signal } from 'omi'
 
-export type RightPanel = 'properties' | 'import-export' | 'boolean-ops'
+export type RightPanel = 'properties' | 'import-export' | 'boolean-ops' | 'layer'
 
 // 右侧面板当前激活的标签页
 export const rightPanel = signal<RightPanel>('properties')

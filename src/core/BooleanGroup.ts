@@ -432,28 +432,75 @@ export class BooleanGroup {
 
   // 获取源元素数据（统一方法）
   private getSourceElements(): ElementData[] {
+    // 🔥 修复：强制从实时Canvas状态获取最新数据，避免使用过时缓存
+    // 不再优先使用本地缓存，确保Path工具的变化能被捕获
+
+    // 🔥 尝试从Canvas实时提取图形数据
+    const liveElementsArray = this.extractElementsFromCanvas()
+    if (liveElementsArray.length > 0) {
+      console.log(`🔧 布尔组 ${this.data.name} 使用Canvas实时数据:`, {
+        liveElementCount: liveElementsArray.length,
+        elementIds: liveElementsArray.map(el => el.id),
+      })
+      return liveElementsArray
+    }
+
+    // 🔥 回退到本地缓存（如果Canvas数据不可用）
     if (this.sourceElements.size > 0) {
-      // 使用本地缓存的元素数据
       const sourceElementsArray = Array.from(this.sourceElements.values())
-      console.log(`🔧 布尔组 ${this.data.name} 使用本地元素数据:`, {
+      console.log(`⚠️ 布尔组 ${this.data.name} 使用本地缓存数据（Canvas不可用）:`, {
         localElementCount: sourceElementsArray.length,
         elementIds: sourceElementsArray.map(el => el.id),
       })
       return sourceElementsArray
-    } else {
-      // 从全局状态获取元素数据（兜底方案）
-      const allElements = elements.value
-      const sourceElementsArray = this.data.sourceElementIds
-        .map(id => allElements.find(el => el.id === id))
-        .filter((el): el is ElementData => el !== undefined)
-
-      console.log(`🔍 布尔组 ${this.data.name} 从全局状态查找元素:`, {
-        requestedIds: this.data.sourceElementIds,
-        foundElements: sourceElementsArray.length,
-        allElementsCount: allElements.length,
-      })
-      return sourceElementsArray
     }
+
+    // 🔥 最后的兜底：从全局状态获取
+    const allElements = elements.value
+    const sourceElementsArray = this.data.sourceElementIds
+      .map(id => allElements.find(el => el.id === id))
+      .filter((el): el is ElementData => el !== undefined)
+
+    console.log(`🔍 布尔组 ${this.data.name} 从全局状态查找元素（兜底）:`, {
+      requestedIds: this.data.sourceElementIds,
+      foundElements: sourceElementsArray.length,
+      allElementsCount: allElements.length,
+    })
+    return sourceElementsArray
+  }
+
+  // 🔥 修复：从Canvas实时提取图形数据
+  private extractElementsFromCanvas(): ElementData[] {
+    try {
+      // 🔥 通过全局事件请求Canvas当前的图形数据
+      let canvasElements: ElementData[] = []
+
+      const extractEvent = new CustomEvent('extract-canvas-elements', {
+        detail: {
+          requestedIds: this.data.sourceElementIds,
+          callback: (elements: ElementData[]) => {
+            canvasElements = elements
+          },
+        },
+      })
+
+      // 同步派发事件并等待Canvas响应
+      document.dispatchEvent(extractEvent)
+
+      // 验证获取到的数据
+      const validElements = canvasElements.filter(
+        el => el && el.id && this.data.sourceElementIds.includes(el.id)
+      )
+
+      if (validElements.length > 0) {
+        console.log(`✅ 从Canvas提取到 ${validElements.length} 个图形的实时数据`)
+        return validElements
+      }
+    } catch (error) {
+      console.warn(`⚠️ 从Canvas提取图形数据失败:`, error)
+    }
+
+    return []
   }
 
   // 🔥 性能优化：智能缓存系统
@@ -652,6 +699,17 @@ export class BooleanGroup {
           }
       }
 
+      // 🔥 修复：确保所有图形都有pathData，特别是图形工具生成的图形
+      if (!extractedInfo.pathData && (element as any).pathData) {
+        // 如果element中有pathData，直接使用
+        extractedInfo.pathData = (element as any).pathData as string
+        console.log(`🔧 从元素中获取pathData: ${element.id}`, extractedInfo.pathData)
+      } else if (!extractedInfo.pathData) {
+        // 如果没有pathData，根据图形类型生成
+        extractedInfo.pathData = this.generatePathDataForShape(extractedInfo)
+        console.log(`🔧 为图形生成pathData: ${element.id}`, extractedInfo.pathData)
+      }
+
       console.log(`🔧 元素转换为ExtractedShapeInfo: ${element.id}`, {
         elementType: type,
         originalType: originalType,
@@ -679,6 +737,61 @@ export class BooleanGroup {
         scaleY: element.transform.scaleY || 1,
         pathData: undefined,
       }
+    }
+  }
+
+  /**
+   * 为图形生成对应的pathData
+   */
+  private generatePathDataForShape(shapeInfo: any): string {
+    const { type, width, height, radius, radiusX, radiusY } = shapeInfo
+
+    try {
+      switch (type) {
+        case 'circle':
+          // 圆形：生成椭圆路径
+          const r = radius || Math.min(width, height) / 2 || 30
+          const cx = r
+          const cy = r
+          return `M${cx},${cy} m-${r},0 a${r},${r} 0 1,0 ${r * 2},0 a${r},${r} 0 1,0 -${r * 2},0`
+
+        case 'rect':
+        case 'rectangle':
+          // 矩形：生成矩形路径
+          const w = width || 60
+          const h = height || 52
+          return `M0 0 H${w} V${h} H0 Z`
+
+        case 'ellipse':
+          // 椭圆：生成椭圆路径
+          const rx = radiusX || width / 2 || 30
+          const ry = radiusY || height / 2 || 26
+          const centerX = rx
+          const centerY = ry
+          return `M${centerX},${centerY} m-${rx},0 a${rx},${ry} 0 1,0 ${
+            rx * 2
+          },0 a${rx},${ry} 0 1,0 -${rx * 2},0`
+
+        case 'triangle':
+          // 正三角形
+          const triRadius = Math.min(width, height) / 2 || 30
+          const triCenterX = triRadius
+          const triCenterY = triRadius
+          const p1x = triCenterX + triRadius * Math.cos(-Math.PI / 2)
+          const p1y = triCenterY + triRadius * Math.sin(-Math.PI / 2)
+          const p2x = triCenterX + triRadius * Math.cos(-Math.PI / 2 + (2 * Math.PI) / 3)
+          const p2y = triCenterY + triRadius * Math.sin(-Math.PI / 2 + (2 * Math.PI) / 3)
+          const p3x = triCenterX + triRadius * Math.cos(-Math.PI / 2 + (4 * Math.PI) / 3)
+          const p3y = triCenterY + triRadius * Math.sin(-Math.PI / 2 + (4 * Math.PI) / 3)
+          return `M${p1x} ${p1y} L${p2x} ${p2y} L${p3x} ${p3y} Z`
+
+        default:
+          console.warn(`⚠️ 未知图形类型，无法生成pathData: ${type}`)
+          return ''
+      }
+    } catch (error) {
+      console.error(`生成${type}的pathData失败:`, error)
+      return ''
     }
   }
 

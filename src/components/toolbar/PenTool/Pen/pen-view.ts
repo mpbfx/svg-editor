@@ -382,6 +382,18 @@ export function rebuildSegmentHitShapes(args: {
     segmentIndex: number
   ) => {
     if (points.length < 2) return
+
+    // 计算闭合段终点为最后一个子路径起点
+    const isClosing = segmentIndex === points.length - 1 && closed && points.length > 2
+    const getLastSubpathStartIndex = (pts: PathPoint[]) => {
+      if (!pts || pts.length === 0) return 0
+      for (let i = pts.length - 1; i >= 0; i--) {
+        if (pts[i].type === 'M') return i
+      }
+      return 0
+    }
+    const endIdx = isClosing ? getLastSubpathStartIndex(points) : segmentIndex + 1
+
     const d = buildSegmentPathData(points, segmentIndex, closed)
     if (!d) return
 
@@ -401,9 +413,8 @@ export function rebuildSegmentHitShapes(args: {
 
     // 悬浮时更新预览点与高亮段
     const onHover = () => {
-      const isClosing = segmentIndex === points.length - 1 && closed && points.length > 2
       const start = points[segmentIndex]
-      const end = isClosing ? points[0] : points[segmentIndex + 1]
+      const end = points[endIdx]
       const mid = calculateSegmentMidPoint(start, end, isClosing)
 
       onSegmentHover({
@@ -422,9 +433,8 @@ export function rebuildSegmentHitShapes(args: {
     // 按下段开始拖拽（等价为两端点一起移动）
     const onMouseDown = (e: Konva.KonvaEventObject<MouseEvent | TouchEvent>) => {
       e.cancelBubble = true
-      const isClosing = segmentIndex === points.length - 1 && closed && points.length > 2
       const start = points[segmentIndex]
-      const end = isClosing ? points[0] : points[segmentIndex + 1]
+      const end = points[endIdx]
 
       // 计算指针在图层坐标中的位置
       const layer = shapes.segmentHitGroup.getLayer?.()

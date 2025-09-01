@@ -39,7 +39,8 @@ export class UniversalBooleanUtils {
       const processedShape2 = this.preprocessShape(shape2)
 
       // 使用精确布尔运算
-      const result = PrecisionBooleanUtils.performPrecisionBooleanOperation(
+
+      const result = await PrecisionBooleanUtils.performPrecisionBooleanOperation(
         processedShape1,
         processedShape2,
         opType

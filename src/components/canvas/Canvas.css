@@ -51,7 +51,9 @@ canvas:hover {
 .ruler {
   background-color: #e8e8e8;
   border: 1px solid #ccc;
-  font-size: 10px;
+
+  font-size: 12px;
+
   font-family: Arial, sans-serif;
   color: #666;
   overflow: hidden;
@@ -110,7 +112,9 @@ canvas:hover {
 
 .ruler-number {
   position: absolute;
-  font-size: 9px;
+
+  font-size: 11px;
   color: #555;
   user-select: none;
+  font-weight: 500;
 }

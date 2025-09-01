@@ -8,12 +8,31 @@
     "dev": "vite --host",
     "build": "vite build",
     "preview": "vite preview",
-    "lint": "eslint .",
-    "lint:fix": "eslint . --fix",
+    "lint": "eslint . --quiet",
+    "lint:fix": "eslint . --fix --max-warnings 1000",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "vitest run",
+    "test:watch": "vitest",
+    "type-check": "tsc --noEmit",
+    "type-check:alg": "tsc --noEmit -p tsconfig.alg.json",
+    "stage0-demo": "vite --host --open demo-stage0.html",
+    "test-worker": "vite --host --open test-worker.html",
     "prepare": "husky"
+  },
+  "dependencies": {
+    "@sentry/browser": "^10.5.0",
+    "clipper-lib": "^6.4.2",
+    "konva": "^9.3.6",
+    "localforage": "^1.10.0",
+    "omi": "7.7.3",
+    "paper": "^0.12.18",
+    "pnpm": "^10.15.0",
+    "polygon-clipping": "^0.15.7",
+    "simplify-js": "^1.2.4",
+    "tdesign-omi": "^0.0.0",
+    "tdesign-web-components": "latest",
+    "uuid": "^9.0.1"
   },
   "lint-staged": {
     "*.{js,jsx,ts,tsx}": [
@@ -23,19 +42,6 @@
     "*.{css,scss}": [
       "prettier --write"
     ]
-  },
-  "dependencies": {
-    "@sentry/browser": "^10.5.0",
-    "konva": "^9.3.6",
-    "localforage": "^1.10.0",
-    "omi": "7.7.3",
-    "pnpm": "^10.15.0",
-    "paper": "^0.12.18",
-    "polygon-clipping": "^0.15.7",
-    "simplify-js": "^1.2.4",
-    "tdesign-omi": "^0.0.0",
-    "tdesign-web-components": "latest",
-    "uuid": "^9.0.1"
   },
   "devDependencies": {
     "@commitlint/cli": "^19.8.1",

@@ -822,7 +822,7 @@ function handleEditModeMouseMove(ctx: PenContext, pos: { x: number; y: number },
     const isClosing =
       segmentIndex === points.length - 1 && ctx.pathClosed.value && points.length > 2
     const startIdx = segmentIndex
-    const endIdx = isClosing ? 0 : segmentIndex + 1
+    const endIdx = isClosing ? getLastSubpathStartIndex(points) : segmentIndex + 1
 
     const startPoint = points[startIdx]
     const endPoint = points[endIdx]
@@ -930,7 +930,7 @@ function handleEditModeMouseMove(ctx: PenContext, pos: { x: number; y: number },
     const isClosing =
       segmentIndex === points.length - 1 && ctx.pathClosed.value && points.length > 2
     const startIdx = segmentIndex
-    const endIdx = isClosing ? 0 : segmentIndex + 1
+    const endIdx = isClosing ? getLastSubpathStartIndex(points) : segmentIndex + 1
 
     const p0 = points[startIdx]
     const p3 = points[endIdx]
@@ -1691,19 +1691,91 @@ export function deleteSelectedNode(ctx: PenContext) {
     return
   }
 
+  const deletingPoint = points[selectedIndex]
   const updatedPoints = points.filter((_: PathPoint, index: number) => index !== selectedIndex)
 
-  if (selectedIndex === 0 && updatedPoints.length > 0) {
-    updatedPoints[0] = { ...updatedPoints[0], type: 'M' }
+  // 若删除的是任意子路径的起点(M)，则将删除后该位置的下一个点提升为 M，防止跨子路径连接
+  if (updatedPoints.length > 0) {
+    const wasSubpathStart = deletingPoint?.type === 'M'
+    if (selectedIndex === 0 || wasSubpathStart) {
+      const promoteIndex = Math.min(selectedIndex, updatedPoints.length - 1)
+      updatedPoints[promoteIndex] = { ...updatedPoints[promoteIndex], type: 'M' }
+    }
   }
 
-  // 修复：删除节点后清理相邻点的不必要控制柄
-  cleanupControlHandlesAfterDeletion(updatedPoints, selectedIndex, ctx.pathClosed.value)
+  // 删除节点后清理相邻点的不必要控制柄（限制在同一子路径内）
+  cleanupControlHandlesAfterDeletion(updatedPoints, selectedIndex)
 
   ctx.pathPoints.value = updatedPoints
   ctx.selectedPointIndex.value = null
   ctx.updateHighlightPath()
   ctx.updateVisualization()
+}
+
+/**
+ * 删除节点后清理控制柄状态（仅在同一子路径内进行）
+ * - 不跨越 'M' 边界，不做全局闭合回绕
+ */
+function cleanupControlHandlesAfterDeletion(points: PathPoint[], deletedIndex: number) {
+  if (points.length === 0) return
+
+  // 邻接点（删除后新的相邻对）
+  const prevIndex = deletedIndex - 1 >= 0 ? deletedIndex - 1 : null
+  const nextIndex = deletedIndex < points.length ? deletedIndex : null
+
+  // 若跨越子路径边界（任一侧是 M），则不形成连接段，直接返回
+  if (
+    prevIndex === null ||
+    nextIndex === null ||
+    points[prevIndex].type === 'M' ||
+    points[nextIndex].type === 'M'
+  ) {
+    return
+  }
+
+  const prevPoint = points[prevIndex]
+  const nextPoint = points[nextIndex]
+
+  // 若现在这段应为直线（两端都无对应控制柄），则清理多余控制柄
+  const hasCurve = !!(prevPoint.cp2 || nextPoint.cp1)
+  if (!hasCurve) {
+    // 清理前一点的出向控制柄
+    if (prevPoint.cp2) {
+      points[prevIndex] = {
+        ...prevPoint,
+        cp2: undefined,
+        type: prevPoint.cp1 ? 'C' : prevPoint.type === 'M' ? 'M' : 'L',
+      }
+    }
+    // 清理后一点的入向控制柄
+    if (nextPoint.cp1) {
+      points[nextIndex] = {
+        ...nextPoint,
+        cp1: undefined,
+        type: nextPoint.cp2 ? 'C' : nextPoint.type === 'M' ? 'M' : 'L',
+      }
+    }
+  }
+
+  // 特殊处理：如果子路径仅剩两个点，确保起点为 M、终点类型与控制柄匹配
+  // 从 prevIndex 向前找到子路径起点
+  let subStart = prevIndex
+  while (subStart > 0 && points[subStart].type !== 'M') subStart--
+  // 从 nextIndex 向后找到子路径终点（下一个 M 或末尾的前一项）
+  let subEnd = nextIndex
+  while (subEnd + 1 < points.length && points[subEnd + 1].type !== 'M') subEnd++
+  if (subEnd === subStart + 1) {
+    // 仅两点子路径
+    if (points[subStart].type !== 'M') {
+      points[subStart] = { ...points[subStart], type: 'M', cp1: points[subStart].cp1 }
+    }
+    const firstPoint = points[subStart]
+    const secondPoint = points[subStart + 1]
+    const hasControls = !!(firstPoint.cp2 || secondPoint.cp1)
+    if (secondPoint.type !== (hasControls ? 'C' : 'L')) {
+      points[subStart + 1] = { ...secondPoint, type: hasControls ? 'C' : 'L' }
+    }
+  }
 }
 
 /** 开启/关闭当前路径闭合状态 */
@@ -2016,67 +2088,10 @@ function selectNextPoint(ctx: PenContext, reverse: boolean = false) {
   selectPoint(ctx, nextIndex)
 }
 
-/**
- * 删除节点后清理控制柄状态
- * 确保路径一致性：如果一段变成直线，相关的控制柄应该被清理
- */
-function cleanupControlHandlesAfterDeletion(
-  points: PathPoint[],
-  deletedIndex: number,
-  pathClosed: boolean
-) {
-  if (points.length === 0) return
-
-  // 获取删除节点前后的索引
-  const prevIndex = deletedIndex > 0 ? deletedIndex - 1 : pathClosed ? points.length - 1 : null
-  const nextIndex = deletedIndex < points.length ? deletedIndex : pathClosed ? 0 : null
-
-  // 清理前一个点的出向控制柄（如果存在且下一段是直线）
-  if (prevIndex !== null) {
-    const prevPoint = points[prevIndex]
-    const nextPoint = points[nextIndex !== null ? nextIndex : 0]
-
-    // 如果前一个点有cp2且下一段没有控制柄，说明变成了直线，需要清理cp2
-    if (prevPoint.cp2 && (!nextPoint.cp1 || (nextPoint.cp1.x === 0 && nextPoint.cp1.y === 0))) {
-      points[prevIndex] = {
-        ...prevPoint,
-        cp2: undefined,
-        // 如果该点没有其他控制柄，类型应该改为直线
-        type: prevPoint.cp1 ? 'C' : 'L',
-      }
-    }
+function getLastSubpathStartIndex(points: PathPoint[]): number {
+  if (!points || points.length === 0) return 0
+  for (let i = points.length - 1; i >= 0; i--) {
+    if (points[i].type === 'M') return i
   }
-
-  // 清理后一个点的入向控制柄（如果存在且前一段是直线）
-  if (nextIndex !== null) {
-    const nextPoint = points[nextIndex]
-    const prevPoint = points[prevIndex !== null ? prevIndex : points.length - 1]
-
-    // 如果后一个点有cp1且前一段没有控制柄，说明变成了直线，需要清理cp1
-    if (nextPoint.cp1 && (!prevPoint.cp2 || (prevPoint.cp2.x === 0 && prevPoint.cp2.y === 0))) {
-      points[nextIndex] = {
-        ...nextPoint,
-        cp1: undefined,
-        // 如果该点没有其他控制柄，类型应该改为直线
-        type: nextPoint.cp2 ? 'C' : 'L',
-      }
-    }
-  }
-
-  // 特殊处理：如果路径只有两个点，确保类型正确
-  if (points.length === 2) {
-    const firstPoint = points[0]
-    const secondPoint = points[1]
-
-    // 第一个点应该是M类型
-    if (firstPoint.type !== 'M') {
-      points[0] = { ...firstPoint, type: 'M' }
-    }
-
-    // 第二个点根据是否有控制柄决定类型
-    const hasControls = !!(firstPoint.cp2 || secondPoint.cp1)
-    if (secondPoint.type !== (hasControls ? 'C' : 'L')) {
-      points[1] = { ...secondPoint, type: hasControls ? 'C' : 'L' }
-    }
-  }
+  return 0
 }

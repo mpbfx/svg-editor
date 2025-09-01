@@ -80,10 +80,12 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
         closed: penPathClosed.value,
         mode: penMode.value,
         selectedPointIndex: sel,
+
         isDrawing: penIsDrawing.value,
         strokeWidth: penStrokeWidth.value,
         pathOffset: 0, // 添加默认pathOffset值
         dashPreset: penDashPreset.value,
+
         handlesSymmetryMode: selectedPointMode,
       }
       this.update()
@@ -134,9 +136,17 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
       const target = e.target as HTMLInputElement
       const value = Number(target.value)
       if (!this.state.selectedShape) return
+
+      const oldValue = this.state.selectedShape[key]
+      if (oldValue === value) return // 没有变化，不记录历史
+
       const next = { ...this.state.selectedShape, [key]: value }
       this.setState({ selectedShape: next })
       Path.updateSelectedData({ [key]: value } as Partial<PathData>)
+      // 通过Canvas事件更新属性，确保状态同步
+      this.updateCanvasProperty(key, value)
+
+      // 移除重复的历史记录，Canvas会统一处理
     }
 
   private handleOpacityChange = (e: Event) => {
@@ -144,18 +154,34 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
     const percent = Number(target.value)
     const opacity = Math.max(0, Math.min(1, percent / 100))
     if (!this.state.selectedShape) return
+
+    const oldValue = this.state.selectedShape.opacity
+    if (oldValue === opacity) return // 没有变化，不记录历史
+
     const next = { ...this.state.selectedShape, opacity }
     this.setState({ selectedShape: next })
-    Path.updateSelectedData({ opacity })
+
+    // 通过Canvas事件更新属性，确保状态同步
+    this.updateCanvasProperty('opacity', opacity)
+
+    // 移除重复的历史记录，Canvas会统一处理
   }
 
   private handleColorChange = (key: 'fill' | 'stroke') => (e: Event) => {
     const target = e.target as HTMLInputElement
     const value = target.value
     if (!this.state.selectedShape) return
+
+    const oldValue = this.state.selectedShape[key]
+    if (oldValue === value) return // 没有变化，不记录历史
+
     const next = { ...this.state.selectedShape, [key]: value }
     this.setState({ selectedShape: next })
-    Path.updateSelectedData({ [key]: value } as Partial<PathData>)
+
+    // 通过Canvas事件更新属性，确保状态同步
+    this.updateCanvasProperty(key, value)
+
+    // 移除重复的历史记录，Canvas会统一处理
   }
 
   private handleTabChange = (tab: PropertyTab) => {
@@ -166,76 +192,149 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
     const target = e.target as HTMLInputElement
     const value = Number(target.value)
     if (!this.state.selectedShape) return
+
+    const oldValue = (this.state.selectedShape as any).shadowBlur
+    if (oldValue === value) return // 没有变化，不记录历史
+
     const next = { ...this.state.selectedShape, shadowBlur: value }
     this.setState({ selectedShape: next })
-    Path.updateSelectedData({ shadowBlur: value } as Partial<PathData>)
+
+    // 通过Canvas事件更新属性，确保状态同步
+    this.updateCanvasProperty('shadowBlur', value)
+
+    // 移除重复的历史记录，Canvas会统一处理
   }
 
   private handleShadowDistanceChange = (e: Event) => {
     const target = e.target as HTMLInputElement
     const value = Number(target.value)
     if (!this.state.selectedShape) return
+
+    const oldValue = (this.state.selectedShape as any).shadowDistance
+    if (oldValue === value) return // 没有变化，不记录历史
+
     const next = { ...this.state.selectedShape, shadowDistance: value }
     this.setState({ selectedShape: next })
     Path.updateSelectedData({ shadowDistance: value } as Partial<PathData>)
+
+    // 移除重复的历史记录，Canvas会统一处理
   }
 
   private handleShadowColorChange = (e: Event) => {
     const target = e.target as HTMLInputElement
     const value = target.value
     if (!this.state.selectedShape) return
+
+    const oldValue = (this.state.selectedShape as any).shadowColor
+    if (oldValue === value) return // 没有变化，不记录历史
+
     const next = { ...this.state.selectedShape, shadowColor: value }
     this.setState({ selectedShape: next })
-    Path.updateSelectedData({ shadowColor: value } as Partial<PathData>)
+    this.updateCanvasProperty('shadowColor', value)
+
+    // 移除重复的历史记录，Canvas会统一处理
+  }
+
+  private handleShadowAngleChange = (e: Event) => {
+    const target = e.target as HTMLInputElement
+    const value = Number(target.value)
+    if (!this.state.selectedShape) return
+    const next = { ...this.state.selectedShape, shadowAngle: value }
+    this.setState({ selectedShape: next })
+    Path.updateSelectedData({ shadowAngle: value } as Partial<PathData>)
+  }
+
+  private handleShadowOffsetXChange = (e: Event) => {
+    const target = e.target as HTMLInputElement
+    const value = Number(target.value)
+    if (!this.state.selectedShape) return
+    const next = { ...this.state.selectedShape, shadowOffsetX: value }
+    this.setState({ selectedShape: next })
+    Path.updateSelectedData({ shadowOffsetX: value } as Partial<PathData>)
+  }
+
+  private handleShadowOffsetYChange = (e: Event) => {
+    const target = e.target as HTMLInputElement
+    const value = Number(target.value)
+    if (!this.state.selectedShape) return
+    const next = { ...this.state.selectedShape, shadowOffsetY: value }
+    this.setState({ selectedShape: next })
+    Path.updateSelectedData({ shadowOffsetY: value } as Partial<PathData>)
   }
 
   private handleBorderRadiusChange = (e: Event) => {
     const target = e.target as HTMLInputElement
     const value = Number(target.value)
     if (!this.state.selectedShape) return
+
+    const oldValue = (this.state.selectedShape as any).borderRadius
+    if (oldValue === value) return // 没有变化，不记录历史
+
     const next = { ...this.state.selectedShape, borderRadius: value }
     this.setState({ selectedShape: next })
     Path.updateSelectedData({ borderRadius: value } as Partial<PathData>)
-  }
 
-  private handleBorderStyleChange = (e: Event) => {
-    const target = e.target as HTMLSelectElement
-    const value = target.value
-    if (!this.state.selectedShape) return
-    const next = { ...this.state.selectedShape, borderStyle: value }
-    this.setState({ selectedShape: next })
-    Path.updateSelectedData({ borderStyle: value } as Partial<PathData>)
+    // 移除重复的历史记录，Canvas会统一处理
   }
 
   private handleGradientTypeChange = (e: Event) => {
     const target = e.target as HTMLSelectElement
     const value = target.value
     if (!this.state.selectedShape) return
+
+    const oldValue = (this.state.selectedShape as any).gradientType
+    if (oldValue === value) return // 没有变化，不记录历史
+
     const next = { ...this.state.selectedShape, gradientType: value }
     this.setState({ selectedShape: next })
     Path.updateSelectedData({ gradientType: value } as Partial<PathData>)
+
+    // 移除重复的历史记录，Canvas会统一处理
   }
 
   private handleGradientColorChange = (index: number) => (e: Event) => {
     const target = e.target as HTMLInputElement
     const value = target.value
     if (!this.state.selectedShape) return
-    const gradientColors = [
+
+    const oldGradientColors = [
       ...((this.state.selectedShape as any).gradientColors || ['#ffffff', '#000000']),
     ]
+    const oldValue = oldGradientColors[index]
+    if (oldValue === value) return // 没有变化，不记录历史
+
+    const gradientColors = [...oldGradientColors]
     gradientColors[index] = value
     const next = { ...this.state.selectedShape, gradientColors }
     this.setState({ selectedShape: next })
     Path.updateSelectedData({ gradientColors } as Partial<PathData>)
+
+    // 移除重复的历史记录，Canvas会统一处理
+  }
+
+  // ✨ 新增：处理渐变参数变化
+  private handleGradientParamChange = (paramName: string) => (e: Event) => {
+    const target = e.target as HTMLInputElement
+    const value = paramName === 'gradientAngle' ? parseInt(target.value) : parseFloat(target.value)
+    if (!this.state.selectedShape) return
+    const next = { ...this.state.selectedShape, [paramName]: value }
+    this.setState({ selectedShape: next })
+    Path.updateSelectedData({ [paramName]: value } as Partial<PathData>)
   }
 
   private handleTextInput = (key: string) => (e: Event) => {
     const target = e.target as HTMLInputElement
     const value = target.value
     if (!this.state.selectedShape) return
+
+    const oldValue = this.state.selectedShape[key]
+    if (oldValue === value) return // 没有变化，不记录历史
+
     const next = { ...this.state.selectedShape, [key]: value }
     this.setState({ selectedShape: next })
     Path.updateSelectedData({ [key]: value } as Partial<PathData>)
+
+    // 移除重复的历史记录，Canvas会统一处理
   }
 
   private getShapeType(data: PathData): string {
@@ -322,9 +421,118 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
     // 通过同时按比例修改 width 和 height 来达到线段等比缩放
     const newWidth = current.width * factor
     const newHeight = current.height * factor
+
+    // 检查是否有实际变化
+    if (current.width === newWidth && current.height === newHeight) return
+
     const next = { ...current, width: newWidth, height: newHeight }
     this.setState({ selectedShape: next })
     Path.updateSelectedData({ width: newWidth, height: newHeight })
+
+    // 移除重复的历史记录，Canvas会统一处理
+  }
+
+  /**
+   * 通过Canvas事件更新属性，确保状态同步
+   */
+  private updateCanvasProperty(property: string, value: any) {
+    if (!this.state.selectedShape) return
+
+    // 发送Canvas更新事件
+    const event = new CustomEvent('update-konva-node', {
+      detail: {
+        elementId: this.state.selectedShape.id,
+        property,
+        value: String(value),
+      },
+    })
+    document.dispatchEvent(event)
+
+    console.log('📝 PropertyPanel: 发送Canvas属性更新事件:', {
+      elementId: this.state.selectedShape.id,
+      property,
+      value,
+    })
+  }
+
+  /**
+   * 记录属性变化历史
+   */
+  private recordPropertyChangeHistory(property: string, oldValue: any, newValue: any) {
+    if (!this.state.selectedShape) return
+
+    // 根据属性类型生成历史描述
+    let historyDescription = ''
+
+    switch (property) {
+      case 'x':
+      case 'y':
+        historyDescription = `调整位置: ${this.state.selectedShape.id}`
+        break
+      case 'width':
+      case 'height':
+        historyDescription = `调整尺寸: ${this.state.selectedShape.id}`
+        break
+      case 'rotation':
+        historyDescription = `调整旋转: ${this.state.selectedShape.id}`
+        break
+      case 'fill':
+        historyDescription = `调整填充: ${this.state.selectedShape.id}`
+        break
+      case 'stroke':
+        historyDescription = `调整边框: ${this.state.selectedShape.id}`
+        break
+      case 'strokeWidth':
+        historyDescription = `调整边框粗细: ${this.state.selectedShape.id}`
+        break
+      case 'opacity':
+        historyDescription = `调整透明度: ${this.state.selectedShape.id}`
+        break
+      case 'shadowBlur':
+        historyDescription = `调整阴影模糊: ${this.state.selectedShape.id}`
+        break
+      case 'shadowDistance':
+        historyDescription = `调整阴影距离: ${this.state.selectedShape.id}`
+        break
+      case 'shadowColor':
+        historyDescription = `调整阴影颜色: ${this.state.selectedShape.id}`
+        break
+      case 'borderRadius':
+        historyDescription = `调整圆角: ${this.state.selectedShape.id}`
+        break
+      case 'borderStyle':
+        historyDescription = `调整边框样式: ${this.state.selectedShape.id}`
+        break
+      case 'gradientType':
+        historyDescription = `调整渐变类型: ${this.state.selectedShape.id}`
+        break
+      case 'gradientColor0':
+      case 'gradientColor1':
+        historyDescription = `调整渐变颜色: ${this.state.selectedShape.id}`
+        break
+      case 'lineLength':
+        historyDescription = `调整线段长度: ${this.state.selectedShape.id}`
+        break
+      default:
+        historyDescription = `调整${property}: ${this.state.selectedShape.id}`
+        break
+    }
+
+    console.log('📝 PropertyPanel: 记录属性变化历史:', {
+      property,
+      oldValue,
+      newValue,
+      description: historyDescription,
+    })
+
+    // 动态导入并添加历史记录
+    import('@/store/historyState')
+      .then(({ addHistoryItem }) => {
+        addHistoryItem(historyDescription)
+      })
+      .catch(error => {
+        console.error('📝 PropertyPanel: 添加历史记录失败:', error)
+      })
   }
 
   private renderPenProperties() {
@@ -519,6 +727,7 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
 
         <div class="property-group">
           <div class="group-title">位置</div>
+
           <div class="property-row">
             <div class="property-item">
               <label class="property-label">X</label>
@@ -614,6 +823,23 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
               />
             </div>
           </div>
+
+          <div class="property-row">
+            <button
+              class="action-button"
+              style={{ background: '#facc15', color: '#333', marginBottom: 8 }}
+              onClick={() => {
+                const closed = Path.closeOpenPath?.()
+                if (closed) {
+                  alert('已自动闭合为多边形！')
+                } else {
+                  alert('当前图形已闭合或无选中路径')
+                }
+              }}
+            >
+              自动闭合为多边形
+            </button>
+          </div>
         </div>
       </div>
     )
@@ -627,6 +853,15 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
   ) {
     const gradientType = (data as any).gradientType || 'none'
     const gradientColors = (data as any).gradientColors || ['#ffffff', '#000000']
+    const gradientAngle = (data as any).gradientAngle || 0
+    const gradientStartX = (data as any).gradientStartX ?? 0
+    const gradientStartY = (data as any).gradientStartY ?? 0
+    const gradientEndX = (data as any).gradientEndX ?? 1
+    const gradientEndY = (data as any).gradientEndY ?? 0
+    const gradientCenterX = (data as any).gradientCenterX ?? 0.5
+    const gradientCenterY = (data as any).gradientCenterY ?? 0.5
+    const gradientRadius = (data as any).gradientRadius ?? 0.5
+    const gradientColorStops = (data as any).gradientColorStops || null
 
     return (
       <div class="tab-panel">
@@ -714,6 +949,31 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
                   </div>
                 </div>
               </div>
+
+              {/* 渐变预览 */}
+              <div class="property-row">
+                <div class="property-item full-width">
+                  <label class="property-label">渐变预览</label>
+                  <div
+                    class={`gradient-preview ${gradientType}`}
+                    style={`
+                      --start-color: ${gradientColors[0]};
+                      --end-color: ${gradientColors[1]};
+                      ${
+                        gradientType === 'linear'
+                          ? `
+                        background: linear-gradient(${gradientAngle}deg, ${gradientColors[0]}, ${gradientColors[1]});
+                      `
+                          : `
+                        background: radial-gradient(circle at ${gradientCenterX * 100}% ${
+                          gradientCenterY * 100
+                        }%, ${gradientColors[0]}, ${gradientColors[1]});
+                      `
+                      }
+                    `}
+                  ></div>
+                </div>
+              </div>
             </>
           )}
 
@@ -737,6 +997,125 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
             </div>
           </div>
         </div>
+
+        {/* 渐变参数控制 */}
+        {gradientType === 'linear' && (
+          <div class="property-group">
+            <div class="group-title">线性渐变参数</div>
+            <div class="property-row">
+              <div class="property-item full-width">
+                <label class="property-label">角度: {gradientAngle}°</label>
+                <input
+                  type="range"
+                  class="property-slider"
+                  min="0"
+                  max="360"
+                  step="1"
+                  value={gradientAngle}
+                  onInput={this.handleGradientParamChange('gradientAngle')}
+                />
+              </div>
+            </div>
+            <div class="property-row">
+              <div class="property-item half-width">
+                <label class="property-label">起始X: {(gradientStartX * 100).toFixed(0)}%</label>
+                <input
+                  type="range"
+                  class="property-slider"
+                  min="0"
+                  max="1"
+                  step="0.01"
+                  value={gradientStartX}
+                  onInput={this.handleGradientParamChange('gradientStartX')}
+                />
+              </div>
+              <div class="property-item half-width">
+                <label class="property-label">起始Y: {(gradientStartY * 100).toFixed(0)}%</label>
+                <input
+                  type="range"
+                  class="property-slider"
+                  min="0"
+                  max="1"
+                  step="0.01"
+                  value={gradientStartY}
+                  onInput={this.handleGradientParamChange('gradientStartY')}
+                />
+              </div>
+            </div>
+            <div class="property-row">
+              <div class="property-item half-width">
+                <label class="property-label">结束X: {(gradientEndX * 100).toFixed(0)}%</label>
+                <input
+                  type="range"
+                  class="property-slider"
+                  min="0"
+                  max="1"
+                  step="0.01"
+                  value={gradientEndX}
+                  onInput={this.handleGradientParamChange('gradientEndX')}
+                />
+              </div>
+              <div class="property-item half-width">
+                <label class="property-label">结束Y: {(gradientEndY * 100).toFixed(0)}%</label>
+                <input
+                  type="range"
+                  class="property-slider"
+                  min="0"
+                  max="1"
+                  step="0.01"
+                  value={gradientEndY}
+                  onInput={this.handleGradientParamChange('gradientEndY')}
+                />
+              </div>
+            </div>
+          </div>
+        )}
+
+        {gradientType === 'radial' && (
+          <div class="property-group">
+            <div class="group-title">径向渐变参数</div>
+            <div class="property-row">
+              <div class="property-item half-width">
+                <label class="property-label">中心X: {(gradientCenterX * 100).toFixed(0)}%</label>
+                <input
+                  type="range"
+                  class="property-slider"
+                  min="0"
+                  max="1"
+                  step="0.01"
+                  value={gradientCenterX}
+                  onInput={this.handleGradientParamChange('gradientCenterX')}
+                />
+              </div>
+              <div class="property-item half-width">
+                <label class="property-label">中心Y: {(gradientCenterY * 100).toFixed(0)}%</label>
+                <input
+                  type="range"
+                  class="property-slider"
+                  min="0"
+                  max="1"
+                  step="0.01"
+                  value={gradientCenterY}
+                  onInput={this.handleGradientParamChange('gradientCenterY')}
+                />
+              </div>
+            </div>
+            <div class="property-row">
+              <div class="property-item full-width">
+                <label class="property-label">半径: {(gradientRadius * 100).toFixed(0)}%</label>
+                <input
+                  type="range"
+                  class="property-slider"
+                  min="0.1"
+                  max="2"
+                  step="0.01"
+                  value={gradientRadius}
+                  onInput={this.handleGradientParamChange('gradientRadius')}
+                />
+              </div>
+            </div>
+          </div>
+        )}
 
         <div class="property-group">
           <div class="group-title">透明度</div>
@@ -781,6 +1160,52 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
             </div>
           </div>
           <div class="property-row">
+            <div class="property-item">
+              <label class="property-label">阴影角度</label>
+              <input
+                type="range"
+                class="property-slider"
+                min="0"
+                max="360"
+                step="15"
+                value={String((data as any).shadowAngle ?? 315)}
+                onInput={this.handleShadowAngleChange}
+              />
+              <span class="property-value">{Math.round((data as any).shadowAngle ?? 315)}°</span>
+            </div>
+            <div class="property-item">
+              <label class="property-label">阴影方向</label>
+              <div class="shadow-direction-indicator">
+                <div
+                  class="direction-pointer"
+                  style={{
+                    transform: `rotate(${(data as any).shadowAngle ?? 315}deg)`,
+                  }}
+                ></div>
+              </div>
+            </div>
+          </div>
+          <div class="property-row">
+            <div class="property-item">
+              <label class="property-label">水平偏移</label>
+              <input
+                type="number"
+                class="property-input"
+                value={String(Math.round((data as any).shadowOffsetX ?? 0))}
+                onInput={this.handleShadowOffsetXChange}
+              />
+            </div>
+            <div class="property-item">
+              <label class="property-label">垂直偏移</label>
+              <input
+                type="number"
+                class="property-input"
+                value={String(Math.round((data as any).shadowOffsetY ?? 0))}
+                onInput={this.handleShadowOffsetYChange}
+              />
+            </div>
+          </div>
+          <div class="property-row">
             <div class="property-item full-width">
               <label class="property-label">阴影颜色</label>
               <div class="color-input-wrapper">
@@ -818,15 +1243,6 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
                 min="0"
                 value={String(Math.max(0, Math.round(data.strokeWidth ?? 0)))}
                 onInput={this.handleNumberInput('strokeWidth')}
-              />
-            </div>
-            <div class="property-item">
-              <label class="property-label">边框内宽细</label>
-              <input
-                type="number"
-                class="property-input"
-                min="0"
-                value={String(Math.max(0, Math.round((data as any).innerStrokeWidth ?? 0)))}
               />
             </div>
           </div>

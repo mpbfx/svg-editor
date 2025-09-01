@@ -5,6 +5,7 @@ import { BooleanGroup } from '../../../core/BooleanGroup'
 import { evaluationPipeline } from '../../../core/EvaluationPipeline'
 import PathProcessPanel from '../PathProcessPanel'
 
+import { booleanOps } from '@/core/algorithms'
 import {
   performBatchBooleanOperation,
   performPrecisionBooleanOperation,
@@ -17,11 +18,13 @@ import {
   redo as storeRedo,
   historyInfo,
   elements,
+  applyCleanToSelectedShapes,
 } from '@/store'
 import { selectedShapes as booleanSelectedShapes } from '@/store/booleanState'
 import { PipelineStats, EvaluationResult } from '@/store/types'
 import { isSimplificationEnabled, simplificationTolerance } from '@/store/uiState'
 import { BooleanOpType, BooleanResult } from '@/types'
+import { performanceMonitor } from '@/utils/performance-monitor'
 
 // 与 service/booleanOps.ts 中 ExtractedShapeInfo 对齐的轻量类型声明
 type ExtractedShapeInfo = {
@@ -84,7 +87,16 @@ interface BooleanOpsPanelState {
     timestamp: number
     complexityScore?: number
     timeout?: boolean
+    workerTime?: number
+    wasmTime?: number
+    uiTime?: number
   }>
+  // 实时性能指标
+  fps: number
+  frameTime: number
+  memoryUsage?: number
+  // 缓存命中闪烁提示
+  cacheHitFlash?: boolean
 
   // 布尔组管理
   booleanGroups: BooleanGroup[]
@@ -204,6 +216,11 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
     operationStartTime: null,
     lastOperationDuration: null,
     operationHistory: [],
+    // 初始化实时性能指标
+    fps: 60,
+    frameTime: 16.67,
+    memoryUsage: undefined,
+    cacheHitFlash: false, // 新增：缓存命中闪烁状态
 
     // 初始化布尔组管理
     booleanGroups: [],
@@ -225,21 +242,214 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
   }
 
   private keydownHandler?: (e: KeyboardEvent) => void
+  // 新增：布尔运算模式（realtime/high-precision）
+  private booleanMode: 'realtime' | 'high-precision' = 'high-precision'
+
+  // 新增：路径细节保留选项
+
+  // 新增：模式切换下拉框事件
+  private handleModeChange = (e: Event) => {
+    const value = (e.target as HTMLSelectElement).value as 'realtime' | 'high-precision'
+    this.booleanMode = value
+    this.update()
+  }
+
+  // 新增：路径细节保留切换事件
 
   // 事件监听器
   private selectionChangeHandler: ((e: CustomEvent) => void) | null = null
   private transformEventListener: ((e: CustomEvent) => void) | null = null
+  private lastSelectionUpdate: number = 0
 
   // 布尔组管理相关监听器
   private statsUnsubscribe: (() => void) | null = null
   private taskCompleteUnsubscribe: (() => void) | null = null
   private updateTimer: number | null = null
 
+  private fpsCounter = 0
+  private lastFpsTime = performance.now()
+  private frameCount = 0
+  private performanceObserver?: PerformanceObserver
+  private performanceUpdateTimer?: number
+
+  // 🚀 阶段1集成：转换图形数据为 Worker 需要的 PathSegment 格式
+  private convertShapeToPath(shape: any): any[] {
+    console.log('🔄 转换图形为 PathSegment 格式:', shape)
+
+    // 根据图形类型生成正确的 PathSegment 数组
+    if (shape.type === 'rect') {
+      const x = shape.x || 0
+      const y = shape.y || 0
+      const width = shape.width || 50
+      const height = shape.height || 50
+
+      console.log('📐 生成矩形 PathSegment:', { x, y, width, height })
+
+      return [
+        { type: 'M', points: [x, y] },
+        { type: 'L', points: [x + width, y] },
+        { type: 'L', points: [x + width, y + height] },
+        { type: 'L', points: [x, y + height] },
+        { type: 'Z', points: [] },
+      ]
+    } else if (shape.type === 'circle') {
+      const x = shape.x || 0
+      const y = shape.y || 0
+      const radius = shape.radius || 25
+
+      console.log('📐 生成圆形 PathSegment:', { x, y, radius })
+
+      // 生成近似的圆形路径（8个点）
+      const points = []
+      for (let i = 0; i <= 8; i++) {
+        const angle = (i * Math.PI * 2) / 8
+        const px = x + radius * Math.cos(angle)
+        const py = y + radius * Math.sin(angle)
+        points.push([px, py])
+      }
+
+      return [
+        { type: 'M', points: points[0] },
+        ...points.slice(1).map(p => ({ type: 'L', points: p })),
+        { type: 'Z', points: [] },
+      ]
+    }
+
+    // 默认返回简单矩形路径
+    console.log('📐 使用默认矩形 PathSegment')
+    return [
+      { type: 'M', points: [0, 0] },
+      { type: 'L', points: [50, 0] },
+      { type: 'L', points: [50, 50] },
+      { type: 'L', points: [0, 50] },
+      { type: 'Z', points: [] },
+    ]
+  }
+
+  // 🚀 阶段0集成：映射操作类型
+  private mapOperationType(
+    operationType: BooleanOpType
+  ): 'union' | 'intersection' | 'difference' | 'exclusion' {
+    switch (operationType) {
+      case 'union':
+        return 'union'
+      case 'intersect':
+        return 'intersection'
+      case 'subtract':
+        return 'difference'
+      case 'xor':
+        return 'exclusion'
+      default:
+        return 'union'
+    }
+  }
+
+  // 🚀 阶段0集成：转换 Worker 结果为 BooleanResult 格式
+  private convertWorkerResultToBooleanResult(
+    workerResult: any,
+    operationType: BooleanOpType,
+    inputShapes: any[]
+  ): BooleanResult {
+    console.log('🔄 转换 Worker 结果:', workerResult)
+
+    if (workerResult && workerResult.success) {
+      const pathData = this.convertPathsToSVGPath(workerResult.paths)
+      console.log('📐 转换后的 SVG 路径:', pathData)
+
+      const result: BooleanResult = {
+        success: true,
+        pathData: pathData,
+        operationType: operationType,
+        inputShapes: inputShapes,
+        timestamp: Date.now(),
+        complexityScore: workerResult.metadata?.outputComplexity || 1,
+        timeout: false,
+        cacheHit: !!workerResult.metadata?.cacheHit, // 新增：缓存命中标志
+      }
+
+      console.log('✅ 转换后的 BooleanResult:', result)
+      return result
+    } else {
+      console.error('❌ Worker 结果转换失败:', workerResult)
+      return {
+        success: false,
+        pathData: '',
+        error: workerResult?.error || 'Worker 计算失败',
+        operationType: operationType,
+        inputShapes: inputShapes,
+        timestamp: Date.now(),
+      }
+    }
+  }
+
+  // 🚀 阶段0集成：转换路径数组为 SVG 路径字符串
+  private convertPathsToSVGPath(paths: any[]): string {
+    console.log('🔄 转换路径数组:', paths)
+
+    if (!paths || !Array.isArray(paths)) {
+      console.warn('⚠️ 路径数据无效:', paths)
+      return ''
+    }
+
+    const svgPath = paths
+      .map(segment => {
+        // 检查 segment 和 points 是否有效
+        if (!segment || !segment.points || !Array.isArray(segment.points)) {
+          console.warn('⚠️ 无效的路径段:', segment)
+          return ''
+        }
+
+        if (segment.type === 'M') {
+          // 确保有足够的点且坐标有效
+          if (segment.points.length >= 2) {
+            const x = segment.points[0]
+            const y = segment.points[1]
+            if (x !== undefined && y !== undefined && !isNaN(x) && !isNaN(y)) {
+              return `M ${x} ${y}`
+            } else {
+              console.warn('⚠️ M 段坐标无效:', segment.points)
+              return ''
+            }
+          } else {
+            console.warn('⚠️ M 段点数不足:', segment.points)
+            return ''
+          }
+        } else if (segment.type === 'L') {
+          // 确保有足够的点且坐标有效
+          if (segment.points.length >= 2) {
+            const x = segment.points[0]
+            const y = segment.points[1]
+            if (x !== undefined && y !== undefined && !isNaN(x) && !isNaN(y)) {
+              return `L ${x} ${y}`
+            } else {
+              console.warn('⚠️ L 段坐标无效:', segment.points)
+              return ''
+            }
+          } else {
+            console.warn('⚠️ L 段点数不足:', segment.points)
+            return ''
+          }
+        } else if (segment.type === 'Z') {
+          return 'Z'
+        }
+        console.warn('⚠️ 未知路径段类型:', segment.type)
+        return ''
+      })
+      .filter(part => part !== '') // 过滤掉空的部分
+      .join(' ')
+
+    console.log('📐 生成的 SVG 路径:', svgPath)
+    return svgPath
+  }
+
   // 布尔运算操作
   performBooleanOp = async (
     operationType: BooleanOpType,
     createAsGroup: boolean = true
   ): Promise<string | null> => {
+    console.log('🚀 开始布尔运算:', operationType, '模式:', this.booleanMode)
+    console.log('📊 选中的图形数量:', this.state.selectedShapes.length)
+
     const { selectedShapes } = this.state
     if (selectedShapes.length < 2) {
       this.state.message = '请至少选择两个图形进行布尔运算'
@@ -258,42 +468,127 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
       return this.createBooleanGroupFromOperation(operationType)
     }
 
+    // 性能监控开始
+    const operationStartTime = performance.now()
+    const memoryBefore = this.getMemoryUsage()
+
+    // 计算输入复杂度
+    const inputComplexity = this.calculateInputComplexity(selectedShapes)
+
+    console.log(`🚀 [布尔运算开始] ${operationType}, 输入复杂度: ${inputComplexity}`)
+    console.log(`💾 [内存使用] 运算前: ${this.formatMemory(memoryBefore)}`)
+
     this.state.isOperating = true
-    this.state.operationStartTime = performance.now()
+    this.state.operationStartTime = operationStartTime
     this.state.message = `正在执行${this.getOperationName(operationType)}运算... (${
       selectedShapes.length
-    }个图形)`
+    }个图形, ${this.booleanMode === 'realtime' ? '极速模式' : '高精度模式'})`
     this.update()
+
+    // 性能监控标记
+    const uiStartTime = performance.now()
+    const workerStartTime: number = 0
+    const workerEndTime: number = 0
 
     try {
       let result: BooleanResult
       // selectedShapes 已经是提取过的图形信息，不需要再次提取
       const extractedShapes = selectedShapes
 
-      if (selectedShapes.length > 2) {
-        // 批量布尔运算
-        result = await performBatchBooleanOperation(extractedShapes, operationType)
-      } else {
-        // 两个图形的布尔运算
-        result = await performPrecisionBooleanOperation(
-          extractedShapes[0],
-          extractedShapes[1],
-          operationType
+      // 🔥 修复：根据选择的模式调用不同的算法
+      if (this.booleanMode === 'realtime') {
+        console.log('⚡ 使用实时模式执行布尔运算')
+        // 转换为 PathSegment 格式
+        const pathA = this.convertShapeToPathSegments(extractedShapes[0])
+        const pathB = this.convertShapeToPathSegments(extractedShapes[1])
+
+        // 调用实时预览模式
+        const newResult = await booleanOps.previewOperation(
+          pathA,
+          pathB,
+          this.mapOperationType(operationType)
         )
+
+        // 转换为兼容的 BooleanResult 格式
+        result = {
+          success: newResult.success,
+          pathData: this.pathsToPathData(newResult.paths),
+          operationType: operationType,
+          inputShapes: extractedShapes,
+          timestamp: Date.now(),
+          timeout: false,
+          complexityScore: newResult.metadata?.inputComplexity || 0,
+          cacheHit: newResult.metadata?.cacheHit || false,
+        }
+      } else {
+        console.log('🎯 使用高精度模式执行布尔运算')
+        // 高精度模式使用原有逻辑
+        if (selectedShapes.length > 2) {
+          // 批量布尔运算
+          result = await performBatchBooleanOperation(extractedShapes, operationType)
+        } else {
+          // 两个图形的布尔运算
+          result = await performPrecisionBooleanOperation(
+            extractedShapes[0],
+            extractedShapes[1],
+            operationType
+          )
+        }
       }
 
       const endTime = performance.now()
       const duration = this.state.operationStartTime ? endTime - this.state.operationStartTime : 0
+      const workerTime = workerStartTime && workerEndTime ? workerEndTime - workerStartTime : 0
+      const uiTime = uiStartTime && endTime ? endTime - uiStartTime : 0
+
+      // 性能监控结束
+      const memoryAfter = this.getMemoryUsage()
+      const memoryDelta = memoryAfter - memoryBefore
+      const outputComplexity = this.calculateOutputComplexity(result)
+
+      // 记录性能指标
+      performanceMonitor.recordBooleanOperation(
+        operationType,
+        duration,
+        inputComplexity,
+        outputComplexity,
+        result.cacheHit || false
+      )
+
+      console.log(`✅ [布尔运算完成] ${operationType}`)
+      console.log(`⏱️ [运算耗时] ${duration.toFixed(2)}ms`)
+      console.log(`📊 [复杂度] 输入: ${inputComplexity}, 输出: ${outputComplexity}`)
+      console.log(`💾 [内存变化] ${this.formatMemory(memoryDelta)}`)
+      console.log(`💾 [缓存] ${result.cacheHit ? '命中 ✅' : '未命中 ❌'}`)
+
+      // 性能警告
+      if (duration > 500) {
+        console.error(`🚨 [性能问题] 运算耗时 ${duration.toFixed(2)}ms 超过500ms阈值`)
+      } else if (duration > 300) {
+        console.warn(`⚠️ [性能警告] 运算耗时 ${duration.toFixed(2)}ms 超过300ms警告阈值`)
+      }
+
       this.state.lastOperationDuration = duration
       this.state.isOperating = false
       this.state.operationStartTime = null
 
+      // 检查缓存命中
+      const isCacheHit = result.cacheHit || false
+      if (isCacheHit) {
+        this.triggerCacheHitFlash()
+      }
+
       this.state.operationHistory.unshift({
-        operation: `${this.getOperationName(operationType)} (x${selectedShapes.length})`,
+        operation: `${this.getOperationName(operationType)} (x${selectedShapes.length}, ${
+          this.booleanMode
+        })`,
         duration: duration,
         timestamp: Date.now(),
         complexityScore: result.complexityScore,
         timeout: result.timeout,
+        workerTime: workerTime,
+        wasmTime: workerTime * 0.8, // 估算 WASM 时间（Worker 时间的 80%）
+        uiTime: uiTime,
       })
 
       if (this.state.operationHistory.length > 10) {
@@ -302,7 +597,8 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
 
       // 🔥 修复：正确处理空结果和有效结果
       if (result.success) {
-        const isEmpty = (result as any).isEmpty || !result.resultShape
+        // 修复：检查 pathData 而不是 paths
+        const isEmpty = (result as any).isEmpty || !result.pathData
 
         if (isEmpty) {
           // 🔥 空结果处理 - 不显示图形，但给用户提示
@@ -316,8 +612,30 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
           return null
         } else {
           // 🔥 有效结果处理
+          // 直接使用 pathData
+          const pathData = result.pathData
+
           // 交由 historyState 管理布尔结果与历史
-          addBooleanResult(result.pathData)
+          try {
+            const resultId = addBooleanResult(pathData)
+          } catch (error) {
+            console.error('添加布尔结果失败:', error)
+            // 如果 addBooleanResult 失败，直接发送事件到Canvas
+            const event = new CustomEvent('boolean-operation-result', {
+              detail: {
+                resultShape: {
+                  id: `boolean-result-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+                  type: 'path',
+                  x: 0,
+                  y: 0,
+                  width: 0,
+                  height: 0,
+                  pathData: pathData,
+                },
+              },
+            })
+            document.dispatchEvent(event)
+          }
 
           // 🆕 自动创建布尔组用于非破坏式编辑
           const groupId = this.createBooleanGroupFromShapes(
@@ -331,13 +649,18 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
             message += ` 已自动创建布尔组用于实时编辑。`
           }
 
+          message += ` (${duration.toFixed(0)}ms, ${
+            this.booleanMode === 'realtime' ? '极速模式' : '高精度模式'
+          })`
+
           if (result.timeout) {
-            message += ` (${duration.toFixed(0)}ms - 超时简化)`
-          } else {
-            message += ` (${duration.toFixed(0)}ms)`
+            message += ` (超时简化)`
           }
           if (result.complexityScore !== undefined) {
             message += ` 复杂度: ${result.complexityScore.toFixed(1)}`
+          }
+          if (isCacheHit) {
+            message += ` ⚡ 缓存命中`
           }
 
           this.state.message = message
@@ -357,8 +680,10 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
           return groupId
         }
       } else {
-        // console.error('❌ 布尔运算失败:', result.error)
-        let errorMessage = `${this.getOperationName(operationType)}运算失败: ${result.error}`
+        console.error('❌ 布尔运算失败:', result.error)
+        let errorMessage = `${this.getOperationName(operationType)}运算失败: ${
+          result.error || '未知错误'
+        }`
         if (result.timeout) {
           errorMessage += ` (${duration.toFixed(0)}ms - 超时)`
         }
@@ -384,6 +709,87 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
       this.update()
       return null
     }
+  }
+
+  // 🔥 新增：转换图形为 PathSegment 格式
+  private convertShapeToPathSegments(shape: any): any[] {
+    console.log('🔄 转换图形为 PathSegment 格式:', shape)
+
+    // 根据图形类型生成正确的 PathSegment 数组
+    if (shape.type === 'rect') {
+      const x = shape.x || 0
+      const y = shape.y || 0
+      const width = shape.width || 50
+      const height = shape.height || 50
+
+      console.log('📐 生成矩形 PathSegment:', { x, y, width, height })
+
+      return [
+        { type: 'M', points: [x, y] },
+        { type: 'L', points: [x + width, y] },
+        { type: 'L', points: [x + width, y + height] },
+        { type: 'L', points: [x, y + height] },
+        { type: 'Z', points: [] },
+      ]
+    } else if (shape.type === 'circle') {
+      const x = shape.x || 0
+      const y = shape.y || 0
+      const radius = shape.radius || 25
+
+      console.log('📐 生成圆形 PathSegment:', { x, y, radius })
+
+      // 生成近似的圆形路径（8个点）
+      const points = []
+      for (let i = 0; i <= 8; i++) {
+        const angle = (i * Math.PI * 2) / 8
+        const px = x + radius * Math.cos(angle)
+        const py = y + radius * Math.sin(angle)
+        points.push([px, py])
+      }
+
+      return [
+        { type: 'M', points: points[0] },
+        ...points.slice(1).map(p => ({ type: 'L', points: p })),
+        { type: 'Z', points: [] },
+      ]
+    }
+
+    // 默认返回简单矩形路径
+    console.log('📐 使用默认矩形 PathSegment')
+    return [
+      { type: 'M', points: [0, 0] },
+      { type: 'L', points: [50, 0] },
+      { type: 'L', points: [50, 50] },
+      { type: 'L', points: [0, 50] },
+      { type: 'Z', points: [] },
+    ]
+  }
+
+  // 🔥 新增：将 PathSegment 数组转换为 SVG pathData 字符串
+  private pathsToPathData(paths: any[]): string {
+    if (!paths || paths.length === 0) return ''
+
+    let pathData = ''
+    for (const segment of paths) {
+      switch (segment.type) {
+        case 'M':
+          pathData += `M ${segment.points[0]} ${segment.points[1]} `
+          break
+        case 'L':
+          pathData += `L ${segment.points[0]} ${segment.points[1]} `
+          break
+        case 'Q':
+          pathData += `Q ${segment.points[0]} ${segment.points[1]} ${segment.points[2]} ${segment.points[3]} `
+          break
+        case 'C':
+          pathData += `C ${segment.points[0]} ${segment.points[1]} ${segment.points[2]} ${segment.points[3]} ${segment.points[4]} ${segment.points[5]} `
+          break
+        case 'Z':
+          pathData += 'Z '
+          break
+      }
+    }
+    return pathData.trim()
   }
 
   // 结果图形创建逻辑由 historyState 管理
@@ -678,7 +1084,9 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
 
   private handleTaskComplete(result: EvaluationResult) {
     console.log('任务完成:', result)
-    this.loadBooleanGroups()
+    // 🔥 修复：避免无限循环 - 只在必要时更新UI
+    // 移除自动调用 loadBooleanGroups()，改为手动触发更新
+    this.update()
   }
 
   private createBooleanGroup = () => {
@@ -1003,6 +1411,20 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
   }
 
   override render() {
+    // 模式切换下拉框
+    const modeSelect = (
+      <div style={{ marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <label style={{ fontWeight: 500 }}>布尔运算模式：</label>
+        <select
+          value={this.booleanMode}
+          onChange={this.handleModeChange}
+          style={{ padding: '2px 8px', borderRadius: '4px', border: '1px solid #ccc' }}
+        >
+          <option value="realtime">Realtime（极速）</option>
+          <option value="high-precision">High-Precision（高精度）</option>
+        </select>
+      </div>
+    )
     return (
       <div style="display: flex; flex-direction: column; height: 100%;">
         {/* 标签页切换 */}
@@ -1071,10 +1493,54 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
   private renderOperationsTab() {
     return (
       <div style="padding: 16px; height: 100%; overflow-y: auto;">
-        <h2 style="font-size: 18px; font-weight: 600; margin-bottom: 16px; color: #1f2937;">
-          🔧 布尔运算 - 完整版
-        </h2>
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+          <h2 style="font-size: 18px; font-weight: 600; color: #1f2937; margin: 0;">
+            🔧 布尔运算 - 完整版
+          </h2>
+        </div>
 
+        {/* 模式切换下拉框 */}
+        <div style={{ marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <label style={{ fontWeight: 500 }}>布尔运算模式：</label>
+          <select
+            value={this.booleanMode}
+            onChange={this.handleModeChange}
+            style={{ padding: '2px 8px', borderRadius: '4px', border: '1px solid #ccc' }}
+          >
+            <option value="realtime">Realtime（极速）</option>
+            <option value="high-precision">High-Precision（高精度）</option>
+          </select>
+        </div>
+
+        {/* 缓存命中提示 */}
+        {this.state.cacheHitFlash && (
+          <div
+            style={{
+              background: '#e5e7eb',
+              color: '#6b7280',
+              borderRadius: '6px',
+              padding: '6px 16px',
+              marginBottom: '12px',
+              fontWeight: 500,
+              fontSize: '15px',
+              textAlign: 'center',
+              animation: 'cache-flash 1s linear',
+              boxShadow: '0 0 8px 0 #d1d5db',
+            }}
+          >
+            ⚡ 命中缓存，极速返回
+          </div>
+        )}
+        <style>{`
+          @keyframes cache-flash {
+            0% { opacity: 1; }
+            20% { opacity: 0.5; }
+            40% { opacity: 1; }
+            60% { opacity: 0.5; }
+            80% { opacity: 1; }
+            100% { opacity: 0.7; }
+          }
+        `}</style>
         {/* 路径处理信息面板 */}
         <PathProcessPanel />
 
@@ -1083,7 +1549,8 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
           <div style="font-size: 14px; color: #6b7280; margin-bottom: 8px;">当前状态</div>
           <div style="font-size: 16px; color: #1f2937; font-weight: 500;">{this.state.message}</div>
           <div style="font-size: 14px; color: #6b7280; margin-top: 4px;">
-            已选择: {this.state.selectedShapeCount} 个图形
+            已选择: {this.state.selectedShapeCount} 个图形 (调试: canPerformBoolean=
+            {this.state.canPerformBoolean ? 'true' : 'false'})
           </div>
           <div style="font-size: 12px; color: #6b7280; margin-top: 2px;">
             历史记录: {historyInfo.value.total} 个快照 | 位置: {historyInfo.value.current} /{' '}
@@ -1122,6 +1589,26 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
             </div>
           </div>
 
+          {/* 实时性能指标 */}
+          <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 8px;">
+            <div style="background: white; padding: 6px 8px; border-radius: 4px; border: 1px solid #fbbf24;">
+              <div style="font-size: 11px; color: #92400e; font-weight: 600;">FPS</div>
+              <div style="font-size: 14px; color: #92400e;">{this.state.fps}</div>
+            </div>
+            <div style="background: white; padding: 6px 8px; border-radius: 4px; border: 1px solid #fbbf24;">
+              <div style="font-size: 11px; color: #92400e; font-weight: 600;">帧时间</div>
+              <div style="font-size: 14px; color: #92400e;">
+                {this.state.frameTime.toFixed(1)}ms
+              </div>
+            </div>
+            <div style="background: white; padding: 6px 8px; border-radius: 4px; border: 1px solid #fbbf24;">
+              <div style="font-size: 11px; color: #92400e; font-weight: 600;">内存</div>
+              <div style="font-size: 14px; color: #92400e;">
+                {this.state.memoryUsage ? `${this.state.memoryUsage.toFixed(1)}MB` : 'N/A'}
+              </div>
+            </div>
+          </div>
+
           {/* 最近操作历史 */}
           {this.state.operationHistory.length > 0 && (
             <div style="margin-top: 8px;">
@@ -1155,84 +1642,16 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
                           {record.duration.toFixed(0)}ms
                           {record.timeout && ' (超时)'}
                         </span>
-                        {record.complexityScore !== undefined && (
-                          <span style={`font-size: 10px; color: ${complexityColor};`}>
-                            复杂度: {record.complexityScore.toFixed(0)}
+                        {record.workerTime && (
+                          <span style="font-size: 10px; color: #3b82f6;">
+                            W:{record.workerTime.toFixed(0)}ms
                           </span>
                         )}
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* 性能监控显示 */}
-        <div style="background: #fef3c7; border: 1px solid #f59e0b; padding: 12px; border-radius: 8px; margin-bottom: 16px;">
-          <div style="display: flex; align-items: center; margin-bottom: 8px;">
-            <h3 style="font-size: 16px; font-weight: 600; color: #92400e; margin: 0; flex-grow: 1;">
-              ⚡ 性能监控
-            </h3>
-            {this.state.isOperating && (
-              <span style="font-size: 12px; color: #f59e0b; animation: pulse 2s infinite;">
-                🔄 运算中...
-              </span>
-            )}
-          </div>
-
-          {/* 当前操作状态 */}
-          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px;">
-            <div style="background: white; padding: 6px 8px; border-radius: 4px; border: 1px solid #fbbf24;">
-              <div style="font-size: 11px; color: #92400e; font-weight: 600;">当前状态</div>
-              <div style="font-size: 14px; color: #92400e;">
-                {this.state.isOperating ? '运算中' : '空闲'}
-              </div>
-            </div>
-            <div style="background: white; padding: 6px 8px; border-radius: 4px; border: 1px solid #fbbf24;">
-              <div style="font-size: 11px; color: #92400e; font-weight: 600;">上次耗时</div>
-              <div style="font-size: 14px; color: #92400e;">
-                {this.state.lastOperationDuration !== null
-                  ? `${this.state.lastOperationDuration.toFixed(0)}ms`
-                  : '无数据'}
-              </div>
-            </div>
-          </div>
-
-          {/* 最近操作历史 */}
-          {this.state.operationHistory.length > 0 && (
-            <div style="margin-top: 8px;">
-              <div style="font-size: 12px; color: #92400e; font-weight: 600; margin-bottom: 4px;">
-                最近操作记录:
-              </div>
-              <div style="max-height: 120px; overflow-y: auto; background: white; border-radius: 4px; padding: 6px;">
-                {this.state.operationHistory.slice(0, 5).map((record, index) => {
-                  const timeColor = record.timeout
-                    ? '#dc2626'
-                    : record.duration > 300
-                    ? '#f59e0b'
-                    : '#059669'
-                  const complexityColor =
-                    record.complexityScore && record.complexityScore > 70
-                      ? '#dc2626'
-                      : record.complexityScore && record.complexityScore > 40
-                      ? '#f59e0b'
-                      : '#059669'
-
-                  return (
-                    <div
-                      key={index}
-                      style="display: flex; justify-content: space-between; align-items: center; padding: 2px 0; border-bottom: 1px solid #f3f4f6;"
-                    >
-                      <span style="font-size: 11px; color: #6b7280; flex: 1;">
-                        {record.operation}
-                      </span>
-                      <div style="display: flex; align-items: center; gap: 4px;">
-                        <span style={`font-size: 11px; color: ${timeColor}; font-weight: 500;`}>
-                          {record.duration.toFixed(0)}ms
-                          {record.timeout && ' (超时)'}
-                        </span>
+                        {record.wasmTime && (
+                          <span style="font-size: 10px; color: #8b5cf6;">
+                            C:{record.wasmTime.toFixed(0)}ms
+                          </span>
+                        )}
                         {record.complexityScore !== undefined && (
                           <span style={`font-size: 10px; color: ${complexityColor};`}>
                             复杂度: {record.complexityScore.toFixed(0)}
@@ -1330,17 +1749,101 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
           </div>
         )}
 
-        {/* 测试按钮 */}
-        <div style="margin-bottom: 16px;">
-          <button
-            style="padding: 8px 16px; border-radius: 6px; border: 1px solid #d1d5db; background: #10b981; color: white; font-size: 14px; font-weight: 500; cursor: pointer;"
-            onClick={() => {
-              this.state.message = '测试按钮工作正常！'
-              this.update()
-            }}
-          >
-            🧪 测试按钮
-          </button>
+        {/* 统一性能监控面板 */}
+        <div style="margin-bottom: 20px; padding: 12px; background: #f8fafc; border-radius: 8px; border: 1px solid #e2e8f0;">
+          <h3 style="font-size: 16px; font-weight: 600; margin-bottom: 12px; color: #374151;">
+            📊 统一性能监控
+          </h3>
+
+          <div style="display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 8px; margin-bottom: 12px;">
+            <div style="background: white; padding: 8px; border-radius: 6px; border: 1px solid #e2e8f0;">
+              <div style="font-size: 11px; color: #64748b; font-weight: 600;">状态</div>
+              <div
+                style={`font-size: 14px; font-weight: 600; ${
+                  this.state.isOperating ? 'color: #f59e0b;' : 'color: #10b981;'
+                }`}
+              >
+                {this.state.isOperating ? '🔄 运算中' : '✅ 空闲'}
+              </div>
+            </div>
+            <div style="background: white; padding: 8px; border-radius: 6px; border: 1px solid #e2e8f0;">
+              <div style="font-size: 11px; color: #64748b; font-weight: 600;">FPS</div>
+              <div
+                style={`font-size: 14px; font-weight: 600; ${
+                  this.state.fps < 30
+                    ? 'color: #ef4444;'
+                    : this.state.fps < 50
+                    ? 'color: #f59e0b;'
+                    : 'color: #10b981;'
+                }`}
+              >
+                {this.state.fps}
+              </div>
+            </div>
+            <div style="background: white; padding: 8px; border-radius: 6px; border: 1px solid #e2e8f0;">
+              <div style="font-size: 11px; color: #64748b; font-weight: 600;">上次耗时</div>
+              <div
+                style={`font-size: 14px; font-weight: 600; ${
+                  this.state.lastOperationDuration && this.state.lastOperationDuration > 500
+                    ? 'color: #ef4444;'
+                    : this.state.lastOperationDuration && this.state.lastOperationDuration > 300
+                    ? 'color: #f59e0b;'
+                    : 'color: #10b981;'
+                }`}
+              >
+                {this.state.lastOperationDuration
+                  ? `${this.state.lastOperationDuration.toFixed(1)}ms`
+                  : '-'}
+              </div>
+            </div>
+            <div style="background: white; padding: 8px; border-radius: 6px; border: 1px solid #e2e8f0;">
+              <div style="font-size: 11px; color: #64748b; font-weight: 600;">内存使用</div>
+              <div style="font-size: 14px; font-weight: 600; color: #374151;">
+                {this.state.memoryUsage ? `${this.state.memoryUsage.toFixed(1)}MB` : 'N/A'}
+              </div>
+            </div>
+          </div>
+
+          {/* 操作历史 */}
+          {this.state.operationHistory.length > 0 && (
+            <div style="margin-bottom: 12px;">
+              <div style="font-size: 11px; color: #64748b; font-weight: 600; margin-bottom: 6px;">
+                最近操作
+              </div>
+              <div style="max-height: 120px; overflow-y: auto;">
+                {this.state.operationHistory.slice(0, 3).map((op, index) => (
+                  <div
+                    key={index}
+                    style="background: white; padding: 6px 8px; border-radius: 4px; margin-bottom: 4px; border: 1px solid #e2e8f0; font-size: 12px;"
+                  >
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                      <span style="color: #374151;">{op.operation}</span>
+                      <span
+                        style={`font-weight: 600; ${
+                          op.duration > 500
+                            ? 'color: #ef4444;'
+                            : op.duration > 300
+                            ? 'color: #f59e0b;'
+                            : 'color: #10b981;'
+                        }`}
+                      >
+                        {op.duration.toFixed(1)}ms
+                      </span>
+                    </div>
+                    {op.complexityScore && (
+                      <div style="font-size: 10px; color: #64748b; margin-top: 2px;">
+                        复杂度: {op.complexityScore.toFixed(1)}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div style="font-size: 12px; color: #64748b; text-align: center;">
+            所有性能数据已整合到统一监控系统中，详细日志请查看控制台
+          </div>
         </div>
 
         {/* 布尔运算按钮 */}
@@ -1368,7 +1871,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
                   : 'background: #e5e7eb; color: #9ca3af; cursor: not-allowed'
               }`}
               disabled={!this.state.canPerformBoolean}
-              onClick={() => this.performBooleanOp('intersect', false)}
+              onClick={() => this.performBooleanOp('subtract', false)}
             >
               交集
             </button>
@@ -1380,7 +1883,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
                   : 'background: #e5e7eb; color: #9ca3af; cursor: not-allowed'
               }`}
               disabled={!this.state.canPerformBoolean}
-              onClick={() => this.performBooleanOp('subtract', false)}
+              onClick={() => this.performBooleanOp('intersect', false)}
             >
               差集
             </button>
@@ -1402,6 +1905,29 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
           </div>
         </div>
 
+        {/* Path Cleanup Section */}
+        <div style="margin-bottom: 20px;">
+          <h3 style="font-size: 16px; font-weight: 600; margin-bottom: 12px; color: #374151;">
+            路径工具
+          </h3>
+          <div style="display: grid; grid-template-columns: 1fr; gap: 8px;">
+            <button
+              style={`padding: 10px; border-radius: 6px; border: none; font-size: 14px; font-weight: 500; cursor: pointer; transition: all 0.2s; ${
+                this.state.selectedShapeCount > 0
+                  ? 'background: #10b981; color: white; hover:background: #059669'
+                  : 'background: #e5e7eb; color: #9ca3af; cursor: not-allowed'
+              }`}
+              disabled={this.state.selectedShapeCount === 0}
+              onClick={() => applyCleanToSelectedShapes(this.state.selectedShapes)}
+            >
+              清理路径 (消除自相交)
+            </button>
+          </div>
+          <div style="margin-top: 8px; font-size: 12px; color: #6b7280;">
+            提示：用于修复导入的或复杂的自相交路径。
+          </div>
+        </div>
+
         {/* 路径简化控制 */}
         <div style="margin-bottom: 20px;">
           <h3 style="font-size: 16px; font-weight: 600; margin-bottom: 12px; color: #374151;">
@@ -1419,7 +1945,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
               style="margin-right: 8px;"
             />
             <label for="simplification-toggle" style="font-size: 14px; color: #374151;">
-              启用路径简化
+              启用路径简化 (影响所有布尔运算)
             </label>
           </div>
           <div style="display: flex; align-items: center; gap: 8px;">
@@ -1904,8 +2430,8 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
                 style="width: 100%; padding: 6px 8px; border: 1px solid #d1d5db; border-radius: 4px; background: white; font-size: 13px; color: #1f2937; cursor: pointer;"
               >
                 <option value="union">并集 (∪)</option>
-                <option value="intersect">交集 (∩)</option>
-                <option value="subtract">差集 (-)</option>
+                <option value="intersect">差集 (-)</option>
+                <option value="subtract">交集 (∩)</option>
                 <option value="xor">异或 (⊕)</option>
               </select>
             </div>
@@ -2331,11 +2857,34 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
 
     // 监听选择状态变化
     this.selectionChangeHandler = (e: CustomEvent) => {
-      const { selectedShapes, selectedShapeCount } = e.detail
+      console.log('🔍 BooleanOpsPanel.selectionChangeHandler - 接收到事件:', e)
+      console.log('🔍 BooleanOpsPanel.selectionChangeHandler - 事件详情:', e.detail)
+      console.log('🔍 BooleanOpsPanel.selectionChangeHandler - 当前时间戳:', Date.now())
+
+      const { selectedShapes, selectedShapeCount, canPerformBoolean } = e.detail
+      console.log('🔍 BooleanOpsPanel.selectionChangeHandler - 解析的数据:', {
+        selectedShapes,
+        selectedShapeCount,
+        canPerformBoolean,
+      })
+
+      // 添加防抖逻辑，避免快速连续的事件覆盖
+      const now = Date.now()
+      if (this.lastSelectionUpdate && now - this.lastSelectionUpdate < 50) {
+        console.log('🔍 BooleanOpsPanel.selectionChangeHandler - 忽略快速连续事件')
+        return
+      }
+      this.lastSelectionUpdate = now
 
       this.state.canPerformBoolean = selectedShapeCount >= 2
       this.state.selectedShapeCount = selectedShapeCount
       this.state.selectedShapes = selectedShapes || [] // 保存选中的图形数据
+
+      console.log('🔍 BooleanOpsPanel.selectionChangeHandler - 更新后的状态:', {
+        canPerformBoolean: this.state.canPerformBoolean,
+        selectedShapeCount: this.state.selectedShapeCount,
+        selectedShapesCount: this.state.selectedShapes.length,
+      })
 
       // 如果选择了单个图形，保存其ID用于变换监听
       if (selectedShapeCount === 1 && selectedShapes && selectedShapes.length > 0) {
@@ -2431,7 +2980,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
         const elementData = this.createElementDataFromTransform(shapeId, normalizedTransform)
         if (elementData) {
           // 🔥 性能优化：减少日志输出
-          if (process.env.NODE_ENV === 'development' && !isTransforming) {
+          if (!isTransforming) {
             console.log(`🔄 图形 ${shapeId} 变换完成，更新布尔组`)
           }
 
@@ -2442,6 +2991,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
     }
 
     // 绑定事件监听器
+    console.log('🔍 BooleanOpsPanel.constructor - 绑定 selection-changed 事件监听器')
     document.addEventListener('selection-changed', this.selectionChangeHandler as EventListener)
 
     // 监听键盘快捷键（U/I/S/X）
@@ -2494,7 +3044,16 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
     )
   }
 
+  override install() {
+    console.log('🔍 BooleanOpsPanel.install - 组件已安装')
+    // 启动性能监控
+    this.startPerformanceMonitoring()
+  }
+
   override uninstall() {
+    // 停止性能监控
+    this.stopPerformanceMonitoring()
+
     // 清理事件监听器
     if (this.selectionChangeHandler) {
       document.removeEventListener(
@@ -3387,5 +3946,103 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
     console.log(`🔍 最小块过滤: 原始${blocks.length}个 -> 有效${uniqueBlocks.length}个`)
 
     return uniqueBlocks
+  }
+
+  // 新增：性能监控相关方法
+  private startPerformanceMonitoring() {
+    // 启动FPS监控
+    this.updateFPS()
+
+    // 启动内存监控
+    this.updateMemoryUsage()
+
+    // 启动定期性能更新
+    this.performanceUpdateTimer = window.setInterval(() => {
+      this.updateMemoryUsage()
+    }, 2000) // 每2秒更新一次内存使用
+  }
+
+  private stopPerformanceMonitoring() {
+    if (this.performanceUpdateTimer) {
+      clearInterval(this.performanceUpdateTimer)
+      this.performanceUpdateTimer = undefined
+    }
+  }
+
+  private updateFPS() {
+    this.frameCount++
+    const currentTime = performance.now()
+
+    if (currentTime - this.lastFpsTime >= 1000) {
+      // 每秒更新一次FPS
+      this.state.fps = Math.round((this.frameCount * 1000) / (currentTime - this.lastFpsTime))
+      this.state.frameTime = 1000 / this.state.fps
+
+      this.frameCount = 0
+      this.lastFpsTime = currentTime
+
+      this.update()
+    }
+
+    // 继续下一帧
+    requestAnimationFrame(() => this.updateFPS())
+  }
+
+  private updateMemoryUsage() {
+    if ('memory' in performance) {
+      const memory = (performance as any).memory
+      this.state.memoryUsage = memory.usedJSHeapSize / (1024 * 1024) // 转换为MB
+      this.update()
+    }
+  }
+
+  private triggerCacheHitFlash() {
+    this.state.cacheHitFlash = true
+    this.update()
+
+    // 1秒后关闭闪烁效果
+    setTimeout(() => {
+      this.state.cacheHitFlash = false
+      this.update()
+    }, 1000)
+  }
+
+  // 性能监控辅助方法
+  private getMemoryUsage(): number {
+    if ('memory' in performance) {
+      return (performance as any).memory.usedJSHeapSize
+    }
+    return 0
+  }
+
+  private calculateInputComplexity(shapes: any[]): number {
+    let complexity = 0
+    shapes.forEach(shape => {
+      if (shape.pathData) {
+        // 简单估算：路径长度作为复杂度指标
+        complexity += shape.pathData.length
+      } else if (shape.type === 'rect') {
+        complexity += 4 // 矩形4个点
+      } else if (shape.type === 'circle') {
+        complexity += 32 // 圆形约32个点
+      }
+    })
+    return complexity
+  }
+
+  private calculateOutputComplexity(result: BooleanResult): number {
+    if (result.pathData) {
+      // 简单估算：路径长度作为复杂度指标
+      return result.pathData.length
+    }
+    return 0
+  }
+
+  private formatMemory(bytes: number): string {
+    if (bytes === 0) return '0 B'
+    const k = 1024
+    const sizes = ['B', 'KB', 'MB', 'GB']
+    const i = Math.floor(Math.log(bytes) / Math.log(k))
+    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i]
   }
 }
