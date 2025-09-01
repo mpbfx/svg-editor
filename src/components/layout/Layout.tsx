@@ -274,7 +274,7 @@ export default class Layout extends (Component as any) {
             </div>
           </aside>
         </main>
-        <perf-panel />
+        {/* <perf-panel /> */}
       </div>
     )
   }
