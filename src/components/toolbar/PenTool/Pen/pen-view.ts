@@ -382,6 +382,18 @@ export function rebuildSegmentHitShapes(args: {
     segmentIndex: number
   ) => {
     if (points.length < 2) return
+
+    // 计算闭合段终点为最后一个子路径起点
+    const isClosing = segmentIndex === points.length - 1 && closed && points.length > 2
+    const getLastSubpathStartIndex = (pts: PathPoint[]) => {
+      if (!pts || pts.length === 0) return 0
+      for (let i = pts.length - 1; i >= 0; i--) {
+        if (pts[i].type === 'M') return i
+      }
+      return 0
+    }
+    const endIdx = isClosing ? getLastSubpathStartIndex(points) : segmentIndex + 1
+
     const d = buildSegmentPathData(points, segmentIndex, closed)
     if (!d) return
 
@@ -401,9 +413,8 @@ export function rebuildSegmentHitShapes(args: {
 
     // 悬浮时更新预览点与高亮段
     const onHover = () => {
-      const isClosing = segmentIndex === points.length - 1 && closed && points.length > 2
       const start = points[segmentIndex]
-      const end = isClosing ? points[0] : points[segmentIndex + 1]
+      const end = points[endIdx]
       const mid = calculateSegmentMidPoint(start, end, isClosing)
 
       onSegmentHover({
@@ -422,9 +433,8 @@ export function rebuildSegmentHitShapes(args: {
     // 按下段开始拖拽（等价为两端点一起移动）
     const onMouseDown = (e: Konva.KonvaEventObject<MouseEvent | TouchEvent>) => {
       e.cancelBubble = true
-      const isClosing = segmentIndex === points.length - 1 && closed && points.length > 2
       const start = points[segmentIndex]
-      const end = isClosing ? points[0] : points[segmentIndex + 1]
+      const end = points[endIdx]
 
       // 计算指针在图层坐标中的位置
       const layer = shapes.segmentHitGroup.getLayer?.()
@@ -509,7 +519,8 @@ export function rebuildSegmentHitShapes(args: {
 /** 刷新锚点可视化（抓手） */
 export function updatePointGrips(
   shapes: PenViewShapes,
-  points: PathPoint[],
+  completedPaths: CompletedPath[],
+  currentPoints: PathPoint[],
   selectedPointIndex: number | null,
   selectedAnchors: number[],
   mode: ToolMode,
@@ -522,7 +533,29 @@ export function updatePointGrips(
   // 清除现有的点抓手
   shapes.pointGripsGroup.destroyChildren()
 
-  points.forEach((point, index) => {
+  // 先渲染已完成路径的抓手（仅可视，不可交互）
+  if (mode === 'edit') {
+    for (const cp of completedPaths) {
+      for (let i = 0; i < cp.points.length; i++) {
+        const p = cp.points[i]
+        const grip = new Konva.Circle({
+          x: p.x,
+          y: p.y,
+          radius: GRIP_RADIUS,
+          fill: '#ffffff',
+          stroke: HANDLE_STROKE,
+          strokeWidth: 1,
+          visible: true,
+          draggable: false,
+          listening: false,
+        })
+        shapes.pointGripsGroup.add(grip)
+      }
+    }
+  }
+
+  // 再渲染当前编辑路径的抓手（可交互）
+  currentPoints.forEach((point, index) => {
     const isSelected =
       (selectedPointIndex !== null && index === selectedPointIndex) ||
       selectedAnchors.includes(index)
@@ -562,7 +595,8 @@ export function updatePointGrips(
 /** 刷新控制柄可视化 */
 export function updateControlGrips(
   shapes: PenViewShapes,
-  points: PathPoint[],
+  completedPaths: CompletedPath[],
+  currentPoints: PathPoint[],
   selectedPointIndex: number | null,
   selectedAnchors: number[],
   selectedHandles: { index: number; controlType: 'cp1' | 'cp2' }[],
@@ -582,13 +616,27 @@ export function updateControlGrips(
 
   const isEdit = mode === 'edit'
 
-  // 编辑模式：按选择规则显示并可交互
+  // 先绘制已完成路径的控制柄（仅显示，不可交互）
+  if (isEdit) {
+    for (const cp of completedPaths) {
+      cp.points.forEach((point, index) => {
+        // 显示任何带有控制柄的点（包括起点 'M' 的 cp1/cp2）
+        if (point.cp1 || point.cp2) {
+          const effectiveMode = point.handlesSymmetryMode ?? handlesSymmetryMode
+          createControlVisualization(shapes, point, index, false, effectiveMode, onControlDragMove)
+        }
+      })
+    }
+  }
+
+  // 编辑模式：按选择规则显示并可交互（当前编辑路径）
   if (isEdit) {
     const selectedHandleKeySet = new Set(selectedHandles.map(h => `${h.index}:${h.controlType}`))
-    points.forEach((point, index) => {
+    currentPoints.forEach((point, index) => {
       const handleSelectedForPoint = selectedHandles.some(h => h.index === index)
       const shouldShow =
-        point.type === 'C' &&
+        // 允许任何带控制柄的点显示（不再限制为 'C'）
+        (point.cp1 || point.cp2) &&
         ((selectedPointIndex === null && !isDrawing) ||
           selectedPointIndex === index ||
           selectedAnchors.includes(index) ||
@@ -606,9 +654,9 @@ export function updateControlGrips(
   }
 
   // 创建模式：绘制中显示最后一个点的控制柄
-  if (!isEdit && isDrawing && points.length > 0) {
-    const lastIndex = points.length - 1
-    const lastPoint = points[lastIndex]
+  if (!isEdit && isDrawing && currentPoints.length > 0) {
+    const lastIndex = currentPoints.length - 1
+    const lastPoint = currentPoints[lastIndex]
     // 支持任何有控制柄的点类型（包括M类型的点，因为拖拽时会添加控制柄）
     if (lastPoint.cp1 || lastPoint.cp2) {
       const effectiveMode = lastPoint.handlesSymmetryMode ?? handlesSymmetryMode
@@ -620,6 +668,31 @@ export function updateControlGrips(
         effectiveMode,
         onControlDragMove
       )
+    }
+
+    // 闭合拖拽场景：同时显示当前子路径起点的控制柄（首点在闭合时会生成 cp1）
+    // 通过从末尾向前查找最近的 'M' 点来定位当前子路径的起点
+    let subStartIndex = 0
+    for (let i = lastIndex; i >= 0; i--) {
+      if (currentPoints[i]?.type === 'M') {
+        subStartIndex = i
+        break
+      }
+    }
+    if (subStartIndex >= 0 && subStartIndex < currentPoints.length) {
+      const startPoint = currentPoints[subStartIndex]
+      // 仅在闭合拖拽阶段显示：首点在闭合拖拽时会生成 cp1；开放状态下首点不应显示
+      if (startPoint.cp1 && subStartIndex !== lastIndex) {
+        const effectiveModeStart = startPoint.handlesSymmetryMode ?? handlesSymmetryMode
+        createControlVisualization(
+          shapes,
+          startPoint,
+          subStartIndex,
+          false,
+          effectiveModeStart,
+          onControlDragMove
+        )
+      }
     }
   }
 }

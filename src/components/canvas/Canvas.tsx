@@ -15,6 +15,8 @@ import {
   setSelectedShapes as setBooleanSelectedShapes,
   clearBooleanSelection,
   addElement,
+  penStartEditFromNodeById,
+  deleteElements,
 } from '@/store'
 import { setSelectedElements, allElements } from '@/store/shapesState'
 import { createBooleanResultTransformer } from '@/utils/boolean-ops/booleanResultTransformer'
@@ -486,6 +488,35 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
           return null
         }
 
+        // 从元素元数据恢复 penPoints / penClosed（用于钢笔编辑）
+        try {
+          const meta = (el as any).metadata || {}
+          if (meta.penPoints) {
+            const pts =
+              typeof meta.penPoints === 'string' ? JSON.parse(meta.penPoints) : meta.penPoints
+            pathNode.setAttrs({ penPoints: pts as any })
+          }
+          if (meta.penClosed != null) {
+            const closed =
+              typeof meta.penClosed === 'string' ? meta.penClosed === 'true' : !!meta.penClosed
+            pathNode.setAttr('penClosed', closed)
+          }
+          if (meta.penCompletedPaths) {
+            const cps =
+              typeof meta.penCompletedPaths === 'string'
+                ? JSON.parse(meta.penCompletedPaths)
+                : meta.penCompletedPaths
+            pathNode.setAttr('penCompletedPaths', cps)
+          }
+        } catch {
+          /* ignore */
+        }
+
+        // 绑定双击进入钢笔编辑
+        pathNode.on('dblclick', () => {
+          penStartEditFromNodeById(el.id)
+        })
+
         this.bindDragEvents(pathNode)
         return pathNode // 注意这里直接 return，下面的通用绑定不会再执行
       }
@@ -572,6 +603,30 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         dataLength: newData.length,
       })
       node.data(newData)
+
+      // 同步 pen 元数据到 Konva 节点，保持可编辑性
+      try {
+        const meta = (el as any).metadata || {}
+        if (meta.penPoints) {
+          const pts =
+            typeof meta.penPoints === 'string' ? JSON.parse(meta.penPoints) : meta.penPoints
+          ;(node as any).setAttrs({ penPoints: pts })
+        }
+        if (meta.penClosed != null) {
+          const closed =
+            typeof meta.penClosed === 'string' ? meta.penClosed === 'true' : !!meta.penClosed
+          ;(node as any).setAttr('penClosed', closed)
+        }
+        if (meta.penCompletedPaths) {
+          const cps =
+            typeof meta.penCompletedPaths === 'string'
+              ? JSON.parse(meta.penCompletedPaths)
+              : meta.penCompletedPaths
+          ;(node as any).setAttr('penCompletedPaths', cps)
+        }
+      } catch {
+        /* ignore */
+      }
 
       // 更新path节点的样式属性（从attrs中获取）
       if (el.attrs.stroke !== undefined) {
@@ -1466,7 +1521,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         height = (node as any).height() * Math.abs(scaleY)
       }
       if (className === 'Image') {
-        // Image 通常 width/height 是“当前像素尺寸”，scale 已经体现在上面乘法里
+        // Image 通常 width/height 是"当前像素尺寸"，scale 已经体现在上面乘法里
         // 这里也可以把原始 src 带回 attrs 里，便于面板展示
         const src = node.getAttr('src') || ''
         return {
@@ -1728,8 +1783,25 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       }
 
       if (Object.keys(updates).length > 0) {
-        console.log(`⌨️ 键盘按下事件，更新状态:`, updates)
+        // console: reduce noise
         this.setState(updates)
+      }
+
+      // Delete/Backspace 删除当前选中的 Konva 节点，并同步到 elements，确保 reconcile 不再恢复
+      if ((e.key === 'Delete' || e.key === 'Backspace') && this.transformer && this.layer) {
+        const nodes = this.transformer.nodes()
+        if (nodes && nodes.length > 0) {
+          e.preventDefault()
+          const ids = nodes.map(n => n.id()).filter(Boolean) as string[]
+          // 从 Konva 层移除节点
+          nodes.forEach(n => n.destroy())
+          this.layer.draw()
+          // 从全局 elements 移除，避免下一轮 reconcile 恢复
+          if (ids.length > 0) deleteElements(ids)
+          // 清空 Transformer 选择
+          this.transformer.nodes([])
+          this.updateSelectionStatus([])
+        }
       }
     }
 
@@ -3329,7 +3401,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       if (child.getAttr('penEditingHidden') === true) return
       if (child.getAttr('penOverlay') === true) return
 
-      // ✅ 背景分组：分组与子图片都“不参与虚拟化隐藏”
+      // ✅ 背景分组：分组与子图片都"不参与虚拟化隐藏"
       if (child === this.backgroundImagesGroup || child.hasName('background-group')) {
         if (!child.visible()) child.visible(true)
         ;(child as Konva.Group).getChildren().forEach(imgNode => {
