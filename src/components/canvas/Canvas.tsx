@@ -1087,6 +1087,9 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     // 绑定键盘事件
     this.bindKeyboardEvents()
 
+    // 添加复制粘贴功能
+    this.bindCopyPasteEvents()
+
     // 添加点击事件监听器
     this.stage.on('click tap', e => {
       console.log(`🎯 Stage点击事件触发，目标:`, e.target.getClassName(), e.target.id())
@@ -1182,6 +1185,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
     // 添加鼠标事件监听器
     this.stage.on('mousedown', this.handleKonvaMouseDown)
+    this.stage.on('dblclick', this.handleKonvaDoubleClick)
 
     // 添加无限画布相关事件监听器
     this.setupInfiniteCanvasEvents()
@@ -1197,6 +1201,85 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     document.dispatchEvent(readyEvent)
     registerKonva(this.stage!, this.layer!)
     console.log('✅ Konva 初始化完成')
+  }
+
+  private generateUniqueId(originalId: string): string {
+    const prefix = originalId.split('-')[0] // 提取原始 ID 的前缀，如 "circle"
+    return `${prefix}-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`
+  }
+
+  private bindCopyPasteEvents() {
+    document.addEventListener('keydown', e => {
+      // 检查是否按下 Ctrl/Cmd（用于复制和粘贴）
+      const isCtrlOrCmd = e.ctrlKey || e.metaKey
+
+      // 复制 (Ctrl/Cmd + C)
+      if (isCtrlOrCmd && (e.key === 'c' || e.key === 'C')) {
+        const selectedNodes = this.transformer!.nodes()
+        if (selectedNodes.length === 0) {
+          console.log('📋 无选中图形，无法复制')
+          return
+        }
+
+        // 存储复制的节点数据
+        this.copiedNodes = selectedNodes.map(node => {
+          const clone = node.clone({
+            id: this.generateUniqueId(node.id()), // 使用带前缀的唯一 ID
+            x: node.x() + 20,
+            y: node.y() + 20,
+          })
+          return clone
+        })
+        console.log(`📋 复制了 ${this.copiedNodes.length} 个图形`)
+      }
+
+      // 粘贴 (Ctrl/Cmd + V)
+      if (isCtrlOrCmd && (e.key === 'v' || e.key === 'V')) {
+        if (!this.copiedNodes || this.copiedNodes.length === 0) {
+          console.log('📋 无复制内容，无法粘贴')
+          return
+        }
+
+        // 将复制的节点添加到图层
+        const newNodes = this.copiedNodes.map(node => {
+          const clone = node.clone({
+            id: this.generateUniqueId(node.id()), // 再次确保新 ID
+            x: node.x() + 20,
+            y: node.y() + 20,
+          })
+          this.layer!.add(clone)
+          console.log(`📋 粘贴图形: ${clone.id()}`)
+          return clone
+        })
+
+        // 更新 transformer 和选择状态
+        this.transformer!.nodes(newNodes)
+        this.updateSelectionStatus(newNodes)
+        this.layer!.draw()
+        console.log(`📋 粘贴了 ${newNodes.length} 个图形`)
+      }
+
+      // 删除 (Delete 键)
+      if (e.key === 'Delete') {
+        const selectedNodes = this.transformer!.nodes()
+        if (selectedNodes.length === 0) {
+          console.log('🗑️ 无选中图形，无法删除')
+          return
+        }
+
+        // 移除选中的节点
+        selectedNodes.forEach(node => {
+          console.log(`🗑️ 删除图形: ${node.id()}`)
+          node.destroy() // 从图层中移除节点
+        })
+
+        // 清空 transformer 选择
+        this.transformer!.nodes([])
+        this.updateSelectionStatus([])
+        this.layer!.draw()
+        console.log(`🗑️ 删除了 ${selectedNodes.length} 个图形`)
+      }
+    })
   }
   // 工具：根据舞台尺寸做 contain 缩放（可选）
   private fitImageSizeToStage(img: HTMLImageElement) {
