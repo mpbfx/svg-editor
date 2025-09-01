@@ -72,7 +72,7 @@ function collectSceneNodeLinesWithCache(ctx: PenContext): { xs: number[]; ys: nu
   const xs: number[] = []
   const ys: number[] = []
   try {
-    const nodes = layer.getChildren(node => true) || []
+    const nodes = layer.getChildren(() => true) || []
     nodes.forEach(node => {
       const attr = (node as any).attrs || {}
       if (attr.penOverlay) return
@@ -139,7 +139,7 @@ function collectStageSnapLines(
 }
 
 /**
- * 计算给定“图层坐标”位置的吸附结果，返回吸附后的图层坐标与对齐线信息
+ * 计算给定"图层坐标"位置的吸附结果，返回吸附后的图层坐标与对齐线信息
  */
 function calculateSnapForLayerPos(
   ctx: PenContext,
@@ -374,28 +374,86 @@ function handleCreateModeMouseDown(
         return
       }
       const subpathLength = lastIndex - subStartIndex + 1
-      if (clickedPointIndex === subStartIndex && subpathLength >= 3) {
-        // 点击当前子路径的起点：闭合当前整条路径
-        closePath(ctx)
+      // 点击当前子路径的起点（不包括当前点）=> 进入闭合拖拽（对齐 suika）
+      if (clickedPointIndex === subStartIndex && subpathLength >= 2) {
+        if (ctx.shapes?.previewLine) ctx.shapes.previewLine.visible(false)
+        ctx.dragState.value = {
+          mode: 'closing',
+          startPos: pos,
+          pointIndex: subStartIndex,
+        }
+        // 对齐 suika：开始闭合时重置首点入射手柄（in）
+        const fp = points[subStartIndex]
+        const resetFirst = { ...fp, cp1: undefined }
+        const updated = [...points]
+        updated[subStartIndex] = resetFirst
+        ctx.pathPoints.value = updated
+        // 临时闭合以显示闭合段形状
+        ctx.pathClosed.value = true
+        ctx.updateVisualization()
+        ctx.requestDraw()
         return
       }
-      if (clickedPointIndex > subStartIndex && subpathLength >= 3) {
-        // 点击当前子路径中的任意中间点：智能连接到起点并闭合
-        closePath(ctx)
+      // 点击中间点：将该点作为终点并结束当前链条（对齐 Figma）
+      {
+        const anchor = points[clickedPointIndex]
+        if (!anchor) return
+
+        // 隐藏预览线
+        if (ctx.shapes?.previewLine) ctx.shapes.previewLine.visible(false)
+
+        const updatedPoints = ctx.pathPoints.value
+        const lastPoint = updatedPoints.length > 0 ? updatedPoints[updatedPoints.length - 1] : null
+        const shouldCreateCurve = !!(lastPoint && lastPoint.cp2)
+
+        const usePos = { x: anchor.x, y: anchor.y }
+
+        let newPoint: PathPoint
+        if (shouldCreateCurve) {
+          const controlPoints = calculateControlPoints(lastPoint!, usePos)
+          let cp1: { x: number; y: number }
+          if (controlPoints) {
+            cp1 = { x: usePos.x, y: usePos.y }
+          } else {
+            cp1 = {
+              x: usePos.x - (usePos.x - lastPoint!.x) * 0.33,
+              y: usePos.y - (usePos.y - lastPoint!.y) * 0.33,
+            }
+          }
+          newPoint = {
+            x: usePos.x,
+            y: usePos.y,
+            type: 'C',
+            cp1,
+            id: generatePointId(),
+          }
+        } else {
+          newPoint = {
+            x: usePos.x,
+            y: usePos.y,
+            type: 'L',
+            id: generatePointId(),
+          }
+        }
+
+        // 追加连接段并软收笔
+        ctx.pathPoints.value = [...updatedPoints, newPoint]
+
+        ctx.isDrawing.value = false
+        ctx.clearPathHover()
+        ctx.selectedPointIndex.value = null
+        // 结束开放子路径时，确保首尾为单手柄
+        sanitizeOpenSubpathEndpoints(ctx)
+        if (ctx.subpathBreakPending) ctx.subpathBreakPending.value = true
+
+        ctx.updateVisualization()
+        ctx.requestDraw()
+        ctx.emitPathUpdated()
         return
       }
-      // 其他情况：结束当前子路径
-      ctx.isDrawing.value = false
-      if (ctx.shapes?.previewLine) ctx.shapes.previewLine.visible(false)
-      ctx.clearPathHover()
-      ctx.selectedPointIndex.value = null
-      // 结束开放子路径时，确保首尾为单手柄
-      sanitizeOpenSubpathEndpoints(ctx)
-      if (ctx.subpathBreakPending) ctx.subpathBreakPending.value = true
-      ctx.requestDraw()
-      ctx.emitPathUpdated()
-      return
     }
+    // 创建模式下未处于绘制流程：点击现有点不应打断闭合或消费 subpathBreakPending，直接忽略
+    return
   }
 
   // 点击空白：
@@ -405,7 +463,17 @@ function handleCreateModeMouseDown(
     if (ctx.subpathBreakPending?.value) {
       // 消费标记，仅用于下一次点击
       ctx.subpathBreakPending.value = false
-      // 不保存到完成集合；保留已存在的 pathPoints（将在下方起点逻辑中自动以 M 开启新子路径）
+      const wasClosed = ctx.pathClosed.value
+      // 新起子路径：取消全局闭合，以避免跨子路径错误闭合
+      ctx.pathClosed.value = false
+      // 若上一次是软闭合（闭合状态），此次空白点击视为提交当前路径
+      if (wasClosed && ctx.pathPoints.value.length > 1) {
+        const toSave = [...ctx.pathPoints.value]
+        ctx.completedPaths.value = [...ctx.completedPaths.value, { points: toSave, closed: true }]
+        // 清空当前编辑路径，准备新路径
+        ctx.pathPoints.value = []
+        ctx.selectedPointIndex.value = null
+      }
     } else if (ctx.pathClosed.value || ctx.pathPoints.value.length > 1) {
       // 保存当前路径到已完成路径集合
       if (ctx.pathPoints.value.length > 0) {
@@ -449,6 +517,8 @@ function handleCreateModeMouseDown(
       type: 'M',
       id: generatePointId(),
     }
+    // 开启新子路径时，明确退出闭合状态，避免后续误将尾段视为闭合段
+    ctx.pathClosed.value = false
   } else if (updatedPoints.length === 0) {
     const snap2 = calculateSnapForLayerPos(ctx, pos)
     const usePos = snap2.pos
@@ -527,6 +597,40 @@ function handleCreateModeMouseMove(
       cmd: !!(evt?.metaKey || evt?.ctrlKey),
     }
     handleCurveCreation(ctx, pos, modifierKeys)
+  } else if (dragState.mode === 'closing' && dragState.pointIndex !== undefined) {
+    // 闭合拖拽：调整首点控制柄；默认对称（Alt 打破对称）
+    const points = ctx.pathPoints.value
+    if (points.length < 2) return
+    const startIdx = dragState.pointIndex
+    const firstPoint = points[startIdx]
+    const lastPoint = points[points.length - 1]
+    if (!firstPoint || !lastPoint) return
+
+    // 可选：Shift 约束 45 度
+    let target = pos
+    if (evt?.shiftKey) {
+      target = applyShift45DegreeConstraint({ x: firstPoint.x, y: firstPoint.y }, pos, true)
+    }
+
+    const dx = target.x - firstPoint.x
+    const dy = target.y - firstPoint.y
+    const altPressed = !!evt?.altKey
+
+    const updated = [...points]
+    const newCp1 = { x: firstPoint.x - dx, y: firstPoint.y - dy }
+    const newCp2 = altPressed ? firstPoint.cp2 : { x: firstPoint.x + dx, y: firstPoint.y + dy }
+    // 起点保持 'M'，但允许同时拥有 cp1/cp2 以供显示（与 suika 行为一致）
+    updated[startIdx] = {
+      ...firstPoint,
+      type: 'M',
+      cp1: newCp1,
+      cp2: newCp2,
+    }
+
+    ctx.pathClosed.value = true
+    ctx.pathPoints.value = updated
+    if (ctx.shapes?.previewLine) ctx.shapes.previewLine.visible(false)
+    ctx.updateVisualization()
   } else if (ctx.isDrawing.value) {
     // 应用shift45度约束到预览
     const modifierKeys: ModifierKeys = {
@@ -561,6 +665,9 @@ function handleCreateModeMouseUp(ctx: PenContext, pos: { x: number; y: number },
 
   if (dragState.mode === 'creating_curve' && dragState.isCreatingNewPoint) {
     finalizeCurveCreation(ctx, pos)
+  } else if (dragState.mode === 'closing') {
+    // 结束闭合拖拽：软闭合当前子路径，保持在同一路径内，允许继续绘制
+    softCloseCurrentSubpath(ctx)
   }
 
   // 鼠标释放后，若仍处于绘制流程，则立刻更新预览线（无需等待鼠标移动）
@@ -715,7 +822,7 @@ function handleEditModeMouseMove(ctx: PenContext, pos: { x: number; y: number },
     const isClosing =
       segmentIndex === points.length - 1 && ctx.pathClosed.value && points.length > 2
     const startIdx = segmentIndex
-    const endIdx = isClosing ? 0 : segmentIndex + 1
+    const endIdx = isClosing ? getLastSubpathStartIndex(points) : segmentIndex + 1
 
     const startPoint = points[startIdx]
     const endPoint = points[endIdx]
@@ -823,7 +930,7 @@ function handleEditModeMouseMove(ctx: PenContext, pos: { x: number; y: number },
     const isClosing =
       segmentIndex === points.length - 1 && ctx.pathClosed.value && points.length > 2
     const startIdx = segmentIndex
-    const endIdx = isClosing ? 0 : segmentIndex + 1
+    const endIdx = isClosing ? getLastSubpathStartIndex(points) : segmentIndex + 1
 
     const p0 = points[startIdx]
     const p3 = points[endIdx]
@@ -1116,24 +1223,11 @@ function updatePreview(ctx: PenContext, pos: { x: number; y: number }) {
   const subStartIndex = getCurrentSubpathStartIndex(points)
 
   if (ctx.shapes?.previewLine) {
-    // 检查是否接近起点
+    // 仅当接近起点时显示闭合预览（与 suika 对齐）
     const tol = getEffectiveClickTolerance(ctx)
     const isClosingHover =
       points.length >= 2 &&
       Math.hypot(pos.x - points[subStartIndex].x, pos.y - points[subStartIndex].y) <= tol * 1.5
-
-    // 智能连接：检查是否接近任何中间点（索引 > 0），如果是则视为要连接到起点
-    let shouldConnectToStart = false
-    if (points.length >= 3) {
-      const lastIndex = points.length - 1 // 排除当前点（最后一个点）
-      for (let i = Math.max(subStartIndex + 1, 1); i < lastIndex; i++) {
-        const distance = Math.hypot(pos.x - points[i].x, pos.y - points[i].y)
-        if (distance <= tol * 1.5) {
-          shouldConnectToStart = true
-          break
-        }
-      }
-    }
 
     // suika风格预览：统一使用蓝色细实线
     if (ctx.shapes?.previewLine) {
@@ -1141,7 +1235,7 @@ function updatePreview(ctx: PenContext, pos: { x: number; y: number }) {
       ctx.shapes.previewLine.strokeWidth(1)
       ctx.shapes.previewLine.dash([])
     }
-    if (isClosingHover || shouldConnectToStart) {
+    if (isClosingHover) {
       // 连接到起点（无论是悬停在起点还是中间点）
       const firstPoint = points[subStartIndex]
       const firstControl = computeFirstControl(lastPoint, firstPoint)
@@ -1373,6 +1467,7 @@ function updateControlPosition(
 }
 
 /** 在指定位置添加新的点 */
+
 function addPointAtPosition(ctx: PenContext, previewPoint: HoverPreviewPoint) {
   const { pathIndex, segmentIndex, x, y, t } = previewPoint
 
@@ -1436,37 +1531,31 @@ function addPointAtPosition(ctx: PenContext, previewPoint: HoverPreviewPoint) {
 
 // =============== 路径操作 ===============
 
-/** 闭合当前路径并移动到已完成集合 */
-function closePath(ctx: PenContext) {
+/**
+ * 软闭合当前路径：结束绘制并标记为闭合，但不提交到 completedPaths。
+ * 下一次点击允许以 M 开启新的子路径。
+ */
+function softCloseCurrentSubpath(ctx: PenContext) {
   ctx.pathClosed.value = true
   ctx.isDrawing.value = false
   if (ctx.shapes?.previewLine) {
     ctx.shapes.previewLine.visible(false)
   }
 
-  // 彻底清理预览状态
+  // 清理预览状态
   ctx.clearPathHover()
   ctx.selectedPointIndex.value = null
 
-  // 闭合后移动到已完成集合
-  if (ctx.pathPoints.value.length > 0) {
-    ctx.completedPaths.value = [
-      ...ctx.completedPaths.value,
-      { points: [...ctx.pathPoints.value], closed: true },
-    ]
-
-    // 触发完成事件
-    ctx.emitPathFinished(true)
-
-    // 重置当前路径状态
-    ctx.pathPoints.value = []
-    ctx.pathClosed.value = false
-  }
+  // 标记：下一次点击在当前路径内开启新子路径（不提交）
+  if (ctx.subpathBreakPending) ctx.subpathBreakPending.value = true
 
   ctx.updateVisualization()
+  ctx.emitPathUpdated()
 }
 
-/** 完成当前路径（不闭合）并移动到已完成集合 */
+// 原先的 closePath(ctx) 被软闭合替代；显式完成/提交请使用 finishPath/finishEditPath
+
+/** 完成当前路径：保留当前闭合状态并移动到已完成集合 */
 function finishPath(ctx: PenContext) {
   ctx.isDrawing.value = false
   if (ctx.shapes?.previewLine) {
@@ -1479,14 +1568,17 @@ function finishPath(ctx: PenContext) {
 
   // 完成后移动到已完成集合
   if (ctx.pathPoints.value.length > 0) {
-    const sanitizedPoints = sanitizeOpenEndpointsForAllSubpaths(ctx.pathPoints.value)
+    const isClosed = !!ctx.pathClosed.value
+    const pointsToSave = isClosed
+      ? [...ctx.pathPoints.value]
+      : sanitizeOpenEndpointsForAllSubpaths(ctx.pathPoints.value)
     ctx.completedPaths.value = [
       ...ctx.completedPaths.value,
-      { points: sanitizedPoints, closed: false },
+      { points: pointsToSave, closed: isClosed },
     ]
 
     // 触发完成事件
-    ctx.emitPathFinished(false)
+    ctx.emitPathFinished(isClosed)
 
     // 重置当前路径状态
     ctx.pathPoints.value = []
@@ -1599,14 +1691,20 @@ export function deleteSelectedNode(ctx: PenContext) {
     return
   }
 
+  const deletingPoint = points[selectedIndex]
   const updatedPoints = points.filter((_: PathPoint, index: number) => index !== selectedIndex)
 
-  if (selectedIndex === 0 && updatedPoints.length > 0) {
-    updatedPoints[0] = { ...updatedPoints[0], type: 'M' }
+  // 若删除的是任意子路径的起点(M)，则将删除后该位置的下一个点提升为 M，防止跨子路径连接
+  if (updatedPoints.length > 0) {
+    const wasSubpathStart = deletingPoint?.type === 'M'
+    if (selectedIndex === 0 || wasSubpathStart) {
+      const promoteIndex = Math.min(selectedIndex, updatedPoints.length - 1)
+      updatedPoints[promoteIndex] = { ...updatedPoints[promoteIndex], type: 'M' }
+    }
   }
 
-  // 修复：删除节点后清理相邻点的不必要控制柄
-  cleanupControlHandlesAfterDeletion(updatedPoints, selectedIndex, ctx.pathClosed.value)
+  // 删除节点后清理相邻点的不必要控制柄（限制在同一子路径内）
+  cleanupControlHandlesAfterDeletion(updatedPoints, selectedIndex)
 
   ctx.pathPoints.value = updatedPoints
   ctx.selectedPointIndex.value = null
@@ -1614,11 +1712,105 @@ export function deleteSelectedNode(ctx: PenContext) {
   ctx.updateVisualization()
 }
 
+/**
+ * 删除节点后清理控制柄状态（仅在同一子路径内进行）
+ * - 不跨越 'M' 边界，不做全局闭合回绕
+ */
+function cleanupControlHandlesAfterDeletion(points: PathPoint[], deletedIndex: number) {
+  if (points.length === 0) return
+
+  // 邻接点（删除后新的相邻对）
+  const prevIndex = deletedIndex - 1 >= 0 ? deletedIndex - 1 : null
+  const nextIndex = deletedIndex < points.length ? deletedIndex : null
+
+  // 若跨越子路径边界（任一侧是 M），则不形成连接段，直接返回
+  if (
+    prevIndex === null ||
+    nextIndex === null ||
+    points[prevIndex].type === 'M' ||
+    points[nextIndex].type === 'M'
+  ) {
+    return
+  }
+
+  const prevPoint = points[prevIndex]
+  const nextPoint = points[nextIndex]
+
+  // 若现在这段应为直线（两端都无对应控制柄），则清理多余控制柄
+  const hasCurve = !!(prevPoint.cp2 || nextPoint.cp1)
+  if (!hasCurve) {
+    // 清理前一点的出向控制柄
+    if (prevPoint.cp2) {
+      points[prevIndex] = {
+        ...prevPoint,
+        cp2: undefined,
+        type: prevPoint.cp1 ? 'C' : prevPoint.type === 'M' ? 'M' : 'L',
+      }
+    }
+    // 清理后一点的入向控制柄
+    if (nextPoint.cp1) {
+      points[nextIndex] = {
+        ...nextPoint,
+        cp1: undefined,
+        type: nextPoint.cp2 ? 'C' : nextPoint.type === 'M' ? 'M' : 'L',
+      }
+    }
+  }
+
+  // 特殊处理：如果子路径仅剩两个点，确保起点为 M、终点类型与控制柄匹配
+  // 从 prevIndex 向前找到子路径起点
+  let subStart = prevIndex
+  while (subStart > 0 && points[subStart].type !== 'M') subStart--
+  // 从 nextIndex 向后找到子路径终点（下一个 M 或末尾的前一项）
+  let subEnd = nextIndex
+  while (subEnd + 1 < points.length && points[subEnd + 1].type !== 'M') subEnd++
+  if (subEnd === subStart + 1) {
+    // 仅两点子路径
+    if (points[subStart].type !== 'M') {
+      points[subStart] = { ...points[subStart], type: 'M', cp1: points[subStart].cp1 }
+    }
+    const firstPoint = points[subStart]
+    const secondPoint = points[subStart + 1]
+    const hasControls = !!(firstPoint.cp2 || secondPoint.cp1)
+    if (secondPoint.type !== (hasControls ? 'C' : 'L')) {
+      points[subStart + 1] = { ...secondPoint, type: hasControls ? 'C' : 'L' }
+    }
+  }
+}
+
 /** 开启/关闭当前路径闭合状态 */
 export function closeOpenPath(ctx: PenContext) {
   if (ctx.pathClosed.value) {
     ctx.pathClosed.value = false
   } else {
+    // 从开放切换为闭合：为当前子路径的起点补齐入射控制柄（cp1），以便显示并可编辑
+    const points = ctx.pathPoints.value
+    if (points.length > 1) {
+      const startIndex = getCurrentSubpathStartIndex(points)
+      const lastIndex = points.length - 1
+      const firstPoint = points[startIndex]
+      const lastPoint = points[lastIndex]
+
+      // 若末点存在出射控制柄，则镜像为首点的入射控制柄，实现平滑闭合
+      // cp1 = first + (last - last.cp2) = first - (last.cp2 - last)
+      let newCp1 = firstPoint.cp1
+      if (lastPoint.cp2) {
+        newCp1 = {
+          x: firstPoint.x + (lastPoint.x - lastPoint.cp2.x),
+          y: firstPoint.y + (lastPoint.y - lastPoint.cp2.y),
+        }
+      }
+
+      const updated = [...points]
+      updated[startIndex] = {
+        ...firstPoint,
+        // 起点保持 'M' 类型，但允许存在 cp1/cp2 用于显示与编辑
+        type: 'M',
+        cp1: newCp1,
+      }
+      ctx.pathPoints.value = updated
+    }
+
     ctx.pathClosed.value = true
   }
   ctx.updateVisualization()
@@ -1666,7 +1858,7 @@ export function togglePointType(ctx: PenContext, pointIndex: number) {
 }
 
 /**
- * 仅将“以该点为终点”的线段转换为曲线
+ * 仅将"以该点为终点"的线段转换为曲线
  * - 只更新 prev->current 这一段（设置 prev.cp2 与 current.cp1）
  * - 不改动 current->next 段（保留或清除 current.cp2 取决于其原本是否为曲线）
  */
@@ -1723,7 +1915,7 @@ function convertToSmooth(points: PathPoint[], endIndex: number, pathClosed: bool
 }
 
 /**
- * 仅将“以该点为终点”的曲线段转换为直线
+ * 仅将"以该点为终点"的曲线段转换为直线
  * - 只清除 prev.cp2 与 current.cp1，保留 current->next 的控制柄不变
  */
 function convertToCorner(points: PathPoint[], endIndex: number, pathClosed: boolean) {
@@ -1735,7 +1927,7 @@ function convertToCorner(points: PathPoint[], endIndex: number, pathClosed: bool
 
   const startPoint = points[prevIndex]
 
-  // 清除“上一点到当前点”这段的控制柄：prev.cp2 与 current.cp1
+  // 清除"上一点到当前点"这段的控制柄：prev.cp2 与 current.cp1
   const nextStartState: PathPoint = {
     ...endPoint,
     // 若仍存在另一侧控制柄，则保持为 'C'，否则降级为 'L'（M 点保持不变）
@@ -1753,7 +1945,7 @@ function convertToCorner(points: PathPoint[], endIndex: number, pathClosed: bool
   points[prevIndex] = prevState
 }
 
-/** 解析“以 endIndex 为终点”的上一段起点索引 */
+/** 解析"以 endIndex 为终点"的上一段起点索引 */
 function getPrevIndexForSegmentEnd(
   points: PathPoint[],
   endIndex: number,
@@ -1896,67 +2088,10 @@ function selectNextPoint(ctx: PenContext, reverse: boolean = false) {
   selectPoint(ctx, nextIndex)
 }
 
-/**
- * 删除节点后清理控制柄状态
- * 确保路径一致性：如果一段变成直线，相关的控制柄应该被清理
- */
-function cleanupControlHandlesAfterDeletion(
-  points: PathPoint[],
-  deletedIndex: number,
-  pathClosed: boolean
-) {
-  if (points.length === 0) return
-
-  // 获取删除节点前后的索引
-  const prevIndex = deletedIndex > 0 ? deletedIndex - 1 : pathClosed ? points.length - 1 : null
-  const nextIndex = deletedIndex < points.length ? deletedIndex : pathClosed ? 0 : null
-
-  // 清理前一个点的出向控制柄（如果存在且下一段是直线）
-  if (prevIndex !== null) {
-    const prevPoint = points[prevIndex]
-    const nextPoint = points[nextIndex !== null ? nextIndex : 0]
-
-    // 如果前一个点有cp2且下一段没有控制柄，说明变成了直线，需要清理cp2
-    if (prevPoint.cp2 && (!nextPoint.cp1 || (nextPoint.cp1.x === 0 && nextPoint.cp1.y === 0))) {
-      points[prevIndex] = {
-        ...prevPoint,
-        cp2: undefined,
-        // 如果该点没有其他控制柄，类型应该改为直线
-        type: prevPoint.cp1 ? 'C' : 'L',
-      }
-    }
+function getLastSubpathStartIndex(points: PathPoint[]): number {
+  if (!points || points.length === 0) return 0
+  for (let i = points.length - 1; i >= 0; i--) {
+    if (points[i].type === 'M') return i
   }
-
-  // 清理后一个点的入向控制柄（如果存在且前一段是直线）
-  if (nextIndex !== null) {
-    const nextPoint = points[nextIndex]
-    const prevPoint = points[prevIndex !== null ? prevIndex : points.length - 1]
-
-    // 如果后一个点有cp1且前一段没有控制柄，说明变成了直线，需要清理cp1
-    if (nextPoint.cp1 && (!prevPoint.cp2 || (prevPoint.cp2.x === 0 && prevPoint.cp2.y === 0))) {
-      points[nextIndex] = {
-        ...nextPoint,
-        cp1: undefined,
-        // 如果该点没有其他控制柄，类型应该改为直线
-        type: nextPoint.cp2 ? 'C' : 'L',
-      }
-    }
-  }
-
-  // 特殊处理：如果路径只有两个点，确保类型正确
-  if (points.length === 2) {
-    const firstPoint = points[0]
-    const secondPoint = points[1]
-
-    // 第一个点应该是M类型
-    if (firstPoint.type !== 'M') {
-      points[0] = { ...firstPoint, type: 'M' }
-    }
-
-    // 第二个点根据是否有控制柄决定类型
-    const hasControls = !!(firstPoint.cp2 || secondPoint.cp1)
-    if (secondPoint.type !== (hasControls ? 'C' : 'L')) {
-      points[1] = { ...secondPoint, type: hasControls ? 'C' : 'L' }
-    }
-  }
+  return 0
 }

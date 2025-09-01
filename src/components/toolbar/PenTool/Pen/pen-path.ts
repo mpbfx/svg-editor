@@ -14,6 +14,15 @@ import {
 
 import type { PathPoint, CompletedPath } from './types'
 
+/** 获取最后一个子路径的起点索引（最后一个 M 的位置） */
+function getLastSubpathStartIndex(points: PathPoint[]): number {
+  if (points.length === 0) return 0
+  for (let i = points.length - 1; i >= 0; i--) {
+    if (points[i].type === 'M') return i
+  }
+  return 0
+}
+
 /**
  * 按点序列生成 SVG path 字符串
  * @param points 路径点数组
@@ -65,9 +74,12 @@ export function generateSVGPathFromPoints(points: PathPoint[], isClosed: boolean
   })
 
   if (isClosed) {
-    const firstPoint = points[0]
+    // 仅闭合“最后一个子路径”：连接到最后一个 M 的起点
+    const lastStartIndex = getLastSubpathStartIndex(points)
     const lastPoint = points[points.length - 1]
-    if (points.length > 1) {
+    const firstPoint = points[lastStartIndex]
+    const subpathHasMoreThanOnePoint = points.length - 1 > lastStartIndex
+    if (subpathHasMoreThanOnePoint) {
       const firstControl = computeFirstControl(lastPoint, firstPoint)
       const endControl = firstPoint.cp1
         ? { x: firstPoint.cp1.x, y: firstPoint.cp1.y }
@@ -104,7 +116,10 @@ export function buildSegmentPathData(
   if (points.length < 2) return ''
   const isClosingSegment = segmentIndex === points.length - 1 && closed && points.length > 2
   const startPoint = points[segmentIndex]
-  const endPoint = isClosingSegment ? points[0] : points[segmentIndex + 1]
+  // 闭合段终点：应连接到最后一个子路径的起点（最后一个 M），而非全局第一个点
+  const endPoint = isClosingSegment
+    ? points[getLastSubpathStartIndex(points)]
+    : points[segmentIndex + 1]
 
   // 避免跨子路径边界绘制段：当下一点为 'M'（新子路径起点）时，不存在连接段
   if (!isClosingSegment && endPoint && endPoint.type === 'M') {

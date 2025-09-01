@@ -3,6 +3,7 @@ import { tag, Component, createRef } from 'omi'
 import '../canvas/Canvas'
 import '@/components/panels/LayerPanel/LayerPanel'
 import '@/components/panels/HistoryPanel/HistoryPanel'
+import '@/components/panels/PageSelector/PageSelector'
 import '@/components/testing/HistoryDemo'
 import { Path } from '@/components/ShapeCanvas/Path/path'
 import { setRightPanel } from '@/store'
@@ -161,6 +162,9 @@ export default class Layout extends (Component as any) {
             ✨ SVG 编辑器
           </h1>
           <div style="display: flex; align-items: center; gap: 10px;">
+            <div style="position: relative;">
+              <page-selector></page-selector>
+            </div>
             <div style="position: relative; width: 300px;">
               <history-panel></history-panel>
             </div>
@@ -254,6 +258,17 @@ export default class Layout extends (Component as any) {
                   onLayerSelect={this.handleLayerSelect}
                   onLayerToggleVisibility={this.handleLayerToggleVisibility}
                   onLayerToggleLock={this.handleLayerToggleLock}
+                  onCombineLayer={(blendMode: any) =>
+                    this.canvasRef.current?.combineLayer(blendMode.detail.blendMode)
+                  }
+                  onGroup-selected={() => this.canvasRef.current?.groupSelected()}
+                  onUngroup={() => this.canvasRef.current?.ungroup()}
+                  onMoveUp={layer => this.canvasRef.current?.moveUp(layer)}
+                  onMoveDown={layer => this.canvasRef.current?.moveDown(layer)}
+                  onMoveToBottom={layer => this.canvasRef.current?.moveToBottom(layer)}
+                  onMoveToTop={layer => this.canvasRef.current?.moveToTop(layer)}
+                  onUpdateLayer={() => this.canvasRef.current?.undateLayer()}
+                  onMakeComponent={() => this.canvasRef.current?.makeComponent()}
                 />
               )}
             </div>
