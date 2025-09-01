@@ -38,6 +38,7 @@ export type DragMode =
   | 'segment'
   | 'bend'
   | 'creating_curve'
+  | 'closing'
   | 'marquee'
   | 'multi'
 

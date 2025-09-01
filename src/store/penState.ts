@@ -91,3 +91,7 @@ export const penClearPath = () => currentPenInstance?.clearPath?.()
 // 载入外部节点数据进入编辑模式
 export const penLoadForEditing = (points: PathPoint[], closed: boolean) =>
   currentPenInstance?.loadForEditing?.(points, closed)
+
+// 通过节点ID触发进入编辑模式（供 Canvas/Path 双击调用）
+export const penStartEditFromNodeById = (nodeId: string) =>
+  currentPenInstance?.startEditFromNodeById?.(nodeId)

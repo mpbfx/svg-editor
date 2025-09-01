@@ -1,11 +1,14 @@
 import { tag, Component } from 'omi'
 
+import { initAutoSave } from '@/store/autoSave'
 import {
   historyItems,
   currentHistoryIndex,
   jumpToHistory,
   restoreFromStorage,
+  deleteHistoryItem,
 } from '@/store/historyState'
+import { initializePageManager } from '@/store/pageManager'
 
 interface HistoryPanelState {
   isPanelOpen: boolean
@@ -31,7 +34,7 @@ export default class HistoryPanel extends Component<any, HistoryPanelState> {
     }
 
     .history-panel.expanded {
-      max-height: 300px;
+      max-height: 400px;
     }
 
     .panel-header {
@@ -43,6 +46,7 @@ export default class HistoryPanel extends Component<any, HistoryPanelState> {
       align-items: center;
       justify-content: space-between;
     }
+
 
     .history-list {
       flex: 1;
@@ -61,6 +65,14 @@ export default class HistoryPanel extends Component<any, HistoryPanelState> {
       transition: background-color 0.2s;
       display: flex;
       align-items: center;
+      justify-content: space-between;
+      position: relative;
+    }
+
+    .history-item-content {
+      display: flex;
+      align-items: center;
+      flex: 1;
     }
 
     .history-item:hover {
@@ -145,6 +157,28 @@ export default class HistoryPanel extends Component<any, HistoryPanelState> {
     .header-btn:hover {
       background-color: #f1f5f9;
     }
+
+    .delete-btn {
+      background: none;
+      border: none;
+      cursor: pointer;
+      color: #ef4444;
+      padding: 2px 6px;
+      border-radius: 3px;
+      font-size: 12px;
+      transition: all 0.2s;
+      opacity: 0;
+      margin-left: 8px;
+    }
+
+    .history-item:hover .delete-btn {
+      opacity: 1;
+    }
+
+    .delete-btn:hover {
+      background-color: #fee2e2;
+      color: #dc2626;
+    }
   `
 
   state: HistoryPanelState = {
@@ -152,7 +186,11 @@ export default class HistoryPanel extends Component<any, HistoryPanelState> {
   }
 
   async installed() {
-    // 从本地存储恢复历史记录
+    // 初始化页面管理器（会恢复页面数据和历史记录）
+    await initializePageManager()
+    // 初始化自动保存系统
+    initAutoSave()
+    // 兼容旧的恢复函数
     await restoreFromStorage()
   }
 
@@ -163,6 +201,14 @@ export default class HistoryPanel extends Component<any, HistoryPanelState> {
       detail: { index: index },
     })
     this.host?.dispatchEvent(event)
+  }
+
+  handleDeleteHistory = (index: number, event: Event) => {
+    event.stopPropagation() // 阻止事件冒泡，避免触发跳转
+    if (confirm('确定要删除这条历史记录吗？')) {
+      deleteHistoryItem(index)
+      this.update() // 强制更新组件
+    }
   }
 
   togglePanel = () => {
@@ -191,6 +237,7 @@ export default class HistoryPanel extends Component<any, HistoryPanelState> {
               </button>
             </div>
           </div>
+
           {this.state.isPanelOpen && (
             <div class="history-list">
               {historyItems.value.length === 0 ? (
@@ -201,15 +248,26 @@ export default class HistoryPanel extends Component<any, HistoryPanelState> {
                   return (
                     <div
                       class={`history-item ${currentHistoryIndex.value === index ? 'active' : ''}`}
-                      onClick={() => this.handleJumpToHistory(index)}
                     >
-                      <div class="history-index">{index + 1}</div>
                       <div
-                        class="history-description"
-                        style="font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"
+                        class="history-item-content"
+                        onClick={() => this.handleJumpToHistory(index)}
                       >
-                        {item.description}
+                        <div class="history-index">{index + 1}</div>
+                        <div
+                          class="history-description"
+                          style="font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"
+                        >
+                          {item.description}
+                        </div>
                       </div>
+                      <button
+                        class="delete-btn"
+                        onClick={e => this.handleDeleteHistory(index, e)}
+                        title="删除历史记录"
+                      >
+                        ×
+                      </button>
                     </div>
                   )
                 })
