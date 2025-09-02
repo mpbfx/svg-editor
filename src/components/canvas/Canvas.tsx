@@ -3843,11 +3843,11 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         hasPropertyChange = oldValue !== numValue
         node.strokeWidth(numValue)
         break
-      case 'opacity':
-        oldValue = node.opacity()
-        hasPropertyChange = oldValue !== numValue / 100
-        node.opacity(numValue / 100)
-        break
+      // case 'opacity':
+      //   oldValue = node.opacity()
+      //   hasPropertyChange = oldValue !== numValue / 100
+      //   node.opacity(numValue / 100)
+      //   break
       case 'rotation':
         oldValue = node.rotation()
         hasPropertyChange = oldValue !== numValue
