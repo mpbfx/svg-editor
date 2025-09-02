@@ -149,7 +149,23 @@ export default class ImportExportPanel extends Component<
           <div class="properties-container">
             {/* 导入区域 */}
             <div class="property-group">
-              <div class="group-title">📥 导入 SVG</div>
+              <div class="group-title">
+                <svg
+                  class="title-icon"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  xmlns="http://www.w3.org/2000/svg"
+                >
+                  <path
+                    d="M12 4v16m8-8H4"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+                <span>导入</span>
+              </div>
 
               <div class="import-section">
                 <div class="property-row">
@@ -188,7 +204,49 @@ export default class ImportExportPanel extends Component<
                     onClick={this.handleImport}
                     disabled={this.state.isImporting}
                   >
-                    {this.state.isImporting ? '⏳ 导入中...' : '📥 导入 SVG'}
+                    {this.state.isImporting ? (
+                      <>
+                        <svg
+                          class="button-icon loading-icon"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          xmlns="http://www.w3.org/2000/svg"
+                        >
+                          <path
+                            d="M4 12C4 16.4183 7.58172 20 12 20C16.4183 20 20 16.4183 20 12C20 7.58172 16.4183 4 12 4"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                          />
+                          <path
+                            d="M12 8V12L16 16"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                        </svg>
+                        <span>导入中...</span>
+                      </>
+                    ) : (
+                      <>
+                        <svg
+                          class="button-icon"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          xmlns="http://www.w3.org/2000/svg"
+                        >
+                          <path
+                            d="M12 4v16m8-8H4"
+                            stroke="currentColor"
+                            strokeWidth="1.5"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                        </svg>
+                        <span>导入</span>
+                      </>
+                    )}
                   </button>
                 </div>
 
@@ -202,7 +260,23 @@ export default class ImportExportPanel extends Component<
 
             {/* 导出区域 */}
             <div class="property-group">
-              <div class="group-title">📤 导出 SVG</div>
+              <div class="group-title">
+                <svg
+                  class="title-icon"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  xmlns="http://www.w3.org/2000/svg"
+                >
+                  <path
+                    d="M5 12h14M12 5l7 7-7 7"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+                <span>导出</span>
+              </div>
 
               <div class="export-section">
                 <div class="property-row">
@@ -275,7 +349,49 @@ export default class ImportExportPanel extends Component<
                       onClick={this.handleExportFile}
                       disabled={this.state.exporting.downloading}
                     >
-                      {this.state.exporting.downloading ? '⏳ 下载中...' : '💾 下载文件'}
+                      {this.state.exporting.downloading ? (
+                        <>
+                          <svg
+                            class="button-icon loading-icon"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            xmlns="http://www.w3.org/2000/svg"
+                          >
+                            <path
+                              d="M4 12C4 16.4183 7.58172 20 12 20C16.4183 20 20 16.4183 20 12C20 7.58172 16.4183 4 12 4"
+                              stroke="currentColor"
+                              strokeWidth="2"
+                              strokeLinecap="round"
+                            />
+                            <path
+                              d="M12 8V12L16 16"
+                              stroke="currentColor"
+                              strokeWidth="2"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            />
+                          </svg>
+                          <span>下载中...</span>
+                        </>
+                      ) : (
+                        <>
+                          <svg
+                            class="button-icon"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            xmlns="http://www.w3.org/2000/svg"
+                          >
+                            <path
+                              d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
+                              stroke="currentColor"
+                              strokeWidth="1.5"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            />
+                          </svg>
+                          <span>下载</span>
+                        </>
+                      )}
                     </button>
 
                     <button
@@ -285,7 +401,49 @@ export default class ImportExportPanel extends Component<
                       onClick={this.handleCopyToClipboard}
                       disabled={this.state.exporting.copying}
                     >
-                      {this.state.exporting.copying ? '⏳ 复制中...' : '📋 复制代码'}
+                      {this.state.exporting.copying ? (
+                        <>
+                          <svg
+                            class="button-icon loading-icon"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            xmlns="http://www.w3.org/2000/svg"
+                          >
+                            <path
+                              d="M4 12C4 16.4183 7.58172 20 12 20C16.4183 20 20 16.4183 20 12C20 7.58172 16.4183 4 12 4"
+                              stroke="currentColor"
+                              strokeWidth="2"
+                              strokeLinecap="round"
+                            />
+                            <path
+                              d="M12 8V12L16 16"
+                              stroke="currentColor"
+                              strokeWidth="2"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            />
+                          </svg>
+                          <span>复制中...</span>
+                        </>
+                      ) : (
+                        <>
+                          <svg
+                            class="button-icon"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            xmlns="http://www.w3.org/2000/svg"
+                          >
+                            <path
+                              d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"
+                              stroke="currentColor"
+                              strokeWidth="1.5"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            />
+                          </svg>
+                          <span>复制</span>
+                        </>
+                      )}
                     </button>
 
                     <button
@@ -295,14 +453,76 @@ export default class ImportExportPanel extends Component<
                       onClick={this.handlePreviewSVG}
                       disabled={this.state.exporting.previewing}
                     >
-                      {this.state.exporting.previewing ? '⏳ 预览中...' : '👁️ 预览'}
+                      {this.state.exporting.previewing ? (
+                        <>
+                          <svg
+                            class="button-icon loading-icon"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            xmlns="http://www.w3.org/2000/svg"
+                          >
+                            <path
+                              d="M4 12C4 16.4183 7.58172 20 12 20C16.4183 20 20 16.4183 20 12C20 7.58172 16.4183 4 12 4"
+                              stroke="currentColor"
+                              strokeWidth="2"
+                              strokeLinecap="round"
+                            />
+                            <path
+                              d="M12 8V12L16 16"
+                              stroke="currentColor"
+                              strokeWidth="2"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            />
+                          </svg>
+                          <span>预览中...</span>
+                        </>
+                      ) : (
+                        <>
+                          <svg
+                            class="button-icon"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            xmlns="http://www.w3.org/2000/svg"
+                          >
+                            <path
+                              d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
+                              stroke="currentColor"
+                              strokeWidth="1.5"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            />
+                            <path
+                              d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"
+                              stroke="currentColor"
+                              strokeWidth="1.5"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            />
+                          </svg>
+                          <span>预览</span>
+                        </>
+                      )}
                     </button>
                   </div>
                 </div>
 
                 <div class="export-info">
                   <div class="info-card">
-                    <span class="info-icon">📊</span>
+                    <svg
+                      class="info-icon"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      xmlns="http://www.w3.org/2000/svg"
+                    >
+                      <path
+                        d="M9 12h6M9 16h6M9 8h6"
+                        stroke="currentColor"
+                        strokeWidth="1.5"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
                     <span class="info-text">当前画布包含 {elements.value.length} 个元素</span>
                   </div>
                 </div>
