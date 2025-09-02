@@ -19,6 +19,7 @@ import {
   deleteElements,
   activeTool,
   penMode,
+  executeWithHistory,
 } from '@/store'
 import { setSelectedElements, allElements } from '@/store/shapesState'
 import { createBooleanResultTransformer } from '@/utils/boolean-ops/booleanResultTransformer'
@@ -269,7 +270,15 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         const created = this.createNode(el)
         if (created) {
           console.log('🎨 Canvas reconcile 节点创建成功，添加到layer:', el.id)
-          this.layer!.add(created)
+
+          // 如果是图片类型且标记为背景图，添加到背景图片组
+          if (el.type === 'image' && el.metadata?.isBackground) {
+            this.backgroundImagesGroup?.add(created)
+            console.log('🎨 Canvas reconcile 图片节点添加到背景组:', el.id)
+          } else {
+            this.layer!.add(created)
+          }
+
           this.backgroundImagesGroup?.moveToBottom()
           this.nodeMap.set(el.id, created)
           this.undateLayer() // 更新图层
@@ -540,6 +549,83 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
           visible: el.visible !== false,
           listening: el.locked ? false : true,
         })
+        break
+      }
+      case 'image': {
+        // 从历史记录恢复图片时，需要重新创建Image对象
+        const img = new Image()
+        const src = String(el.attrs.src ?? '')
+
+        if (!src) {
+          console.warn('🎨 Canvas: Image节点缺少src属性，跳过创建:', el.id)
+          return null
+        }
+
+        // 创建一个1x1的透明图片作为占位符，避免broken状态
+        const placeholderCanvas = document.createElement('canvas')
+        placeholderCanvas.width = 1
+        placeholderCanvas.height = 1
+        const placeholderCtx = placeholderCanvas.getContext('2d')
+        placeholderCtx?.clearRect(0, 0, 1, 1) // 透明像素
+
+        // 创建Konva.Image节点，先使用占位符图片
+        const imageNode = new Konva.Image({
+          id: el.id,
+          name: 'shape',
+          x: el.transform.x,
+          y: el.transform.y,
+          rotation: el.transform.rotation,
+          scaleX: el.transform.scaleX,
+          scaleY: el.transform.scaleY,
+          width: Number(el.attrs.width ?? 0),
+          height: Number(el.attrs.height ?? 0),
+          image: placeholderCanvas, // 使用占位符避免broken状态
+          draggable: true,
+          visible: false, // 先隐藏，加载成功后再显示
+          listening: el.locked ? false : true,
+        })
+
+        // 设置自定义属性
+        imageNode.setAttr('src', src)
+        imageNode.setAttr('isBackground', el.metadata?.isBackground || false)
+        imageNode.setAttr('locked', el.locked || false)
+
+        // 异步加载真正的图片
+        img.onload = () => {
+          console.log('🎨 Canvas: 图片加载成功:', src)
+          imageNode.image(img)
+          imageNode.visible(el.visible !== false) // 恢复可见性
+          this.layer?.draw()
+        }
+
+        img.onerror = err => {
+          console.error('🎨 Canvas: 图片加载失败:', src, err)
+          // 尝试使用备用的blob URL（如果有的话）
+          const originalBlobUrl = el.metadata?.originalBlobUrl
+          if (originalBlobUrl && originalBlobUrl !== src) {
+            console.log('🎨 Canvas: 尝试使用备用URL重新加载图片:', originalBlobUrl)
+            const fallbackImg = new Image()
+            fallbackImg.onload = () => {
+              console.log('🎨 Canvas: 备用URL加载成功:', originalBlobUrl)
+              imageNode.image(fallbackImg)
+              imageNode.visible(el.visible !== false) // 恢复可见性
+              this.layer?.draw()
+            }
+            fallbackImg.onerror = () => {
+              console.error('🎨 Canvas: 备用URL也加载失败，图片将保持隐藏')
+              // 图片加载完全失败，保持隐藏状态，使用占位符
+            }
+            fallbackImg.src = String(originalBlobUrl)
+          } else {
+            console.error('🎨 Canvas: 没有可用的备用URL，图片将保持隐藏')
+            // 没有备用URL，保持隐藏状态
+          }
+        }
+
+        // 开始加载图片
+        img.src = src
+
+        node = imageNode
         break
       }
       default:
@@ -1103,6 +1189,8 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         // noop
       }
     })
+    // 添加复制粘贴功能
+    this.bindCopyPasteEvents()
 
     // 添加点击事件监听器
     this.stage.on('click tap', e => {
@@ -1199,6 +1287,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
     // 添加鼠标事件监听器
     this.stage.on('mousedown', this.handleKonvaMouseDown)
+    this.stage.on('dblclick', this.handleKonvaDoubleClick)
 
     // 添加无限画布相关事件监听器
     this.setupInfiniteCanvasEvents()
@@ -1214,6 +1303,85 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     document.dispatchEvent(readyEvent)
     registerKonva(this.stage!, this.layer!)
     console.log('✅ Konva 初始化完成')
+  }
+
+  private generateUniqueId(originalId: string): string {
+    const prefix = originalId.split('-')[0] // 提取原始 ID 的前缀，如 "circle"
+    return `${prefix}-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`
+  }
+
+  private bindCopyPasteEvents() {
+    document.addEventListener('keydown', e => {
+      // 检查是否按下 Ctrl/Cmd（用于复制和粘贴）
+      const isCtrlOrCmd = e.ctrlKey || e.metaKey
+
+      // 复制 (Ctrl/Cmd + C)
+      if (isCtrlOrCmd && (e.key === 'c' || e.key === 'C')) {
+        const selectedNodes = this.transformer!.nodes()
+        if (selectedNodes.length === 0) {
+          console.log('📋 无选中图形，无法复制')
+          return
+        }
+
+        // 存储复制的节点数据
+        this.copiedNodes = selectedNodes.map(node => {
+          const clone = node.clone({
+            id: this.generateUniqueId(node.id()), // 使用带前缀的唯一 ID
+            x: node.x() + 20,
+            y: node.y() + 20,
+          })
+          return clone
+        })
+        console.log(`📋 复制了 ${this.copiedNodes.length} 个图形`)
+      }
+
+      // 粘贴 (Ctrl/Cmd + V)
+      if (isCtrlOrCmd && (e.key === 'v' || e.key === 'V')) {
+        if (!this.copiedNodes || this.copiedNodes.length === 0) {
+          console.log('📋 无复制内容，无法粘贴')
+          return
+        }
+
+        // 将复制的节点添加到图层
+        const newNodes = this.copiedNodes.map(node => {
+          const clone = node.clone({
+            id: this.generateUniqueId(node.id()), // 再次确保新 ID
+            x: node.x() + 20,
+            y: node.y() + 20,
+          })
+          this.layer!.add(clone)
+          console.log(`📋 粘贴图形: ${clone.id()}`)
+          return clone
+        })
+
+        // 更新 transformer 和选择状态
+        this.transformer!.nodes(newNodes)
+        this.updateSelectionStatus(newNodes)
+        this.layer!.draw()
+        console.log(`📋 粘贴了 ${newNodes.length} 个图形`)
+      }
+
+      // 删除 (Delete 键)
+      if (e.key === 'Delete') {
+        const selectedNodes = this.transformer!.nodes()
+        if (selectedNodes.length === 0) {
+          console.log('🗑️ 无选中图形，无法删除')
+          return
+        }
+
+        // 移除选中的节点
+        selectedNodes.forEach(node => {
+          console.log(`🗑️ 删除图形: ${node.id()}`)
+          node.destroy() // 从图层中移除节点
+        })
+
+        // 清空 transformer 选择
+        this.transformer!.nodes([])
+        this.updateSelectionStatus([])
+        this.layer!.draw()
+        console.log(`🗑️ 删除了 ${selectedNodes.length} 个图形`)
+      }
+    })
   }
   // 工具：根据舞台尺寸做 contain 缩放（可选）
   private fitImageSizeToStage(img: HTMLImageElement) {
@@ -1242,33 +1410,43 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
               ? this.fitImageSizeToStage(img)
               : { width: img.width, height: img.height, x: 0, y: 0 }
 
-          const konvaImage = new Konva.Image({
-            id,
-            name: 'shape',
-            image: img,
-            x: size.x,
-            y: size.y,
-            width: size.width,
-            height: size.height,
-            draggable: true, // 默认可拖拽
-            visible: true,
-            listening: true,
+          // 使用历史记录包装导入操作
+          executeWithHistory(`导入图片 ${file.name}`, () => {
+            // 创建图片元素数据，传递图片对象用于base64转换
+            const imageElement = this.createImageElementData(id, url, size, file.name, img)
+
+            // 添加到状态管理系统
+            addElement(imageElement)
+
+            // 创建Konva图片对象用于渲染
+            const konvaImage = new Konva.Image({
+              id,
+              name: 'shape',
+              image: img,
+              x: size.x,
+              y: size.y,
+              width: size.width,
+              height: size.height,
+              draggable: true, // 默认可拖拽
+              visible: true,
+              listening: true,
+            })
+            // 自定义属性存一下源（用于图层面板/回显）
+            konvaImage.setAttr('src', url)
+            konvaImage.setAttr('isBackground', true)
+            konvaImage.setAttr('locked', false)
+            // 绑定已有的拖拽同步逻辑
+            this.bindDragEvents(konvaImage)
+
+            // 加入背景分组
+            this.backgroundImagesGroup?.add(konvaImage)
+            // 确保分组在最底层（即使后续有其他 add 操作）
+            this.backgroundImagesGroup?.moveToBottom()
+
+            // 重绘并同步到面板
+            this.layer?.draw()
+            this.undateLayer() // 刷新 allElements -> 触发 layer-panel-update
           })
-          // 自定义属性存一下源（用于图层面板/回显）
-          konvaImage.setAttr('src', url)
-          konvaImage.setAttr('isBackground', true)
-          konvaImage.setAttr('locked', false)
-          // 绑定已有的拖拽同步逻辑
-          this.bindDragEvents(konvaImage)
-
-          // 加入背景分组
-          this.backgroundImagesGroup?.add(konvaImage)
-          // 确保分组在最底层（即使后续有其他 add 操作）
-          this.backgroundImagesGroup?.moveToBottom()
-
-          // 重绘并同步到面板
-          this.layer?.draw()
-          this.undateLayer() // 刷新 allElements -> 触发 layer-panel-update
 
           resolve()
         } catch (err) {
@@ -1278,6 +1456,57 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       img.onerror = reject
       img.src = url
     })
+  }
+
+  // 将图片转换为base64格式
+  private imageToBase64(img: HTMLImageElement): string {
+    const canvas = document.createElement('canvas')
+    const ctx = canvas.getContext('2d')
+    canvas.width = img.naturalWidth
+    canvas.height = img.naturalHeight
+    ctx?.drawImage(img, 0, 0)
+    return canvas.toDataURL('image/png')
+  }
+
+  // 创建图片元素数据
+  private createImageElementData(
+    id: string,
+    src: string,
+    size: { x: number; y: number; width: number; height: number },
+    fileName: string,
+    img?: HTMLImageElement
+  ) {
+    // 如果提供了图片对象，尝试转换为base64以确保持久性
+    const persistentSrc = img ? this.imageToBase64(img) : src
+
+    return {
+      id,
+      type: 'image' as const,
+      name: fileName,
+      attrs: {
+        src: persistentSrc,
+        width: size.width,
+        height: size.height,
+      },
+      style: {
+        opacity: 1,
+      },
+      transform: {
+        x: size.x,
+        y: size.y,
+        rotation: 0,
+        scaleX: 1,
+        scaleY: 1,
+      },
+      layerId: 'default-layer',
+      visible: true,
+      locked: false,
+      metadata: {
+        isBackground: true,
+        originalFileName: fileName,
+        originalBlobUrl: src, // 保留原始blob URL作为备用
+      },
+    }
   }
 
   // 设置无限画布事件监听器
@@ -1371,7 +1600,6 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         this.throttledUpdateVisibility()
         // 更新网格背景
         this.createGridBackground()
-        this.undateLayer()
       }
     })
 
@@ -3696,7 +3924,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
   // 更新Konva节点属性
   private updateKonvaNodeProperty(elementId: string, property: string, value: string) {
     if (!this.layer) return
-
+    Path.updateSelectedData({ [property]: value })
     // 查找对应的Konva节点 - 精确匹配elementId
     const nodes = this.layer.find(node => {
       return node.id() === elementId

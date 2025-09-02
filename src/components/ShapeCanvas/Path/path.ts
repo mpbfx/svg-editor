@@ -776,7 +776,7 @@ export class Path {
         previewPath.to({
           scaleX: scaleX,
           scaleY: scaleY,
-          duration: 0.05,
+          duration: 0.0,
           easing: Konva.Easings.EaseOut,
         })
 
