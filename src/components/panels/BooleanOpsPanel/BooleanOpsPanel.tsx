@@ -1461,7 +1461,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
           >
             📁 布尔组
           </button>
-          <button
+          {/* <button
             style={`flex: 1; padding: 12px 16px; border: none; background: ${
               this.state.activeTab === 'shapeBuilder' ? '#ffffff' : 'transparent'
             }; color: ${
@@ -1477,14 +1477,14 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
             }}
           >
             ⚙️ 形状生成器
-          </button>
+          </button> */}
         </div>
 
         {/* 标签页内容 */}
         <div style="flex: 1; overflow: hidden;">
           {this.state.activeTab === 'operations' && this.renderOperationsTab()}
           {this.state.activeTab === 'groups' && this.renderGroupsTab()}
-          {this.state.activeTab === 'shapeBuilder' && this.renderShapeBuilderTab()}
+          {/* {this.state.activeTab === 'shapeBuilder' && this.renderShapeBuilderTab()} */}
         </div>
       </div>
     )
