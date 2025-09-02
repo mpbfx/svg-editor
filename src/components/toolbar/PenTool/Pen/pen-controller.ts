@@ -1452,12 +1452,31 @@ function updateControlPosition(
   }
 
   // 更新点状态
-  const nextPointState = {
+  const isSubpathStart = anchor?.type === 'M'
+
+  // 对 M 点：禁止生成/更新 cp1，保持起点类型为 'M'；仅允许更新 cp2
+  if (isSubpathStart) {
+    const next: PathPoint = {
+      ...anchor,
+      type: 'M',
+      // 仅当拖拽 cp2 时更新；拖拽 cp1 一律忽略
+      cp1: undefined,
+      cp2: controlType === 'cp2' ? finalDraggedControl : anchor.cp2,
+      // 不改变对称模式记录
+      handlesSymmetryMode: anchor.handlesSymmetryMode ?? symmetryMode,
+    }
+    updatedPoints[pointIndex] = next
+    ctx.pathPoints.value = updatedPoints
+    ctx.updateVisualization()
+    return
+  }
+
+  // 非 M 点：按既有规则设为曲线点
+  const nextPointState: PathPoint = {
     ...anchor,
-    type: 'C' as const,
-    [controlType]: finalDraggedControl,
-    [otherControlType]: newOtherControl,
-    // 记录当前的对称模式
+    type: 'C',
+    [controlType]: finalDraggedControl as any,
+    [otherControlType]: newOtherControl as any,
     handlesSymmetryMode: symmetryMode,
   }
 
