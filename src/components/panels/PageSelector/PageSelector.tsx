@@ -18,8 +18,8 @@ export default class PageSelector extends Component<any, PageSelectorState> {
       align-items: center;
       gap: 8px;
       font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-      font-size: 14px;
-      color: #333333;
+      font-size: 13px;
+      color: #202124;
     }
 
     .page-dropdown {
@@ -30,23 +30,26 @@ export default class PageSelector extends Component<any, PageSelectorState> {
       display: flex;
       align-items: center;
       gap: 6px;
-      padding: 6px 10px;
+      padding: 8px 12px;
       background-color: #ffffff;
-      border: 1px solid #d1d5db;
-      border-radius: 6px;
+      border: 1px solid #dadce0;
+      border-radius: 8px;
       cursor: pointer;
-      transition: all 0.2s;
-      min-width: 120px;
+      transition: all 0.2s ease;
+      min-width: 140px;
+      box-shadow: 0 1px 3px rgba(60, 64, 67, 0.08);
+      font-weight: 500;
     }
 
     .page-current:hover {
-      background-color: #f9fafb;
-      border-color: #9ca3af;
+      background-color: #f8f9fa;
+      border-color: #bdc1c6;
+      box-shadow: 0 2px 6px rgba(60, 64, 67, 0.12);
     }
 
     .page-current.open {
-      border-color: #3b82f6;
-      box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.1);
+      border-color: #6366f1;
+      box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.1);
     }
 
     .page-name {
@@ -55,12 +58,14 @@ export default class PageSelector extends Component<any, PageSelectorState> {
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
+      color: #202124;
     }
 
     .dropdown-arrow {
-      transition: transform 0.2s;
-      color: #6b7280;
+      transition: transform 0.2s ease;
+      color: #5f6368;
       font-size: 12px;
+      font-weight: bold;
     }
 
     .dropdown-arrow.open {
@@ -73,32 +78,38 @@ export default class PageSelector extends Component<any, PageSelectorState> {
       left: 0;
       right: 0;
       background-color: #ffffff;
-      border: 1px solid #d1d5db;
-      border-radius: 6px;
-      box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
-      z-index: 50;
-      max-height: 200px;
+      border: 1px solid #dadce0;
+      border-radius: 8px;
+      box-shadow: 0 8px 16px rgba(0, 0, 0, 0.12);
+      z-index: 1000;
+      max-height: 240px;
       overflow-y: auto;
-      margin-top: 2px;
+      margin-top: 4px;
     }
 
     .page-item {
       display: flex;
       align-items: center;
-      gap: 8px;
-      padding: 8px 12px;
+      gap: 10px;
+      padding: 10px 14px;
       cursor: pointer;
-      transition: background-color 0.2s;
-      border-bottom: 1px solid #f3f4f6;
+      transition: all 0.15s ease;
+      border-bottom: 1px solid #f1f3f4;
+      position: relative;
     }
 
     .page-item:hover {
-      background-color: #f8fafc;
+      background-color: #f8f9fa;
     }
 
     .page-item.current {
-      background-color: #dbeafe;
-      font-weight: 500;
+      background-color: #f0f1ff;
+      border-left: 3px solid #6366f1;
+      padding-left: 11px;
+    }
+
+    .page-item.current:hover {
+      background-color: #e8eaff;
     }
 
     .page-item:last-child {
@@ -106,8 +117,22 @@ export default class PageSelector extends Component<any, PageSelectorState> {
     }
 
     .page-item-icon {
+      width: 16px;
+      height: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #5f6368;
       font-size: 14px;
-      color: #6b7280;
+      transition: color 0.15s ease;
+    }
+
+    .page-item:hover .page-item-icon {
+      color: #6366f1;
+    }
+
+    .page-item.current .page-item-icon {
+      color: #6366f1;
     }
 
     .page-item-name {
@@ -115,13 +140,25 @@ export default class PageSelector extends Component<any, PageSelectorState> {
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
+      font-weight: 450;
+      color: #202124;
+      transition: color 0.15s ease;
+    }
+
+    .page-item:hover .page-item-name {
+      color: #6366f1;
+    }
+
+    .page-item.current .page-item-name {
+      color: #6366f1;
     }
 
     .page-item-actions {
       display: flex;
       gap: 4px;
       opacity: 0;
-      transition: opacity 0.2s;
+      transition: opacity 0.2s ease;
+      margin-left: auto;
     }
 
     .page-item:hover .page-item-actions {
@@ -132,41 +169,59 @@ export default class PageSelector extends Component<any, PageSelectorState> {
       background: none;
       border: none;
       cursor: pointer;
-      padding: 2px;
+      padding: 4px;
       font-size: 12px;
-      color: #6b7280;
-      border-radius: 3px;
-      transition: all 0.2s;
+      color: #5f6368;
+      border-radius: 4px;
+      transition: all 0.15s ease;
+      width: 20px;
+      height: 20px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
     }
 
     .page-item-btn:hover {
-      background-color: rgba(0, 0, 0, 0.05);
-      color: #374151;
+      background-color: #e8eaed;
+      color: #6366f1;
     }
 
     .page-item-btn.delete:hover {
-      background-color: rgba(239, 68, 68, 0.1);
-      color: #dc2626;
+      background-color: #fce8e6;
+      color: #d93025;
     }
 
     .create-page-btn {
       display: flex;
       align-items: center;
-      gap: 6px;
-      padding: 6px 10px;
-      background-color: #f0f9ff;
-      border: 1px solid #bae6fd;
-      border-radius: 6px;
+      gap: 8px;
+      padding: 8px 12px;
+      background-color: #6366f1;
+      border: 1px solid #6366f1;
+      border-radius: 8px;
       cursor: pointer;
-      transition: all 0.2s;
+      transition: all 0.2s ease;
       font-size: 13px;
-      color: #0369a1;
+      color: #ffffff;
       font-weight: 500;
+      box-shadow: 0 1px 3px rgba(99, 102, 241, 0.3);
     }
 
     .create-page-btn:hover {
-      background-color: #e0f2fe;
-      border-color: #7dd3fc;
+      background-color: #5855eb;
+      border-color: #5855eb;
+      box-shadow: 0 2px 6px rgba(99, 102, 241, 0.4);
+      transform: translateY(-1px);
+    }
+
+    .create-page-btn:active {
+      transform: translateY(0);
+      box-shadow: 0 1px 2px rgba(99, 102, 241, 0.2);
+    }
+
+    .create-page-btn svg {
+      width: 14px;
+      height: 14px;
     }
 
     .rename-input {
@@ -174,15 +229,17 @@ export default class PageSelector extends Component<any, PageSelectorState> {
       background: none;
       border: none;
       outline: none;
-      font-size: 14px;
+      font-size: 13px;
       font-family: inherit;
       color: inherit;
+      font-weight: 450;
     }
 
     .page-meta {
       font-size: 11px;
-      color: #9ca3af;
+      color: #9aa0a6;
       margin-left: auto;
+      font-weight: 400;
     }
   `
 
@@ -320,7 +377,45 @@ export default class PageSelector extends Component<any, PageSelectorState> {
                   class={`page-item ${page.isCurrent ? 'current' : ''}`}
                   onClick={() => this.selectPage(page.id)}
                 >
-                  <span class="page-item-icon">📄</span>
+                  <div class="page-item-icon">
+                    <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                      <path
+                        d="M14 2H6C4.89543 2 4 2.89543 4 4V20C4 21.1046 4.89543 22 6 22H18C19.1046 22 20 21.1046 20 20V8L14 2Z"
+                        stroke="currentColor"
+                        strokeWidth="1.5"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                      <path
+                        d="M14 2V8H20"
+                        stroke="currentColor"
+                        strokeWidth="1.5"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                      <path
+                        d="M16 13H8"
+                        stroke="currentColor"
+                        strokeWidth="1.5"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                      <path
+                        d="M16 17H8"
+                        stroke="currentColor"
+                        strokeWidth="1.5"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                      <path
+                        d="M10 9H8"
+                        stroke="currentColor"
+                        strokeWidth="1.5"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                  </div>
                   {this.state.isRenaming === page.id ? (
                     <input
                       type="text"
@@ -364,7 +459,15 @@ export default class PageSelector extends Component<any, PageSelectorState> {
         </div>
 
         <button class="create-page-btn" onClick={this.createNewPage} title="创建新页面">
-          <span>+</span>
+          <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path
+              d="M12 4V20M20 12H4"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
           <span>新页面</span>
         </button>
       </div>
