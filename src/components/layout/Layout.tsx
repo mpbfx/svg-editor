@@ -157,8 +157,8 @@ export default class Layout extends (Component as any) {
     return (
       <div style="display: flex; flex-direction: column; min-height: 100vh; background-color: #ffffff;">
         {/* Kindle风格简约顶部工具栏 */}
-        <header style="background-color: #ffffff; border-bottom: 1px solid #e5e7eb; padding: 12px 20px; display: flex; align-items: center; justify-between; box-shadow: 0 1px 0 rgba(0, 0, 0, 0.05); height: 56px;">
-          {/* 左侧品牌区 */}
+        <header style="background-color: #ffffff; border-bottom: 1px solid #e5e7eb; padding: 12px 20px; display: flex; align-items: stretch; box-shadow: 0 1px 0 rgba(0, 0, 0, 0.05); height: 56px;">
+          {/* 左侧品牌区 - 仅保留Logo */}
           <div style="display: flex; align-items: center; gap: 16px;">
             {/* 醒目Logo设计 */}
             <div style="width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; border-radius: 10px; background: linear-gradient(135deg, #64748b 0%, #475569 100%); box-shadow: 0 4px 12px rgba(100, 116, 139, 0.25); position: relative; overflow: hidden;">
@@ -187,20 +187,22 @@ export default class Layout extends (Component as any) {
             </div>
           </div>
 
-          {/* 中间工作区工具 */}
-          <div style="display: flex; align-items: center; gap: 12px;">
+          {/* 右侧所有功能区 - 整合所有工具到右侧 */}
+          <div style="display: flex; align-items: center; gap: 12px; margin-left: auto; justify-content: flex-end;">
+            {/* 页面选择器 */}
             <div style="position: relative;">
               <page-selector></page-selector>
             </div>
-          </div>
 
-          {/* 右侧功能区 */}
-          <div style="display: flex; align-items: center; gap: 12px;">
-            <div style="position: relative; width: 280px;">
+            {/* 分割线 */}
+            <div style="width: 1px; height: 24px; background-color: #e5e7eb;"></div>
+
+            {/* 历史记录面板 */}
+            <div style="position: relative;">
               <history-panel></history-panel>
             </div>
-            {/* 分割线 */}
-            <div style="width: 1px; height: 20px; background-color: #e5e7eb;"></div>
+
+            {/* 演示按钮 */}
             <button
               onClick={this.toggleDemo}
               style="background-color: #f9fafb; color: #6b7280; border: 1px solid #e5e7eb; border-radius: 6px; padding: 6px 12px; font-size: 12px; font-weight: 500; cursor: pointer; transition: all 0.2s ease; height: 28px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;"
@@ -232,7 +234,11 @@ export default class Layout extends (Component as any) {
           </section>
 
           {/* 右侧属性面板 */}
-          <aside style="width: 300px; background-color: #ffffff; border-left: 1px solid #e5e7eb; display: flex; flex-direction: column; margin: 16px 16px 16px 0; border-radius: 12px; box-shadow: -2px 0 8px rgba(0, 0, 0, 0.06); overflow: hidden; z-index: 1;">
+          <aside
+            style="width: 300px; background-color: #ffffff; border-left: 1px solid #e5e7eb; display: flex; flex-direction: column; margin: 16px 16px 16px 0; border-radius: 12px; box-shadow: -2px 0 8px rgba(0, 0, 0, 0.06); overflow: hidden; z-index: 1; overscroll-behavior: contain; min-height: 0; max-height: calc(100vh - 56px - 32px);"
+            onWheel={(e: WheelEvent) => e.stopPropagation()}
+            onScroll={(e: Event) => e.stopPropagation()}
+          >
             {/* Kindle风格简约标签页设计 */}
             <div style="display: flex; background-color: #ffffff; border-bottom: 1px solid #e5e7eb;">
               <button
@@ -342,7 +348,7 @@ export default class Layout extends (Component as any) {
             </div>
 
             {/* 面板内容区域 */}
-            <div style="flex: 1; overflow: hidden;">
+            <div style="flex: 1; overflow: hidden; min-height: 0;">
               {this.state.activePanel === 'properties' && <property-panel></property-panel>}
               {this.state.activePanel === 'import-export' && (
                 <import-export-panel></import-export-panel>
