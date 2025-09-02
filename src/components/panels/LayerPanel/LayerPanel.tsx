@@ -48,6 +48,10 @@ export default class TreeLayers extends Component<TreeLayersProps> {
       border-radius: 8px;
       box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
       font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+      /* 让图层面板占满右侧内容区高度并形成列布局 */
+      height: 100%;
+      display: flex;
+      flex-direction: column;
     }
 
     /* 头部样式 */
@@ -88,6 +92,11 @@ export default class TreeLayers extends Component<TreeLayersProps> {
     /* 图层列表样式 */
     .layers-list {
       padding: 8px 0;
+      /* 独立滚动区域 */
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      overscroll-behavior: contain;
     }
 
     /* 图层项样式 */
@@ -1174,7 +1183,11 @@ export default class TreeLayers extends Component<TreeLayersProps> {
     console.log(layers)
 
     return (
-      <div class="layers-container">
+      <div
+        class="layers-container"
+        onWheel={(e: any) => e.stopPropagation()}
+        onScroll={(e: any) => e.stopPropagation()}
+      >
         {/* Header */}
         {this.renderTextButton()}
         <div class="layers-header">
@@ -1192,7 +1205,11 @@ export default class TreeLayers extends Component<TreeLayersProps> {
         </div>
 
         {/* Layers List */}
-        <div class="layers-list">
+        <div
+          class="layers-list"
+          onWheel={(e: any) => e.stopPropagation()}
+          onScroll={(e: any) => e.stopPropagation()}
+        >
           {layers.flatMap((layer, index) => this.renderLayerItem(layer, 0, index))}
         </div>
       </div>

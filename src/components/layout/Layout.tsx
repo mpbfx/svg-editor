@@ -348,30 +348,32 @@ export default class Layout extends (Component as any) {
             </div>
 
             {/* 面板内容区域 */}
-            <div style="flex: 1; overflow: hidden; min-height: 0;">
+            <div style="flex: 1; overflow: hidden; min-height: 0; display: flex; flex-direction: column;">
               {this.state.activePanel === 'properties' && <property-panel></property-panel>}
               {this.state.activePanel === 'import-export' && (
                 <import-export-panel></import-export-panel>
               )}
               {this.state.activePanel === 'boolean-ops' && <boolean-ops-panel></boolean-ops-panel>}
               {this.state.activePanel === 'layer' && (
-                <layer-panel
-                  layers={this.convertElementsToLayers(allElements.value)}
-                  onLayerSelect={this.handleLayerSelect}
-                  onLayerToggleVisibility={this.handleLayerToggleVisibility}
-                  onLayerToggleLock={this.handleLayerToggleLock}
-                  onCombineLayer={(blendMode: any) =>
-                    this.canvasRef.current?.combineLayer(blendMode.detail.blendMode)
-                  }
-                  onGroup-selected={() => this.canvasRef.current?.groupSelected()}
-                  onUngroup={() => this.canvasRef.current?.ungroup()}
-                  onMoveUp={layer => this.canvasRef.current?.moveUp(layer)}
-                  onMoveDown={layer => this.canvasRef.current?.moveDown(layer)}
-                  onMoveToBottom={layer => this.canvasRef.current?.moveToBottom(layer)}
-                  onMoveToTop={layer => this.canvasRef.current?.moveToTop(layer)}
-                  onUpdateLayer={() => this.canvasRef.current?.undateLayer()}
-                  onMakeComponent={() => this.canvasRef.current?.makeComponent()}
-                />
+                <div style="flex: 1; min-height: 0;">
+                  <layer-panel
+                    layers={this.convertElementsToLayers(allElements.value)}
+                    onLayerSelect={this.handleLayerSelect}
+                    onLayerToggleVisibility={this.handleLayerToggleVisibility}
+                    onLayerToggleLock={this.handleLayerToggleLock}
+                    onCombineLayer={(blendMode: any) =>
+                      this.canvasRef.current?.combineLayer(blendMode.detail.blendMode)
+                    }
+                    onGroup-selected={() => this.canvasRef.current?.groupSelected()}
+                    onUngroup={() => this.canvasRef.current?.ungroup()}
+                    onMoveUp={layer => this.canvasRef.current?.moveUp(layer)}
+                    onMoveDown={layer => this.canvasRef.current?.moveDown(layer)}
+                    onMoveToBottom={layer => this.canvasRef.current?.moveToBottom(layer)}
+                    onMoveToTop={layer => this.canvasRef.current?.moveToTop(layer)}
+                    onUpdateLayer={() => this.canvasRef.current?.undateLayer()}
+                    onMakeComponent={() => this.canvasRef.current?.makeComponent()}
+                  />
+                </div>
               )}
             </div>
           </aside>
