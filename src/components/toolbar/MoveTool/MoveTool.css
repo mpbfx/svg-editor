@@ -93,7 +93,7 @@
   position: absolute;
   top: 0;
   left: 4rem;
-  z-index: 1000;
+  z-index: 999;
   min-width: 180px;
   background: #ffffff;
   border: 0.0625rem solid #dee2e6;
