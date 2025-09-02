@@ -975,8 +975,10 @@ function handleEditModeMouseMove(ctx: PenContext, pos: { x: number; y: number },
     const updated = [...points]
 
     // 更新当前段两端控制柄
-    const nextP0 = { ...p0, cp2: c1, type: p0.type === 'M' ? 'M' : 'C' }
-    const nextP3 = { ...p3, cp1: c2, type: p3.type === 'M' ? 'M' : 'C' }
+    const nextType0: PathPoint['type'] = p0.type === 'M' ? 'M' : 'C'
+    const nextType3: PathPoint['type'] = p3.type === 'M' ? 'M' : 'C'
+    const nextP0 = { ...p0, cp2: c1, type: nextType0 }
+    const nextP3 = { ...p3, cp1: c2, type: nextType3 }
 
     // 若锚点为对称手柄，则联动更新另一侧控制柄，使相邻段也随之弯曲
     // 规则与控制柄拖拽一致：支持 full/angle/length/independent
@@ -1538,22 +1540,37 @@ function updateControlPosition(
 
   // 更新点状态
   const isSubpathStart = anchor?.type === 'M'
+  const isClosedPath = !!ctx.pathClosed.value
 
-  // 对 M 点：禁止生成/更新 cp1，保持起点类型为 'M'；仅允许更新 cp2
+  // 起点(M)处理：
+  // - 开放子路径：仅允许出射手柄 cp2，禁止 cp1（保持单手柄起点）
+  // - 闭合子路径：允许 cp1/cp2 两侧手柄（保持类型为 'M' 以便显示/编辑）
   if (isSubpathStart) {
-    const next: PathPoint = {
-      ...anchor,
-      type: 'M',
-      // 仅当拖拽 cp2 时更新；拖拽 cp1 一律忽略
-      cp1: undefined,
-      cp2: controlType === 'cp2' ? finalDraggedControl : anchor.cp2,
-      // 不改变对称模式记录
-      handlesSymmetryMode: anchor.handlesSymmetryMode ?? symmetryMode,
+    if (!isClosedPath) {
+      const next: PathPoint = {
+        ...anchor,
+        type: 'M',
+        cp1: undefined,
+        cp2: controlType === 'cp2' ? finalDraggedControl : anchor.cp2,
+        handlesSymmetryMode: anchor.handlesSymmetryMode ?? symmetryMode,
+      }
+      updatedPoints[pointIndex] = next
+      ctx.pathPoints.value = updatedPoints
+      ctx.updateVisualization()
+      return
+    } else {
+      const next: PathPoint = {
+        ...anchor,
+        type: 'M',
+        [controlType]: finalDraggedControl as any,
+        [otherControlType]: newOtherControl as any,
+        handlesSymmetryMode: symmetryMode,
+      }
+      updatedPoints[pointIndex] = next
+      ctx.pathPoints.value = updatedPoints
+      ctx.updateVisualization()
+      return
     }
-    updatedPoints[pointIndex] = next
-    ctx.pathPoints.value = updatedPoints
-    ctx.updateVisualization()
-    return
   }
 
   // 非 M 点：按既有规则设为曲线点

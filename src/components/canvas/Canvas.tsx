@@ -17,6 +17,8 @@ import {
   addElement,
   penStartEditFromNodeById,
   deleteElements,
+  activeTool,
+  penMode,
 } from '@/store'
 import { setSelectedElements, allElements } from '@/store/shapesState'
 import { createBooleanResultTransformer } from '@/utils/boolean-ops/booleanResultTransformer'
@@ -1086,6 +1088,21 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
     // 绑定键盘事件
     this.bindKeyboardEvents()
+
+    // 钢笔创建模式下全局禁止其他图形拖拽
+    this.stage.on('dragstart', e => {
+      try {
+        if (activeTool.value === 'pen' && penMode.value === 'create') {
+          const target = e.target as Konva.Node
+          if (target && target !== this.stage) {
+            target.stopDrag()
+            ;(e as any).cancelBubble = true
+          }
+        }
+      } catch (err) {
+        // noop
+      }
+    })
 
     // 添加点击事件监听器
     this.stage.on('click tap', e => {
