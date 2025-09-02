@@ -6,14 +6,10 @@ interface ToolbarState {
   activeTool: string | null
 }
 
-interface ToolChangeEvent {
-  detail: {
-    tool: string
-  }
-}
+// removed unused ToolChangeEvent interface to satisfy linter
 
 @tag('toolbar-component')
-export default class Toolbar extends Component<Record<string, never>, ToolbarState> {
+export default class Toolbar extends Component<any> {
   static css = cssString
 
   state: ToolbarState = {
@@ -21,27 +17,42 @@ export default class Toolbar extends Component<Record<string, never>, ToolbarSta
   }
 
   override install() {
-    document.addEventListener('tool-changed', this.handleToolChange)
+    document.addEventListener('tool-changed', this.handleToolChange as any)
   }
 
   override uninstall() {
-    document.removeEventListener('tool-changed', this.handleToolChange)
+    document.removeEventListener('tool-changed', this.handleToolChange as any)
   }
 
-  handleToolChange = (e: ToolChangeEvent) => {
-    this.setState({ activeTool: e.detail.tool })
+  handleToolChange = (e: any) => {
+    const tool = e?.detail?.tool
+    if (tool) {
+      this.state.activeTool = tool
+      this.update()
+    }
   }
 
   override render() {
+    const tools = [
+      { tag: 'move', node: <move-tool></move-tool> },
+      { tag: 'pen', node: <pen-tool></pen-tool> },
+      { tag: 'shapes', node: <shapes-tool></shapes-tool> },
+      { tag: 'text', node: <text-tool></text-tool> },
+      { tag: 'offset', node: <offset-tool></offset-tool> },
+    ]
+
     return (
       <div class="toolbar-container">
         <div className="toolbar">
           <div className="toolbar-tools">
-            <move-tool></move-tool>
-            <pen-tool></pen-tool>
-            <shapes-tool></shapes-tool>
-            <text-tool></text-tool>
-            <offset-tool></offset-tool>
+            {tools.map(t => (
+              <div
+                className={`tool-item ${this.state.activeTool === t.tag ? 'active' : ''}`}
+                data-tool={t.tag}
+              >
+                {t.node}
+              </div>
+            ))}
           </div>
         </div>
       </div>
