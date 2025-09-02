@@ -4,7 +4,6 @@ import cssString from './ImportExportPanel.css?raw'
 
 import { exportCanvasToSVG, downloadSVG, copySVGToClipboard } from '@/interop/export-svg'
 import { importSVGTextIntoStore } from '@/interop/import-svg'
-import { elements } from '@/store'
 
 interface ImportExportPanelState {
   importText: string
@@ -303,7 +302,7 @@ export default class ImportExportPanel extends Component<
                 <div class="export-info">
                   <div class="info-card">
                     <span class="info-icon">📊</span>
-                    <span class="info-text">当前画布包含 {elements.value.length} 个元素</span>
+                    <span class="info-text">当前画布包含 {allElements.value.length} 个元素</span>
                   </div>
                 </div>
               </div>
