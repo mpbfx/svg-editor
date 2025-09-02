@@ -1431,7 +1431,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
       </div>
     )
     return (
-      <div style="display: flex; flex-direction: column; height: 100%;">
+      <div style="display: flex; flex-direction: column; height: 100%; min-height: 0;">
         {/* 标签页切换 */}
         <div style="display: flex; border-bottom: 1px solid #e5e7eb; background: #f8fafc;">
           <button
@@ -1486,7 +1486,11 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
         </div>
 
         {/* 标签页内容 */}
-        <div style="flex: 1; overflow: hidden;">
+        <div
+          style="flex: 1; overflow: hidden; overscroll-behavior: contain; min-height: 0;"
+          onWheel={e => e.stopPropagation()}
+          onScroll={e => e.stopPropagation()}
+        >
           {this.state.activeTab === 'operations' && this.renderOperationsTab()}
           {this.state.activeTab === 'groups' && this.renderGroupsTab()}
           {/* {this.state.activeTab === 'shapeBuilder' && this.renderShapeBuilderTab()} */}
@@ -1497,7 +1501,11 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
 
   private renderOperationsTab() {
     return (
-      <div style="padding: 16px; height: 100%; overflow-y: auto;">
+      <div
+        style="padding: 16px; height: 100%; overflow-y: auto; overscroll-behavior: contain;"
+        onWheel={e => e.stopPropagation()}
+        onScroll={e => e.stopPropagation()}
+      >
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
           <h2 style="font-size: 18px; font-weight: 600; color: #1f2937; margin: 0;">
             🔧 布尔运算 - 完整版
@@ -2301,7 +2309,11 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
     const { booleanGroups } = this.state
 
     return (
-      <div style="padding: 16px; height: 100%; overflow-y: auto;">
+      <div
+        style="padding: 16px; height: 100%; overflow-y: auto; overscroll-behavior: contain;"
+        onWheel={e => e.stopPropagation()}
+        onScroll={e => e.stopPropagation()}
+      >
         {/* 头部工具栏 */}
         <div style="display: flex; align-items: center; justify-content: space-between; padding: 16px 0; border-bottom: 1px solid #e5e7eb; margin-bottom: 16px;">
           <h3 style="margin: 0; font-size: 18px; font-weight: 600; color: #1f2937;">
@@ -3691,7 +3703,11 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
 
   private renderShapeBuilderTab() {
     return (
-      <div style="padding: 16px; height: 100%; overflow-y: auto;">
+      <div
+        style="padding: 16px; height: 100%; overflow-y: auto; overscroll-behavior: contain;"
+        onWheel={e => e.stopPropagation()}
+        onScroll={e => e.stopPropagation()}
+      >
         {/* 形状生成器控制面板 */}
         <div style="display: flex; align-items: center; justify-content: space-between; padding: 16px 0; border-bottom: 1px solid #e5e7eb; margin-bottom: 16px;">
           <h3 style="margin: 0; font-size: 18px; font-weight: 600; color: #1f2937;">
