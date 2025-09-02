@@ -157,7 +157,7 @@ export default class Layout extends (Component as any) {
     return (
       <div style="display: flex; flex-direction: column; min-height: 100vh; background-color: #ffffff;">
         {/* Kindle风格简约顶部工具栏 */}
-        <header style="background-color: #ffffff; border-bottom: 1px solid #e5e7eb; padding: 12px 20px; display: flex; align-items: stretch; box-shadow: 0 1px 0 rgba(0, 0, 0, 0.05); height: 56px;">
+        <header style="background-color: var(--color-bg-primary); border-bottom: 1px solid var(--color-border-primary); padding: 12px 16px; display: flex; align-items: stretch; box-shadow: 0 1px 0 rgba(0, 0, 0, 0.05); height: 56px;">
           {/* 左侧品牌区 - 仅保留Logo */}
           <div style="display: flex; align-items: center; gap: 16px;">
             {/* 醒目Logo设计 */}
@@ -189,26 +189,47 @@ export default class Layout extends (Component as any) {
 
           {/* 右侧所有功能区 - 整合所有工具到右侧 */}
           <div style="display: flex; align-items: center; gap: 12px; margin-left: auto; justify-content: flex-end;">
-            {/* 页面选择器 */}
-            <div style="position: relative;">
+            {/* 页面选择器（仅保留一个触发 UI：胶囊 chip） */}
+            <div style="position: relative; display: flex; align-items: center; gap: 12px;">
+              <div class="header-chip" title="页面">
+                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    stroke-width="1.5"
+                    d="M4 6h16M4 12h16M4 18h16"
+                  />
+                </svg>
+              </div>
               <page-selector></page-selector>
             </div>
 
             {/* 分割线 */}
-            <div style="width: 1px; height: 24px; background-color: #e5e7eb;"></div>
+            <div class="header-divider"></div>
 
-            {/* 历史记录面板 */}
-            <div style="position: relative;">
+            {/* 历史记录（仅保留一个触发 UI：胶囊 chip） */}
+            <div style="position: relative; display: flex; align-items: center; gap: 12px;">
+              <div class="header-chip" title="历史记录">
+                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    stroke-width="1.5"
+                    d="M12 8v4l3 3"
+                  />
+                  <path
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    stroke-width="1.5"
+                    d="M12 3a9 9 0 100 18 9 9 0 000-18z"
+                  />
+                </svg>
+              </div>
               <history-panel></history-panel>
             </div>
 
             {/* 演示按钮 */}
-            <button
-              onClick={this.toggleDemo}
-              style="background-color: #f9fafb; color: #6b7280; border: 1px solid #e5e7eb; border-radius: 6px; padding: 6px 12px; font-size: 12px; font-weight: 500; cursor: pointer; transition: all 0.2s ease; height: 28px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;"
-              onMouseOver="this.style.backgroundColor='#f3f4f6'; this.style.borderColor='#d1d5db'; this.style.color='#374151'"
-              onMouseOut="this.style.backgroundColor='#f9fafb'; this.style.borderColor='#e5e7eb'; this.style.color='#6b7280'"
-            >
+            <button class="header-btn" onClick={this.toggleDemo}>
               {this.state.showDemo ? '隐藏演示' : '显示演示'}
             </button>
           </div>
@@ -353,7 +374,11 @@ export default class Layout extends (Component as any) {
               {this.state.activePanel === 'import-export' && (
                 <import-export-panel></import-export-panel>
               )}
-              {this.state.activePanel === 'boolean-ops' && <boolean-ops-panel></boolean-ops-panel>}
+              {this.state.activePanel === 'boolean-ops' && (
+                <div style="flex: 1; min-height: 0;">
+                  <boolean-ops-panel></boolean-ops-panel>
+                </div>
+              )}
               {this.state.activePanel === 'layer' && (
                 <div style="flex: 1; min-height: 0;">
                   <layer-panel

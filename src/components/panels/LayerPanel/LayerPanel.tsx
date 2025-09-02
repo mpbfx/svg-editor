@@ -108,14 +108,16 @@ export default class TreeLayers extends Component<TreeLayersProps> {
       cursor: pointer;
       transition: all 0.15s ease;
       position: relative;
+      border-radius: 6px;
     }
 
     .layer-item:hover {
-      background-color: #f9fafb;
+      background-color: var(--color-bg-secondary);
     }
 
     .layer-item.selected {
-      background-color: #dbeafe;
+      background-color: var(--color-bg-primary);
+      box-shadow: inset 0 0 0 1px var(--color-border-primary);
     }
 
     .layer-item.locked {
@@ -207,7 +209,7 @@ export default class TreeLayers extends Component<TreeLayersProps> {
     /* 图层名称 */
     .layer-name {
       font-size: 14px;
-      color: #374151;
+      color: var(--color-text-primary);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -257,9 +259,7 @@ export default class TreeLayers extends Component<TreeLayersProps> {
       justify-content: center;
     }
 
-    .control-button:hover {
-      background-color: #f3f4f6;
-    }
+    .control-button:hover { background-color: var(--color-bg-tertiary); }
 
     .control-icon {
       width: 16px;
@@ -274,8 +274,18 @@ export default class TreeLayers extends Component<TreeLayersProps> {
       transition: max-height 0.3s ease;
     }
 
-    .children-container.expanded {
-      max-height: 1000px;
+    .children-container.expanded { max-height: 1000px; }
+
+    /* 选中态左侧强调条 */
+    .layer-item.selected::before {
+      content: '';
+      position: absolute;
+      left: 0;
+      top: 6px;
+      bottom: 6px;
+      width: 3px;
+      border-radius: 2px;
+      background-color: var(--color-accent);
     }
 
     /* 缩进样式 */
@@ -294,13 +304,16 @@ export default class TreeLayers extends Component<TreeLayersProps> {
   private renderTextButton(layerId: string, layerName: string) {
     const buttonStyle = {
       padding: '8px 12px',
-      borderRadius: '8px',
-      border: 'none',
+      borderRadius: '6px',
+      border: '1px solid var(--color-border-primary)',
       fontSize: '12px',
       fontWeight: '500',
       cursor: 'pointer',
-      transition: 'all 0.2s ease',
+      transition: 'all 0.15s ease',
       transform: 'translateY(0)',
+      background: 'var(--color-bg-secondary)',
+      color: 'var(--color-text-primary)',
+      boxShadow: 'none',
     }
 
     const createButton = (
@@ -318,39 +331,40 @@ export default class TreeLayers extends Component<TreeLayersProps> {
         onClick={onClick}
         style={{
           ...buttonStyle,
-          background: colorConfig.bg,
-          color: 'white',
-          boxShadow: colorConfig.shadow,
         }}
         onMouseEnter={e => {
           const target = e.currentTarget as HTMLElement
-          target.style.transform = 'translateY(-1px)'
-          target.style.boxShadow = colorConfig.hoverShadow
-          target.style.background = colorConfig.hoverBg
+          target.style.background = 'var(--color-bg-tertiary)'
+          target.style.borderColor = 'var(--color-border-hover)'
         }}
         onMouseLeave={e => {
           const target = e.currentTarget as HTMLElement
-          target.style.transform = 'translateY(0)'
-          target.style.boxShadow = colorConfig.shadow
-          target.style.background = colorConfig.bg
+          target.style.background = 'var(--color-bg-secondary)'
+          target.style.borderColor = 'var(--color-border-primary)'
         }}
         onMouseDown={e => {
           const target = e.currentTarget as HTMLElement
           target.style.transform = 'translateY(0)'
-          target.style.boxShadow = `0 1px 4px ${colorConfig.shadow.replace(/[^,]+(?=\))/, '0.2')}`
         }}
       >
-        {colorConfig.icon && <span style={{ marginRight: '4px' }}>{colorConfig.icon}</span>}
         {text}
       </button>
     )
 
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-        <div class="layers-header">
+        <div
+          class="layers-header"
+          style="background: var(--color-bg-secondary); border-bottom: 1px solid var(--color-border-primary);"
+        >
           <h3
             class="layers-title"
-            style={{ margin: 0, fontSize: '14px', fontWeight: '600', color: '#374151' }}
+            style={{
+              margin: 0,
+              fontSize: '14px',
+              fontWeight: '600',
+              color: 'var(--color-text-primary)',
+            }}
           >
             图层操作
           </h3>
@@ -1169,7 +1183,7 @@ export default class TreeLayers extends Component<TreeLayersProps> {
 
         {/* Layers List */}
         <div
-          class="layers-list"
+          class="layers-list scrollbar-thin"
           onWheel={(e: any) => e.stopPropagation()}
           onScroll={(e: any) => e.stopPropagation()}
         >
