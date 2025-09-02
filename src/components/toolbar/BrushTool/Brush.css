@@ -1,0 +1,173 @@
+.brush-tool-container {
+  width: 100%;
+  margin-bottom: 8px;
+}
+
+.brush-tool {
+  --btn-bg: var(--toolbar-btn-bg, #ffffff);
+  --btn-bg-hover: var(--toolbar-btn-bg-hover, #f6f7f9);
+  --btn-bg-active: var(--toolbar-btn-bg-active, #e9f2ff);
+  --btn-border: var(--toolbar-btn-border, #e5e7eb);
+  --btn-border-active: var(--toolbar-btn-border-active, #3b82f6);
+  --btn-fg: var(--toolbar-btn-fg, #111827);
+
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 40px;
+  padding: 0 12px;
+
+  background: var(--btn-bg);
+  color: var(--btn-fg);
+  border: 1px solid var(--btn-border);
+  border-radius: 8px;
+
+  cursor: pointer;
+  user-select: none;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    box-shadow 0.15s ease,
+    color 0.15s ease;
+}
+
+.brush-tool:hover {
+  background: var(--btn-bg-hover);
+}
+
+.brush-tool.active {
+  background: var(--btn-bg-active);
+  border-color: var(--btn-border-active);
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15);
+  color: #0f172a;
+}
+
+.brush-tool .icon {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+}
+
+.brush-tool span {
+  font-size: 14px;
+  line-height: 1;
+}
+
+.brush-tool .placeholder {
+  margin-left: auto;
+}
+:host {
+  /* 统一字体（或用 font: inherit;） */
+  font-family: var(
+    --app-font,
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    'PingFang SC',
+    'Hiragino Sans GB',
+    'Microsoft YaHei',
+    'Helvetica Neue',
+    Arial,
+    'Noto Sans CJK SC',
+    'Noto Sans',
+    sans-serif
+  );
+  font-size: 14px;
+}
+
+.brush-tool-container {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  margin: 0.3rem 0;
+}
+
+.brush-tool {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 3.5rem;
+  height: 2.5rem;
+  padding: 0 0.4rem;
+  background: linear-gradient(145deg, #ffffff, #f1f3f5);
+  border: 0.0625rem solid #dee2e6;
+  border-radius: 0.75rem;
+  cursor: pointer;
+  color: #343a40;
+  transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+  box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.08);
+  gap: 0.3rem;
+  pointer-events: auto;
+  position: relative;
+  z-index: 1;
+}
+
+.brush-tool:hover {
+  background: linear-gradient(145deg, #f8f9fa, #e9ecef);
+  border-color: #ced4da;
+  box-shadow: 0 0.25rem 0.5rem rgba(0, 0, 0, 0.12);
+  transform: translateY(-0.1rem);
+}
+
+.brush-tool.active {
+  background: linear-gradient(145deg, rgba(220, 53, 69, 0.15), rgba(220, 53, 69, 0.1)) !important;
+  border-color: #0d6efd !important;
+  color: #0d6efd !important;
+  box-shadow: 0 0 0 0.15rem rgba(220, 53, 69, 0.25) !important;
+  transform: scale(1.02);
+}
+
+.brush-tool svg.icon {
+  width: 1.1rem;
+  height: 1.1rem;
+  color: #6c757d;
+  transition:
+    color 0.3s ease,
+    transform 0.3s ease;
+  flex-shrink: 0;
+}
+
+.brush-tool:hover svg.icon {
+  transform: scale(1.1);
+}
+.brush-tool.active svg.icon {
+  color: #0d6efd !important;
+}
+
+.brush-tool span {
+  font-size: 0.6rem;
+  font-weight: 600;
+  flex-grow: 1;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #343a40;
+  transition: color 0.3s ease;
+}
+
+.brush-tool.active span {
+  color: #0d6efd !important;
+}
+.brush-tool span.placeholder {
+  width: 0.6rem;
+  height: 0.6rem;
+  flex-shrink: 0;
+}
+
+/* 小屏优化（可选） */
+@media (max-width: 480px) {
+  .brush-tool {
+    height: 36px;
+    padding: 0 10px;
+  }
+  .brush-tool .icon {
+    width: 16px;
+    height: 16px;
+  }
+  .brush-tool span {
+    font-size: 13px;
+  }
+}

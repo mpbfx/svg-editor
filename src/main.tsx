@@ -6,6 +6,7 @@ import BooleanOpsPanel from '@/components/panels/BooleanOpsPanel/BooleanOpsPanel
 import ImportExportPanel from '@/components/panels/ImportExportPanel/ImportExportPanel'
 import PropertyPanel from '@/components/panels/PropertyPanel/PropertyPanel'
 import PerfPanel from '@/components/PerfPanel'
+import BrushTool, { BrushEngine } from '@/components/toolbar/BrushTool'
 import MoveTool from '@/components/toolbar/MoveTool/MoveTool'
 import OffsetTool from '@/components/toolbar/OffsetTool/OffsetTool'
 import PenTool from '@/components/toolbar/PenTool/Pen'
@@ -46,6 +47,12 @@ if (!customElements.get('boolean-ops-panel')) {
 }
 if (!customElements.get('perf-panel')) {
   define('perf-panel', PerfPanel as any)
+}
+if (!customElements.get('brush-engine')) {
+  define('brush-engine', BrushEngine as any)
+}
+if (!customElements.get('brush-tool')) {
+  define('brush-tool', BrushTool as any)
 }
 // 渲染主应用
 render(<svg-editor-app></svg-editor-app>, document.getElementById('app')!)
