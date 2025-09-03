@@ -1,34 +1,23 @@
 import Konva from 'konva'
 import { Component } from 'omi'
 
-import { toPairs, toQPath, toLPath, simplifyDP } from './utils'
+import { addElement, setSelectedElements } from '../../../store'
+import * as brushState from '../../../store/brushState'
 
-import type { BrushCfg } from './types'
+import { toPairs, toQPath, simplifyDP } from './utils'
 
-import { addElement } from '@/store'
-import { setSelectedElements } from '@/store/shapesState'
-
-export class BrushEngine extends Component<Record<string, never>, {}> {
+export class BrushEngine extends Component {
   private stage: Konva.Stage | null = null
   private layer: Konva.Layer | null = null
-  private drawRoot: Konva.Container | null = null // ✅ 统一的绘制容器（与内容同坐标系）
+  private drawRoot: Konva.Container | null = null
   private active = false
-
   private drawing = false
-  private tmpLine: Konva.Line | null = null
+
+  // Drawing artifacts
   private points: number[] = []
-  private last?: { x: number; y: number }
+  private lastPointerPosition?: { x: number; y: number }
+  private currentDrawingObject: Konva.Node | null = null // Can be Line or Group
 
-  private cfg: BrushCfg = {
-    color: '#111111',
-    width: 4,
-    opacity: 1,
-    simplify: 0.6,
-    smooth: true,
-    pressure: true,
-  }
-
-  // ✅ 只保留一个 onCanvasReady：支持可选 root，缺省回落到 layer
   private onCanvasReady = (
     e: CustomEvent<{ stage: Konva.Stage; layer: Konva.Layer; root?: Konva.Container }>
   ) => {
@@ -37,158 +26,269 @@ export class BrushEngine extends Component<Record<string, never>, {}> {
     this.drawRoot = e.detail.root || this.layer
   }
 
-  // ✅ 把舞台指针坐标转换到 drawRoot 的局部坐标
   private getLocalPointer() {
     if (!this.stage || !this.drawRoot) return null
     const pos = this.stage.getPointerPosition()
     if (!pos) return null
-    const t = this.drawRoot.getAbsoluteTransform().copy()
-    t.invert()
-    return t.point(pos) // { x, y }，已是 drawRoot 局部坐标
+    const t = this.drawRoot.getAbsoluteTransform().copy().invert()
+    return t.point(pos)
   }
 
   installed() {
     document.addEventListener('canvas-ready', this.onCanvasReady as EventListener)
     document.addEventListener('tool-changed', this.onToolChanged as EventListener)
-    document.addEventListener('brush-config-changed', this.onCfg as EventListener)
+    // No longer listen to brush-config-changed, using signals now
   }
+
   uninstall() {
     document.removeEventListener('canvas-ready', this.onCanvasReady as EventListener)
     document.removeEventListener('tool-changed', this.onToolChanged as EventListener)
-    document.removeEventListener('brush-config-changed', this.onCfg as EventListener)
     this.detachEvents()
   }
 
   render() {
-    return null
-  } // 无 UI
-
-  private onCfg = (e: CustomEvent<Partial<BrushCfg>>) => {
-    this.cfg = { ...this.cfg, ...e.detail }
-    if (this.tmpLine) {
-      this.tmpLine.stroke(this.cfg.color)
-      this.tmpLine.strokeWidth(this.cfg.width)
-      this.tmpLine.opacity(this.cfg.opacity)
-      this.drawRoot?.getLayer()?.batchDraw()
-    }
+    return null // No UI
   }
 
   private onToolChanged = (e: CustomEvent<{ tool: string }>) => {
     const next = e.detail.tool === 'brush'
     if (next === this.active) return
     this.active = next
-    if (this.active) this.attachEvents()
-    else {
-      this.stop(true)
+    if (this.active) {
+      this.attachEvents()
+    } else {
+      this.stop(true) // Cancel any ongoing drawing
       this.detachEvents()
     }
   }
 
   private attachEvents() {
-    if (!this.stage) return
-    this.stage.on('mousedown touchstart', this.onDown)
-    this.stage.on('mousemove touchmove', this.onMove)
-    this.stage.on('mouseup touchend touchcancel', this.onUp)
-  }
-  private detachEvents() {
-    if (!this.stage) return
-    this.stage.off('mousedown touchstart', this.onDown)
-    this.stage.off('mousemove touchmove', this.onMove)
-    this.stage.off('mouseup touchend touchcancel', this.onUp)
+    this.stage?.on('pointerdown', this.onDown)
+    this.stage?.on('pointermove', this.onMove)
+    this.stage?.on('pointerup pointercancel', this.onUp)
   }
 
-  private onDown = (ev: Konva.KonvaEventObject<MouseEvent | TouchEvent>) => {
-    if (!this.active || !this.stage || !this.drawRoot) return
+  private detachEvents() {
+    this.stage?.off('pointerdown', this.onDown)
+    this.stage?.off('pointermove', this.onMove)
+    this.stage?.off('pointerup pointercancel', this.onUp)
+  }
+
+  private onDown = (ev: Konva.KonvaEventObject<PointerEvent>) => {
+    if (!this.active || !this.drawRoot) return
     const pos = this.getLocalPointer()
     if (!pos) return
-    ev.cancelBubble = true
+    ev.evt.preventDefault()
 
     this.drawing = true
     this.points = [pos.x, pos.y]
-    this.last = { x: pos.x, y: pos.y }
+    this.lastPointerPosition = pos
 
-    // 跟手的临时线
-    this.tmpLine = new Konva.Line({
-      points: this.points.slice(),
-      stroke: this.cfg.color,
-      strokeWidth: this.cfg.width,
-      opacity: this.cfg.opacity,
-      lineCap: 'round',
-      lineJoin: 'round',
-      tension: 0,
-      listening: false,
-    })
-    this.tmpLine.setAttr('penOverlay', true)
-    this.drawRoot.add(this.tmpLine) // ✅ 和内容同一容器
+    const type = brushState.brushType.value
+    switch (type) {
+      case 'spray':
+        this.currentDrawingObject = new Konva.Group()
+        this.drawRoot.add(this.currentDrawingObject)
+        this.addSprayDots(pos)
+        break
+      case 'marker':
+      case 'calligraphy': {
+        this.currentDrawingObject = new Konva.Group() // Calligraphy will be a group of lines
+        this.drawRoot.add(this.currentDrawingObject)
+        break
+      }
+      default:
+        const line = new Konva.Line({
+          points: this.points.slice(),
+          stroke: brushState.brushColor.value,
+          strokeWidth: brushState.brushWidth.value,
+          opacity: brushState.brushOpacity.value,
+          lineCap: 'round',
+          lineJoin: 'round',
+          tension: 0.1, // A little tension for smoother lines
+          listening: false,
+        })
+        if (type === 'marker') {
+          line.shadowColor(brushState.brushMarkerShadowColor.value)
+          line.shadowBlur(brushState.brushMarkerShadowBlur.value)
+          line.shadowOpacity(0.8)
+        }
+        this.currentDrawingObject = line
+        this.drawRoot.add(this.currentDrawingObject)
+        break
+    }
     this.drawRoot.getLayer()?.batchDraw()
   }
 
-  private onMove = (ev: Konva.KonvaEventObject<MouseEvent | TouchEvent>) => {
-    if (!this.active || !this.drawRoot || !this.drawing || !this.tmpLine) return
+  private onMove = (ev: Konva.KonvaEventObject<PointerEvent>) => {
+    if (!this.active || !this.drawing || !this.drawRoot) return
     const pos = this.getLocalPointer()
     if (!pos) return
-    ev.cancelBubble = true
+    ev.evt.preventDefault()
 
-    const dx = pos.x - (this.last?.x ?? pos.x)
-    const dy = pos.y - (this.last?.y ?? pos.y)
-    if (dx * dx + dy * dy < 2.5 * 2.5) return
+    const lastPos = this.lastPointerPosition || pos
+    const dx = pos.x - lastPos.x
+    const dy = pos.y - lastPos.y
+    const dist = Math.sqrt(dx * dx + dy * dy)
+    if (dist < 2) return // Threshold to reduce point density
 
-    this.last = { x: pos.x, y: pos.y }
+    this.lastPointerPosition = pos
     this.points.push(pos.x, pos.y)
 
-    if (this.cfg.pressure && 'pressure' in (ev.evt as any)) {
-      const p = (ev.evt as any).pressure || 0.5
-      this.tmpLine.strokeWidth(Math.max(1, this.cfg.width * (0.5 + p)))
-    }
+    const type = brushState.brushType.value
+    switch (type) {
+      case 'spray':
+        this.addSprayDots(pos)
+        break
+      case 'calligraphy': {
+        const group = this.currentDrawingObject as Konva.Group
+        const minWidth = brushState.brushCalligraphyMinStrokeWidth.value
+        const maxWidth = brushState.brushCalligraphyMaxStrokeWidth.value
+        // Speed is inversely proportional to width. Clamp speed for stable width calculation.
+        const speed = Math.min(dist, 20)
+        const width = maxWidth - (maxWidth - minWidth) * (speed / 20)
 
-    this.tmpLine.points(this.points)
+        group.add(
+          new Konva.Line({
+            points: [lastPos.x, lastPos.y, pos.x, pos.y],
+            stroke: brushState.brushColor.value,
+            strokeWidth: width,
+            lineCap: 'round',
+            listening: false,
+          })
+        )
+        break
+      }
+      case 'marker':
+      case 'basic':
+      default:
+        ;(this.currentDrawingObject as Konva.Line).points(this.points)
+        break
+    }
     this.drawRoot.getLayer()?.batchDraw()
   }
 
-  private onUp = (ev: Konva.KonvaEventObject<MouseEvent | TouchEvent>) => {
-    if (!this.active || !this.drawRoot || !this.drawing) return
-    ev.cancelBubble = true
+  private addSprayDots(pos: { x: number; y: number }) {
+    const group = this.currentDrawingObject as Konva.Group
+    const density = brushState.brushAirbrushDensity.value * 20 // Scale density
+    const radius = brushState.brushAirbrushSpread.value
+    const dotSize = brushState.brushAirbrushDotSize.value
+
+    for (let i = 0; i < density; i++) {
+      const angle = Math.random() * 2 * Math.PI
+      const r = Math.random() * radius
+      const x = pos.x + r * Math.cos(angle)
+      const y = pos.y + r * Math.sin(angle)
+      group.add(
+        new Konva.Circle({
+          x,
+          y,
+          radius: Math.random() * dotSize + 1,
+          fill: brushState.brushColor.value,
+          opacity: Math.random() * brushState.brushOpacity.value * 0.5,
+          listening: false,
+        })
+      )
+    }
+  }
+
+  private onUp = () => {
+    if (!this.active || !this.drawing) return
     this.stop(false)
   }
 
   private stop(cancel: boolean) {
-    if (!this.drawRoot) return
     this.drawing = false
+    if (!this.drawRoot || !this.currentDrawingObject) return
 
-    if (this.tmpLine) {
-      this.tmpLine.destroy()
-      this.tmpLine = null
-    }
-
-    if (cancel || this.points.length < 4) {
-      this.points = []
+    if (cancel || this.points.length < 2) {
+      this.currentDrawingObject.destroy()
+      this.reset()
       this.drawRoot.getLayer()?.batchDraw()
       return
     }
 
-    const raw = toPairs(this.points)
-    const simplified = this.cfg.simplify > 0 ? simplifyDP(raw, this.cfg.simplify) : raw
-    const d = this.cfg.smooth ? toQPath(simplified) : toLPath(simplified)
-
     const id = `brush-${Date.now().toString(36)}-${Math.random().toString(16).slice(2)}`
+    const type = brushState.brushType.value
+
+    const commonAttrs = {
+      brushType: type,
+      color: brushState.brushColor.value,
+      opacity: brushState.brushOpacity.value,
+    }
+
+    let elementData
+
+    if (type === 'spray') {
+      const finalPoints = (this.currentDrawingObject as Konva.Group).children
+        .map(c => [c.x(), c.y()])
+        .flat()
+      elementData = {
+        attrs: {
+          ...commonAttrs,
+          points: finalPoints,
+          dotSize: brushState.brushAirbrushDotSize.value,
+          spread: brushState.brushAirbrushSpread.value,
+        },
+      }
+    } else if (type === 'calligraphy') {
+      const segments = (this.currentDrawingObject as Konva.Group).children.map(line => ({
+        points: (line as Konva.Line).points(),
+        width: (line as Konva.Line).strokeWidth(),
+      }))
+      elementData = {
+        attrs: {
+          ...commonAttrs,
+          segments,
+        },
+      }
+    } else {
+      const raw = toPairs(this.points)
+      const simplified = simplifyDP(raw, 0.5)
+      const d = toQPath(simplified)
+
+      let specificAttrs = { strokeWidth: brushState.brushWidth.value }
+      if (type === 'marker') {
+        specificAttrs = {
+          ...specificAttrs,
+          shadowBlur: brushState.brushMarkerShadowBlur.value,
+          shadowColor: brushState.brushMarkerShadowColor.value,
+          feather: brushState.brushMarkerFeather.value,
+        }
+      }
+
+      elementData = {
+        attrs: {
+          ...commonAttrs,
+          ...specificAttrs,
+          d,
+          fill: 'transparent',
+        },
+      }
+    }
+
     addElement({
       id,
-      type: 'path',
-      name: id,
-      attrs: { d, stroke: this.cfg.color, strokeWidth: this.cfg.width, fill: 'transparent' },
-      style: { opacity: String(this.cfg.opacity) },
-      transform: { x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0 },
-      children: [],
-      parentId: null,
-      layerId: 'default-layer',
+      type: 'brush',
+      name: `${type}-brush`,
+      ...elementData,
+      style: { opacity: String(commonAttrs.opacity) },
+      transform: { x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0 },
+      layerId: this.layer?.id() || 'default-layer',
       locked: false,
       visible: true,
-      metadata: { source: 'brush' },
     })
+
     setSelectedElements([id])
 
-    this.points = []
-    this.last = undefined
+    this.currentDrawingObject.destroy()
+    this.reset()
     this.drawRoot.getLayer()?.batchDraw()
+  }
+
+  private reset() {
+    this.points = []
+    this.lastPointerPosition = undefined
+    this.currentDrawingObject = null
   }
 }
