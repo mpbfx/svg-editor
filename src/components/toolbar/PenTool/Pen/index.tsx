@@ -75,6 +75,7 @@ import {
   penHandlesSymmetryMode,
   setPenToolInstance,
   rightPanel,
+  setRightPanel,
   penSelectedAnchors,
   penSelectedHandles,
 } from '@/store'
@@ -1398,12 +1399,18 @@ export default class PenTool extends Component<PenToolProps> {
     // 切换到钢笔工具，确保事件绑定与覆盖形状可见
     toolbarState.setActiveTool('pen')
 
+    // 切换到属性面板，避免面板监听逻辑干扰编辑状态
+    setRightPanel('properties')
+
     const compound = (node as any).attrs?.penCompletedPaths as CompletedPath[] | undefined
     const rawPoints = (node as any).attrs?.penPoints as PathPoint[] | undefined
     const penClosed = !!(node as any).attrs?.penClosed
     const hasCompound = Array.isArray(compound) && compound.length > 0
     const hasSingle = Array.isArray(rawPoints) && rawPoints.length > 0
-    if (!hasCompound && !hasSingle) return
+
+    if (!hasCompound && !hasSingle) {
+      return
+    }
 
     // 标记为编辑现有节点并隐藏原节点
     this.editingNode = node
@@ -1708,7 +1715,7 @@ export default class PenTool extends Component<PenToolProps> {
           locked: false,
           visible: true,
           children: [],
-          metadata: isCompound
+          metadata: (isCompound
             ? {
                 penCompletedPaths: JSON.stringify(
                   lastCompleted.map(cp => ({ points: cp.points, closed: cp.closed }))
@@ -1717,7 +1724,7 @@ export default class PenTool extends Component<PenToolProps> {
             : {
                 penPoints: JSON.stringify(payload.points),
                 penClosed: payload.closed.toString(),
-              },
+              }) as Record<string, string>,
         }
 
         // console.warn only

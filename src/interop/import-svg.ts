@@ -3,6 +3,7 @@ import type { ElementData, Transform } from '@/store/types'
 import type { Matrix } from '@/utils/svg-parser/transform'
 import type { Shape, ParseOptions } from '@/utils/svg-parser/types'
 
+import { convertPathDataToPenModel } from '@/components/toolbar/PenTool/Pen/path-import'
 import { executeWithHistory, addElement } from '@/store'
 import { parseSVGString } from '@/utils/svg-parser'
 import { parseTransformToMatrix, decomposeMatrix } from '@/utils/svg-parser/transform'
@@ -215,10 +216,37 @@ export function importSVGTextIntoStore(
   executeWithHistory('导入 SVG', () => {
     for (const s of shapes) {
       const el = shapeToElement(s, layerId)
-      if (el) {
-        addElement(el)
-        imported++
+      if (!el) continue
+
+      // Attach pen-edit metadata for path elements to enable editing on import
+      if (el.type === 'path') {
+        const d = String(el.attrs?.d ?? '')
+        if (d.trim()) {
+          try {
+            const compound = convertPathDataToPenModel(d)
+            if (compound.length > 1) {
+              el.metadata = {
+                ...(el.metadata || {}),
+                penCompletedPaths: JSON.stringify(
+                  compound.map(cp => ({ points: cp.points, closed: cp.closed }))
+                ),
+              }
+            } else if (compound.length === 1) {
+              const single = compound[0]
+              el.metadata = {
+                ...(el.metadata || {}),
+                penPoints: JSON.stringify(single.points),
+                penClosed: String(!!single.closed),
+              }
+            }
+          } catch {
+            // gracefully ignore parse failures
+          }
+        }
       }
+
+      addElement(el)
+      imported++
     }
   })
 

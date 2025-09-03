@@ -93,5 +93,24 @@ export const penLoadForEditing = (points: PathPoint[], closed: boolean) =>
   currentPenInstance?.loadForEditing?.(points, closed)
 
 // 通过节点ID触发进入编辑模式（供 Canvas/Path 双击调用）
-export const penStartEditFromNodeById = (nodeId: string) =>
-  currentPenInstance?.startEditFromNodeById?.(nodeId)
+export const penStartEditFromNodeById = (nodeId: string) => {
+  // 如果PenTool实例存在但layer还没有初始化，延迟执行
+  if (currentPenInstance && !(currentPenInstance as any).layer) {
+    // 最多等待500ms，每50ms检查一次
+    let attempts = 0
+    const maxAttempts = 10
+    const checkAndExecute = () => {
+      const hasLayer = !!(currentPenInstance as any)?.layer
+
+      if (hasLayer) {
+        currentPenInstance?.startEditFromNodeById?.(nodeId)
+      } else if (attempts < maxAttempts) {
+        attempts++
+        setTimeout(checkAndExecute, 50)
+      }
+    }
+    setTimeout(checkAndExecute, 50)
+  } else if (currentPenInstance) {
+    currentPenInstance?.startEditFromNodeById?.(nodeId)
+  }
+}

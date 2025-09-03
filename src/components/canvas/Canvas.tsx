@@ -1287,7 +1287,6 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
     // 添加鼠标事件监听器
     this.stage.on('mousedown', this.handleKonvaMouseDown)
-    this.stage.on('dblclick', this.handleKonvaDoubleClick)
 
     // 添加无限画布相关事件监听器
     this.setupInfiniteCanvasEvents()
