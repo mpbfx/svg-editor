@@ -365,6 +365,7 @@ export function rebuildSegmentHitShapes(args: {
         }
       }
     }
+
     if (stage) stage.container()!.style.cursor = 'crosshair'
     clearPathHover()
   })
