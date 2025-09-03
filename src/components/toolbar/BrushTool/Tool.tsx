@@ -1,8 +1,8 @@
-import { tag, Component } from 'omi'
+import { tag, Component, effect } from 'omi'
 
 import cssString from './Brush.css?raw'
 
-import { toolbarState, LocalToolType } from '@/components/toolbar/ToolbarState'
+import { activeTool, setActiveTool } from '@/store/uiState'
 
 type State = { isActive: boolean }
 
@@ -10,27 +10,27 @@ type State = { isActive: boolean }
 export default class BrushTool extends Component<Record<string, never>, State> {
   static css = cssString
 
-  private unsubscribe?: () => void
+  private dispose?: () => void
   state: State = { isActive: false }
 
   override install() {
-    // 和 Text 一样，跟随全局工具状态
-    this.unsubscribe = toolbarState.subscribe((activeTool: LocalToolType) => {
-      this.setState({ isActive: activeTool === 'brush' })
+    // Follow the global tool state
+    this.dispose = effect(() => {
+      this.setState({ isActive: activeTool.value === 'brush' })
     })
   }
   override uninstall() {
-    this.unsubscribe?.()
+    this.dispose?.()
   }
 
   private handleClick = () => {
     const willActive = !this.state.isActive
-    // 设置全局工具
-    toolbarState.setActiveTool(willActive ? 'brush' : null)
-    // 广播给画布/其他模块
+    // Set the global tool
+    setActiveTool(willActive ? 'brush' : 'select') // Use 'select' as a default when deactivating
+    // The 'tool-changed' event is likely still needed for other parts of the app
     document.dispatchEvent(
       new CustomEvent('tool-changed', {
-        detail: { tool: willActive ? 'brush' : 'move' },
+        detail: { tool: willActive ? 'brush' : 'select' },
         bubbles: true,
       })
     )
