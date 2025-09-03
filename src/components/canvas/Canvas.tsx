@@ -17,6 +17,8 @@ import {
   addElement,
   penStartEditFromNodeById,
   deleteElements,
+  activeTool,
+  penMode,
   executeWithHistory,
 } from '@/store'
 import { setSelectedElements, allElements } from '@/store/shapesState'
@@ -1173,6 +1175,20 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     // 绑定键盘事件
     this.bindKeyboardEvents()
 
+    // 钢笔创建模式下全局禁止其他图形拖拽
+    this.stage.on('dragstart', e => {
+      try {
+        if (activeTool.value === 'pen' && penMode.value === 'create') {
+          const target = e.target as Konva.Node
+          if (target && target !== this.stage) {
+            target.stopDrag()
+            ;(e as any).cancelBubble = true
+          }
+        }
+      } catch (err) {
+        // noop
+      }
+    })
     // 添加复制粘贴功能
     this.bindCopyPasteEvents()
 
@@ -3908,6 +3924,75 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
   // 更新Konva节点属性
   private updateKonvaNodeProperty(elementId: string, property: string, value: string) {
     if (!this.layer) return
+
+    // 先更新Store中的数据，确保数据同步
+    const element = elements.value.find(el => el.id === elementId)
+    if (element) {
+      let updateData: any = {}
+      const numValue = parseFloat(value) || 0
+
+      // 根据属性类型构建更新数据
+      switch (property) {
+        case 'x':
+        case 'y':
+          updateData = {
+            transform: {
+              ...element.transform,
+              [property]: numValue,
+            },
+          }
+          break
+        case 'width':
+        case 'height':
+          updateData = {
+            attrs: {
+              ...element.attrs,
+              [property]: numValue,
+            },
+          }
+          break
+        case 'fill':
+        case 'stroke':
+        case 'strokeWidth':
+          // 样式变化更新attrs - 这是关键修复点
+          updateData = {
+            attrs: {
+              ...element.attrs,
+              [property]: property === 'strokeWidth' ? numValue : value,
+            },
+          }
+          break
+        case 'opacity':
+          updateData = {
+            style: {
+              ...element.style,
+              opacity: numValue,
+            },
+          }
+          break
+        case 'rotation':
+          updateData = {
+            transform: {
+              ...element.transform,
+              rotation: numValue,
+            },
+          }
+          break
+      }
+
+      // 更新Store数据
+      if (Object.keys(updateData).length > 0) {
+        updateElement(elementId, updateData)
+        console.log('🎨 Canvas: 同步更新Store数据:', {
+          elementId,
+          property,
+          value,
+          updateData,
+        })
+      }
+    }
+
+    // 然后更新Konva节点显示
     Path.updateSelectedData({ [property]: value })
     // 查找对应的Konva节点 - 精确匹配elementId
     const nodes = this.layer.find(node => {
