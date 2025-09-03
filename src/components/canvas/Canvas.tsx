@@ -1584,7 +1584,6 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         this.throttledUpdateVisibility()
         // 更新网格背景
         this.createGridBackground()
-        this.undateLayer()
       }
     })
 
