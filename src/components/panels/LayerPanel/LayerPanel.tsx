@@ -830,7 +830,8 @@ export default class TreeLayers extends Component<TreeLayersProps> {
 
   private toggleLock = (layerId: string, data: Layer) => {
     const stage = (window as any).globalStage as Konva.Stage | undefined
-    const node = stage?.findOne('#' + layerId) ?? null
+    const node =
+      (stage?.findOne('#' + layerId) as Konva.Node) || (data as unknown as Konva.Node) || null
     const newLocked = !(data.attrs?.locked || false)
 
     if (node) {
