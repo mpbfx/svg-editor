@@ -79,6 +79,15 @@ const HANDLE_STROKE = '#1592fe'
 const PATH_LINE_STROKE = '#a4a4a4'
 const SEGMENT_HIT_EXTRA = 20
 
+function getInverseStageScale(node: Konva.Node | null | undefined): { x: number; y: number } {
+  const stage = (node as any)?.getStage?.()
+  const sx = stage?.scaleX?.() ?? 1
+  const sy = stage?.scaleY?.() ?? sx
+  const invX = sx > 0 ? 1 / sx : 1
+  const invY = sy > 0 ? 1 / sy : 1
+  return { x: invX, y: invY }
+}
+
 /** 初始化所有 Konva 绘制形状 */
 export function initializeShapes(layer: Konva.Layer, style: PenViewStyle): PenViewShapes {
   // 使用 Konva.Path 基于 SVG path data 绘制主路径
@@ -135,6 +144,7 @@ export function initializeShapes(layer: Konva.Layer, style: PenViewStyle): PenVi
     fill: '#4A90E2',
     stroke: '#ffffff',
     strokeWidth: 2,
+    strokeScaleEnabled: false,
     visible: false,
     listening: true,
     opacity: 0.8,
@@ -150,6 +160,7 @@ export function initializeShapes(layer: Konva.Layer, style: PenViewStyle): PenVi
   const previewLine = new Konva.Line({
     stroke: '#94a3b8',
     strokeWidth: 1,
+    strokeScaleEnabled: false,
     dash: [5, 5],
     visible: false,
     bezier: false, // 动态设置
@@ -307,6 +318,8 @@ export function updateHoverPreviewPoint(
   if (hoverPreviewPoint && mode === 'edit') {
     shapes.hoverPreviewPointShape.x(hoverPreviewPoint.x)
     shapes.hoverPreviewPointShape.y(hoverPreviewPoint.y)
+    const inv = getInverseStageScale(shapes.hoverPreviewPointShape)
+    shapes.hoverPreviewPointShape.scale(inv)
     shapes.hoverPreviewPointShape.visible(true)
     // 视觉反馈：根据是否可点击调整透明度和半径
     shapes.hoverPreviewPointShape.opacity(0.9)
@@ -398,7 +411,9 @@ export function rebuildSegmentHitShapes(args: {
     const d = buildSegmentPathData(points, segmentIndex, closed)
     if (!d) return
 
-    const hitWidth = strokeWidth + SEGMENT_HIT_EXTRA
+    const stageScale = stage?.scaleX?.() ?? 1
+    const inv = stageScale > 0 ? 1 / stageScale : 1
+    const hitWidth = Math.max(2, (strokeWidth + SEGMENT_HIT_EXTRA) * inv)
 
     const segShape = new Konva.Path({
       data: d,
@@ -546,10 +561,13 @@ export function updatePointGrips(
           fill: '#ffffff',
           stroke: HANDLE_STROKE,
           strokeWidth: 1,
+          strokeScaleEnabled: false,
           visible: true,
           draggable: false,
           listening: false,
         })
+        const inv = getInverseStageScale(grip)
+        grip.scale(inv)
         shapes.pointGripsGroup.add(grip)
       }
     }
@@ -568,6 +586,7 @@ export function updatePointGrips(
       fill: isSelected ? HANDLE_STROKE : '#ffffff',
       stroke: isSelected ? '#ffffff' : HANDLE_STROKE,
       strokeWidth: isSelected ? 1.5 : 1,
+      strokeScaleEnabled: false,
       visible: mode === 'edit' || isDrawing,
       draggable: mode === 'edit',
     })
@@ -589,6 +608,8 @@ export function updatePointGrips(
       })
     }
 
+    const inv = getInverseStageScale(grip)
+    grip.scale(inv)
     shapes.pointGripsGroup.add(grip)
   })
 }
@@ -723,6 +744,7 @@ export function createControlVisualization(
       points: [point.x, point.y, point.cp1.x, point.cp1.y],
       stroke: cp1Selected ? HANDLE_STROKE : PATH_LINE_STROKE,
       strokeWidth: 1,
+      strokeScaleEnabled: false,
       listening: false,
     })
     shapes.controlGripsGroup.add(line1)
@@ -735,6 +757,7 @@ export function createControlVisualization(
       points: [point.x, point.y, point.cp2.x, point.cp2.y],
       stroke: cp2Selected ? HANDLE_STROKE : PATH_LINE_STROKE,
       strokeWidth: 1,
+      strokeScaleEnabled: false,
       listening: false,
     })
     shapes.controlGripsGroup.add(line2)
@@ -753,6 +776,7 @@ export function createControlVisualization(
       fill: cp1Selected ? HANDLE_STROKE : '#ffffff',
       stroke: cp1Selected ? '#ffffff' : HANDLE_STROKE,
       strokeWidth: cp1Selected ? 1.5 : 1,
+      strokeScaleEnabled: false,
       draggable: interactive,
       listening: interactive,
     })
@@ -770,6 +794,8 @@ export function createControlVisualization(
       })
     }
 
+    const inv1 = getInverseStageScale(cp1)
+    cp1.scale(inv1)
     shapes.controlGripsGroup.add(cp1)
   }
 
@@ -786,6 +812,7 @@ export function createControlVisualization(
       fill: cp2Selected ? HANDLE_STROKE : '#ffffff',
       stroke: cp2Selected ? '#ffffff' : HANDLE_STROKE,
       strokeWidth: cp2Selected ? 1.5 : 1,
+      strokeScaleEnabled: false,
       draggable: interactive,
       listening: interactive,
     })
@@ -803,6 +830,8 @@ export function createControlVisualization(
       })
     }
 
+    const inv2 = getInverseStageScale(cp2)
+    cp2.scale(inv2)
     shapes.controlGripsGroup.add(cp2)
   }
 }
