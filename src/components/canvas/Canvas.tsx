@@ -1686,6 +1686,13 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     // node.perfectDrawEnabled(!locked)
 
     node.getLayer()?.batchDraw()
+    //5)同步到全局状态，防止后续reconcile覆盖锁定状态
+    try {
+      updateElement(node.id(), { locked })
+      this.undateLayer()
+    } catch {
+      // ignore optional store sync errors
+    }
   }
 
   // 将Konva图形同步到全局状态
