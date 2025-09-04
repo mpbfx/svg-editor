@@ -1,13 +1,14 @@
 import { toPathDIfNeeded } from './shape-normalize'
 import { extractStyleRules, computeNodeStyle } from './style'
 import { accumulateTransform } from './transform'
+import { ParseOptions, ImportResult, Shape, StyleMap } from './types'
 
 import {
   parseSvgGradients,
   resolveSvgPaint,
   type GradientStyle,
   type GradMap,
-} from '@/utils/svgGradients'
+} from '@/utils/svg-parser/svgGradients'
 
 type DrawableTag =
   | 'svg'
