@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>笔刷功能演示</title>
+    <style>
+      body {
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        margin: 0;
+        padding: 20px;
+        background-color: #f5f5f5;
+      }
+
+      .container {
+        max-width: 1200px;
+        margin: 0 auto;
+        background: white;
+        border-radius: 8px;
+        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+        overflow: hidden;
+      }
+
+      .header {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+        padding: 30px;
+        text-align: center;
+      }
+
+      .header h1 {
+        margin: 0;
+        font-size: 2.5em;
+        font-weight: 300;
+      }
+
+      .header p {
+        margin: 10px 0 0 0;
+        opacity: 0.9;
+        font-size: 1.1em;
+      }
+
+      .content {
+        padding: 30px;
+      }
+
+      .brush-section {
+        margin-bottom: 40px;
+        padding: 20px;
+        border: 1px solid #e1e5e9;
+        border-radius: 8px;
+        background: #fafbfc;
+      }
+
+      .brush-section h2 {
+        color: #2c3e50;
+        margin-top: 0;
+        border-bottom: 2px solid #3498db;
+        padding-bottom: 10px;
+      }
+
+      .brush-description {
+        color: #555;
+        line-height: 1.6;
+        margin-bottom: 20px;
+      }
+
+      .brush-features {
+        background: white;
+        padding: 15px;
+        border-radius: 6px;
+        border-left: 4px solid #3498db;
+      }
+
+      .brush-features ul {
+        margin: 0;
+        padding-left: 20px;
+      }
+
+      .brush-features li {
+        margin: 8px 0;
+        color: #444;
+      }
+
+      .code-example {
+        background: #2c3e50;
+        color: #ecf0f1;
+        padding: 20px;
+        border-radius: 6px;
+        font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
+        font-size: 14px;
+        line-height: 1.4;
+        overflow-x: auto;
+      }
+
+      .implementation-steps {
+        background: #e8f4fd;
+        padding: 20px;
+        border-radius: 6px;
+        border: 1px solid #bee5eb;
+      }
+
+      .implementation-steps h3 {
+        color: #0c5460;
+        margin-top: 0;
+      }
+
+      .step {
+        background: white;
+        padding: 15px;
+        margin: 15px 0;
+        border-radius: 6px;
+        border-left: 4px solid #17a2b8;
+      }
+
+      .step-number {
+        background: #17a2b8;
+        color: white;
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-weight: bold;
+        margin-right: 10px;
+      }
+
+      .usage-guide {
+        background: #fff3cd;
+        padding: 20px;
+        border-radius: 6px;
+        border: 1px solid #ffeaa7;
+      }
+
+      .usage-guide h3 {
+        color: #856404;
+        margin-top: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <div class="header">
+        <h1>🎨 笔刷功能实现方案</h1>
+        <p>为SVG编辑器添加多种笔刷类型，提升绘图体验</p>
+      </div>
+
+      <div class="content">
+        <div class="brush-section">
+          <h2>✨ 功能概述</h2>
+          <div class="brush-description">
+            本项目已成功实现了四种笔刷类型，用户可以在钢笔工具中选择不同的笔刷效果：
+          </div>
+          <div class="brush-features">
+            <ul>
+              <li>
+                <strong>基础画笔</strong>
+                ：固定或动态粗细的描边路径
+              </li>
+              <li>
+                <strong>马克笔</strong>
+                ：带边缘模糊的描边效果
+              </li>
+              <li>
+                <strong>喷枪</strong>
+                ：在路径附近随机散布小圆点
+              </li>
+              <li>
+                <strong>书法笔</strong>
+                ：根据笔锋方向动态调整粗细
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="brush-section">
+          <h2>🔧 技术实现</h2>
+          <div class="brush-description">笔刷功能基于Konva.js实现，支持实时渲染和性能优化：</div>
+          <div class="code-example">
+            // 笔刷渲染器示例 export class BrushRenderer { // 基础画笔渲染 static
+            renderBasicBrush(points: PathPoint[], style: PenViewStyle): Konva.Path { const pathData
+            = generateSVGPathFromPoints(points, false); return new Konva.Path({ data: pathData,
+            stroke: style.strokeColor, strokeWidth: style.strokeWidth, opacity: style.opacity || 1,
+            lineCap: 'round', lineJoin: 'round', fill: 'transparent', }); } //
+            马克笔渲染（带阴影效果） static renderMarkerBrush(points: PathPoint[], style:
+            PenViewStyle, config: BrushConfig): Konva.Path { const path =
+            this.renderBasicBrush(points, style); path.shadowBlur(config.shadowBlur || 5);
+            path.shadowColor(config.shadowColor || config.color); return path; } }
+          </div>
+        </div>
+
+        <div class="brush-section">
+          <h2>📁 文件结构</h2>
+          <div class="brush-description">已创建和修改的文件：</div>
+          <div class="brush-features">
+            <ul>
+              <li>
+                <code>src/components/Toolbar/PenTool/Pen/BrushSelector.tsx</code>
+                - 笔刷选择器组件
+              </li>
+              <li>
+                <code>src/components/Toolbar/PenTool/Pen/pen-view.ts</code>
+                - 笔刷渲染逻辑
+              </li>
+              <li>
+                <code>src/store/brushState.ts</code>
+                - 笔刷状态管理
+              </li>
+              <li>
+                <code>src/components/Toolbar/PenTool/Pen/index.tsx</code>
+                - 钢笔工具集成
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="implementation-steps">
+          <h3>🚀 实现步骤</h3>
+          <div class="step">
+            <span class="step-number">1</span>
+            <strong>扩展类型定义</strong>
+            ：在types.ts中添加笔刷相关类型
+          </div>
+          <div class="step">
+            <span class="step-number">2</span>
+            <strong>实现渲染逻辑</strong>
+            ：在pen-view.ts中添加BrushRenderer类
+          </div>
+          <div class="step">
+            <span class="step-number">3</span>
+            <strong>创建选择器组件</strong>
+            ：独立的BrushSelector组件
+          </div>
+          <div class="step">
+            <span class="step-number">4</span>
+            <strong>集成到钢笔工具</strong>
+            ：在PenTool中显示笔刷选择器
+          </div>
+        </div>
+
+        <div class="usage-guide">
+          <h3>📖 使用方法</h3>
+          <div class="brush-description">
+            <ol>
+              <li>选择钢笔工具（Pen Tool）</li>
+              <li>在右侧属性面板中选择笔刷类型</li>
+              <li>调整笔刷参数（粗细、透明度等）</li>
+              <li>在画布上绘制，体验不同的笔刷效果</li>
+            </ol>
+          </div>
+        </div>
+
+        <div class="brush-section">
+          <h2>🎯 下一步计划</h2>
+          <div class="brush-description">为了完善笔刷功能，建议：</div>
+          <div class="brush-features">
+            <ul>
+              <li>优化喷枪效果的随机算法，使其更贴近真实喷枪效果</li>
+              <li>完善书法笔的动态粗细计算，支持更复杂的笔锋变化</li>
+              <li>添加笔刷预设功能，支持保存和加载常用笔刷配置</li>
+              <li>实现笔刷效果的实时预览</li>
+              <li>添加笔刷参数的微调控制</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>

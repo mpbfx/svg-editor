@@ -973,8 +973,95 @@ function handleEditModeMouseMove(ctx: PenContext, pos: { x: number; y: number },
     const c2 = { x: baseC2.x + deltaX, y: baseC2.y + deltaY }
 
     const updated = [...points]
-    updated[startIdx] = { ...p0, cp2: c1, type: p0.type === 'M' ? 'M' : 'C' }
-    updated[endIdx] = { ...p3, cp1: c2, type: p3.type === 'M' ? 'M' : 'C' }
+
+    // 更新当前段两端控制柄
+    const nextType0: PathPoint['type'] = p0.type === 'M' ? 'M' : 'C'
+    const nextType3: PathPoint['type'] = p3.type === 'M' ? 'M' : 'C'
+    const nextP0 = { ...p0, cp2: c1, type: nextType0 }
+    const nextP3 = { ...p3, cp1: c2, type: nextType3 }
+
+    // 若锚点为对称手柄，则联动更新另一侧控制柄，使相邻段也随之弯曲
+    // 规则与控制柄拖拽一致：支持 full/angle/length/independent
+    const computeMirroredControl = (
+      anchor: {
+        x: number
+        y: number
+        cp1?: { x: number; y: number }
+        cp2?: { x: number; y: number }
+        handlesSymmetryMode?: any
+      },
+      draggedControl: { x: number; y: number },
+      currentOther: { x: number; y: number } | undefined,
+      symmetryMode: 'full' | 'angle' | 'length' | 'independent'
+    ): { x: number; y: number } | undefined => {
+      if (symmetryMode === 'independent') return undefined
+      switch (symmetryMode) {
+        case 'full':
+          return mirrorAround(anchor, draggedControl)
+        case 'angle': {
+          if (currentOther) {
+            const currentLength = Math.hypot(currentOther.x - anchor.x, currentOther.y - anchor.y)
+            const dragAngle = Math.atan2(draggedControl.y - anchor.y, draggedControl.x - anchor.x)
+            const mirrorAngle = dragAngle + Math.PI
+            return {
+              x: anchor.x + Math.cos(mirrorAngle) * currentLength,
+              y: anchor.y + Math.sin(mirrorAngle) * currentLength,
+            }
+          }
+          return mirrorAround(anchor, draggedControl)
+        }
+        case 'length': {
+          if (currentOther) {
+            const dragLength = Math.hypot(draggedControl.x - anchor.x, draggedControl.y - anchor.y)
+            const currentAngle = Math.atan2(currentOther.y - anchor.y, currentOther.x - anchor.x)
+            return {
+              x: anchor.x + Math.cos(currentAngle) * dragLength,
+              y: anchor.y + Math.sin(currentAngle) * dragLength,
+            }
+          }
+          return mirrorAround(anchor, draggedControl)
+        }
+        default:
+          return undefined
+      }
+    }
+
+    // p0：已更新 cp2=c1，按对称模式联动 cp1
+    {
+      const anchor = nextP0
+      const dragged = c1
+      const otherCurrent = anchor.cp1
+      const symmetryMode = (anchor.handlesSymmetryMode ?? ctx.handlesSymmetryMode.value) as
+        | 'full'
+        | 'angle'
+        | 'length'
+        | 'independent'
+      const mirrored = computeMirroredControl(anchor, dragged, otherCurrent, symmetryMode)
+      if (mirrored) {
+        anchor.cp1 = mirrored
+        anchor.handlesSymmetryMode = symmetryMode
+      }
+    }
+
+    // p3：已更新 cp1=c2，按对称模式联动 cp2
+    {
+      const anchor = nextP3
+      const dragged = c2
+      const otherCurrent = anchor.cp2
+      const symmetryMode = (anchor.handlesSymmetryMode ?? ctx.handlesSymmetryMode.value) as
+        | 'full'
+        | 'angle'
+        | 'length'
+        | 'independent'
+      const mirrored = computeMirroredControl(anchor, dragged, otherCurrent, symmetryMode)
+      if (mirrored) {
+        anchor.cp2 = mirrored
+        anchor.handlesSymmetryMode = symmetryMode
+      }
+    }
+
+    updated[startIdx] = nextP0
+    updated[endIdx] = nextP3
     ctx.pathPoints.value = updated
     ctx.updateVisualization()
   }
@@ -1453,22 +1540,37 @@ function updateControlPosition(
 
   // 更新点状态
   const isSubpathStart = anchor?.type === 'M'
+  const isClosedPath = !!ctx.pathClosed.value
 
-  // 对 M 点：禁止生成/更新 cp1，保持起点类型为 'M'；仅允许更新 cp2
+  // 起点(M)处理：
+  // - 开放子路径：仅允许出射手柄 cp2，禁止 cp1（保持单手柄起点）
+  // - 闭合子路径：允许 cp1/cp2 两侧手柄（保持类型为 'M' 以便显示/编辑）
   if (isSubpathStart) {
-    const next: PathPoint = {
-      ...anchor,
-      type: 'M',
-      // 仅当拖拽 cp2 时更新；拖拽 cp1 一律忽略
-      cp1: undefined,
-      cp2: controlType === 'cp2' ? finalDraggedControl : anchor.cp2,
-      // 不改变对称模式记录
-      handlesSymmetryMode: anchor.handlesSymmetryMode ?? symmetryMode,
+    if (!isClosedPath) {
+      const next: PathPoint = {
+        ...anchor,
+        type: 'M',
+        cp1: undefined,
+        cp2: controlType === 'cp2' ? finalDraggedControl : anchor.cp2,
+        handlesSymmetryMode: anchor.handlesSymmetryMode ?? symmetryMode,
+      }
+      updatedPoints[pointIndex] = next
+      ctx.pathPoints.value = updatedPoints
+      ctx.updateVisualization()
+      return
+    } else {
+      const next: PathPoint = {
+        ...anchor,
+        type: 'M',
+        [controlType]: finalDraggedControl as any,
+        [otherControlType]: newOtherControl as any,
+        handlesSymmetryMode: symmetryMode,
+      }
+      updatedPoints[pointIndex] = next
+      ctx.pathPoints.value = updatedPoints
+      ctx.updateVisualization()
+      return
     }
-    updatedPoints[pointIndex] = next
-    ctx.pathPoints.value = updatedPoints
-    ctx.updateVisualization()
-    return
   }
 
   // 非 M 点：按既有规则设为曲线点

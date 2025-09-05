@@ -17,6 +17,8 @@ import {
   addElement,
   penStartEditFromNodeById,
   deleteElements,
+  activeTool,
+  penMode,
   executeWithHistory,
 } from '@/store'
 import { setSelectedElements, allElements } from '@/store/shapesState'
@@ -448,32 +450,10 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         const t = el.transform ?? {}
         const a = el.attrs ?? {}
 
-        // 检查path数据是否存在
         const pathData = String(a.data ?? a.d ?? '')
         if (!pathData || pathData.trim() === '') {
-          console.warn('🎨 Canvas: Path节点数据为空，跳过创建:', el.id, el)
           return null
         }
-
-        console.log('🎨 Canvas: 创建Path节点:', el.id, '数据长度:', pathData.length)
-
-        // 确保path节点有合理的默认样式
-        const defaultStroke = a.stroke || '#000000' // 默认黑色描边
-        const defaultFill = a.fill || 'transparent' // 默认透明填充
-        const defaultStrokeWidth = Number(a.strokeWidth ?? 1) // 默认1px描边宽度
-
-        console.log('🎨 Canvas: Path节点样式设置:', {
-          id: el.id,
-          stroke: defaultStroke,
-          fill: defaultFill,
-          strokeWidth: defaultStrokeWidth,
-          originalStroke: a.stroke,
-          originalFill: a.fill,
-          hasOriginalStroke: a.stroke !== undefined,
-          hasOriginalFill: a.fill !== undefined,
-          attrsKeys: Object.keys(a),
-          fullAttrs: a,
-        })
 
         const pathNode = new Konva.Path({
           id: el.id,
@@ -485,49 +465,123 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
           scaleY: Number(t.scaleY ?? 1),
           rotation: Number(t.rotation ?? 0),
           data: pathData,
-          stroke: defaultStroke,
-          strokeWidth: defaultStrokeWidth,
-          fill: defaultFill,
+          stroke: a.stroke || '#000000',
+          strokeWidth: Number(a.strokeWidth ?? 1),
+          fill: a.fill || 'transparent',
           visible: el.visible !== false,
           listening: el.locked ? false : true,
         })
 
-        if (!pathNode) {
-          console.error('🎨 Canvas: Path节点创建失败:', el.id)
-          return null
-        }
-
-        // 从元素元数据恢复 penPoints / penClosed（用于钢笔编辑）
-        try {
-          const meta = (el as any).metadata || {}
-          if (meta.penPoints) {
-            const pts =
-              typeof meta.penPoints === 'string' ? JSON.parse(meta.penPoints) : meta.penPoints
-            pathNode.setAttrs({ penPoints: pts as any })
-          }
-          if (meta.penClosed != null) {
-            const closed =
-              typeof meta.penClosed === 'string' ? meta.penClosed === 'true' : !!meta.penClosed
-            pathNode.setAttr('penClosed', closed)
-          }
-          if (meta.penCompletedPaths) {
-            const cps =
-              typeof meta.penCompletedPaths === 'string'
-                ? JSON.parse(meta.penCompletedPaths)
-                : meta.penCompletedPaths
-            pathNode.setAttr('penCompletedPaths', cps)
-          }
-        } catch {
-          /* ignore */
-        }
-
-        // 绑定双击进入钢笔编辑
         pathNode.on('dblclick', () => {
           penStartEditFromNodeById(el.id)
         })
 
         this.bindDragEvents(pathNode)
-        return pathNode // 注意这里直接 return，下面的通用绑定不会再执行
+        return pathNode
+      }
+      case 'brush': {
+        const t = el.transform ?? {}
+        const a = el.attrs ?? {}
+        const brushType = a.brushType as brushState.BrushType
+
+        let brushNode: Konva.Group | Konva.Path
+
+        switch (brushType) {
+          case 'spray': {
+            const group = new Konva.Group({
+              id: el.id,
+              name: 'shape',
+              draggable: true,
+              x: Number(t.x ?? 0),
+              y: Number(t.y ?? 0),
+              scaleX: Number(t.scaleX ?? 1),
+              scaleY: Number(t.scaleY ?? 1),
+              rotation: Number(t.rotation ?? 0),
+              visible: el.visible !== false,
+              listening: el.locked ? false : true,
+            })
+
+            const points = (a.points || []) as number[]
+            for (let i = 0; i < points.length; i += 2) {
+              group.add(
+                new Konva.Circle({
+                  x: points[i],
+                  y: points[i + 1],
+                  radius: Math.random() * (Number(a.dotSize) || 2) + 1,
+                  fill: (a.color as string) || '#000000',
+                  opacity: Math.random() * (Number(a.opacity) || 1) * 0.5,
+                  listening: false,
+                })
+              )
+            }
+            brushNode = group
+            break
+          }
+          case 'calligraphy': {
+            const group = new Konva.Group({
+              id: el.id,
+              name: 'shape',
+              draggable: true,
+              x: Number(t.x ?? 0),
+              y: Number(t.y ?? 0),
+              scaleX: Number(t.scaleX ?? 1),
+              scaleY: Number(t.scaleY ?? 1),
+              rotation: Number(t.rotation ?? 0),
+              visible: el.visible !== false,
+              listening: el.locked ? false : true,
+            })
+
+            const segments = (a.segments || []) as { points: number[]; width: number }[]
+            segments.forEach(seg => {
+              group.add(
+                new Konva.Line({
+                  points: seg.points,
+                  stroke: (a.color as string) || '#000000',
+                  strokeWidth: seg.width,
+                  lineCap: 'round',
+                  listening: false,
+                })
+              )
+            })
+            brushNode = group
+            break
+          }
+          case 'marker':
+          case 'basic':
+          default: {
+            const path = new Konva.Path({
+              id: el.id,
+              name: 'shape',
+              draggable: true,
+              x: Number(t.x ?? 0),
+              y: Number(t.y ?? 0),
+              scaleX: Number(t.scaleX ?? 1),
+              scaleY: Number(t.scaleY ?? 1),
+              rotation: Number(t.rotation ?? 0),
+              data: (a.d as string) || '',
+              stroke: (a.color as string) || '#000000',
+              strokeWidth: Number(a.strokeWidth ?? 1),
+              opacity: Number(a.opacity ?? 1),
+              fill: 'transparent',
+              lineCap: 'round',
+              lineJoin: 'round',
+              visible: el.visible !== false,
+              listening: el.locked ? false : true,
+            })
+
+            if (brushType === 'marker') {
+              path.shadowColor((a.shadowColor as string) || '#000000')
+              path.shadowBlur(Number(a.shadowBlur ?? 10))
+              path.shadowOpacity(0.8)
+            }
+
+            brushNode = path
+            break
+          }
+        }
+
+        this.bindDragEvents(brushNode)
+        return brushNode
       }
       case 'text': {
         node = new Konva.Text({
@@ -1173,6 +1227,20 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     // 绑定键盘事件
     this.bindKeyboardEvents()
 
+    // 钢笔创建模式下全局禁止其他图形拖拽
+    this.stage.on('dragstart', e => {
+      try {
+        if (activeTool.value === 'pen' && penMode.value === 'create') {
+          const target = e.target as Konva.Node
+          if (target && target !== this.stage) {
+            target.stopDrag()
+            ;(e as any).cancelBubble = true
+          }
+        }
+      } catch (err) {
+        // noop
+      }
+    })
     // 添加复制粘贴功能
     this.bindCopyPasteEvents()
 
@@ -3908,6 +3976,75 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
   // 更新Konva节点属性
   private updateKonvaNodeProperty(elementId: string, property: string, value: string) {
     if (!this.layer) return
+
+    // 先更新Store中的数据，确保数据同步
+    const element = elements.value.find(el => el.id === elementId)
+    if (element) {
+      let updateData: any = {}
+      const numValue = parseFloat(value) || 0
+
+      // 根据属性类型构建更新数据
+      switch (property) {
+        case 'x':
+        case 'y':
+          updateData = {
+            transform: {
+              ...element.transform,
+              [property]: numValue,
+            },
+          }
+          break
+        case 'width':
+        case 'height':
+          updateData = {
+            attrs: {
+              ...element.attrs,
+              [property]: numValue,
+            },
+          }
+          break
+        case 'fill':
+        case 'stroke':
+        case 'strokeWidth':
+          // 样式变化更新attrs - 这是关键修复点
+          updateData = {
+            attrs: {
+              ...element.attrs,
+              [property]: property === 'strokeWidth' ? numValue : value,
+            },
+          }
+          break
+        case 'opacity':
+          updateData = {
+            style: {
+              ...element.style,
+              opacity: numValue,
+            },
+          }
+          break
+        case 'rotation':
+          updateData = {
+            transform: {
+              ...element.transform,
+              rotation: numValue,
+            },
+          }
+          break
+      }
+
+      // 更新Store数据
+      if (Object.keys(updateData).length > 0) {
+        updateElement(elementId, updateData)
+        console.log('🎨 Canvas: 同步更新Store数据:', {
+          elementId,
+          property,
+          value,
+          updateData,
+        })
+      }
+    }
+
+    // 然后更新Konva节点显示
     Path.updateSelectedData({ [property]: value })
     // 查找对应的Konva节点 - 精确匹配elementId
     const nodes = this.layer.find(node => {

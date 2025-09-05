@@ -1,5 +1,6 @@
 import { tag, Component, effect } from 'omi'
 
+import BrushProperties from '../BrushProperties.tsx'
 import shapePropertyCssString from '../ShapePropertyPanel/ShapePropertyPanel.css?raw'
 
 import cssString from './PropertyPanel.css?raw'
@@ -645,16 +646,23 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
   }
 
   override render() {
-    const isPenActive = globalActiveTool.value === 'pen'
+    const activeTool = globalActiveTool.value
+    const isPenActive = activeTool === 'pen'
+    const isBrushActive = activeTool === 'brush'
+
     return (
       <div>
         <div class="property-panel">
           <div class="panel-content">
-            {isPenActive
-              ? this.renderPenProperties()
-              : this.state.selectedShape
-              ? this.renderShapeProperties()
-              : this.renderCanvasSettings()}
+            {isBrushActive ? (
+              <BrushProperties />
+            ) : isPenActive ? (
+              this.renderPenProperties()
+            ) : this.state.selectedShape ? (
+              this.renderShapeProperties()
+            ) : (
+              this.renderCanvasSettings()
+            )}
           </div>
         </div>
       </div>
