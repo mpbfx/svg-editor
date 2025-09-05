@@ -555,44 +555,6 @@ export default class TreeLayers extends Component<TreeLayersProps> {
             >
               🔄 按位置合成
             </button>
-            <button
-              onClick={() =>
-                document.dispatchEvent(
-                  new CustomEvent('layer-action', { detail: { type: 'moveUp' } })
-                )
-              }
-            >
-              上移一层
-            </button>
-            <button
-              onClick={() =>
-                document.dispatchEvent(
-                  new CustomEvent('layer-action', { detail: { type: 'moveDown' } })
-                )
-              }
-            >
-              下移一层
-            </button>
-            <button
-              onClick={() =>
-                document.dispatchEvent(
-                  new CustomEvent('layer-action', { detail: { type: 'moveToTop' } })
-                )
-              }
-            >
-              移动到最前
-            </button>
-            <button
-              onClick={() =>
-                document.dispatchEvent(
-                  new CustomEvent('layer-action', { detail: { type: 'moveToBottom' } })
-                )
-              }
-            >
-              移动到最后
-            </button>
-
-            <button onClick={() => this.fire('makeComponent')}>变为组件</button>
             {/* 对齐按钮，仅选中Group时显示 */}
             {this.renderAlignButtons()}
           </div>

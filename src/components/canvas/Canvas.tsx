@@ -3145,7 +3145,8 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
           scaleY: shape.scaleY(),
           rotation: shape.rotation(),
         })
-
+        console.log('路径数据已变换:', transformedData);
+        
         return transformedData
       } catch (error) {
         console.warn('路径数据变换失败，返回原始数据:', error)
@@ -4672,7 +4673,11 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     // 监听布尔组结果事件
     this.booleanGroupResultHandler = (e: CustomEvent) => {
       const { groupId, groupName, pathData, operation, visible, enabled } = e.detail
-      console.log('🖼️ Canvas接收到布尔组结果:', { groupId, groupName, operation })
+      console.log(
+        '🖼️ Canvas接收到布尔组结果:',
+        { groupId, groupName, operation, pathData },
+        e.detail
+      )
 
       if (visible && enabled) {
         this.displayBooleanGroupResult(groupId, groupName, pathData, operation)
