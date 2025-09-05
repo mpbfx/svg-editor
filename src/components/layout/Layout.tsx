@@ -4,7 +4,6 @@ import '../canvas/Canvas'
 import '@/components/panels/LayerPanel/LayerPanel'
 import '@/components/panels/HistoryPanel/HistoryPanel'
 import '@/components/panels/PageSelector/PageSelector'
-import '@/components/testing/HistoryDemo'
 import { Path } from '@/components/ShapeCanvas/Path/path'
 import { setRightPanel } from '@/store'
 import { allElements } from '@/store/shapesState'
@@ -237,20 +236,8 @@ export default class Layout extends (Component as any) {
               </div>
               <history-panel></history-panel>
             </div>
-
-            {/* 演示按钮 */}
-            <button class="header-btn" onClick={this.toggleDemo}>
-              {this.state.showDemo ? '隐藏演示' : '显示演示'}
-            </button>
           </div>
         </header>
-
-        {/* 演示区域 - 只在需要时显示 */}
-        {this.state.showDemo && (
-          <div style="padding: 12px 16px; background-color: #f9fafb; border-bottom: 1px solid #e5e7eb;">
-            <history-demo></history-demo>
-          </div>
-        )}
 
         {/* 主体区域：左中右三栏布局 */}
         <main style="display:flex;flex-direction:row;flex:1;min-height:0;background:#fff;">
