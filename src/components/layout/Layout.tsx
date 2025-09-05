@@ -155,9 +155,19 @@ export default class Layout extends (Component as any) {
 
   render() {
     return (
-      <div style="display: flex; flex-direction: column; min-height: 100vh; background-color: #ffffff;">
+      <div style="display:flex;flex-direction:column;min-height:100vh;background:#fff;">
+        <style>
+          {`
+          .left-rail { --tool-gap:0; }
+          .left-rail toolbar-component{ display:flex; flex-direction:column; align-items:stretch; height:100%; gap:var(--tool-gap); }
+          .left-rail toolbar-component > *{ flex:1 1 0; min-height:0; }
+          .left-rail toolbar-component button,
+          .left-rail toolbar-component .tool,
+          .left-rail toolbar-component .tool-btn{ width:100%; height:100%; border-radius:0; padding:0; }
+        `}
+        </style>
         {/* Kindle风格简约顶部工具栏 */}
-        <header style="background-color: var(--color-bg-primary); border-bottom: 1px solid var(--color-border-primary); padding: 12px 16px; display: flex; align-items: stretch; box-shadow: 0 1px 0 rgba(0, 0, 0, 0.05); height: 56px;">
+        <header style="background:var(--color-bg-primary);border-bottom:1px solid var(--color-border-primary);padding:6px 8px;display:flex;align-items:center;height:44px;">
           {/* 左侧品牌区 - 仅保留Logo */}
           <div style="display: flex; align-items: center; gap: 16px;">
             {/* 醒目Logo设计 */}
@@ -243,14 +253,17 @@ export default class Layout extends (Component as any) {
         )}
 
         {/* 主体区域：左中右三栏布局 */}
-        <main style="display: flex; flex-direction: row; flex: 1; min-height: 0; background-color: #f9fafb;">
+        <main style="display:flex;flex-direction:row;flex:1;min-height:0;background:#fff;">
           {/* 左侧工具栏 - 优雅设计 */}
-          <aside style="position: relative; width: 72px; background-color: #ffffff; border-right: 1px solid #e5e7eb; display: flex; flex-direction: column; align-items: stretch; padding: 16px 0; margin: 16px 0 16px 16px; border-radius: 8px; box-shadow: 0 2px 16px rgba(0, 0, 0, 0.04); overflow: visible; z-index: 1000;">
+          <aside
+            class="left-rail"
+            style="width:72px;background:#fff;border-right:1px solid #e5e7eb;display:flex;flex-direction:column;align-items:stretch;margin:0;padding:0;border-radius:0;box-shadow:none;overflow:hidden;z-index:1;min-height:0;max-height:calc(100vh - 44px);"
+          >
             <toolbar-component></toolbar-component>
           </aside>
 
           {/* 中间画布区域 */}
-          <section style="flex: 1; background-color: #ffffff; position: relative; margin: 16px; border-radius: 12px; box-shadow: 0 2px 16px rgba(0, 0, 0, 0.04); overflow: hidden; z-index: 1;">
+          <section style="flex:1;background:#fff;position:relative;margin:0;border-radius:0;box-shadow:none;overflow:hidden;z-index:1;">
             <svg-canvas ref={this.canvasRef}></svg-canvas>
           </section>
 
