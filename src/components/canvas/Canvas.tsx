@@ -102,6 +102,12 @@ interface CanvasState {
     fontSize: number
     fontFamily: string
   } | null
+  // 无限画布状态
+  scale: number
+  panX: number
+  panY: number
+  isPanning: boolean
+  lastPanPoint: { x: number; y: number } | null
   // 新增：键盘状态和交互辅助
   isShiftPressed: boolean
   isCtrlPressed: boolean
@@ -221,6 +227,8 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     selectedShapeId: null,
     isDragging: false,
     dragOffset: { x: 0, y: 0 },
+    isEditingText: false,
+    textInput: null,
     // 无限画布初始状态
     scale: 1,
     panX: 0,
@@ -1565,40 +1573,60 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
   private setupInfiniteCanvasEvents() {
     if (!this.stage) return
 
-    // 鼠标滚轮缩放
+    // 鼠标滚轮事件 - 区分平移和缩放
     this.stage.on('wheel', e => {
       e.evt.preventDefault()
 
-      const oldScale = this.stage!.scaleX()
-      const pointer = this.stage!.getPointerPosition()!
+      if (e.evt.ctrlKey || e.evt.metaKey) {
+        // Ctrl+滚轮：缩放
+        const oldScale = this.stage!.scaleX()
+        const pointer = this.stage!.getPointerPosition()!
 
-      const mousePointTo = {
-        x: (pointer.x - this.stage!.x()) / oldScale,
-        y: (pointer.y - this.stage!.y()) / oldScale,
+        const mousePointTo = {
+          x: (pointer.x - this.stage!.x()) / oldScale,
+          y: (pointer.y - this.stage!.y()) / oldScale,
+        }
+
+        // 缩放因子
+        const scaleBy = 1.1
+        const direction = e.evt.deltaY > 0 ? -1 : 1
+        const newScale = direction > 0 ? oldScale * scaleBy : oldScale / scaleBy
+
+        // 限制缩放范围
+        const clampedScale = Math.max(0.1, Math.min(5, newScale))
+
+        this.stage!.scale({ x: clampedScale, y: clampedScale })
+
+        const newPos = {
+          x: pointer.x - mousePointTo.x * clampedScale,
+          y: pointer.y - mousePointTo.y * clampedScale,
+        }
+
+        this.stage!.position(newPos)
+        this.updateState({ scale: clampedScale, panX: newPos.x, panY: newPos.y })
+
+        // 触发虚拟化渲染更新
+        this.throttledUpdateVisibility()
+        // 更新网格背景
+        this.createGridBackground()
+      } else {
+        // 滚轮：平移画布
+        const currentPos = this.stage!.position()
+        const panSpeed = 30 // 平移速度
+
+        const newPos = {
+          x: currentPos.x - e.evt.deltaX * panSpeed * 0.01,
+          y: currentPos.y - e.evt.deltaY * panSpeed * 0.01,
+        }
+
+        this.stage!.position(newPos)
+        this.updateState({ panX: newPos.x, panY: newPos.y })
+
+        // 触发虚拟化渲染更新
+        this.throttledUpdateVisibility()
+        // 更新网格背景
+        this.createGridBackground()
       }
-
-      // 缩放因子
-      const scaleBy = 1.1
-      const direction = e.evt.deltaY > 0 ? -1 : 1
-      const newScale = direction > 0 ? oldScale * scaleBy : oldScale / scaleBy
-
-      // 限制缩放范围
-      const clampedScale = Math.max(0.1, Math.min(5, newScale))
-
-      this.stage!.scale({ x: clampedScale, y: clampedScale })
-
-      const newPos = {
-        x: pointer.x - mousePointTo.x * clampedScale,
-        y: pointer.y - mousePointTo.y * clampedScale,
-      }
-
-      this.stage!.position(newPos)
-      this.updateState({ scale: clampedScale, panX: newPos.x, panY: newPos.y })
-
-      // 触发虚拟化渲染更新
-      this.throttledUpdateVisibility()
-      // 更新网格背景
-      this.createGridBackground()
     })
 
     // 空格键 + 鼠标拖拽平移
@@ -6074,21 +6102,44 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
   renderRulerMarks = (isHorizontal: boolean, length: number) => {
     const marks = []
-    const step = 10 // 每10像素一个小刻度
-    const majorStep = 50 // 每50像素一个大刻度
+    const scale = this.state.scale || 1
+    
+    // 根据缩放比例调整刻度间距
+    let step = 10 // 基础步长
+    let majorStep = 50 // 基础大刻度步长
+    
+    // 根据缩放级别调整步长
+    if (scale < 0.5) {
+      step = 50
+      majorStep = 200
+    } else if (scale < 1) {
+      step = 20
+      majorStep = 100
+    } else if (scale > 2) {
+      step = 5
+      majorStep = 25
+    }
+    
+    // 应用缩放到步长
+    const scaledStep = step / scale
+    const scaledMajorStep = majorStep / scale
 
-    for (let i = 0; i <= length; i += step) {
-      const isMajor = i % majorStep === 0
+    for (let i = 0; i <= length / scale; i += scaledStep) {
+      const isMajor = i % scaledMajorStep < scaledStep * 0.1 // 允许一些浮点误差
+      const pixelPos = i * scale
+      
+      if (pixelPos > length) break
+      
       const markStyle = isHorizontal
         ? {
-            left: `${i}px`,
+            left: `${pixelPos}px`,
             top: isMajor ? '20px' : '22px',
             width: '1px',
             height: isMajor ? '10px' : '6px',
           }
         : {
             left: isMajor ? '20px' : '22px',
-            top: `${i}px`,
+            top: `${pixelPos}px`,
             width: isMajor ? '10px' : '6px',
             height: '1px',
           }
@@ -6103,19 +6154,20 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
       // 添加数字标签（仅大刻度）
       if (isMajor && i > 0) {
+        const displayValue = Math.round(i)
         const numberStyle = isHorizontal
           ? {
-              left: `${i - 8}px`,
+              left: `${pixelPos - 8}px`,
               top: '2px',
             }
           : {
               left: '2px',
-              top: `${i - 6}px`,
+              top: `${pixelPos - 6}px`,
             }
 
         marks.push(
           <div key={`number-${i}`} className="ruler-number" style={numberStyle}>
-            {i}
+            {displayValue}
           </div>
         )
       }
