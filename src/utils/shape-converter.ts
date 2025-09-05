@@ -525,8 +525,8 @@ function pathDataToClipperPaths(shape: ShapeObject, scale: number): ClipperPaths
         y: Math.round(point.y + shape.y * scale),
       })),
     }))
-    console.log(globalPaths);
-    
+    console.log(globalPaths)
+
     console.log('✅ 已应用全局位置偏移')
     return { paths: globalPaths }
   } catch (error) {

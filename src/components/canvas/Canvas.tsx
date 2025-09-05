@@ -3145,8 +3145,8 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
           scaleY: shape.scaleY(),
           rotation: shape.rotation(),
         })
-        console.log('路径数据已变换:', transformedData);
-        
+        console.log('路径数据已变换:', transformedData)
+
         return transformedData
       } catch (error) {
         console.warn('路径数据变换失败，返回原始数据:', error)
