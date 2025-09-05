@@ -72,6 +72,7 @@ export class EvaluationPipeline {
     document.addEventListener('shape-change-detected', ((e: CustomEvent) => {
       const { shapes, timestamp, triggerType = 'property-change' } = e.detail
       console.log('🔄 EvaluationPipeline接收到图形变化事件:', {
+        shapes,
         shapesCount: shapes?.length,
         timestamp,
         triggerType,

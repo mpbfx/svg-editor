@@ -1246,11 +1246,11 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
     // 添加点击事件监听器
     this.stage.on('click tap', e => {
-      console.log(`🎯 Stage点击事件触发，目标:`, e.target.getClassName(), e.target.id())
+      // console.log(`🎯 Stage点击事件触发，目标:`, e.target.getClassName(), e.target.id())
 
       // 如果点击的是舞台本身，取消选择
       if (e.target === this.stage) {
-        console.log(`🎯 点击了舞台背景，清除选择`)
+        // console.log(`🎯 点击了舞台背景，清除选择`)
 
         this.transformer!.nodes([])
         this.layer!.draw()
@@ -1264,33 +1264,33 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         const currentNodes = this.transformer!.nodes()
         const clickedNode = e.target
 
-        console.log(`🎯 点击了图形:`, clickedNode.id(), `当前选中数量: ${currentNodes.length}`)
+        // console.log(`🎯 点击了图形:`, clickedNode.id(), `当前选中数量: ${currentNodes.length}`)
 
         // 检查是否已经选中了这个图形
         const isAlreadySelected = currentNodes.includes(clickedNode)
-        console.log(`🎯 图形是否已选中: ${isAlreadySelected}`)
+        // console.log(`🎯 图形是否已选中: ${isAlreadySelected}`)
 
         // 检查Ctrl/Cmd键状态 - 使用多种方式确保准确性
         const isMultiSelectMode = e.evt.ctrlKey || e.evt.metaKey || this.state.isCtrlPressed
-        console.log(
-          `🎯 多选模式检查: e.evt.ctrlKey=${e.evt.ctrlKey}, e.evt.metaKey=${e.evt.metaKey}, state.isCtrlPressed=${this.state.isCtrlPressed}, 结果=${isMultiSelectMode}`
-        )
+        // console.log(
+        //   `🎯 多选模式检查: e.evt.ctrlKey=${e.evt.ctrlKey}, e.evt.metaKey=${e.evt.metaKey}, state.isCtrlPressed=${this.state.isCtrlPressed}, 结果=${isMultiSelectMode}`
+        // )
 
         if (isMultiSelectMode) {
           // Ctrl/Cmd + 点击：多选模式
-          console.log(
-            `🎯 多选模式详细检查: 已选中=${isAlreadySelected}, 当前数量=${currentNodes.length}`
-          )
+          // console.log(
+          //   `🎯 多选模式详细检查: 已选中=${isAlreadySelected}, 当前数量=${currentNodes.length}`
+          // )
 
           if (isAlreadySelected && currentNodes.length > 1) {
             // 只有在多选状态下才取消选择单个图形
             const newNodes = currentNodes.filter(node => node !== clickedNode)
-            console.log(`🎯 从多选中移除图形，剩余节点数: ${newNodes.length}`)
+            // console.log(`🎯 从多选中移除图形，剩余节点数: ${newNodes.length}`)
             this.transformer!.nodes(newNodes)
             this.updateSelectionStatus(newNodes)
           } else if (isAlreadySelected && currentNodes.length === 1) {
             // 如果只选中了一个图形，Ctrl+点击保持选中状态
-            console.log(`🎯 单选状态下Ctrl+点击同一图形，保持选中状态`)
+            // console.log(`🎯 单选状态下Ctrl+点击同一图形，保持选中状态`)
             // 不做任何改变，保持当前选择
           } else if (!isAlreadySelected) {
             // 添加到选择
@@ -1309,7 +1309,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
           }
         } else {
           // 普通点击：只选择当前图形
-          console.log(`🎯 普通选择模式，选择单个节点`)
+          // console.log(`🎯 普通选择模式，选择单个节点`)
 
           this.transformer!.nodes([clickedNode])
           this.updateSelectionStatus([clickedNode])
@@ -1354,7 +1354,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     })
     document.dispatchEvent(readyEvent)
     registerKonva(this.stage!, this.layer!)
-    console.log('✅ Konva 初始化完成')
+    // console.log('✅ Konva 初始化完成')
   }
 
   private generateUniqueId(originalId: string): string {
@@ -1686,6 +1686,13 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     // node.perfectDrawEnabled(!locked)
 
     node.getLayer()?.batchDraw()
+    //5)同步到全局状态，防止后续reconcile覆盖锁定状态
+    try {
+      updateElement(node.id(), { locked })
+      this.undateLayer()
+    } catch {
+      // ignore optional store sync errors
+    }
   }
 
   // 将Konva图形同步到全局状态
@@ -3138,6 +3145,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
           scaleY: shape.scaleY(),
           rotation: shape.rotation(),
         })
+        console.log('路径数据已变换:', transformedData)
 
         return transformedData
       } catch (error) {
@@ -4126,11 +4134,11 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         hasPropertyChange = oldValue !== numValue
         node.strokeWidth(numValue)
         break
-      case 'opacity':
-        oldValue = node.opacity()
-        hasPropertyChange = oldValue !== numValue / 100
-        node.opacity(numValue / 100)
-        break
+      // case 'opacity':
+      //   oldValue = node.opacity()
+      //   hasPropertyChange = oldValue !== numValue / 100
+      //   node.opacity(numValue / 100)
+      //   break
       case 'rotation':
         oldValue = node.rotation()
         hasPropertyChange = oldValue !== numValue
@@ -4665,7 +4673,11 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     // 监听布尔组结果事件
     this.booleanGroupResultHandler = (e: CustomEvent) => {
       const { groupId, groupName, pathData, operation, visible, enabled } = e.detail
-      console.log('🖼️ Canvas接收到布尔组结果:', { groupId, groupName, operation })
+      console.log(
+        '🖼️ Canvas接收到布尔组结果:',
+        { groupId, groupName, operation, pathData },
+        e.detail
+      )
 
       if (visible && enabled) {
         this.displayBooleanGroupResult(groupId, groupName, pathData, operation)

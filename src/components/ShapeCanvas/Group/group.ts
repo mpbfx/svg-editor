@@ -195,6 +195,7 @@ export default class Group {
   }
 
   private startSelection(pos: { x: number; y: number }) {
+    if (this.isSelecting) return
     this.isSelecting = true
     this.selectionStart = pos
     this.selectionRect = new Konva.Rect({
