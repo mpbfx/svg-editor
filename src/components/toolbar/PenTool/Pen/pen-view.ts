@@ -72,12 +72,87 @@ export interface SegmentClickInfo {
 }
 
 // 常量配置
-const GRIP_RADIUS = 3
-const CONTROL_RADIUS = 3
+const GRIP_RADIUS = 4
+const CONTROL_RADIUS = 4
 // suika 风格颜色
 const HANDLE_STROKE = '#1592fe'
 const PATH_LINE_STROKE = '#a4a4a4'
-const SEGMENT_HIT_EXTRA = 20
+const SEGMENT_HIT_EXTRA = 28
+
+function getInverseStageScale(node: Konva.Node | null | undefined): { x: number; y: number } {
+  const parent = (node as any)?.getParent?.()
+  // 优先用父节点的绝对缩放，避免嵌套组或非均匀缩放导致误差
+  const absScale = parent?.getAbsoluteScale?.() ?? (node as any)?.getAbsoluteScale?.()
+  const sx = absScale?.x ?? 1
+  const sy = absScale?.y ?? sx
+  const invX = sx > 0 ? 1 / sx : 1
+  const invY = sy > 0 ? 1 / sy : 1
+  return { x: invX, y: invY }
+}
+
+/** 将抓手与控制柄的可视大小与命中半径同步为屏幕恒定（随舞台缩放反向缩放） */
+function resyncOverlayScales(shapes: PenViewShapes): void {
+  if (!shapes) return
+  // 预览中点
+  const invPreview = getInverseStageScale(shapes.hoverPreviewPointShape)
+  shapes.hoverPreviewPointShape.scale(invPreview)
+
+  // 锚点抓手（圆）
+  shapes.pointGripsGroup.getChildren().forEach(child => {
+    const cls = (child as any).getClassName?.()
+    if (cls === 'Circle') {
+      const inv = getInverseStageScale(child as Konva.Node)
+      ;(child as Konva.Shape).scale(inv)
+    }
+  })
+
+  // 控制柄（菱形），不对连线(Line)做反向缩放
+  shapes.controlGripsGroup.getChildren().forEach(child => {
+    const cls = (child as any).getClassName?.()
+    if (cls === 'RegularPolygon') {
+      const inv = getInverseStageScale(child as Konva.Node)
+      ;(child as Konva.Shape).scale(inv)
+    }
+  })
+
+  // 段命中形状：更新 hitStrokeWidth 以保持恒定命中带宽（使用 group 绝对缩放）
+  const groupAbs = (shapes.segmentHitGroup as any)?.getAbsoluteScale?.()
+  const scaleX = groupAbs?.x ?? 1
+  const inv = scaleX > 0 ? 1 / scaleX : 1
+  shapes.segmentHitGroup.getChildren().forEach(child => {
+    const cls = (child as any).getClassName?.()
+    if (cls === 'Path') {
+      const strokeW = (child as Konva.Path).strokeWidth() || 1
+      const hitWidth = Math.max(6, (strokeW + SEGMENT_HIT_EXTRA) * inv)
+      ;(child as Konva.Path).hitStrokeWidth(hitWidth)
+    }
+  })
+}
+
+/** 监听舞台缩放变化，自动同步抓手/控制柄的反向缩放 */
+function attachStageScaleSync(layer: Konva.Layer, shapes: PenViewShapes): void {
+  const bind = (stage: Konva.Stage) => {
+    // 先解绑上一次的命名空间监听，避免重复
+    stage.off('scaleXChange.penView scaleYChange.penView wheel.penView')
+    const sync = () => resyncOverlayScales(shapes)
+    stage.on('scaleXChange.penView scaleYChange.penView wheel.penView', sync)
+    // 初次同步一次
+    sync()
+  }
+
+  const stage = layer.getStage()
+  if (stage) {
+    bind(stage)
+  } else {
+    // 若尚未在舞台中，等添加后再绑定
+    layer.off('added.penView')
+    layer.on('added.penView', () => {
+      const st = layer.getStage()
+      if (st) bind(st)
+      layer.off('added.penView')
+    })
+  }
+}
 
 /** 初始化所有 Konva 绘制形状 */
 export function initializeShapes(layer: Konva.Layer, style: PenViewStyle): PenViewShapes {
@@ -131,10 +206,11 @@ export function initializeShapes(layer: Konva.Layer, style: PenViewStyle): PenVi
 
   // 创建悬浮预览点形状，用于在路径段中间显示可添加的预览点
   const hoverPreviewPointShape = new Konva.Circle({
-    radius: 4,
+    radius: 5,
     fill: '#4A90E2',
     stroke: '#ffffff',
     strokeWidth: 2,
+    strokeScaleEnabled: false,
     visible: false,
     listening: true,
     opacity: 0.8,
@@ -150,6 +226,8 @@ export function initializeShapes(layer: Konva.Layer, style: PenViewStyle): PenVi
   const previewLine = new Konva.Line({
     stroke: '#94a3b8',
     strokeWidth: 1,
+    strokeScaleEnabled: false,
+    hitStrokeWidth: 10,
     dash: [5, 5],
     visible: false,
     bezier: false, // 动态设置
@@ -170,7 +248,7 @@ export function initializeShapes(layer: Konva.Layer, style: PenViewStyle): PenVi
   snapGuideGroup.setAttr('penOverlay', true)
   layer.add(snapGuideGroup)
 
-  return {
+  const shapes: PenViewShapes = {
     pathShape,
     highlightShape,
     hoverHighlightShape,
@@ -181,6 +259,11 @@ export function initializeShapes(layer: Konva.Layer, style: PenViewStyle): PenVi
     segmentHitGroup,
     snapGuideGroup,
   }
+
+  // 绑定舞台缩放同步，确保抓手/控制柄视觉恒定大小
+  attachStageScaleSync(layer, shapes)
+
+  return shapes
 }
 
 /** 应用线条样式到主路径形状 */
@@ -307,10 +390,12 @@ export function updateHoverPreviewPoint(
   if (hoverPreviewPoint && mode === 'edit') {
     shapes.hoverPreviewPointShape.x(hoverPreviewPoint.x)
     shapes.hoverPreviewPointShape.y(hoverPreviewPoint.y)
+    const inv = getInverseStageScale(shapes.hoverPreviewPointShape)
+    shapes.hoverPreviewPointShape.scale(inv)
     shapes.hoverPreviewPointShape.visible(true)
     // 视觉反馈：根据是否可点击调整透明度和半径
-    shapes.hoverPreviewPointShape.opacity(0.9)
-    shapes.hoverPreviewPointShape.radius(4)
+    shapes.hoverPreviewPointShape.opacity(0.95)
+    shapes.hoverPreviewPointShape.radius(5)
   } else {
     shapes.hoverPreviewPointShape.visible(false)
   }
@@ -398,7 +483,9 @@ export function rebuildSegmentHitShapes(args: {
     const d = buildSegmentPathData(points, segmentIndex, closed)
     if (!d) return
 
-    const hitWidth = strokeWidth + SEGMENT_HIT_EXTRA
+    const stageScale = stage?.scaleX?.() ?? 1
+    const inv = stageScale > 0 ? 1 / stageScale : 1
+    const hitWidth = Math.max(6, (strokeWidth + SEGMENT_HIT_EXTRA) * inv)
 
     const segShape = new Konva.Path({
       data: d,
@@ -546,10 +633,13 @@ export function updatePointGrips(
           fill: '#ffffff',
           stroke: HANDLE_STROKE,
           strokeWidth: 1,
+          strokeScaleEnabled: false,
           visible: true,
           draggable: false,
           listening: false,
         })
+        const inv = getInverseStageScale(grip)
+        grip.scale(inv)
         shapes.pointGripsGroup.add(grip)
       }
     }
@@ -560,14 +650,15 @@ export function updatePointGrips(
     const isSelected =
       (selectedPointIndex !== null && index === selectedPointIndex) ||
       selectedAnchors.includes(index)
-    const radius = isSelected ? GRIP_RADIUS + 1 : GRIP_RADIUS
+    const radius = isSelected ? GRIP_RADIUS + 1.5 : GRIP_RADIUS
     const grip = new Konva.Circle({
       x: point.x,
       y: point.y,
       radius,
       fill: isSelected ? HANDLE_STROKE : '#ffffff',
       stroke: isSelected ? '#ffffff' : HANDLE_STROKE,
-      strokeWidth: isSelected ? 1.5 : 1,
+      strokeWidth: isSelected ? 1.75 : 1,
+      strokeScaleEnabled: false,
       visible: mode === 'edit' || isDrawing,
       draggable: mode === 'edit',
     })
@@ -589,8 +680,12 @@ export function updatePointGrips(
       })
     }
 
+    const inv = getInverseStageScale(grip)
+    grip.scale(inv)
     shapes.pointGripsGroup.add(grip)
   })
+  // 渲染后做一次全局反向缩放同步，稳住大小
+  resyncOverlayScales(shapes)
 }
 
 /** 刷新控制柄可视化 */
@@ -723,6 +818,7 @@ export function createControlVisualization(
       points: [point.x, point.y, point.cp1.x, point.cp1.y],
       stroke: cp1Selected ? HANDLE_STROKE : PATH_LINE_STROKE,
       strokeWidth: 1,
+      strokeScaleEnabled: false,
       listening: false,
     })
     shapes.controlGripsGroup.add(line1)
@@ -735,6 +831,7 @@ export function createControlVisualization(
       points: [point.x, point.y, point.cp2.x, point.cp2.y],
       stroke: cp2Selected ? HANDLE_STROKE : PATH_LINE_STROKE,
       strokeWidth: 1,
+      strokeScaleEnabled: false,
       listening: false,
     })
     shapes.controlGripsGroup.add(line2)
@@ -743,7 +840,7 @@ export function createControlVisualization(
   // 控制点1
   if (point.cp1) {
     const cp1Selected = !!selectedFlags?.cp1Selected
-    const radius1 = cp1Selected ? CONTROL_RADIUS + 1.25 : CONTROL_RADIUS
+    const radius1 = cp1Selected ? CONTROL_RADIUS + 1.5 : CONTROL_RADIUS
     const cp1 = new Konva.RegularPolygon({
       x: point.cp1.x,
       y: point.cp1.y,
@@ -753,6 +850,7 @@ export function createControlVisualization(
       fill: cp1Selected ? HANDLE_STROKE : '#ffffff',
       stroke: cp1Selected ? '#ffffff' : HANDLE_STROKE,
       strokeWidth: cp1Selected ? 1.5 : 1,
+      strokeScaleEnabled: false,
       draggable: interactive,
       listening: interactive,
     })
@@ -770,13 +868,15 @@ export function createControlVisualization(
       })
     }
 
+    const inv1 = getInverseStageScale(cp1)
+    cp1.scale(inv1)
     shapes.controlGripsGroup.add(cp1)
   }
 
   // 控制点2
   if (point.cp2) {
     const cp2Selected = !!selectedFlags?.cp2Selected
-    const radius2 = cp2Selected ? CONTROL_RADIUS + 1.25 : CONTROL_RADIUS
+    const radius2 = cp2Selected ? CONTROL_RADIUS + 1.5 : CONTROL_RADIUS
     const cp2 = new Konva.RegularPolygon({
       x: point.cp2.x,
       y: point.cp2.y,
@@ -786,6 +886,7 @@ export function createControlVisualization(
       fill: cp2Selected ? HANDLE_STROKE : '#ffffff',
       stroke: cp2Selected ? '#ffffff' : HANDLE_STROKE,
       strokeWidth: cp2Selected ? 1.5 : 1,
+      strokeScaleEnabled: false,
       draggable: interactive,
       listening: interactive,
     })
@@ -803,8 +904,12 @@ export function createControlVisualization(
       })
     }
 
+    const inv2 = getInverseStageScale(cp2)
+    cp2.scale(inv2)
     shapes.controlGripsGroup.add(cp2)
   }
+  // 控制柄渲染后统一同步一次，消除边界误差
+  resyncOverlayScales(shapes)
 }
 
 /** 统一调度绘制请求到下一帧 */
