@@ -67,10 +67,30 @@ export class EvaluationPipeline {
     this.setupShapeChangeListener()
   }
 
+  // 🔥 防止循环处理的标记
+  private static isProcessingShapeChange = false
+  private lastShapeChangeTimestamp = 0
+
   // 🔥 修复：监听图形变化事件，触发相关布尔组的重新计算
   private setupShapeChangeListener() {
     document.addEventListener('shape-change-detected', ((e: CustomEvent) => {
       const { shapes, timestamp, triggerType = 'property-change' } = e.detail
+
+      // 🔥 防止循环处理
+      if (EvaluationPipeline.isProcessingShapeChange) {
+        console.warn('⚠️ EvaluationPipeline正在处理图形变化，跳过重复事件')
+        return
+      }
+
+      // 🔥 防抖：相同时间戳的事件只处理一次
+      if (timestamp === this.lastShapeChangeTimestamp) {
+        console.log('⚪ 跳过重复的图形变化事件')
+        return
+      }
+      this.lastShapeChangeTimestamp = timestamp
+
+      EvaluationPipeline.isProcessingShapeChange = true
+
       console.log('🔄 EvaluationPipeline接收到图形变化事件:', {
         shapes,
         shapesCount: shapes?.length,
@@ -79,19 +99,56 @@ export class EvaluationPipeline {
       })
 
       if (!shapes || !Array.isArray(shapes)) {
+        EvaluationPipeline.isProcessingShapeChange = false
         return
       }
 
-      // 提取变化图形的ID
-      const changedShapeIds = shapes.map((shape: any) => shape.id).filter(Boolean)
+      // 提取变化图形的ID和数据
+      const changedShapes = shapes.filter((shape: any) => shape.id)
+      const changedShapeIds = changedShapes.map((shape: any) => shape.id)
 
       if (changedShapeIds.length === 0) {
+        EvaluationPipeline.isProcessingShapeChange = false
         return
       }
 
       console.log('🔍 检测到图形变化:', changedShapeIds)
 
-      // 找出包含这些图形的布尔组
+      // 🔥 修复：首先更新布尔组中的源元素数据
+      for (const shape of changedShapes) {
+        const shapeId = shape.id
+
+        // 为每个变化的图形创建ElementData格式的数据
+        const elementData: ElementData = {
+          id: shapeId,
+          type: shape.type || 'path',
+          attrs: shape.attrs || {},
+          transform: {
+            x: shape.x || 0,
+            y: shape.y || 0,
+            rotation: shape.rotation || 0,
+            scaleX: shape.scaleX || 1,
+            scaleY: shape.scaleY || 1,
+          },
+          style: shape.style || {},
+          layerId: shape.layerId || 'main',
+          metadata: {
+            lastModified: timestamp,
+            originalType: shape.originalType || shape.type,
+          },
+        }
+
+        console.log(`🔄 更新图形数据: ${shapeId}`, {
+          type: elementData.type,
+          position: { x: elementData.transform.x, y: elementData.transform.y },
+          scale: { x: elementData.transform.scaleX, y: elementData.transform.scaleY },
+        })
+
+        // 处理元素变化，更新相关布尔组的源元素数据
+        this.processElementChange(shapeId, elementData)
+      }
+
+      // 找出包含这些图形的布尔组，并检查是否真的需要重新计算
       const affectedGroupIds = new Set<string>()
 
       console.log(`🔍 检查 ${this.booleanGroups.size} 个布尔组的依赖关系`)
@@ -104,13 +161,21 @@ export class EvaluationPipeline {
         )
 
         if (matchingElements.length > 0) {
-          affectedGroupIds.add(groupId)
-          console.log(`🎯 布尔组 ${group.name} 包含变化的图形:`, {
-            groupId,
-            sourceElements: sourceElementIds,
-            changedElements: matchingElements,
-            enabled: group.enabled,
-          })
+          // 🔥 新增：只有启用的布尔组才需要重新计算
+          if (group.enabled) {
+            affectedGroupIds.add(groupId)
+            console.log(`🎯 布尔组 ${group.name} 包含变化的图形:`, {
+              groupId,
+              sourceElements: sourceElementIds,
+              changedElements: matchingElements,
+              currentStatus: group.status,
+              enabled: group.enabled,
+            })
+          } else {
+            console.log(`⚪ 布尔组 ${group.name} 已禁用，跳过重新计算`, {
+              changedElements: matchingElements,
+            })
+          }
         } else {
           console.log(`⚪ 布尔组 ${group.name} 不包含变化的图形`, {
             sourceElements: sourceElementIds,
@@ -121,8 +186,11 @@ export class EvaluationPipeline {
 
       // 触发受影响布尔组的重新计算
       for (const groupId of affectedGroupIds) {
-        console.log(`⚡ 调度布尔组 ${groupId} 重新计算（高优先级）`)
-        this.scheduleEvaluation(groupId, 'high')
+        const group = this.booleanGroups.get(groupId)
+        if (group) {
+          console.log(`⚡ 调度布尔组 ${group.name} 重新计算（当前状态: ${group.status}）`)
+          this.scheduleEvaluation(groupId, 'high')
+        }
       }
 
       if (affectedGroupIds.size > 0) {
@@ -130,6 +198,9 @@ export class EvaluationPipeline {
       } else {
         console.log(`🔵 没有布尔组需要重新计算`)
       }
+
+      // 🔥 重置处理标记
+      EvaluationPipeline.isProcessingShapeChange = false
     }) as EventListener)
 
     console.log('🔍 EvaluationPipeline图形变化监听器已设置')
@@ -159,8 +230,8 @@ export class EvaluationPipeline {
       this.scheduleEvaluation(groupId, 'medium')
     })
 
-    // 立即调度求值
-    this.scheduleEvaluation(groupId, 'high')
+    // 立即调度求值（新创建的布尔组总是需要计算）
+    this.scheduleEvaluationForced(groupId, 'high')
 
     console.log(`📊 创建布尔组: ${group.name} (ID: ${groupId})`)
 
@@ -193,8 +264,8 @@ export class EvaluationPipeline {
       this.scheduleEvaluation(groupId, 'medium')
     })
 
-    // 立即调度求值
-    this.scheduleEvaluation(groupId, 'high')
+    // 立即调度求值（新创建的布尔组总是需要计算）
+    this.scheduleEvaluationForced(groupId, 'high')
 
     console.log(`📊 创建布尔组（带数据）: ${group.name} (ID: ${groupId})`)
 
@@ -388,15 +459,68 @@ export class EvaluationPipeline {
 
   // ===== 任务调度 =====
 
+  // 强制调度求值（不检查当前状态，用于新建布尔组）
+  private scheduleEvaluationForced(groupId: string, priority: 'high' | 'medium' | 'low') {
+    const group = this.booleanGroups.get(groupId)
+    if (!group) return
+
+    // 强制标记为脏状态
+    const node = this.dependencyGraph.get(groupId)
+    if (node) {
+      node.isDirty = true
+    }
+    group.markDirty()
+
+    console.log(`🚀 强制调度布尔组 ${group.name} 求值（优先级: ${priority}）`)
+
+    // 直接创建任务，不检查现有任务
+    const task: EvaluationTask = {
+      id: `${groupId}_${Date.now()}`,
+      groupId,
+      priority: this.getPriorityValue(priority),
+      timestamp: Date.now(),
+      operation: group.operation,
+      sourceElements: group.sourceElementIds.map(id => {
+        return {} as ElementData
+      }),
+    }
+
+    this.taskQueue.push(task)
+    this.sortTaskQueue()
+    this.updateStats()
+
+    console.log(`📋 强制调度任务: ${groupId}, 队列长度: ${this.taskQueue.length}`)
+
+    // 启动处理循环（如果尚未运行）
+    if (!this.isProcessing) {
+      this.startProcessingLoop()
+    }
+  }
+
   scheduleEvaluation(groupId: string, priority: 'high' | 'medium' | 'low') {
     const group = this.booleanGroups.get(groupId)
     if (!group) return
 
-    // 🔥 修复：标记依赖节点为脏，确保任务不会被跳过
+    // 🔥 修复：只有在真正需要重新计算时才标记为脏状态
     const node = this.dependencyGraph.get(groupId)
-    if (node) {
-      node.isDirty = true
-      console.log(`🔄 标记布尔组为脏: ${groupId}`)
+
+    // 检查是否真的需要重新计算
+    const needsRecomputation = node?.isDirty || group.status === 'dirty' || group.status === 'error'
+
+    if (needsRecomputation) {
+      // 标记依赖节点为脏
+      if (node) {
+        node.isDirty = true
+        console.log(`🔄 标记依赖节点为脏: ${groupId}`)
+      }
+
+      // 只有在需要时才标记布尔组为脏状态
+      if (group.status !== 'dirty') {
+        group.markDirty()
+        console.log(`🔄 布尔组 ${group.name} 标记为脏状态（需要重新计算）`)
+      }
+    } else {
+      console.log(`⚪ 布尔组 ${group.name} 状态为 ${group.status}，跳过重复调度`)
     }
 
     // 检查是否已有相同组的任务在队列中
@@ -412,6 +536,12 @@ export class EvaluationPipeline {
         this.sortTaskQueue()
       }
       console.log(`🔄 更新现有任务优先级: ${groupId}`)
+      return
+    }
+
+    // 如果不需要重新计算且队列中没有任务，直接返回
+    if (!needsRecomputation) {
+      console.log(`✅ 布尔组 ${group.name} 状态为 ${group.status}，无需调度新任务`)
       return
     }
 
