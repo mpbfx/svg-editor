@@ -2075,8 +2075,8 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
           </div>
         </div>
 
-        {/* 工具按钮 */}
-        <div style="margin-bottom: 20px;">
+        {/* 工具按钮 - 已隐藏 */}
+        <div style="margin-bottom: 20px; display: none;">
           <h3 style="font-size: 16px; font-weight: 600; margin-bottom: 12px; color: #374151;">
             工具操作
           </h3>
@@ -2118,8 +2118,8 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
           </div>
         </div>
 
-        {/* 变换功能说明 */}
-        <div style="margin-bottom: 20px; padding: 12px; background: #f0f9ff; border: 1px solid #0284c7; border-radius: 6px;">
+        {/* 变换功能说明 - 已隐藏 */}
+        <div style="margin-bottom: 20px; padding: 12px; background: #f0f9ff; border: 1px solid #0284c7; border-radius: 6px; display: none;">
           <h4 style="font-size: 14px; font-weight: 600; margin-bottom: 8px; color: #0c4a6e;">
             🔄 变换功能说明
           </h4>
@@ -2133,8 +2133,8 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
           </div>
         </div>
 
-        {/* 历史操作 */}
-        <div style="margin-bottom: 20px;">
+        {/* 历史操作 - 已隐藏 */}
+        <div style="margin-bottom: 20px; display: none;">
           <h3 style="font-size: 16px; font-weight: 600; margin-bottom: 12px; color: #374151;">
             历史操作
           </h3>
@@ -2165,8 +2165,8 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
           </div>
         </div>
 
-        {/* 运算结果显示 */}
-        {this.state.lastBooleanResult && (
+        {/* 运算结果显示 - 已隐藏 */}
+        {this.state.lastBooleanResult && false && (
           <div style="margin-bottom: 20px; background: white; border: 1px solid #d1d5db; border-radius: 8px; padding: 12px;">
             <h3 style="font-size: 16px; font-weight: 600; margin-bottom: 8px; color: #374151;">
               运算结果
@@ -2217,13 +2217,13 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
           </div>
         )}
 
-        {/* 消息显示 */}
-        <div style="background: #f0f9ff; border: 1px solid #bae6fd; padding: 12px; border-radius: 8px; margin-bottom: 16px;">
+        {/* 消息显示 - 已隐藏 */}
+        <div style="background: #f0f9ff; border: 1px solid #bae6fd; padding: 12px; border-radius: 8px; margin-bottom: 16px; display: none;">
           <div style="font-size: 14px; color: #0369a1;">💡 {this.state.message}</div>
         </div>
 
-        {/* 使用说明 */}
-        <div style="padding: 12px; background: #fef3c7; border: 1px solid #fbbf24; border-radius: 8px; margin-bottom: 16px;">
+        {/* 使用说明 - 已隐藏 */}
+        <div style="padding: 12px; background: #fef3c7; border: 1px solid #fbbf24; border-radius: 8px; margin-bottom: 16px; display: none;">
           <h4 style="font-size: 14px; font-weight: 600; margin-bottom: 8px; color: #92400e;">
             📖 使用说明 - 任意图形布尔运算
           </h4>
@@ -2266,8 +2266,8 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
           </div>
         </div>
 
-        {/* 高级功能说明 */}
-        <div style="padding: 12px; background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 8px;">
+        {/* 高级功能说明 - 已隐藏 */}
+        <div style="padding: 12px; background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 8px; display: none;">
           <h4 style="font-size: 14px; font-weight: 600; margin-bottom: 8px; color: #065f46;">
             ✨ 高级功能
           </h4>
@@ -3733,8 +3733,8 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
 
         {this.state.isShapeBuilderActive && (
           <div>
-            {/* 悬停探测控制 */}
-            <div style="margin-bottom: 16px;">
+            {/* 悬停探测控制 - 已隐藏 */}
+            <div style="margin-bottom: 16px; display: none;">
               <h4 style="font-size: 14px; font-weight: 600; margin-bottom: 8px; color: #374151;">
                 🔍 画布实时高亮探测
               </h4>
@@ -3888,8 +3888,8 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
               </div>
             )}
 
-            {/* 使用说明 */}
-            <div style="padding: 12px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px;">
+            {/* 使用说明 - 已隐藏 */}
+            <div style="padding: 12px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; display: none;">
               <h4 style="font-size: 14px; font-weight: 600; margin-bottom: 8px; color: #1f2937;">
                 📖 使用说明 - 画布实时高亮
               </h4>
