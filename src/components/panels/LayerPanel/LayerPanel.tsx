@@ -64,8 +64,8 @@ export default class TreeLayers extends Component<TreeLayersProps> {
     }
 
     .layers-title {
-      font-size: 14px;
-      font-weight: 500;
+      font-size: var(--font-size-lg);
+      font-weight: var(--font-weight-semibold);
       color: #111827;
       margin: 0;
     }
@@ -208,7 +208,7 @@ export default class TreeLayers extends Component<TreeLayersProps> {
 
     /* 图层名称 */
     .layer-name {
-      font-size: 14px;
+      font-size:var(--font-size-base);
       color: var(--color-text-primary);
       white-space: nowrap;
       overflow: hidden;
@@ -222,7 +222,7 @@ export default class TreeLayers extends Component<TreeLayersProps> {
     }
 
     .layer-count {
-      font-size: 12px;
+      font-size:var(--font-size-sm);
       color: #9ca3af;
       margin-left: 4px;
     }
@@ -306,7 +306,7 @@ export default class TreeLayers extends Component<TreeLayersProps> {
       padding: '8px 12px',
       borderRadius: '6px',
       border: '1px solid var(--color-border-primary)',
-      fontSize: '12px',
+      fontSize: 'var(--font-size-sm)',
       fontWeight: '500',
       cursor: 'pointer',
       transition: 'all 0.15s ease',
@@ -317,39 +317,56 @@ export default class TreeLayers extends Component<TreeLayersProps> {
     }
 
     const createButton = (
-      text: string,
-      onClick: () => void,
-      colorConfig: {
-        bg: string
-        hoverBg: string
-        shadow: string
-        hoverShadow: string
-        icon?: string
-      }
-    ) => (
-      <button
-        onClick={onClick}
-        style={{
-          ...buttonStyle,
-        }}
-        onMouseEnter={e => {
-          const target = e.currentTarget as HTMLElement
-          target.style.background = 'var(--color-bg-tertiary)'
-          target.style.borderColor = 'var(--color-border-hover)'
-        }}
-        onMouseLeave={e => {
-          const target = e.currentTarget as HTMLElement
-          target.style.background = 'var(--color-bg-secondary)'
-          target.style.borderColor = 'var(--color-border-primary)'
-        }}
-        onMouseDown={e => {
-          const target = e.currentTarget as HTMLElement
-          target.style.transform = 'translateY(0)'
-        }}
-      >
-        {text}
-      </button>
-    )
+  text: string,
+  onClick: () => void,
+  colorConfig: {
+    icon?: string
+  }
+) => (
+  <button
+    onClick={onClick}
+    style={{
+      // 基础样式：白色背景
+      background: 'white',
+      border: '1px solid #e0e0e0', // 浅灰色边框
+      color: '#333', // 深灰色文字
+      padding: '8px 16px',
+      borderRadius: '4px',
+      cursor: 'pointer',
+      transition: 'all 0.3s ease', // 平滑过渡效果
+      display: 'inline-flex',
+      alignItems: 'center',
+      gap: '6px', // 图标和文字间距
+      fontSize: '12px'
+    }}
+    // 鼠标悬停时：显示紫色光圈
+    onMouseEnter={e => {
+      const target = e.currentTarget as HTMLElement
+      // 紫色光圈效果（使用box-shadow）
+      target.style.boxShadow = '0 0 0 3px rgba(139, 92, 246, 0.3), 0 0 10px rgba(139, 92, 246, 0.2)'
+      target.style.borderColor = 'rgba(139, 92, 246, 0.5)' // 边框也带点紫色
+    }}
+    // 鼠标离开时：恢复原状
+    onMouseLeave={e => {
+      const target = e.currentTarget as HTMLElement
+      target.style.boxShadow = 'none'
+      target.style.borderColor = '#e0e0e0'
+    }}
+    // 点击时效果
+    onMouseDown={e => {
+      const target = e.currentTarget as HTMLElement
+      target.style.transform = 'translateY(1px)'
+    }}
+    onMouseUp={e => {
+      const target = e.currentTarget as HTMLElement
+      target.style.transform = 'translateY(0)'
+    }}
+  >
+    {/* 显示图标 */}
+    {colorConfig.icon && <span>{colorConfig.icon}</span>}
+    {text}
+  </button>
+);
 
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
@@ -361,7 +378,7 @@ export default class TreeLayers extends Component<TreeLayersProps> {
             class="layers-title"
             style={{
               margin: 0,
-              fontSize: '14px',
+              fontSize: 'var(--font-size-xl)',
               fontWeight: '600',
               color: 'var(--color-text-primary)',
             }}
@@ -369,7 +386,7 @@ export default class TreeLayers extends Component<TreeLayersProps> {
             图层操作
           </h3>
         </div>
-        <button onClick={() => this.fileInputRef?.click()}>导入图片</button>
+        <button onClick={() => this.fileInputRef?.click()}style={{ marginTop: '4px', marginBottom: '4px' }}>导入图片</button>
         <input
           type="file"
           accept="image/*"
@@ -387,61 +404,39 @@ export default class TreeLayers extends Component<TreeLayersProps> {
             }
           }}
         />
+        {/*第一组按钮 */}
         <div class="layers-search">
-          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '10px' }}>
             {createButton('组合为group', () => this.fire('group-selected'), {
-              bg: 'linear-gradient(135deg, #3b82f6, #2563eb)',
-              hoverBg: 'linear-gradient(135deg, #2563eb, #1d4ed8)',
-              shadow: '0 2px 8px rgba(59, 130, 246, 0.3)',
-              hoverShadow: '0 4px 12px rgba(59, 130, 246, 0.4)',
+             
               icon: '🔗',
             })}
             {createButton('解组', () => this.fire('ungroup'), {
-              bg: 'linear-gradient(135deg, #ef4444, #dc2626)',
-              hoverBg: 'linear-gradient(135deg, #dc2626, #b91c1c)',
-              shadow: '0 2px 8px rgba(239, 68, 68, 0.3)',
-              hoverShadow: '0 4px 12px rgba(239, 68, 68, 0.4)',
+          
               icon: '✂️',
             })}
           </div>
-
-          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+          {/*第二组按钮 */}
+          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' , marginBottom: '10px'}}>
             {createButton('上移一层', () => this.fire('moveUp'), {
-              bg: 'linear-gradient(135deg, #8b5cf6, #7c3aed)',
-              hoverBg: 'linear-gradient(135deg, #7c3aed, #6d28d9)',
-              shadow: '0 2px 8px rgba(139, 92, 246, 0.3)',
-              hoverShadow: '0 4px 12px rgba(139, 92, 246, 0.4)',
               icon: '⬆️',
             })}
             {createButton('下移一层', () => this.fire('moveDown'), {
-              bg: 'linear-gradient(135deg, #8b5cf6, #7c3aed)',
-              hoverBg: 'linear-gradient(135deg, #7c3aed, #6d28d9)',
-              shadow: '0 2px 8px rgba(139, 92, 246, 0.3)',
-              hoverShadow: '0 4px 12px rgba(139, 92, 246, 0.4)',
               icon: '⬇️',
             })}
+          </div>
+         {/*第三组按钮 */}
+          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '10px' }}>
             {createButton('最前', () => this.fire('moveToTop'), {
-              bg: 'linear-gradient(135deg, #f59e0b, #d97706)',
-              hoverBg: 'linear-gradient(135deg, #d97706, #b45309)',
-              shadow: '0 2px 8px rgba(245, 158, 11, 0.3)',
-              hoverShadow: '0 4px 12px rgba(245, 158, 11, 0.4)',
               icon: '🔝',
             })}
             {createButton('最后', () => this.fire('moveToBottom'), {
-              bg: 'linear-gradient(135deg, #f59e0b, #d97706)',
-              hoverBg: 'linear-gradient(135deg, #d97706, #b45309)',
-              shadow: '0 2px 8px rgba(245, 158, 11, 0.3)',
-              hoverShadow: '0 4px 12px rgba(245, 158, 11, 0.4)',
               icon: '🔚',
             })}
           </div>
-
-          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+          {/*第四组按钮 */}
+          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '16px' }}>
             {createButton('变为组件', () => this.fire('makeComponent'), {
-              bg: 'linear-gradient(135deg, #06b6d4, #0891b2)',
-              hoverBg: 'linear-gradient(135deg, #0891b2, #0e7490)',
-              shadow: '0 2px 8px rgba(6, 182, 212, 0.3)',
-              hoverShadow: '0 4px 12px rgba(6, 182, 212, 0.4)',
               icon: '📦',
             })}
           </div>
@@ -551,29 +546,34 @@ export default class TreeLayers extends Component<TreeLayersProps> {
                 padding: '8px 12px',
                 borderRadius: '8px',
                 border: 'none',
-                background: 'linear-gradient(135deg, #10b981, #059669)',
+                // 将绿色渐变改为紫色渐变
+                background: 'linear-gradient(135deg, #8b5cf6, #7c3aed)',
                 color: 'white',
                 fontSize: '12px',
                 fontWeight: '500',
                 cursor: 'pointer',
-                boxShadow: '0 2px 8px rgba(16, 185, 129, 0.3)',
+                // 将绿色阴影改为紫色阴影
+                boxShadow: '0 2px 8px rgba(139, 92, 246, 0.3)',
                 transition: 'all 0.2s ease',
                 transform: 'translateY(0)',
               }}
               onMouseEnter={e => {
                 const target = e.currentTarget as HTMLElement
                 target.style.transform = 'translateY(-1px)'
-                target.style.boxShadow = '0 4px 12px rgba(16, 185, 129, 0.4)'
+                // 悬停时的紫色阴影
+                target.style.boxShadow = '0 4px 12px rgba(139, 92, 246, 0.4)'
               }}
               onMouseLeave={e => {
                 const target = e.currentTarget as HTMLElement
                 target.style.transform = 'translateY(0)'
-                target.style.boxShadow = '0 2px 8px rgba(16, 185, 129, 0.3)'
+                // 恢复默认紫色阴影
+                target.style.boxShadow = '0 2px 8px rgba(139, 92, 246, 0.3)'
               }}
               onMouseDown={e => {
                 const target = e.currentTarget as HTMLElement
                 target.style.transform = 'translateY(0)'
-                target.style.boxShadow = '0 1px 4px rgba(16, 185, 129, 0.3)'
+                // 点击时的紫色阴影
+                target.style.boxShadow = '0 1px 4px rgba(139, 92, 246, 0.3)'
               }}
             >
               🔄 按位置合成

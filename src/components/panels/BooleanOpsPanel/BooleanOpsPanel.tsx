@@ -1576,7 +1576,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
               padding: '6px 16px',
               marginBottom: '12px',
               fontWeight: 500,
-              fontSize: '15px',
+              fontSize: '10px',
               textAlign: 'center',
               animation: 'cache-flash 1s linear',
               boxShadow: '0 0 8px 0 #d1d5db',
