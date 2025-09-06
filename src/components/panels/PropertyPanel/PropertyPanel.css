@@ -3,9 +3,12 @@
   width: 100%;
   height: 100%;
   background-color: var(--color-bg-primary);
+  background-color: var(--color-bg-primary);
   display: flex;
   flex-direction: column;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-size: var(--font-size-base);
+  color: var(--color-text-primary);
   font-size: var(--font-size-base);
   color: var(--color-text-primary);
 }
@@ -34,7 +37,12 @@
 }
 
 .panel-content.scrollbar-thin {
+  min-height: 0;
+}
+
+.panel-content.scrollbar-thin {
   scrollbar-width: thin;
+  scrollbar-color: var(--color-border-secondary) transparent;
   scrollbar-color: var(--color-border-secondary) transparent;
 }
 
@@ -65,6 +73,8 @@
   display: flex;
   border-bottom: 1px solid var(--color-border-primary);
   background-color: var(--color-bg-secondary);
+  border-bottom: 1px solid var(--color-border-primary);
+  background-color: var(--color-bg-secondary);
   margin: 0;
   position: sticky;
   top: 0;
@@ -75,8 +85,12 @@
 .tab-button {
   flex: 1;
   padding: var(--space-3) var(--space-4);
+  padding: var(--space-3) var(--space-4);
   border: none;
   background: transparent;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
   color: var(--color-text-secondary);
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-medium);
@@ -88,9 +102,14 @@
 .tab-button:hover {
   background-color: var(--color-bg-tertiary);
   color: var(--color-text-primary);
+  background-color: var(--color-bg-tertiary);
+  color: var(--color-text-primary);
 }
 
 .tab-button.active {
+  background-color: var(--color-bg-primary);
+  color: var(--color-text-primary);
+  font-weight: var(--font-weight-semibold);
   background-color: var(--color-bg-primary);
   color: var(--color-text-primary);
   font-weight: var(--font-weight-semibold);
