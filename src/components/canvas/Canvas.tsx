@@ -269,11 +269,11 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
     // 2) 新增 / 更新
     for (const el of next) {
-      console.log('🎨 Canvas reconcile 处理元素:', el.id, el.type, 'attrs:', el.attrs)
+      // console.log('🎨 Canvas reconcile 处理元素:', el.id, el.type, 'attrs:', el.attrs)
 
       const node = this.nodeMap.get(el.id)
       if (!node) {
-        console.log('🎨 Canvas reconcile 创建新节点:', el.id, el.type)
+        // console.log('🎨 Canvas reconcile 创建新节点:', el.id, el.type)
         const created = this.createNode(el)
         applyPaintToKonva(created, {
           fill: el.style?.fill ?? (el.attrs as any)?.fill,
@@ -282,7 +282,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
           opacity: el.style?.opacity ?? (el.attrs as any)?.opacity,
         })
         if (created) {
-          console.log('🎨 Canvas reconcile 节点创建成功，添加到layer:', el.id)
+          // console.log('🎨 Canvas reconcile 节点创建成功，添加到layer:', el.id)
 
           // 如果是图片类型且标记为背景图，添加到背景图片组
           if (el.type === 'image' && el.metadata?.isBackground) {
@@ -346,28 +346,28 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       const renderedNodes = this.layer.getChildren(node => node.hasName('shape'))
       console.log('🎨 Canvas reconcile 实际渲染的节点数量:', renderedNodes.length)
       renderedNodes.forEach(node => {
-        console.log('🎨 Canvas reconcile 渲染节点:', {
-          id: node.id(),
-          type: node.getClassName(),
-          visible: node.visible(),
-          position: { x: node.x(), y: node.y() },
-          scale: { x: node.scaleX(), y: node.scaleY() },
-          rotation: node.rotation(),
-          opacity: node.opacity(),
-        })
+        // console.log('🎨 Canvas reconcile 渲染节点:', {
+        //   id: node.id(),
+        //   type: node.getClassName(),
+        //   visible: node.visible(),
+        //   position: { x: node.x(), y: node.y() },
+        //   scale: { x: node.scaleX(), y: node.scaleY() },
+        //   rotation: node.rotation(),
+        //   opacity: node.opacity(),
+        // })
 
         // 对于Path节点，添加额外的验证
-        if (node instanceof Konva.Path) {
-          console.log('🎨 Canvas reconcile Path节点渲染详情:', {
-            id: node.id(),
-            data: node.data(),
-            dataLength: node.data().length,
-            stroke: node.stroke(),
-            strokeWidth: node.strokeWidth(),
-            fill: node.fill(),
-            bounds: node.getClientRect(),
-          })
-        }
+        // if (node instanceof Konva.Path) {
+        //   console.log('🎨 Canvas reconcile Path节点渲染详情:', {
+        //     id: node.id(),
+        //     data: node.data(),
+        //     dataLength: node.data().length,
+        //     stroke: node.stroke(),
+        //     strokeWidth: node.strokeWidth(),
+        //     fill: node.fill(),
+        //     bounds: node.getClientRect(),
+        //   })
+        // }
 
         // 对于Rectangle节点，添加额外的验证
         if (node instanceof Konva.Rect) {

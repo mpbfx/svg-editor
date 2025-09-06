@@ -1086,13 +1086,15 @@ export default class TreeLayers extends Component<TreeLayersProps> {
     if (!layer.children) return []
 
     return layer.children.filter((child: Konva.Node) => {
-      const id = child.id()
+      const id = child.id
+      console.log(child)
+
       // 过滤掉系统元素
       return (
         id !== 'hit-rect' &&
         id !== 'selection-rectangle' &&
         id !== 'transformer' &&
-        !child.getAttr('penOverlay')
+        !child.attrs?.penOverlay
       )
     })
   }
@@ -1162,7 +1164,7 @@ export default class TreeLayers extends Component<TreeLayersProps> {
 
   // 获取图形类型
   getShapeType(shape: Konva.Node): string {
-    const className = shape.getClassName()
+    const className = shape.className
     switch (className) {
       case 'Rect':
         return 'rectangle'
@@ -1249,7 +1251,7 @@ export default class TreeLayers extends Component<TreeLayersProps> {
 
   // 渲染图层项
   renderLayerItem(layer: Konva.Layer, depth = 0, index = 0): any {
-    console.log('渲染图层项:', layer.attrs)
+    // console.log('渲染图层项:', layer.attrs)
 
     // 筛选真正的子元素（排除 hit-rect）
     const realChildren = layer.children?.filter(child => child.attrs?.id !== 'hit-rect') || []
