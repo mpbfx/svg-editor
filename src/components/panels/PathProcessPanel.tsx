@@ -179,8 +179,8 @@ export default class PathProcessPanel extends Component {
     }
     
     .status-success {
-      background: #d1fae5;
-      color: #065f46;
+      background: #ede9fe;
+      color: #7c3aed;
     }
     
     .status-warning {
@@ -204,7 +204,7 @@ export default class PathProcessPanel extends Component {
   override install() {
     // 监听路径处理信息更新事件
     this.processInfoHandler = (e: CustomEvent) => {
-      console.log('🔍 PathProcessPanel接收到处理信息:', e.detail)
+      console.log('PathProcessPanel接收到处理信息:', e.detail)
       this.state.processInfo = e.detail
       this.update()
     }
@@ -250,7 +250,7 @@ export default class PathProcessPanel extends Component {
       <div class="path-process-panel">
         <div class="panel-header" onClick={this.toggleExpanded}>
           <div class="header-title">
-            <span>🔧 路径处理信息</span>
+            <span>路径处理信息</span>
             <span class={`status-badge status-${statusInfo.type}`}>{statusInfo.text}</span>
           </div>
           <span class={`expand-icon ${isExpanded ? 'expanded' : ''}`}>▶</span>

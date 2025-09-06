@@ -196,27 +196,27 @@ export default class PageSelector extends Component<any, PageSelectorState> {
       align-items: center;
       gap: 8px;
       padding: 8px 12px;
-      background-color: #64748b;
-      border: 1px solid #64748b;
+      background-color: #8b5cf6;
+      border: 1px solid #8b5cf6;
       border-radius: 8px;
       cursor: pointer;
       transition: all 0.2s ease;
       font-size: 13px;
       color: #ffffff;
       font-weight: 500;
-      box-shadow: 0 1px 3px rgba(100, 116, 139, 0.3);
+      box-shadow: 0 1px 3px rgba(139, 92, 246, 0.3);
     }
 
     .create-page-btn:hover {
-      background-color: #475569;
-      border-color: #475569;
-      box-shadow: 0 2px 6px rgba(100, 116, 139, 0.4);
+      background-color: #7c3aed;
+      border-color: #7c3aed;
+      box-shadow: 0 2px 6px rgba(139, 92, 246, 0.4);
       transform: translateY(-1px);
     }
 
     .create-page-btn:active {
       transform: translateY(0);
-      box-shadow: 0 1px 2px rgba(100, 116, 139, 0.2);
+      box-shadow: 0 1px 2px rgba(139, 92, 246, 0.2);
     }
 
     .create-page-btn svg {
