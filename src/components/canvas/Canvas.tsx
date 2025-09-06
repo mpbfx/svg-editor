@@ -1228,6 +1228,9 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     ;(window as any).__canvasSetLocked = (node: Konva.Node, locked: boolean) => {
       this.setNodeLocked(node, locked)
     }
+
+    // 🔥 新增：暴露Canvas实例到全局，供布尔组访问
+    ;(window as any).globalCanvasInstance = this
     // 创建背景层（网格）
     this.backgroundLayer = new Konva.Layer()
     this.stage.add(this.backgroundLayer)
@@ -2200,6 +2203,75 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       return this.stage.findOne('#' + this.currentSelectedId) as Konva.Node
     }
     return null
+  }
+
+  // 🔥 防止循环调用的标记
+  private static isExtractingKonvaData = false
+
+  /**
+   * 🔥 新增：批量获取Konva节点并提取图形数据
+   * 用于布尔组实时获取最新的图形数据
+   */
+  public getKonvaNodesData(nodeIds: string[]): any[] {
+    // 🔥 防止循环调用
+    if (Canvas.isExtractingKonvaData) {
+      console.warn('🚫 检测到循环调用，跳过Konva节点数据提取')
+      return []
+    }
+
+    if (!this.stage || !this.layer) {
+      console.warn('🚫 Canvas未初始化，无法获取Konva节点数据')
+      return []
+    }
+
+    try {
+      Canvas.isExtractingKonvaData = true
+      const nodesData: any[] = []
+
+      for (const nodeId of nodeIds) {
+        try {
+          // 在主图层中查找节点
+          const node = this.stage.findOne('#' + nodeId) as Konva.Node
+
+          if (node) {
+            // 使用现有的extractShapeInfo方法提取数据
+            const shapeData = this.extractShapeInfo(node)
+
+            // 添加额外的元数据
+            const enhancedData = {
+              ...shapeData,
+            }
+
+            nodesData.push(enhancedData)
+
+            console.log(`✅ 成功提取Konva节点数据: ${nodeId}`, {
+              type: shapeData.type,
+              position: { x: shapeData.x, y: shapeData.y },
+              size: { width: shapeData.width, height: shapeData.height },
+              hasPathData: !!shapeData.pathData,
+            })
+          } else {
+            console.warn(`⚠️ 未找到Konva节点: ${nodeId}`)
+          }
+        } catch (error) {
+          console.error(`❌ 提取Konva节点数据失败: ${nodeId}`, error)
+        }
+      }
+
+      console.log(`🔄 批量提取Konva节点数据完成: ${nodesData.length}/${nodeIds.length}`)
+      return nodesData
+    } finally {
+      // 🔥 确保总是重置标记，避免死锁
+      Canvas.isExtractingKonvaData = false
+    }
+  }
+
+  /**
+   * 🔥 新增：获取单个Konva节点数据
+   */
+  public getKonvaNodeData(nodeId: string): any | null {
+    const result = this.getKonvaNodesData([nodeId])
+    return result.length > 0 ? result[0] : null
   }
   private _onLayerAction = (e: any) => {
     const t = e?.detail?.type
@@ -3504,6 +3576,29 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     }
     if (eventType === 'transformend' || eventType === 'dragend') {
       commit()
+    }
+
+    // 🔥 修复：在图形变换结束时派发shape-change-detected事件，通知布尔组重新计算
+    if (eventType === 'dragend' || eventType === 'transformend') {
+      // 获取变换后的图形信息
+      const shapeInfo = this.extractShapeInfo(shape)
+
+      // 派发shape-change-detected事件，触发布尔组重新计算
+      const shapeChangeEvent = new CustomEvent('shape-change-detected', {
+        detail: {
+          shapes: [shapeInfo],
+          timestamp: Date.now(),
+          triggerType: eventType === 'dragend' ? 'shape-drag' : 'shape-transform',
+          sourceEvent: eventType,
+        },
+      })
+      document.dispatchEvent(shapeChangeEvent)
+
+      console.log(`🔄 Canvas: 派发图形变化事件 [${eventType}]`, {
+        shapeId,
+        triggerType: eventType === 'dragend' ? 'shape-drag' : 'shape-transform',
+        position: { x: shape.x(), y: shape.y() },
+      })
     }
 
     const event = new CustomEvent(`transformer-${eventType}`, {
