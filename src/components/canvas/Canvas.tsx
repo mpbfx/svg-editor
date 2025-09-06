@@ -517,6 +517,35 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
           listening: el.locked ? false : true,
         })
 
+        // 在创建时立即同步pen元数据到node attrs
+        try {
+          const meta = (el as any).metadata || {}
+
+          if (meta.penPoints) {
+            const pts =
+              typeof meta.penPoints === 'string' ? JSON.parse(meta.penPoints) : meta.penPoints
+            ;(pathNode as any).setAttrs({ penPoints: pts })
+          }
+          if (meta.penClosed != null) {
+            const closed =
+              typeof meta.penClosed === 'string' ? meta.penClosed === 'true' : !!meta.penClosed
+            ;(pathNode as any).setAttr('penClosed', closed)
+
+            if (!closed) {
+              pathNode.hitStrokeWidth(Math.max(20, Number(a.strokeWidth || 2) * 3))
+            }
+          }
+          if (meta.penCompletedPaths) {
+            const cps =
+              typeof meta.penCompletedPaths === 'string'
+                ? JSON.parse(meta.penCompletedPaths)
+                : meta.penCompletedPaths
+            ;(pathNode as any).setAttr('penCompletedPaths', cps)
+          }
+        } catch (error) {
+          // ignore metadata sync errors
+        }
+
         pathNode.on('dblclick', () => {
           penStartEditFromNodeById(el.id)
         })
@@ -852,7 +881,13 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       const data = (node as Konva.Path).data?.() || ''
       const penClosed = (node as any).getAttr?.('penClosed')
       const isClosed = penClosed === true || isPathClosedByGeometry(data)
-      if (!isClosed) paint.fill = null
+      if (!isClosed) {
+        // 🖊️ 修复：为非闭合路径设置透明填充，确保双击事件能正常响应
+        // 同时增加描边的点击检测宽度，提高用户交互体验
+        paint.fill = 'transparent'
+        // 设置较大的点击检测宽度，使非闭合路径更容易被点击
+        ;(node as Konva.Path).hitStrokeWidth(Math.max(20, (paint.strokeWidth || 2) * 3))
+      }
     }
 
     // 5) 一次性把涂装应用给 Konva（内部会清理/设置 fillLinearGradient* / fillRadialGradient* 等）
