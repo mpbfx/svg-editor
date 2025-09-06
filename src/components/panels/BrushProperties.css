@@ -243,15 +243,15 @@
 
 /* 数值 pill：更小 */
 .value-pill {
-  min-width: 46px;
+  min-width: 42px;
   text-align: center;
-  padding: 2px 8px;
-  background: var(--fg-bright-100);
-  border: 1px solid #e6daff;
-  border-radius: 999px;
-  font-variant-numeric: tabular-nums;
-  color: #3b2f86;
+  padding: 2px 6px;
   font-size: 11px;
+  border-radius: 999px;
+  background: var(--fg-primary-100, #f0e7ff);
+  border: 1px solid #e6daff;
+  color: #7d30f2;
+  font-weight: 600;
 }
 
 /* 颜色输入与文本框 */

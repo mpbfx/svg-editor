@@ -5,6 +5,8 @@ import { BooleanGroup } from '../../../core/BooleanGroup'
 import { evaluationPipeline } from '../../../core/EvaluationPipeline'
 import PathProcessPanel from '../PathProcessPanel'
 
+import cssString from './BooleanOpsPanel.css?raw'
+
 import { booleanOps } from '@/core/algorithms'
 import {
   performBatchBooleanOperation,
@@ -25,7 +27,6 @@ import { PipelineStats, EvaluationResult } from '@/store/types'
 import { isSimplificationEnabled, simplificationTolerance } from '@/store/uiState'
 import { BooleanOpType, BooleanResult } from '@/types'
 import { performanceMonitor } from '@/utils/performance-monitor'
-
 // 与 service/booleanOps.ts 中 ExtractedShapeInfo 对齐的轻量类型声明
 type ExtractedShapeInfo = {
   id: string
@@ -136,283 +137,8 @@ interface BooleanOpsPanelState {
 
 @tag('boolean-ops-panel')
 export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
-  static override css = `
-   :root,
-:host {
-  --fg-bright: #9747FF;
-  --fg-bright-600: #7D30F2;
-  --fg-bright-100: #F0E7FF;
-  --ring: rgba(151, 71, 255, .18);
+  static override css = cssString
 
-  --text: #1f2328;
-  --muted: #6b7280;
-  --line: #e6e8ee;
-
-  --elev-1: 0 1px 2px rgba(16,24,40,.05);
-  --elev-2: 0 6px 16px rgba(17,24,39,.06);
-}
-
-/* ===== 基础动画（低干扰） ===== */
-@keyframes pulse {
-  0%, 100% { opacity: 1;   transform: scale(1); }
-  50%      { opacity: .65; transform: scale(0.995); }
-}
-@keyframes spin {
-  to { transform: rotate(360deg); }
-}
-
-/* Loading / 指示：更克制的紫色呼吸 */
-.transform-indicator {
-  animation: pulse 2.2s ease-in-out infinite;
-  will-change: opacity, transform;
-}
-
-/* 可复用转圈（用于 inline svg/icon） */
-.is-spinning {
-  animation: spin 1s linear infinite;
-}
-
-/* ===== 数据卡片：层级与悬停 ===== */
-.transform-data-card {
-  transition: box-shadow .2s ease, transform .08s ease, border-color .2s ease, background-color .2s ease;
-  box-shadow: var(--elev-1), var(--elev-2);
-  background: #fff;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-}
-.transform-data-card:hover {
-  box-shadow: 0 4px 8px rgba(16,24,40,.10), 0 10px 24px rgba(17,24,39,.10);
-  transform: translateY(-1px);
-}
-
-/* 当前激活：统一到主题紫 */
-.transform-active {
-  border-color: #d9c7ff !important;
-  background-color: var(--fg-bright-100) !important;
-  box-shadow: 0 0 0 3px var(--ring) !important;
-}
-
-/* 数值字体与变化提示 */
-.transform-value {
-  font-family: ui-monospace, SFMono-Regular, SF Mono, Menlo, Monaco, "Cascadia Code",
-               "Roboto Mono", Consolas, "Liberation Mono", "Courier New", monospace;
-  transition: color .18s ease, background-color .18s ease;
-}
-.transform-value.changed {
-  color: var(--fg-bright);
-  background: rgba(151,71,255,.06);
-  border-radius: 6px;
-  padding: 2px 4px;
-}
-
-/* ===== 性能 / 骨架 Shimmer（更柔和） ===== */
-@keyframes shimmer {
-  0%   { background-position: -200% 0; }
-  100% { background-position: 200% 0; }
-}
-.performance-shimmer {
-  --shimmer-base: #F6F7FB;
-  --shimmer-mid : #ECEEF6;
-  background: linear-gradient(90deg,
-              var(--shimmer-base) 0%,
-              var(--shimmer-mid) 50%,
-              var(--shimmer-base) 100%);
-  background-size: 200% 100%;
-  animation: shimmer 1.6s ease-in-out infinite;
-  border-radius: 8px;
-}
-
-/* ===== Shape Builder 按钮：主次区分、禁用与焦点 ===== */
-.shape-builder-btn {
-  margin: 6px;
-  padding: 8px 12px;
-  background: var(--fg-bright);
-  color: #fff;
-  border: 1px solid var(--fg-bright);
-  border-radius: 8px;
-  cursor: pointer;
-  font-size: 12px;
-  font-weight: 600;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  transition: background .15s ease, border-color .15s ease, box-shadow .15s ease, transform .04s ease, opacity .15s ease;
-}
-.shape-builder-btn:hover   { background: var(--fg-bright-600); border-color: var(--fg-bright-600); }
-.shape-builder-btn:active  { transform: translateY(.5px); }
-.shape-builder-btn:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--ring); }
-
-.shape-builder-btn.secondary {
-  background: #fff;
-  color: var(--text);
-  border-color: var(--line);
-}
-.shape-builder-btn.secondary:hover { border-color: #d7dbeb; background: #fafbff; }
-
-.shape-builder-btn.disabled,
-.shape-builder-btn[disabled] {
-  cursor: not-allowed;
-  opacity: .55;
-  background: #cfd4dc;
-  border-color: #cfd4dc;
-  color: #fff;
-}
-
-.shape-builder-btn.active {
-  background: var(--fg-bright-600);
-  border-color: var(--fg-bright-600);
-  box-shadow: 0 0 0 3px var(--ring);
-}
-
-/* 如果按钮里有图标（svg），保持对齐与当前色 */
-.shape-builder-btn svg {
-  width: 14px; height: 14px;
-  stroke: currentColor; fill: none;
-}
-
-/* ===== 细节优化 ===== */
-/* 小标签/徽记 */
-.badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 2px 6px;
-  border-radius: 999px;
-  border: 1px solid #e7e3ff;
-  background: #f7f4ff;
-  color: #3b2f86;
-  font-size: 11px;
-}
-
-/* 面板小标题 */
-.subtle-title {
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--muted);
-  letter-spacing: .2px;
-}
-
-/* Reduced motion 支持 */
-@media (prefers-reduced-motion: reduce) {
-  .transform-indicator,
-  .is-spinning,
-  .performance-shimmer {
-    animation: none !important;
-  }
-  .transform-data-card,
-  .shape-builder-btn,
-  .transform-value {
-    transition: none !important;
-  }
-}
-
-    /* 主题令牌：沿用 Figma 亮紫 */
-:host, .bool-panel {
-  --primary: #9747FF;
-  --primary-600: #7D30F2;
-  --ring: rgba(151, 71, 255, .18);
-
-  --text: #1f2937;
-  --muted: #6b7280;
-  --line: #e5e7eb;
-  --card: #ffffff;
-  --bg: #fbfcfe;
-
-  --shadow: 0 1px 2px rgba(16,24,40,.05), 0 6px 16px rgba(17,24,39,.06);
-  color: var(--text);
-  font: 12px/1.5 ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei";
-}
-
-/* 容器（滚动、阻尼） */
-.bool-panel{
-  padding: 12px 16px 16px;
-  height: 100%;
-  overflow: auto;
-  overscroll-behavior: contain;
-  background: var(--bg);
-}
-
-/* 工具栏 */
-.toolbar{
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 10px 0 12px;
-  border-bottom: 1px solid var(--line);
-  margin-bottom: 12px;
-}
-.title{
-  margin: 0;
-  font-size: 14px;
-  font-weight: 700;
-  letter-spacing: .2px;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--text);
-}
-.title .ico{
-  color: var(--primary);
-  display: inline-flex;
-}
-
-/* 按钮 */
-.actions{ display: flex; gap: 8px; }
-
-.btn{
-  appearance: none;
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--text);
-  padding: 8px 12px;
-  border-radius: 8px;
-  font-size: 12px;
-  font-weight: 600;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  cursor: pointer;
-  transition: background .15s ease, border-color .15s ease, box-shadow .15s ease, transform .04s ease;
-}
-.btn-ico{ line-height: 0; }
-
-.btn-primary{
-  background: var(--primary);
-  border-color: var(--primary);
-  color: #fff;
-}
-.btn-primary:hover{ background: var(--primary-600); border-color: var(--primary-600); }
-.btn-primary:active{ transform: translateY(.5px); }
-.btn-primary:focus{ box-shadow: 0 0 0 3px var(--ring); outline: none; }
-
-.btn-disabled{
-  background: #cfd4dc;
-  color: #ffffff;
-  border-color: #cfd4dc;
-  cursor: not-allowed;
-  opacity: .9;
-}
-
-/* 列表包裹（预留间距） */
-.list-wrap{ margin-top: 10px; }
-
-/* 空状态卡片 */
-.empty-card{
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  box-shadow: var(--shadow);
-  padding: 32px 20px;
-  display: grid;
-  place-items: center;
-  gap: 6px;
-  text-align: center;
-}
-.empty-ico{ color: var(--primary); opacity: .9; }
-.empty-title{ font-size: 13px; font-weight: 700; color: var(--text); }
-.empty-sub{ font-size: 12px; color: #94a3b8; }
-
-  `
   state: BooleanOpsPanelState = {
     message: '布尔运算面板已加载',
     canPerformBoolean: false,
@@ -1645,7 +1371,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
               this.state.activeTab === 'operations'
                 ? 'var(--color-text-primary)'
                 : 'var(--color-text-secondary)'
-            }; font-size: 13px; font-weight: 500; cursor: pointer; border-bottom: 2px solid ${
+            }; font-size: 12px; font-weight: 500; cursor: pointer; border-bottom: 2px solid ${
               this.state.activeTab === 'operations' ? 'var(--color-accent)' : 'transparent'
             }; transition: all 0.15s ease;`}
             onClick={() => {
@@ -1675,7 +1401,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
               this.state.activeTab === 'groups'
                 ? 'var(--color-text-primary)'
                 : 'var(--color-text-secondary)'
-            }; font-size: 13px; font-weight: 500; cursor: pointer; border-bottom: 2px solid ${
+            }; font-size: 12px; font-weight: 500; cursor: pointer; border-bottom: 2px solid ${
               this.state.activeTab === 'groups' ? 'var(--color-accent)' : 'transparent'
             }; transition: all 0.15s ease;`}
             onClick={() => {
@@ -1768,7 +1494,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
         onScroll={e => e.stopPropagation()}
       >
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
-          <h2 style="font-size: 18px; font-weight: 600; color: #1f2937; margin: 0; display: flex; align-items: center;">
+          <h2 style="font-size: 12px; font-weight: 600; color: #1f2937; margin: 0; display: flex; align-items: center;">
             <svg
               style="width: 20px; height: 20px; margin-right: 8px; color: #64748b;"
               fill="none"
@@ -1822,62 +1548,72 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
           </div>
         )}
         <style>{`
-          @keyframes cache-flash {
-            0% { opacity: 1; }
-            20% { opacity: 0.5; }
-            40% { opacity: 1; }
-            60% { opacity: 0.5; }
-            80% { opacity: 1; }
-            100% { opacity: 0.7; }
-          }
-          @keyframes spin {
-            from { transform: rotate(0deg); }
-            to { transform: rotate(360deg); }
-          }
-          .mode-select-container {
-            margin-bottom: var(--space-3);
-            display: flex;
-            align-items: center;
-            gap: var(--space-2);
-            padding: var(--space-2) var(--space-3);
-            background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
-            border-radius: var(--radius-lg);
-            border: 1px solid #e2e8f0;
-            box-shadow: var(--shadow-sm);
-          }
-          .mode-select-label {
-            font-size: var(--font-size-sm);
-            font-weight: var(--font-weight-semibold);
-            color: #374151;
-            display: flex;
-            align-items: center;
-            gap: var(--space-1);
-          }
-          .mode-select-label svg {
-            color: var(--color-accent);
-          }
-          .mode-select-dropdown {
-            padding: var(--space-2) var(--space-3);
-            border-radius: var(--radius-md);
-            border: 1px solid #cbd5e1;
-            background-color: #ffffff;
-            font-size: var(--font-size-sm);
-            font-weight: var(--font-weight-medium);
-            color: #374151;
-            cursor: pointer;
-            transition: all 0.2s ease;
-            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
-            min-width: 140px;
-            outline: none;
-          }
-          .mode-select-dropdown:hover {
-            border-color: #8b5cf6;
-            box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.1);
-          }
-          .mode-select-dropdown:focus {
-            border-color: #8b5cf6;
-            box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.1);
-          }
+        @keyframes cache-flash {
+  0% { opacity: 1; }
+  20% { opacity: 0.5; }
+  40% { opacity: 1; }
+  60% { opacity: 0.5; }
+  80% { opacity: 1; }
+  100% { opacity: 0.7; }
+}
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* ====== 模式选择容器 ====== */
+.mode-select-container {
+  margin-bottom: var(--space-3);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;   /* 🔑 label 和下拉框保持一行左右分布 */
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  background: linear-gradient(135deg, #FBFAFF 0%, #F7F2FF 100%);
+  border-radius: var(--radius-lg);
+  border: 1px solid #E6DAFF;
+  box-shadow: var(--shadow-sm);
+}
+
+/* ====== Label 部分 ====== */
+.mode-select-label {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--fg-text, #1f2328);
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  white-space: nowrap;
+}
+.mode-select-label svg {
+  color: var(--fg-primary, #9747FF); /* Figma 紫色 */
+  flex-shrink: 0;
+}
+
+/* ====== 下拉框 ====== */
+.mode-select-dropdown {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  border: 1px solid #d8dbe6;
+  background-color: #ffffff;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  color: var(--fg-text, #1f2328);
+  cursor: pointer;
+  transition: all 0.2s ease;
+  box-shadow: var(--shadow-sm);
+  min-width: 150px;
+  outline: none;
+}
+.mode-select-dropdown:hover {
+  border-color: var(--fg-primary, #9747FF);
+  box-shadow: 0 0 0 3px rgba(151, 71, 255, 0.12);
+}
+.mode-select-dropdown:focus {
+  border-color: var(--fg-primary-600, #7D30F2);
+  box-shadow: 0 0 0 3px rgba(151, 71, 255, 0.16);
+}
+
         `}</style>
         {/* 路径处理信息面板 */}
         <PathProcessPanel />
@@ -1885,9 +1621,9 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
         {/* 性能监控显示 */}
         <div style="background: var(--color-bg-secondary); border: 1px solid var(--color-border-primary); padding: var(--space-3); border-radius: var(--radius-md); margin-bottom: var(--space-4);">
           <div style="display: flex; align-items: center; margin-bottom: 8px;">
-            <h3 style="font-size: var(--font-size-lg); font-weight: var(--font-weight-semibold); color: var(--color-text-primary); margin: 0; flex-grow: 1; display: flex; align-items: center;">
+            <h3 style="font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); color: var(--color-text-primary); margin: 0; flex-grow: 1; display: flex; align-items: center;">
               <svg
-                style="width: 18px; height: 18px; margin-right: 6px; color: var(--color-accent);"
+                style="width: 18px; height: 18px; margin-right: 6px; color: var(--fg-primary, #9747FF);"
                 fill="none"
                 stroke="currentColor"
                 viewBox="0 0 24 24"
@@ -1902,7 +1638,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
               性能监控
             </h3>
             {this.state.isOperating && (
-              <span style="font-size: var(--font-size-xs); color: var(--color-accent); animation: pulse 2s infinite; display: flex; align-items: center;">
+              <span style="font-size: var(--font-size-sm); color: var(--color-accent); animation: pulse 2s infinite; display: flex; align-items: center;">
                 <svg
                   style="width: 12px; height: 12px; margin-right: 4px; animation: spin 1s linear infinite;"
                   fill="none"
@@ -1924,18 +1660,18 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
           {/* 当前操作状态 */}
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); margin-bottom: var(--space-2);">
             <div style="background: var(--color-bg-primary); padding: var(--space-2); border-radius: var(--radius-sm); border: 1px solid var(--color-border-primary);">
-              <div style="font-size: var(--font-size-xs); color: var(--color-text-secondary); font-weight: var(--font-weight-semibold);">
+              <div style="font-size: var(--font-size-sm); color: var(--color-text-secondary); font-weight: var(--font-weight-semibold);">
                 当前状态
               </div>
-              <div style="font-size: var(--font-size-base); color: var(--color-text-primary);">
+              <div style="font-size: var(--font-size-sm); color: var(--color-text-primary);">
                 {this.state.isOperating ? '运算中' : '空闲'}
               </div>
             </div>
             <div style="background: var(--color-bg-primary); padding: var(--space-2); border-radius: var(--radius-sm); border: 1px solid var(--color-border-primary);">
-              <div style="font-size: var(--font-size-xs); color: var(--color-text-secondary); font-weight: var(--font-weight-semibold);">
+              <div style="font-size: var(--font-size-sm); color: var(--color-text-secondary); font-weight: var(--font-weight-semibold);">
                 上次耗时
               </div>
-              <div style="font-size: var(--font-size-base); color: var(--color-text-primary);">
+              <div style="font-size: var(--font-size-sm); color: var(--color-text-primary);">
                 {this.state.lastOperationDuration !== null
                   ? `${this.state.lastOperationDuration.toFixed(0)}ms`
                   : '无数据'}
@@ -1946,26 +1682,26 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
           {/* 实时性能指标 */}
           <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: var(--space-2); margin-bottom: var(--space-2);">
             <div style="background: var(--color-bg-primary); padding: var(--space-2); border-radius: var(--radius-sm); border: 1px solid var(--color-border-primary);">
-              <div style="font-size: var(--font-size-xs); color: var(--color-text-secondary); font-weight: var(--font-weight-semibold);">
+              <div style="font-size: var(--font-size-sm); color: var(--color-text-secondary); font-weight: var(--font-weight-semibold);">
                 FPS
               </div>
-              <div style="font-size: var(--font-size-base); color: var(--color-text-primary);">
+              <div style="font-size: var(--font-size-sm); color: var(--color-text-primary);">
                 {this.state.fps}
               </div>
             </div>
             <div style="background: var(--color-bg-primary); padding: var(--space-2); border-radius: var(--radius-sm); border: 1px solid var(--color-border-primary);">
-              <div style="font-size: var(--font-size-xs); color: var(--color-text-secondary); font-weight: var(--font-weight-semibold);">
+              <div style="font-size: var(--font-size-sm); color: var(--color-text-secondary); font-weight: var(--font-weight-semibold);">
                 帧时间
               </div>
-              <div style="font-size: var(--font-size-base); color: var(--color-text-primary);">
+              <div style="font-size: var(--font-size-sm); color: var(--color-text-primary);">
                 {this.state.frameTime.toFixed(1)}ms
               </div>
             </div>
             <div style="background: var(--color-bg-primary); padding: var(--space-2); border-radius: var(--radius-sm); border: 1px solid var(--color-border-primary);">
-              <div style="font-size: var(--font-size-xs); color: var(--color-text-secondary); font-weight: var(--font-weight-semibold);">
+              <div style="font-size: var(--font-size-sm); color: var(--color-text-secondary); font-weight: var(--font-weight-semibold);">
                 内存
               </div>
-              <div style="font-size: var(--font-size-base); color: var(--color-text-primary);">
+              <div style="font-size: var(--font-size-sm); color: var(--color-text-primary);">
                 {this.state.memoryUsage ? `${this.state.memoryUsage.toFixed(1)}MB` : 'N/A'}
               </div>
             </div>
@@ -1974,7 +1710,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
           {/* 最近操作历史 */}
           {this.state.operationHistory.length > 0 && (
             <div style="margin-top: var(--space-2);">
-              <div style="font-size: var(--font-size-xs); color: var(--color-text-secondary); font-weight: var(--font-weight-semibold); margin-bottom: var(--space-1);">
+              <div style="font-size: var(--font-size-sm); color: var(--color-text-secondary); font-weight: var(--font-weight-semibold); margin-bottom: var(--space-1);">
                 最近操作记录:
               </div>
               <div style="max-height: 120px; overflow-y: auto; background: var(--color-bg-primary); border-radius: var(--radius-sm); border: 1px solid var(--color-border-primary); padding: var(--space-2);">
@@ -2062,7 +1798,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px;">
               <div style="background: white; padding: 6px 8px; border-radius: 4px; border: 1px solid #bae6fd;">
                 <div style="font-size: 11px; color: #0284c7; font-weight: 600;">位置 X</div>
-                <div class="transform-value" style="font-size: 14px; color: #0c4a6e;">
+                <div class="transform-value" style="font-size: 12px; color: #0c4a6e;">
                   {this.state.currentTransformData.position.x.toFixed(1)}px
                 </div>
               </div>
@@ -2078,13 +1814,13 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px;">
               <div style="background: white; padding: 6px 8px; border-radius: 4px; border: 1px solid #bae6fd;">
                 <div style="font-size: 11px; color: #0284c7; font-weight: 600;">缩放 X</div>
-                <div class="transform-value" style="font-size: 14px; color: #0c4a6e;">
+                <div class="transform-value" style="font-size: 12px; color: #0c4a6e;">
                   {this.state.currentTransformData.scale.x.toFixed(3)}
                 </div>
               </div>
               <div style="background: white; padding: 6px 8px; border-radius: 4px; border: 1px solid #bae6fd;">
                 <div style="font-size: 11px; color: #0284c7; font-weight: 600;">缩放 Y</div>
-                <div class="transform-value" style="font-size: 14px; color: #0c4a6e;">
+                <div class="transform-value" style="font-size: 12px; color: #0c4a6e;">
                   {this.state.currentTransformData.scale.y.toFixed(3)}
                 </div>
               </div>
@@ -2094,13 +1830,13 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px;">
               <div style="background: white; padding: 6px 8px; border-radius: 4px; border: 1px solid #bae6fd;">
                 <div style="font-size: 11px; color: #0284c7; font-weight: 600;">角度 (度)</div>
-                <div class="transform-value" style="font-size: 14px; color: #0c4a6e;">
+                <div class="transform-value" style="font-size: 12px; color: #0c4a6e;">
                   {this.state.currentTransformData.rotation.toFixed(3)}°
                 </div>
               </div>
               <div style="background: white; padding: 6px 8px; border-radius: 4px; border: 1px solid #bae6fd;">
                 <div style="font-size: 11px; color: #0284c7; font-weight: 600;">角度 (弧度)</div>
-                <div class="transform-value" style="font-size: 14px; color: #0c4a6e;">
+                <div class="transform-value" style="font-size: 12px; color: #0c4a6e;">
                   {((this.state.currentTransformData.rotation * 180) / Math.PI).toFixed(1)}
                 </div>
               </div>
@@ -2110,13 +1846,13 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px;">
               <div style="background: white; padding: 6px 8px; border-radius: 4px; border: 1px solid #bae6fd;">
                 <div style="font-size: 11px; color: #0284c7; font-weight: 600;">边界宽度</div>
-                <div class="transform-value" style="font-size: 14px; color: #0c4a6e;">
+                <div class="transform-value" style="font-size: 12px; color: #0c4a6e;">
                   {this.state.currentTransformData.bounds.width.toFixed(1)}px
                 </div>
               </div>
               <div style="background: white; padding: 6px 8px; border-radius: 4px; border: 1px solid #bae6fd;">
                 <div style="font-size: 11px; color: #0284c7; font-weight: 600;">边界高度</div>
-                <div class="transform-value" style="font-size: 14px; color: #0c4a6e;">
+                <div class="transform-value" style="font-size: 12px; color: #0c4a6e;">
                   {this.state.currentTransformData.bounds.height.toFixed(1)}px
                 </div>
               </div>
@@ -2255,44 +1991,32 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
           </div>
         </div>
 
-        {/* 布尔运算按钮 */}
-        <div style="margin-bottom: var(--space-5);">
-          <h3 style="font-size: var(--font-size-lg); font-weight: var(--font-weight-semibold); margin-bottom: var(--space-3); color: var(--color-text-primary);">
-            布尔运算操作
-          </h3>
-          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2);">
+        {/* 布尔运算操作 */}
+        <div class="fg-card">
+          <div class="fg-card-head">
+            <div class="fg-title">
+              <svg
+                class="fg-title-ico"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+              >
+                <circle cx="9" cy="12" r="5" />
+                <circle cx="15" cy="12" r="5" />
+              </svg>
+              布尔运算操作
+            </div>
+          </div>
+
+          <div class="bool-actions">
             <button
-              style={`padding: var(--space-3); border-radius: var(--radius-lg); border: 2px solid; background: white; font-size: var(--font-size-base); font-weight: var(--font-weight-medium); cursor: pointer; transition: all 0.2s; display: flex; flex-direction: column; align-items: center; gap: var(--space-1); ${
-                this.state.canPerformBoolean
-                  ? 'border-color: #10b981; color: #10b981; box-shadow: 0 2px 8px rgba(16, 185, 129, 0.15);'
-                  : 'border-color: var(--color-border-primary); color: var(--color-text-tertiary); cursor: not-allowed'
-              }`}
-              onMouseEnter={e => {
-                if (this.state.canPerformBoolean) {
-                  e.currentTarget.style.borderColor = '#059669'
-                  e.currentTarget.style.backgroundColor = 'rgba(16, 185, 129, 0.1)'
-                  e.currentTarget.style.boxShadow = '0 4px 12px rgba(16, 185, 129, 0.25)'
-                  e.currentTarget.style.transform = 'translateY(-1px)'
-                }
-              }}
-              onMouseLeave={e => {
-                if (this.state.canPerformBoolean) {
-                  e.currentTarget.style.borderColor = '#10b981'
-                  e.currentTarget.style.backgroundColor = 'white'
-                  e.currentTarget.style.boxShadow = '0 2px 8px rgba(16, 185, 129, 0.15)'
-                  e.currentTarget.style.transform = 'translateY(0)'
-                }
-              }}
+              class="bool-btn"
               disabled={!this.state.canPerformBoolean}
               onClick={() => this.performBooleanOp('union', false)}
               title="并集 (Union)"
             >
-              <svg
-                style="width: 20px; height: 20px; color: currentColor;"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
+              <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path
                   strokeLinecap="round"
                   strokeLinejoin="round"
@@ -2300,80 +2024,30 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
                   d="M12 4v16m8-8H4"
                 />
               </svg>
-              <span style="font-size: var(--font-size-sm);">并集</span>
+              <span>并集</span>
             </button>
 
             <button
-              style={`padding: var(--space-3); border-radius: var(--radius-lg); border: 2px solid; background: white; font-size: var(--font-size-base); font-weight: var(--font-weight-medium); cursor: pointer; transition: all 0.2s; display: flex; flex-direction: column; align-items: center; gap: var(--space-1); ${
-                this.state.canPerformBoolean
-                  ? 'border-color: #06b6d4; color: #06b6d4; box-shadow: 0 2px 8px rgba(6, 182, 212, 0.15);'
-                  : 'border-color: var(--color-border-primary); color: var(--color-text-tertiary); cursor: not-allowed'
-              }`}
-              onMouseEnter={e => {
-                if (this.state.canPerformBoolean) {
-                  e.currentTarget.style.borderColor = '#0891b2'
-                  e.currentTarget.style.backgroundColor = 'rgba(6, 182, 212, 0.1)'
-                  e.currentTarget.style.boxShadow = '0 4px 12px rgba(6, 182, 212, 0.25)'
-                  e.currentTarget.style.transform = 'translateY(-1px)'
-                }
-              }}
-              onMouseLeave={e => {
-                if (this.state.canPerformBoolean) {
-                  e.currentTarget.style.borderColor = '#06b6d4'
-                  e.currentTarget.style.backgroundColor = 'white'
-                  e.currentTarget.style.boxShadow = '0 2px 8px rgba(6, 182, 212, 0.15)'
-                  e.currentTarget.style.transform = 'translateY(0)'
-                }
-              }}
+              class="bool-btn"
               disabled={!this.state.canPerformBoolean}
               onClick={() => this.performBooleanOp('intersect', false)}
               title="交集 (Intersect)"
             >
-              <svg
-                style="width: 20px; height: 20px; color: currentColor;"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
+              <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <circle cx="8" cy="8" r="3" />
                 <circle cx="16" cy="16" r="3" />
                 <path d="M8 8l8 8" />
               </svg>
-              <span style="font-size: var(--font-size-sm);">交集</span>
+              <span>交集</span>
             </button>
 
             <button
-              style={`padding: var(--space-3); border-radius: var(--radius-lg); border: 2px solid; background: white; font-size: var(--font-size-base); font-weight: var(--font-weight-medium); cursor: pointer; transition: all 0.2s; display: flex; flex-direction: column; align-items: center; gap: var(--space-1); ${
-                this.state.canPerformBoolean
-                  ? 'border-color: #f59e0b; color: #f59e0b; box-shadow: 0 2px 8px rgba(245, 158, 11, 0.15);'
-                  : 'border-color: var(--color-border-primary); color: var(--color-text-tertiary); cursor: not-allowed'
-              }`}
-              onMouseEnter={e => {
-                if (this.state.canPerformBoolean) {
-                  e.currentTarget.style.borderColor = '#d97706'
-                  e.currentTarget.style.backgroundColor = 'rgba(245, 158, 11, 0.1)'
-                  e.currentTarget.style.boxShadow = '0 4px 12px rgba(245, 158, 11, 0.25)'
-                  e.currentTarget.style.transform = 'translateY(-1px)'
-                }
-              }}
-              onMouseLeave={e => {
-                if (this.state.canPerformBoolean) {
-                  e.currentTarget.style.borderColor = '#f59e0b'
-                  e.currentTarget.style.backgroundColor = 'white'
-                  e.currentTarget.style.boxShadow = '0 2px 8px rgba(245, 158, 11, 0.15)'
-                  e.currentTarget.style.transform = 'translateY(0)'
-                }
-              }}
+              class="bool-btn"
               disabled={!this.state.canPerformBoolean}
               onClick={() => this.performBooleanOp('subtract', false)}
               title="差集 (Subtract)"
             >
-              <svg
-                style="width: 20px; height: 20px; color: currentColor;"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
+              <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path
                   strokeLinecap="round"
                   strokeLinejoin="round"
@@ -2381,100 +2055,94 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
                   d="M20 12H4m8-8v16m8-8a8 8 0 01-8 8 8 8 0 01-8-8 8 8 0 018-8"
                 />
               </svg>
-              <span style="font-size: var(--font-size-sm);">差集</span>
+              <span>差集</span>
             </button>
 
             <button
-              style={`padding: var(--space-3); border-radius: var(--radius-lg); border: 2px solid; background: white; font-size: var(--font-size-base); font-weight: var(--font-weight-medium); cursor: pointer; transition: all 0.2s; display: flex; flex-direction: column; align-items: center; gap: var(--space-1); ${
-                this.state.canPerformBoolean
-                  ? 'border-color: #8b5cf6; color: #8b5cf6; box-shadow: 0 2px 8px rgba(139, 92, 246, 0.15);'
-                  : 'border-color: var(--color-border-primary); color: var(--color-text-tertiary); cursor: not-allowed'
-              }`}
-              onMouseEnter={e => {
-                if (this.state.canPerformBoolean) {
-                  e.currentTarget.style.borderColor = '#7c3aed'
-                  e.currentTarget.style.backgroundColor = 'rgba(139, 92, 246, 0.1)'
-                  e.currentTarget.style.boxShadow = '0 4px 12px rgba(139, 92, 246, 0.25)'
-                  e.currentTarget.style.transform = 'translateY(-1px)'
-                }
-              }}
-              onMouseLeave={e => {
-                if (this.state.canPerformBoolean) {
-                  e.currentTarget.style.borderColor = '#8b5cf6'
-                  e.currentTarget.style.backgroundColor = 'white'
-                  e.currentTarget.style.boxShadow = '0 2px 8px rgba(139, 92, 246, 0.15)'
-                  e.currentTarget.style.transform = 'translateY(0)'
-                }
-              }}
+              class="bool-btn"
               disabled={!this.state.canPerformBoolean}
               onClick={() => this.performBooleanOp('xor', false)}
               title="异或 (XOR)"
             >
-              <svg
-                style="width: 20px; height: 20px; color: currentColor;"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
+              <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <circle cx="8" cy="8" r="3" />
                 <circle cx="16" cy="16" r="3" />
                 <path d="M11 5l8 8M5 11l8 8" />
               </svg>
-              <span style="font-size: var(--font-size-sm);">异或</span>
+              <span>异或</span>
             </button>
           </div>
-          <div style="margin-top: var(--space-2); font-size: var(--font-size-xs); color: var(--color-text-secondary);">
-            提示：按 Ctrl/Cmd 的同时按 U / I / S / X 可触发并集 / 交集 / 差集 / 异或
+
+          <div class="fg-tip">
+            提示：按 Ctrl/Cmd + U / I / S / X 可触发并集 / 交集 / 差集 / 异或
           </div>
         </div>
 
-        {/* Path Cleanup Section */}
-        <div style="margin-bottom: 20px;">
-          <h3 style="font-size: 16px; font-weight: 600; margin-bottom: 12px; color: #374151;">
-            路径工具
-          </h3>
-          <div style="display: grid; grid-template-columns: 1fr; gap: 8px;">
+        {/* 路径工具 */}
+        <div class="fg-card" style="margin-bottom: 14px;">
+          <div class="fg-card-head">
+            <div class="fg-title">
+              <svg class="fg-title-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="1.75"
+                  d="M4 7h12a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3H4z"
+                />
+              </svg>
+              路径工具
+            </div>
+            <span class="fg-badge">工具</span>
+          </div>
+
+          <div class="fg-actions">
             <button
-              style={`padding: var(--space-3); border-radius: var(--radius-md); border: none; font-size: var(--font-size-base); font-weight: var(--font-weight-medium); cursor: pointer; transition: all 0.2s; ${
-                this.state.selectedShapeCount > 0
-                  ? 'background: #8b5cf6; color: white; hover:background: #7c3aed'
-                  : 'background: #e5e7eb; color: #9ca3af; cursor: not-allowed'
-              }`}
+              class="fg-btn fg-btn--primary"
               disabled={this.state.selectedShapeCount === 0}
               onClick={() => applyCleanToSelectedShapes(this.state.selectedShapes)}
             >
-              清理路径 (消除自相交)
+              清理路径（消除自相交）
             </button>
           </div>
-          <div style="margin-top: 8px; font-size: 12px; color: #6b7280;">
-            提示：用于修复导入的或复杂的自相交路径。
-          </div>
+
+          <div class="fg-tip">提示：用于修复导入的或复杂的自相交路径</div>
         </div>
 
         {/* 状态显示 */}
-        <div style="background: var(--color-bg-secondary); padding: var(--space-3); border-radius: var(--radius-md); margin-bottom: var(--space-4); border: 1px solid var(--color-border-primary);">
-          <div style="font-size: var(--font-size-base); color: var(--color-text-secondary); margin-bottom: var(--space-2);">
-            当前状态
+        <div class="fg-status">
+          <div class="kicker">当前状态</div>
+          <div class="main">{this.state.message}</div>
+          <div class="sub">
+            <div>已选择: {this.state.selectedShapeCount} 个图形</div>
+            <div>
+              （调试: canPerformBoolean=
+              {this.state.canPerformBoolean ? 'true' : 'false'}）
+            </div>
           </div>
-          <div style="font-size: var(--font-size-lg); color: var(--color-text-primary); font-weight: 500;">
-            {this.state.message}
-          </div>
-          <div style="font-size: var(--font-size-base); color: var(--color-text-secondary); margin-top: var(--space-1);">
-            已选择: {this.state.selectedShapeCount} 个图形 (调试: canPerformBoolean=
-            {this.state.canPerformBoolean ? 'true' : 'false'})
-          </div>
-          <div style="font-size: var(--font-size-xs); color: var(--color-text-secondary); margin-top: var(--space-1);">
+          <div class="sub">
             历史记录: {historyInfo.value.total} 个快照 | 位置: {historyInfo.value.current} /{' '}
             {historyInfo.value.total}
           </div>
         </div>
 
         {/* 路径简化控制 */}
-        <div style="margin-bottom: 20px;">
-          <h3 style="font-size: 16px; font-weight: 600; margin-bottom: 12px; color: #374151;">
-            路径简化
-          </h3>
-          <div style="display: flex; align-items: center; margin-bottom: 8px;">
+        <div class="fg-card">
+          <div class="fg-card-head">
+            <div class="fg-title">
+              <svg class="fg-title-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="1.75"
+                  d="M3 7h6l2 2h10v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"
+                />
+              </svg>
+              路径简化
+            </div>
+            <span class="fg-badge">全局</span>
+          </div>
+
+          <label class={`fg-switch ${isSimplificationEnabled.value ? 'is-on' : ''}`}>
             <input
               type="checkbox"
               id="simplification-toggle"
@@ -2483,171 +2151,146 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
                 const target = e.target as HTMLInputElement
                 isSimplificationEnabled.value = target.checked
               }}
-              style="margin-right: 8px;"
             />
-            <label for="simplification-toggle" style="font-size: 14px; color: #374151;">
-              启用路径简化 (影响所有布尔运算)
-            </label>
-          </div>
-          <div style="display: flex; align-items: center; gap: 8px;">
-            <input
-              type="range"
-              min="0"
-              max="10"
-              step="0.1"
-              value={simplificationTolerance.value}
-              onInput={e => {
-                const target = e.target as HTMLInputElement
-                simplificationTolerance.value = parseFloat(target.value)
-              }}
-              disabled={!isSimplificationEnabled.value}
-              style="width: 100%;"
-            />
-            <span style="font-size: 14px; color: #374151; min-width: 40px;">
-              {simplificationTolerance.value.toFixed(1)}
+            <span class="track" aria-hidden="true"></span>
+            <span class="label">
+              <div>启用路径简化</div>
+              <div>（影响所有布尔运算）</div>
             </span>
+          </label>
+
+          <div class="fg-row">
+            <div class="fg-slider" style={`--fill:${(simplificationTolerance.value / 10) * 100}%`}>
+              <div class="fg-slider-track"></div>
+              <input
+                class="fg-slider-input"
+                type="range"
+                min="0"
+                max="10"
+                step="0.1"
+                value={simplificationTolerance.value}
+                onInput={e => {
+                  const target = e.target as HTMLInputElement
+                  simplificationTolerance.value = parseFloat(target.value)
+                }}
+                disabled={!isSimplificationEnabled.value}
+              />
+            </div>
+            <span class="value-pill">{simplificationTolerance.value.toFixed(1)}</span>
           </div>
         </div>
 
         {/* 辅助功能控制 */}
-        <div style="margin-bottom: var(--space-5);">
-          <h3 style="font-size: var(--font-size-lg); font-weight: var(--font-weight-semibold); margin-bottom: var(--space-3); color: var(--color-text-primary); display: flex; align-items: center;">
-            <svg
-              style="width: 18px; height: 18px; margin-right: var(--space-2); color: var(--color-accent);"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M13 10V3L4 14h7v7l9-11h-7z"
-              />
-            </svg>
-            辅助功能
-          </h3>
-          <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: var(--space-2); margin-bottom: var(--space-3);">
+        <div class="fg-card">
+          <div class="fg-card-head">
+            <div class="fg-title">
+              <svg class="fg-title-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="1.75"
+                  d="M13 10V3L4 14h7v7l9-11h-7z"
+                />
+              </svg>
+              辅助功能
+            </div>
+          </div>
+
+          <div class="seg seg-3">
+            {/* 吸附 */}
             <button
-              style={`padding: var(--space-3); border-radius: var(--radius-md); border: 1px solid var(--color-border-primary); font-size: var(--font-size-base); font-weight: var(--font-weight-medium); cursor: pointer; transition: all 0.2s; ${
-                this.state.snapEnabled
-                  ? 'background: var(--color-accent); color: var(--color-text-inverse); box-shadow: var(--shadow-sm);'
-                  : 'background: var(--color-bg-primary); color: var(--color-text-secondary);'
-              }`}
+              class={`seg-btn seg-btn--card ${this.state.snapEnabled ? 'is-active' : ''}`}
               onClick={this.toggleSnap}
             >
-              <div style="display: flex; align-items: center; justify-content: center; gap: var(--space-1);">
-                <svg
-                  style="width: 16px; height: 16px; color: currentColor;"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
+              <span class="seg-ico" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
                   <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M17.657 16.657l-4.243 4.243a2 2 0 01-2.827 0l-4.244-4.243a3 3 0 010-4.243l1.414-1.414a2 2 0 012.828 0l1.415 1.414a2 2 0 002.828 0l1.414-1.414a3 3 0 014.243 0l1.414 1.414a3 3 0 010 4.243z"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    stroke-width="1.8"
+                    d="M17.657 16.657l-4.243 4.243a2 2 0 0 1-2.827 0l-4.244-4.243a3 3 0 0 1 0-4.243l1.414-1.414a2 2 0 0 1 2.828 0l1.415 1.414a2 2 0 0 0 2.828 0l1.414-1.414a3 3 0 0 1 4.243 0l1.414 1.414a3 3 0 0 1 0 4.243z"
                   />
                   <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    stroke-width="1.8"
                     d="M9 12l2 2 4-4"
                   />
                 </svg>
-                <span style="font-size: var(--font-size-sm);">
-                  {this.state.snapEnabled ? '吸附: 开' : '吸附: 关'}
+              </span>
+              <span class="seg-text">
+                <span class="seg-title">吸附</span>
+                <span class={`seg-state ${this.state.snapEnabled ? 'on' : 'off'}`}>
+                  {this.state.snapEnabled ? '开' : '关'}
                 </span>
-              </div>
+              </span>
             </button>
 
+            {/* 辅助线 */}
             <button
-              style={`padding: var(--space-3); border-radius: var(--radius-md); border: 1px solid var(--color-border-primary); font-size: var(--font-size-base); font-weight: var(--font-weight-medium); cursor: pointer; transition: all 0.2s; ${
-                this.state.guidesEnabled
-                  ? 'background: var(--color-accent); color: var(--color-text-inverse); box-shadow: var(--shadow-sm);'
-                  : 'background: var(--color-bg-primary); color: var(--color-text-secondary);'
-              }`}
+              class={`seg-btn seg-btn--card ${this.state.guidesEnabled ? 'is-active' : ''}`}
               onClick={this.toggleGuides}
             >
-              <div style="display: flex; align-items: center; justify-content: center; gap: var(--space-1);">
-                <svg
-                  style="width: 16px; height: 16px; color: currentColor;"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
+              <span class="seg-ico" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
                   <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M17 3v2a2 2 0 01-2 2H5a2 2 0 00-2 2v6a2 2 0 002 2h2M17 21v-2a2 2 0 012-2h4a2 2 0 002-2V9a2 2 0 00-2-2h-2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    stroke-width="1.8"
+                    d="M17 3v2a2 2 0 0 1-2 2H5a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2M17 21v-2a2 2 0 0 1 2-2h4a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-2"
                   />
                 </svg>
-                <span style="font-size: var(--font-size-sm);">
-                  {this.state.guidesEnabled ? '辅助线: 开' : '辅助线: 关'}
+              </span>
+              <span class="seg-text">
+                <span class="seg-title">辅助线</span>
+                <span class={`seg-state ${this.state.guidesEnabled ? 'on' : 'off'}`}>
+                  {this.state.guidesEnabled ? '开' : '关'}
                 </span>
-              </div>
+              </span>
             </button>
 
+            {/* 黄金比例 */}
             <button
-              style={`padding: var(--space-3); border-radius: var(--radius-md); border: 1px solid var(--color-border-primary); font-size: var(--font-size-base); font-weight: var(--font-weight-medium); cursor: pointer; transition: all 0.2s; ${
-                this.state.goldenRatioEnabled
-                  ? 'background: var(--color-accent); color: var(--color-text-inverse); box-shadow: var(--shadow-sm);'
-                  : 'background: var(--color-bg-primary); color: var(--color-text-secondary);'
-              }`}
+              class={`seg-btn seg-btn--card ${this.state.goldenRatioEnabled ? 'is-active' : ''}`}
               onClick={this.toggleGoldenRatio}
-              title="黄金比例吸附 (0.382, 0.618)"
+              title="黄金比例吸附（0.382 / 0.618）"
             >
-              <div style="display: flex; align-items: center; justify-content: center; gap: var(--space-1);">
-                <svg
-                  style="width: 16px; height: 16px; color: currentColor;"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
+              <span class="seg-ico" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
                   <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    stroke-width="1.8"
+                    d="M12 3c4.97 0 9 4.03 9 9s-4.03 9-9 9S3 16.97 3 12"
                   />
+                  <path stroke-linecap="round" stroke-width="1.8" d="M12 21c0-4.971 4.03-9 9-9" />
                 </svg>
-                <span style="font-size: var(--font-size-sm);">
-                  {this.state.goldenRatioEnabled ? '黄金: 开' : '黄金: 关'}
+              </span>
+              <span class="seg-text">
+                <span class="seg-title">黄金比例</span>
+                <span class={`seg-state ${this.state.goldenRatioEnabled ? 'on' : 'off'}`}>
+                  {this.state.goldenRatioEnabled ? '开' : '关'}
                 </span>
-              </div>
+              </span>
             </button>
           </div>
 
           {/* 功能说明 */}
-          <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 8px; margin-bottom: 8px;">
-            <div style="font-size: 12px; color: #64748b; line-height: 1.4;">
-              <div style="display: flex; align-items: center; gap: 4px; margin-bottom: 4px;">
-                <span
-                  style={`width: 6px; height: 6px; border-radius: 50%; background: ${
-                    this.state.snapEnabled ? '#10b981' : '#9ca3af'
-                  };`}
-                ></span>
-                <span style="font-weight: 500;">移动吸附:</span>{' '}
-                拖拽时自动吸附到其他图形的边界、中心点
-              </div>
-              <div style="display: flex; align-items: center; gap: 4px; margin-bottom: 4px;">
-                <span
-                  style={`width: 6px; height: 6px; border-radius: 50%; background: ${
-                    this.state.guidesEnabled ? '#3b82f6' : '#9ca3af'
-                  };`}
-                ></span>
-                <span style="font-weight: 500;">辅助线:</span> 显示对齐辅助线和吸附点指示器
-              </div>
-              <div style="display: flex; align-items: center; gap: 4px;">
-                <span
-                  style={`width: 6px; height: 6px; border-radius: 50%; background: ${
-                    this.state.goldenRatioEnabled ? '#fbbf24' : '#9ca3af'
-                  };`}
-                ></span>
-                <span style="font-weight: 500;">黄金比例:</span> 按黄金比例 (38.2%, 61.8%) 智能吸附
-              </div>
+          <div class="fg-hint">
+            <div class="hint-item">
+              <span class="dot dot-green"></span>
+              <span class="hint-key">移动吸附</span>
+              拖拽时吸附到边界与中心点
+            </div>
+            <div class="hint-item">
+              <span class="dot dot-blue"></span>
+              <span class="hint-key">辅助线</span>
+              显示对齐辅助线与吸附指示
+            </div>
+            <div class="hint-item">
+              <span class="dot dot-amber"></span>
+              <span class="hint-key">黄金比例</span>
+              使用 38.2% / 61.8% 智能吸附
             </div>
           </div>
         </div>
@@ -3067,7 +2710,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
           onClick={() => this.selectGroup(group.id)}
         >
           <button
-            style="margin-right: var(--space-2); padding: 2px 6px; border: none; background: transparent; color: var(--color-text-secondary); font-size: var(--font-size-xs); cursor: pointer; transition: color 0.15s ease;"
+            style="margin-right: var(--space-2); padding: 2px 6px; border: none; background: transparent; color: var(--color-text-secondary); font-size: var(--font-size-sm); cursor: pointer; transition: color 0.15s ease;"
             onClick={e => {
               e.stopPropagation()
               this.toggleGroupExpansion(group.id)
@@ -3076,7 +2719,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
             {isExpanded ? '▼' : '▶'}
           </button>
 
-          <span style="margin-right: var(--space-2); font-size: var(--font-size-lg);">
+          <span style="margin-right: var(--space-2); font-size: var(--font-size-sm);">
             {this.getStatusIcon(group.status)}
           </span>
 
@@ -3088,7 +2731,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
             <button
               style={`padding: var(--space-1) var(--space-2); border: none; border-radius: var(--radius-sm); background: ${
                 group.enabled ? '#10b981' : 'var(--color-text-secondary)'
-              }; color: white; font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); cursor: pointer; transition: all 0.15s ease; min-width: 28px;`}
+              }; color: white; font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); cursor: pointer; transition: all 0.15s ease; min-width: 28px;`}
               onClick={e => {
                 e.stopPropagation()
                 this.toggleEnabled(group.id)
