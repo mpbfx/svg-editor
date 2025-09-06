@@ -164,6 +164,7 @@ export default class Layout extends (Component as any) {
           attrs: {
             id: element.id,
             name: newName, // 使用历史记录中的命名（旧元素不变，新元素递增）
+            image: element.image || null,
             x: element.transform?.x || 0,
             y: element.transform?.y || 0,
             width: element.attrs?.width || 0,

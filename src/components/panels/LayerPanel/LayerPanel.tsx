@@ -992,7 +992,9 @@ export default class TreeLayers extends Component<TreeLayersProps> {
 
   // 渲染图层项
   renderLayerItem(layer: Konva.Layer, depth = 0, index = 0): any {
-    // 修复：只有当Group有真正的子元素（非hit-rect）时才认为有子元素
+    console.log('渲染图层项:', layer.attrs)
+
+    // 筛选真正的子元素（排除 hit-rect）
     const realChildren = layer.children?.filter(child => child.attrs?.id !== 'hit-rect') || []
     const hasChildren = realChildren.length > 0
     const layerId = this.getLayerId(layer, index)
@@ -1021,6 +1023,39 @@ export default class TreeLayers extends Component<TreeLayersProps> {
         onClick={() => this.selectLayer(layerId, layer)}
       >
         <div class="layer-content">
+          {/* -------- 步骤1：添加图形影像（放在最前方） -------- */}
+          {layer.attrs.image ? (
+            <div class="layer-thumbnail-container">
+              <img
+                src={layer.attrs.image}
+                alt={layerName}
+                class="layer-thumbnail"
+                width="24"
+                height="24"
+                style={{ objectFit: 'contain' }}
+              />
+            </div>
+          ) : (
+            // 无 image 时显示默认图标（可自定义）
+            <div class="layer-thumbnail-container">
+              <svg
+                class="layer-icon"
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+                width="24"
+                height="24"
+              >
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="2"
+                  d="M12 6v6m0 0v6m0-6h6m-6 0H6"
+                />
+              </svg>
+            </div>
+          )}
+
           {hasChildren ? (
             <button
               class="expand-button"
@@ -1133,8 +1168,6 @@ export default class TreeLayers extends Component<TreeLayersProps> {
 
   render() {
     const layers = this.props.layers || []
-
-    console.log(layers)
 
     return (
       <div class="layers-container">

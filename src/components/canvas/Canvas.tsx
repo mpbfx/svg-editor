@@ -1837,7 +1837,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     }
   }
 
-  // 将Konva节点转换为ElementData格式（修订版：统一类型映射、补齐各类型关键几何/文本字段、兼容半径/圆角/points）
+  // 将Konva节点转换为ElementData格式（新增图形影像生成逻辑）
   private convertKonvaNodesToElementData(nodes: Konva.Node[]): any[] {
     // 把 Konva 的类名映射为 store 里的 type
     const typeMap: Record<string, string> = {
@@ -1851,6 +1851,72 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       Group: 'group',
       Star: 'star',
       RegularPolygon: 'polygon',
+    }
+
+    // 辅助函数：生成 Konva 节点的 Base64 缩略图
+    const generateNodeThumbnail = (node: Konva.Node): string | null => {
+      try {
+        // 1. 克隆节点（避免修改原始节点属性）
+        const clone = node.clone()
+
+        // 2. 创建临时舞台和图层（用于渲染克隆节点）
+        const tempStage = new Konva.Stage({
+          container: document.createElement('div'),
+          width: 32, // 缩略图宽度（可自定义）
+          height: 32, // 缩略图高度（可自定义）
+        })
+        const tempLayer = new Konva.Layer()
+        tempStage.add(tempLayer)
+
+        // 3. 调整克隆节点的位置和尺寸（确保适配缩略图容器）
+        clone.setAttrs({
+          x: 0, // 重置x坐标，避免偏移
+          y: 0, // 重置y坐标，避免偏移
+          scaleX: 1, // 重置缩放
+          scaleY: 1, // 重置缩放
+        })
+
+        // 4. 特殊处理：根据节点类型调整尺寸（避免图形超出缩略图）
+        const nodeType = node.getClassName()
+        if (nodeType === 'Circle') {
+          const circle = clone as Konva.Circle
+          // 确保圆的直径不超过缩略图尺寸
+          const maxRadius = Math.min(tempStage.width() / 2, tempStage.height() / 2)
+          if (circle.radius() > maxRadius) {
+            circle.radius(maxRadius)
+          }
+        } else if (nodeType === 'Rect' || nodeType === 'Ellipse' || nodeType === 'Image') {
+          const targetWidth = tempStage.width()
+          const targetHeight = tempStage.height()
+          const originalWidth = (clone as Konva.Shape).width() || 1
+          const originalHeight = (clone as Konva.Shape).height() || 1
+
+          // 计算缩放比例（等比缩放，确保图形完全适配缩略图）
+          const scaleRatio = Math.min(targetWidth / originalWidth, targetHeight / originalHeight)
+          clone.scaleX(scaleRatio)
+          clone.scaleY(scaleRatio)
+        } else if (nodeType === 'Text') {
+          const text = clone as Konva.Text
+          // 调整字体大小，避免文本超出缩略图
+          if (text.fontSize() > 16) {
+            text.fontSize(16)
+          }
+        }
+
+        // 5. 渲染克隆节点并生成 Base64 图片
+        tempLayer.add(clone)
+        tempLayer.draw() // 必须调用 draw() 才能渲染
+        const base64Image = tempStage.toDataURL() // 生成 Base64 数据
+
+        // 6. 清理临时资源（避免内存泄漏）
+        tempStage.destroy()
+        tempLayer.destroy()
+        clone.destroy()
+        return base64Image
+      } catch (error) {
+        console.error('生成节点缩略图失败:', error)
+        return null
+      }
     }
 
     return nodes.map(node => {
@@ -1879,13 +1945,16 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         height = (node as any).height() * Math.abs(scaleY)
       }
 
-      // ---- Image 专用：带回 src 等 ----
+      // ---- 生成图形影像（仅对非 Group 节点，避免递归生成）----
+      const imageData = className !== 'Group' ? generateNodeThumbnail(node) : null
+      // ---- Image 专用：带回 src 等 + 新增 image 属性 ----
       if (className === 'Image') {
         const src = node.getAttr('src') || ''
         return {
           id: node.id(),
           type: 'image',
           name: node.id(),
+          image: imageData, // 存储生成的 Base64 缩略图
           attrs: {
             id: node.id(),
             name: node.id(),
@@ -1914,25 +1983,25 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         }
       }
 
-      // ---- Text 专用：带回文本与字体信息 ----
+      // ---- Text 专用：带回文本与字体信息 + 新增 image 属性 ----
       if (className === 'Text') {
         const t = node as Konva.Text
         return {
           id: node.id(),
           type: 'text',
           name: node.id(),
+          image: imageData, // 存储生成的 Base64 缩略图
           attrs: {
             id: node.id(),
             name: node.id(),
             x: node.x(),
             y: node.y(),
-            // Konva.Text 的宽高依赖内容与字号，保留给属性面板展示
             width,
             height,
             text: t.text(),
             fontSize: t.fontSize(),
             fontFamily: t.fontFamily(),
-            fontWeight: t.fontStyle(), // Konva 用 fontStyle 表示 normal/bold/italic…
+            fontWeight: t.fontStyle(),
             fill: (t as any).fill?.() || '#000000',
             stroke: (t as any).stroke?.() || 'transparent',
             strokeWidth: (t as any).strokeWidth?.() || 0,
@@ -1956,7 +2025,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         }
       }
 
-      // ---- Circle 专用：带回 radius（创建时用 radius）----
+      // ---- Circle 专用：带回 radius + 新增 image 属性 ----
       if (className === 'Circle') {
         const c = node as Konva.Circle
         const r = c.radius()
@@ -1964,12 +2033,12 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
           id: node.id(),
           type: 'circle',
           name: node.id(),
+          image: imageData, // 存储生成的 Base64 缩略图
           attrs: {
             id: node.id(),
             name: node.id(),
             x: node.x(),
             y: node.y(),
-            // 仍保留 width/height 给面板，但创建时我们会使用 radius
             width: r * 2 * Math.abs(scaleX),
             height: r * 2 * Math.abs(scaleY),
             radius: r,
@@ -1996,7 +2065,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         }
       }
 
-      // ---- Ellipse 专用：带回 radiusX / radiusY----
+      // ---- Ellipse 专用：带回 radiusX / radiusY + 新增 image 属性 ----
       if (className === 'Ellipse') {
         const e = node as Konva.Ellipse
         const rx = e.radiusX()
@@ -2005,6 +2074,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
           id: node.id(),
           type: 'ellipse',
           name: node.id(),
+          image: imageData, // 存储生成的 Base64 缩略图
           attrs: {
             id: node.id(),
             name: node.id(),
@@ -2037,13 +2107,14 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         }
       }
 
-      // ---- Line 专用：带回 points ----
+      // ---- Line 专用：带回 points + 新增 image 属性 ----
       if (className === 'Line') {
         const l = node as Konva.Line
         return {
           id: node.id(),
           type: 'line',
           name: node.id(),
+          image: imageData, // 存储生成的 Base64 缩略图
           attrs: {
             id: node.id(),
             name: node.id(),
@@ -2075,7 +2146,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         }
       }
 
-      // ---- Rect 专用：带回圆角（rx/ry）----
+      // ---- Rect 专用：带回圆角（rx/ry） + 新增 image 属性 ----
       if (className === 'Rect') {
         const r = node as Konva.Rect
         const cr = r.cornerRadius()
@@ -2089,6 +2160,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
           id: node.id(),
           type: 'rectangle',
           name: node.id(),
+          image: imageData, // 存储生成的 Base64 缩略图
           attrs: {
             id: node.id(),
             name: node.id(),
@@ -2120,11 +2192,12 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         }
       }
 
-      // ---- 默认分支（包含 Path 等）：尽量带回通用样式；Path 额外返回 d ----
+      // ---- 默认分支（包含 Path 等）：新增 image 属性 ----
       return {
         id: node.id(),
         type: mappedType,
         name: node.id(),
+        image: imageData, // 存储生成的 Base64 缩略图
         attrs: {
           id: node.id(),
           name: node.id(),
