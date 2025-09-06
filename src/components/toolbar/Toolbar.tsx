@@ -1,46 +1,41 @@
 import { tag, Component } from 'omi'
 
 import cssString from '@/components/toolbar/Toolbar.css?raw'
+import { toolbarState, LocalToolType } from '@/components/toolbar/ToolbarState'
 
 interface ToolbarState {
-  activeTool: string | null
+  activeTool: LocalToolType | null
 }
-
-// removed unused ToolChangeEvent interface to satisfy linter
 
 @tag('toolbar-component')
 export default class Toolbar extends Component<any> {
   static css = cssString
-
-  state: ToolbarState = {
-    activeTool: null,
-  }
+  state: ToolbarState = { activeTool: null }
+  private unsubscribe?: () => void
 
   override install() {
+    // ✅ 以 store 为单一真相源
+    this.state.activeTool = toolbarState.getActiveTool?.() ?? null
+    this.unsubscribe = toolbarState.subscribe((active: LocalToolType | null) => {
+      this.setState({ activeTool: active ?? null })
+    })
+
+    // 仍兼容自定义事件（来自老代码）
     document.addEventListener('tool-changed', this.handleToolChange as any)
   }
 
   override uninstall() {
+    this.unsubscribe?.()
     document.removeEventListener('tool-changed', this.handleToolChange as any)
   }
 
-  handleToolChange = (e: any) => {
-    const tool = e?.detail?.tool
-    if (tool) {
-      this.state.activeTool = tool
-      this.update()
-    }
+  handleToolChange = (e: CustomEvent) => {
+    // ✅ 不再忽略 null/空字符串
+    const tool = (e?.detail?.tool ?? null) as LocalToolType | null
+    this.setState({ activeTool: tool })
   }
 
   override render() {
-    const tools = [
-      { tag: 'move', node: <move-tool></move-tool> },
-      { tag: 'pen', node: <pen-tool></pen-tool> },
-      { tag: 'shapes', node: <shapes-tool></shapes-tool> },
-      { tag: 'text', node: <text-tool></text-tool> },
-      { tag: 'offset', node: <offset-tool></offset-tool> },
-    ]
-
     return (
       <div class="toolbar-container">
         <div className="toolbar">
