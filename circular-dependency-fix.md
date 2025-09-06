@@ -3,8 +3,9 @@
 ## 问题诊断
 
 用户遇到的错误：
+
 ```
-reactivity.ts:40 
+reactivity.ts:40
 Uncaught RangeError: Maximum call stack size exceeded
 ```
 
@@ -31,6 +32,7 @@ private static isGettingKonvaData = false
 ```
 
 **实现要点：**
+
 - 使用静态Set跟踪正在评估的布尔组ID
 - 用静态标记防止Konva数据获取的循环调用
 - 使用try/finally确保标记总是被清理
@@ -43,6 +45,7 @@ private static isExtractingKonvaData = false
 ```
 
 **实现要点：**
+
 - 静态标记防止同时进行的数据提取
 - try/finally确保异常情况下也能重置标记
 
@@ -55,6 +58,7 @@ private lastShapeChangeTimestamp = 0
 ```
 
 **实现要点：**
+
 - 静态标记防止事件处理的重入
 - 时间戳去重，避免处理相同的事件
 - 多个出口点都要重置标记
@@ -62,15 +66,18 @@ private lastShapeChangeTimestamp = 0
 ## 修复的文件
 
 ### 1. `/src/core/BooleanGroup.ts`
+
 - 添加了评估防循环机制
 - 添加了Konva数据获取防循环机制
 - 确保异常安全的标记清理
 
 ### 2. `/src/components/canvas/Canvas.tsx`
+
 - 添加了数据提取防循环机制
 - 保护extractShapeInfo调用链
 
 ### 3. `/src/core/EvaluationPipeline.ts`
+
 - 添加了事件处理防循环机制
 - 实现时间戳去重
 - 多出口点的标记重置
@@ -78,6 +85,7 @@ private lastShapeChangeTimestamp = 0
 ## 安全特性
 
 ### 1. 异常安全
+
 ```typescript
 try {
   // 关键操作
@@ -88,11 +96,13 @@ try {
 ```
 
 ### 2. 多重保护
+
 - 静态标记防止类级别的重入
 - 实例级别的状态检查
 - 时间戳去重防止重复事件
 
 ### 3. 降级策略
+
 - 循环检测时返回缓存结果
 - 数据获取失败时使用本地缓存
 - 多层回退机制确保系统稳定
@@ -100,6 +110,7 @@ try {
 ## 测试验证
 
 ### 1. 手动测试
+
 1. 创建两个图形
 2. 创建布尔组
 3. 快速移动图形多次
@@ -107,12 +118,15 @@ try {
 5. 确保布尔组正常更新
 
 ### 2. 控制台验证
+
 查看是否有以下日志：
+
 - `⚠️ 检测到循环调用，跳过...`
 - `⚠️ 正在评估中，跳过重复调用`
 - `⚠️ 正在处理图形变化，跳过重复事件`
 
 ### 3. 性能监控
+
 - 使用浏览器开发者工具检查调用栈
 - 确认没有深度递归
 - 验证内存使用稳定
