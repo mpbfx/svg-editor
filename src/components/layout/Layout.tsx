@@ -170,7 +170,7 @@ export default class Layout extends (Component as any) {
           {/* 左侧品牌区 - 仅保留Logo */}
           <div style="display: flex; align-items: center; gap: 16px;">
             {/* 醒目Logo设计 */}
-            <div style="width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; border-radius: 10px; background: linear-gradient(135deg, #64748b 0%, #475569 100%); box-shadow: 0 4px 12px rgba(100, 116, 139, 0.25); position: relative; overflow: hidden;">
+            <div style="width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; border-radius: 10px; background: linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%); box-shadow: 0 4px 12px rgba(139, 92, 246, 0.25); position: relative; overflow: hidden;">
               <svg
                 style="width: 20px; height: 20px; color: #ffffff; position: relative; z-index: 1;"
                 fill="none"
