@@ -129,17 +129,17 @@ export default class HistoryPanel extends Component<any, HistoryPanelState> {
       background-color: #f1f5f9;
       border-color: #cbd5e1;
     }
-    
+
     .header-title {
       display: flex;
       align-items: center;
     }
-    
+
     .header-actions {
       display: flex;
       gap: 4px;
     }
-    
+
     .header-btn {
       background: none;
       border: none;
@@ -153,7 +153,7 @@ export default class HistoryPanel extends Component<any, HistoryPanelState> {
       border-radius: 4px;
       color: #64748b;
     }
-    
+
     .header-btn:hover {
       background-color: #f1f5f9;
     }
