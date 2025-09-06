@@ -67,10 +67,30 @@ export class EvaluationPipeline {
     this.setupShapeChangeListener()
   }
 
+  // 🔥 防止循环处理的标记
+  private static isProcessingShapeChange = false
+  private lastShapeChangeTimestamp = 0
+
   // 🔥 修复：监听图形变化事件，触发相关布尔组的重新计算
   private setupShapeChangeListener() {
     document.addEventListener('shape-change-detected', ((e: CustomEvent) => {
       const { shapes, timestamp, triggerType = 'property-change' } = e.detail
+
+      // 🔥 防止循环处理
+      if (EvaluationPipeline.isProcessingShapeChange) {
+        console.warn('⚠️ EvaluationPipeline正在处理图形变化，跳过重复事件')
+        return
+      }
+
+      // 🔥 防抖：相同时间戳的事件只处理一次
+      if (timestamp === this.lastShapeChangeTimestamp) {
+        console.log('⚪ 跳过重复的图形变化事件')
+        return
+      }
+      this.lastShapeChangeTimestamp = timestamp
+
+      EvaluationPipeline.isProcessingShapeChange = true
+
       console.log('🔄 EvaluationPipeline接收到图形变化事件:', {
         shapes,
         shapesCount: shapes?.length,
@@ -79,17 +99,54 @@ export class EvaluationPipeline {
       })
 
       if (!shapes || !Array.isArray(shapes)) {
+        EvaluationPipeline.isProcessingShapeChange = false
         return
       }
 
-      // 提取变化图形的ID
-      const changedShapeIds = shapes.map((shape: any) => shape.id).filter(Boolean)
+      // 提取变化图形的ID和数据
+      const changedShapes = shapes.filter((shape: any) => shape.id)
+      const changedShapeIds = changedShapes.map((shape: any) => shape.id)
 
       if (changedShapeIds.length === 0) {
+        EvaluationPipeline.isProcessingShapeChange = false
         return
       }
 
       console.log('🔍 检测到图形变化:', changedShapeIds)
+
+      // 🔥 修复：首先更新布尔组中的源元素数据
+      for (const shape of changedShapes) {
+        const shapeId = shape.id
+
+        // 为每个变化的图形创建ElementData格式的数据
+        const elementData: ElementData = {
+          id: shapeId,
+          type: shape.type || 'path',
+          attrs: shape.attrs || {},
+          transform: {
+            x: shape.x || 0,
+            y: shape.y || 0,
+            rotation: shape.rotation || 0,
+            scaleX: shape.scaleX || 1,
+            scaleY: shape.scaleY || 1,
+          },
+          style: shape.style || {},
+          layerId: shape.layerId || 'main',
+          metadata: {
+            lastModified: timestamp,
+            originalType: shape.originalType || shape.type,
+          },
+        }
+
+        console.log(`🔄 更新图形数据: ${shapeId}`, {
+          type: elementData.type,
+          position: { x: elementData.transform.x, y: elementData.transform.y },
+          scale: { x: elementData.transform.scaleX, y: elementData.transform.scaleY },
+        })
+
+        // 处理元素变化，更新相关布尔组的源元素数据
+        this.processElementChange(shapeId, elementData)
+      }
 
       // 找出包含这些图形的布尔组
       const affectedGroupIds = new Set<string>()
@@ -130,6 +187,9 @@ export class EvaluationPipeline {
       } else {
         console.log(`🔵 没有布尔组需要重新计算`)
       }
+
+      // 🔥 重置处理标记
+      EvaluationPipeline.isProcessingShapeChange = false
     }) as EventListener)
 
     console.log('🔍 EvaluationPipeline图形变化监听器已设置')
@@ -398,6 +458,10 @@ export class EvaluationPipeline {
       node.isDirty = true
       console.log(`🔄 标记布尔组为脏: ${groupId}`)
     }
+
+    // 🔥 关键修复：标记布尔组本身为脏状态，触发重新计算
+    group.markDirty()
+    console.log(`🔄 布尔组 ${group.name} 已标记为脏状态`)
 
     // 检查是否已有相同组的任务在队列中
     const existingTaskIndex = this.taskQueue.findIndex(task => task.groupId === groupId)
