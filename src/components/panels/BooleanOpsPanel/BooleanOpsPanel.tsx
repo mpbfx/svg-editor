@@ -137,63 +137,281 @@ interface BooleanOpsPanelState {
 @tag('boolean-ops-panel')
 export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
   static override css = `
-    @keyframes pulse {
-      0%, 100% { opacity: 1; }
-      50% { opacity: 0.5; }
-    }
-    
-    @keyframes spin {
-      0% { transform: rotate(0deg); }
-      100% { transform: rotate(360deg); }
-    }
-    
-    .transform-indicator {
-      animation: pulse 2s infinite;
-    }
-    
-    .transform-data-card {
-      transition: all 0.3s ease;
-      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
-    }
-    
-    .transform-data-card:hover {
-      box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
-    }
-    
-    .transform-value {
-      font-family: 'SF Mono', Monaco, 'Cascadia Code', 'Roboto Mono', Consolas, 'Courier New', monospace;
-      transition: color 0.2s ease;
-    }
-    
-    .transform-active {
-      border-color: #0ea5e9 !important;
-      background-color: #f0f9ff !important;
-    }
+   :root,
+:host {
+  --fg-bright: #9747FF;
+  --fg-bright-600: #7D30F2;
+  --fg-bright-100: #F0E7FF;
+  --ring: rgba(151, 71, 255, .18);
 
-    @keyframes shimmer {
-      0% { background-position: -200px 0; }
-      100% { background-position: 200px 0; }
-    }
+  --text: #1f2328;
+  --muted: #6b7280;
+  --line: #e6e8ee;
 
-    .performance-shimmer {
-      background: linear-gradient(90deg, #fef3c7 0%, #fbbf24 50%, #fef3c7 100%);
-      background-size: 200px 100%;
-      animation: shimmer 2s infinite;
-    }
+  --elev-1: 0 1px 2px rgba(16,24,40,.05);
+  --elev-2: 0 6px 16px rgba(17,24,39,.06);
+}
 
-    .shape-builder-btn {
-      margin: 5px;
-      padding: 8px 12px;
-      background: #4f46e5;
-      color: white;
-      border: none;
-      border-radius: 4px;
-      cursor: pointer;
-    }
+/* ===== 基础动画（低干扰） ===== */
+@keyframes pulse {
+  0%, 100% { opacity: 1;   transform: scale(1); }
+  50%      { opacity: .65; transform: scale(0.995); }
+}
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
 
-    .shape-builder-btn.active {
-      background: #7c3aed;
-    }
+/* Loading / 指示：更克制的紫色呼吸 */
+.transform-indicator {
+  animation: pulse 2.2s ease-in-out infinite;
+  will-change: opacity, transform;
+}
+
+/* 可复用转圈（用于 inline svg/icon） */
+.is-spinning {
+  animation: spin 1s linear infinite;
+}
+
+/* ===== 数据卡片：层级与悬停 ===== */
+.transform-data-card {
+  transition: box-shadow .2s ease, transform .08s ease, border-color .2s ease, background-color .2s ease;
+  box-shadow: var(--elev-1), var(--elev-2);
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.transform-data-card:hover {
+  box-shadow: 0 4px 8px rgba(16,24,40,.10), 0 10px 24px rgba(17,24,39,.10);
+  transform: translateY(-1px);
+}
+
+/* 当前激活：统一到主题紫 */
+.transform-active {
+  border-color: #d9c7ff !important;
+  background-color: var(--fg-bright-100) !important;
+  box-shadow: 0 0 0 3px var(--ring) !important;
+}
+
+/* 数值字体与变化提示 */
+.transform-value {
+  font-family: ui-monospace, SFMono-Regular, SF Mono, Menlo, Monaco, "Cascadia Code",
+               "Roboto Mono", Consolas, "Liberation Mono", "Courier New", monospace;
+  transition: color .18s ease, background-color .18s ease;
+}
+.transform-value.changed {
+  color: var(--fg-bright);
+  background: rgba(151,71,255,.06);
+  border-radius: 6px;
+  padding: 2px 4px;
+}
+
+/* ===== 性能 / 骨架 Shimmer（更柔和） ===== */
+@keyframes shimmer {
+  0%   { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+.performance-shimmer {
+  --shimmer-base: #F6F7FB;
+  --shimmer-mid : #ECEEF6;
+  background: linear-gradient(90deg,
+              var(--shimmer-base) 0%,
+              var(--shimmer-mid) 50%,
+              var(--shimmer-base) 100%);
+  background-size: 200% 100%;
+  animation: shimmer 1.6s ease-in-out infinite;
+  border-radius: 8px;
+}
+
+/* ===== Shape Builder 按钮：主次区分、禁用与焦点 ===== */
+.shape-builder-btn {
+  margin: 6px;
+  padding: 8px 12px;
+  background: var(--fg-bright);
+  color: #fff;
+  border: 1px solid var(--fg-bright);
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: background .15s ease, border-color .15s ease, box-shadow .15s ease, transform .04s ease, opacity .15s ease;
+}
+.shape-builder-btn:hover   { background: var(--fg-bright-600); border-color: var(--fg-bright-600); }
+.shape-builder-btn:active  { transform: translateY(.5px); }
+.shape-builder-btn:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--ring); }
+
+.shape-builder-btn.secondary {
+  background: #fff;
+  color: var(--text);
+  border-color: var(--line);
+}
+.shape-builder-btn.secondary:hover { border-color: #d7dbeb; background: #fafbff; }
+
+.shape-builder-btn.disabled,
+.shape-builder-btn[disabled] {
+  cursor: not-allowed;
+  opacity: .55;
+  background: #cfd4dc;
+  border-color: #cfd4dc;
+  color: #fff;
+}
+
+.shape-builder-btn.active {
+  background: var(--fg-bright-600);
+  border-color: var(--fg-bright-600);
+  box-shadow: 0 0 0 3px var(--ring);
+}
+
+/* 如果按钮里有图标（svg），保持对齐与当前色 */
+.shape-builder-btn svg {
+  width: 14px; height: 14px;
+  stroke: currentColor; fill: none;
+}
+
+/* ===== 细节优化 ===== */
+/* 小标签/徽记 */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  border: 1px solid #e7e3ff;
+  background: #f7f4ff;
+  color: #3b2f86;
+  font-size: 11px;
+}
+
+/* 面板小标题 */
+.subtle-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+  letter-spacing: .2px;
+}
+
+/* Reduced motion 支持 */
+@media (prefers-reduced-motion: reduce) {
+  .transform-indicator,
+  .is-spinning,
+  .performance-shimmer {
+    animation: none !important;
+  }
+  .transform-data-card,
+  .shape-builder-btn,
+  .transform-value {
+    transition: none !important;
+  }
+}
+
+    /* 主题令牌：沿用 Figma 亮紫 */
+:host, .bool-panel {
+  --primary: #9747FF;
+  --primary-600: #7D30F2;
+  --ring: rgba(151, 71, 255, .18);
+
+  --text: #1f2937;
+  --muted: #6b7280;
+  --line: #e5e7eb;
+  --card: #ffffff;
+  --bg: #fbfcfe;
+
+  --shadow: 0 1px 2px rgba(16,24,40,.05), 0 6px 16px rgba(17,24,39,.06);
+  color: var(--text);
+  font: 12px/1.5 ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei";
+}
+
+/* 容器（滚动、阻尼） */
+.bool-panel{
+  padding: 12px 16px 16px;
+  height: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--bg);
+}
+
+/* 工具栏 */
+.toolbar{
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 0 12px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 12px;
+}
+.title{
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: .2px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+}
+.title .ico{
+  color: var(--primary);
+  display: inline-flex;
+}
+
+/* 按钮 */
+.actions{ display: flex; gap: 8px; }
+
+.btn{
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text);
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: background .15s ease, border-color .15s ease, box-shadow .15s ease, transform .04s ease;
+}
+.btn-ico{ line-height: 0; }
+
+.btn-primary{
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+.btn-primary:hover{ background: var(--primary-600); border-color: var(--primary-600); }
+.btn-primary:active{ transform: translateY(.5px); }
+.btn-primary:focus{ box-shadow: 0 0 0 3px var(--ring); outline: none; }
+
+.btn-disabled{
+  background: #cfd4dc;
+  color: #ffffff;
+  border-color: #cfd4dc;
+  cursor: not-allowed;
+  opacity: .9;
+}
+
+/* 列表包裹（预留间距） */
+.list-wrap{ margin-top: 10px; }
+
+/* 空状态卡片 */
+.empty-card{
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+  padding: 32px 20px;
+  display: grid;
+  place-items: center;
+  gap: 6px;
+  text-align: center;
+}
+.empty-ico{ color: var(--primary); opacity: .9; }
+.empty-title{ font-size: 13px; font-weight: 700; color: var(--text); }
+.empty-sub{ font-size: 12px; color: #94a3b8; }
+
   `
   state: BooleanOpsPanelState = {
     message: '布尔运算面板已加载',
@@ -2603,7 +2821,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
         </div>
 
         {/* 运算结果显示 - 已隐藏 */}
-        {false && (
+        {/* {false && (
           <div style="margin-bottom: 20px; background: white; border: 1px solid #d1d5db; border-radius: 8px; padding: 12px;">
             <h3 style="font-size: 16px; font-weight: 600; margin-bottom: 8px; color: #374151;">
               运算结果
@@ -2652,7 +2870,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
               </div>
             </div>
           </div>
-        )}
+        )} */}
 
         {/* 消息显示 - 已隐藏 */}
         <div style="background: #f0f9ff; border: 1px solid #bae6fd; padding: 12px; border-radius: 8px; margin-bottom: 16px; display: none;">
@@ -2747,38 +2965,77 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
 
     return (
       <div
-        style="padding: 16px; height: 100%; overflow-y: auto; overscroll-behavior: contain;"
+        class="bool-panel"
         onWheel={e => e.stopPropagation()}
         onScroll={e => e.stopPropagation()}
       >
         {/* 头部工具栏 */}
-        <div style="display: flex; align-items: center; justify-content: space-between; padding: 16px 0; border-bottom: 1px solid #e5e7eb; margin-bottom: 16px;">
-          <h3 style="margin: 0; font-size: 18px; font-weight: 600; color: #1f2937;">
-            📁 布尔组管理
+        <div class="toolbar">
+          <h3 class="title">
+            <span class="ico">
+              {/* folder-line icon */}
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.75"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M3 7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z" />
+              </svg>
+            </span>
+            布尔组管理
           </h3>
-          <div style="display: flex; gap: 8px;">
+
+          <div class="actions">
             <button
-              style={`display: flex; align-items: center; gap: 6px; padding: 8px 12px; border: 1px solid #3b82f6; border-radius: 6px; background: ${
-                this.state.canPerformBoolean ? '#3b82f6' : '#9ca3af'
-              }; color: white; font-size: 12px; font-weight: 500; cursor: ${
-                this.state.canPerformBoolean ? 'pointer' : 'not-allowed'
-              }; transition: all 0.2s ease;`}
+              class={`btn ${this.state.canPerformBoolean ? 'btn-primary' : 'btn-disabled'}`}
               onClick={this.createBooleanGroup}
               disabled={!this.state.canPerformBoolean}
-              title={this.state.canPerformBoolean ? '创建布尔组' : '请先选择至少2个图形'}
+              title={this.state.canPerformBoolean ? '创建布尔组' : '请先选择至少 2 个图形'}
             >
-              ➕ 新建组
+              <span class="btn-ico" aria-hidden="true">
+                {/* plus icon */}
+                <svg
+                  width="14"
+                  height="14"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="M12 5v14M5 12h14" />
+                </svg>
+              </span>
+              新建组
             </button>
           </div>
         </div>
 
         {/* 组列表 */}
-        <div style="margin-bottom: 20px;">
+        <div class="list-wrap">
           {booleanGroups.length === 0 ? (
-            <div style="display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 40px 20px; text-align: center; color: #6b7280; background: white; border-radius: 8px; border: 1px solid #e2e8f0;">
-              <div style="font-size: 48px; margin-bottom: 16px; opacity: 0.5;">📁</div>
-              <p style="margin: 8px 0;">暂无布尔组</p>
-              <p style="font-size: 12px; color: #9ca3af;">选择多个图形后点击"新建组"创建</p>
+            <div class="empty-card" role="status" aria-live="polite">
+              <div class="empty-ico" aria-hidden="true">
+                <svg
+                  width="56"
+                  height="56"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                >
+                  <path d="M3 7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z" />
+                </svg>
+              </div>
+              <div class="empty-title">暂无布尔组</div>
+              <div class="empty-sub">选择多个图形后点击「新建组」创建</div>
             </div>
           ) : (
             booleanGroups.map(group => this.renderGroupItem(group))
