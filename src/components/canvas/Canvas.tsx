@@ -1837,6 +1837,46 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     }
   }
 
+  // 处理双击事件
+  handleKonvaDoubleClick = (e: Konva.KonvaEventObject<MouseEvent>) => {
+    if (!this.stage) return
+
+    const target = e.target
+
+    // 如果双击的是文本元素，进入编辑模式
+    if (
+      target &&
+      (target.name() === 'editable-text' ||
+        target.name() === 'text-element' ||
+        target.className === 'Text')
+    ) {
+      this.handleTextEdit(target)
+      return
+    }
+
+    // 如果双击空白区域，可以添加其他逻辑
+    if (target === this.stage) {
+      // 双击空白区域的处理逻辑可以在这里添加
+      console.log('双击空白区域')
+    }
+  }
+
+  // 处理文本编辑
+  private handleTextEdit(textNode: Konva.Node) {
+    // 这里可以添加文本编辑的逻辑
+    console.log('双击文本，进入编辑模式', textNode.id())
+
+    // 示例：可以触发文本编辑模式
+    if (textNode instanceof Konva.Text) {
+      // 选中文本节点
+      this.transformer?.nodes([textNode])
+      this.layer?.draw()
+
+      // 可以在这里添加文本编辑的UI逻辑
+      // 比如显示输入框、获取文本内容等
+    }
+  }
+
   // 将Konva节点转换为ElementData格式（增强图形缩略图生成逻辑）
   private convertKonvaNodesToElementData(nodes: Konva.Node[]): any[] {
     // 把 Konva 的类名映射为 store 里的 type
