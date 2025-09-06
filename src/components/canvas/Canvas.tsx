@@ -1837,7 +1837,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     }
   }
 
-  // 将Konva节点转换为ElementData格式（新增图形影像生成逻辑）
+  // 将Konva节点转换为ElementData格式（增强图形缩略图生成逻辑）
   private convertKonvaNodesToElementData(nodes: Konva.Node[]): any[] {
     // 把 Konva 的类名映射为 store 里的 type
     const typeMap: Record<string, string> = {
@@ -1900,6 +1900,59 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
           // 调整字体大小，避免文本超出缩略图
           if (text.fontSize() > 16) {
             text.fontSize(16)
+          }
+        } else if (nodeType === 'Path') {
+          // Path类型（钢笔工具绘制的路径）的特殊处理
+          const path = clone as Konva.Path
+          const clientRect = path.getClientRect()
+
+          if (clientRect.width > 0 && clientRect.height > 0) {
+            const targetWidth = tempStage.width()
+            const targetHeight = tempStage.height()
+
+            // 计算缩放比例
+            const scaleRatio =
+              Math.min(targetWidth / clientRect.width, targetHeight / clientRect.height) * 0.9 // 稍微缩小一点，留出边距
+
+            // 调整位置到中心
+            const centerX = (targetWidth - clientRect.width * scaleRatio) / 2
+            const centerY = (targetHeight - clientRect.height * scaleRatio) / 2
+
+            clone.setAttrs({
+              x: centerX - clientRect.x * scaleRatio,
+              y: centerY - clientRect.y * scaleRatio,
+              scaleX: scaleRatio,
+              scaleY: scaleRatio,
+            })
+          }
+        } else if (nodeType === 'Line') {
+          // Line类型的特殊处理
+          const line = clone as Konva.Line
+          const points = line.points()
+
+          if (points && points.length >= 4) {
+            // 计算线条的边界框
+            const minX = Math.min(points[0], points[2])
+            const maxX = Math.max(points[0], points[2])
+            const minY = Math.min(points[1], points[3])
+            const maxY = Math.max(points[1], points[3])
+
+            const lineWidth = maxX - minX
+            const lineHeight = maxY - minY
+
+            if (lineWidth > 0 || lineHeight > 0) {
+              const targetWidth = tempStage.width()
+              const targetHeight = tempStage.height()
+
+              const scaleRatio =
+                Math.min(
+                  targetWidth / Math.max(lineWidth, 1),
+                  targetHeight / Math.max(lineHeight, 1)
+                ) * 0.8
+
+              clone.scaleX(scaleRatio)
+              clone.scaleY(scaleRatio)
+            }
           }
         }
 
