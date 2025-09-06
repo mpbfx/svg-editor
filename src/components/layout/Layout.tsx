@@ -110,14 +110,19 @@ export default class Layout extends (Component as any) {
     if (!elements || elements.length === 0) {
       return []
     }
-    // 按图层ID分组
+
+    // 1. 先将原始elements数组倒置（核心：改变顶层元素的遍历顺序）
+    const reversedElements = [...elements].reverse()
+
+    // 按图层ID分组（遍历的是倒置后的数组，分组内元素自然也是倒置顺序）
     const layerGroups = new Map<string, any[]>()
 
-    elements.forEach(element => {
+    reversedElements.forEach(element => {
       const layerId = element.layerId || 'default-layer'
       if (!layerGroups.has(layerId)) {
         layerGroups.set(layerId, [])
       }
+      // 分组内添加的是倒置后数组的元素，所以分组内顺序也已倒置
       layerGroups.get(layerId)!.push(element)
     })
 
@@ -140,11 +145,14 @@ export default class Layout extends (Component as any) {
           opacity: element.style?.opacity ? parseFloat(element.style.opacity) : 1,
         },
         className: element.type || 'path',
+        // 2. 子元素递归处理时，同样会先倒置再转换（保证嵌套层级顺序一致）
         children: element.children ? this.convertElementsToLayers(element.children) : [],
       }))
 
+      // 将当前分组的倒置元素添加到最终layers数组
       layers.push(...layerElements)
     })
+
     return layers
   }
 
