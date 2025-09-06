@@ -584,7 +584,6 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
                   radius: Math.random() * (Number(a.dotSize) || 2) + 1,
                   fill: (a.color as string) || '#000000',
                   opacity: Math.random() * (Number(a.opacity) || 1) * 0.5,
-                  listening: false,
                 })
               )
             }
@@ -613,7 +612,6 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
                   stroke: (a.color as string) || '#000000',
                   strokeWidth: seg.width,
                   lineCap: 'round',
-                  listening: false,
                 })
               )
             })
