@@ -261,7 +261,7 @@ export default class Layout extends (Component as any) {
             onScroll={(e: Event) => e.stopPropagation()}
           >
             {/* Kindle风格简约标签页设计 */}
-            <div style="display: flex; background-color: #ffffff; border-bottom: 1px solid #e5e7eb;">
+            <div style="display: flex; background-color: #ffffff; border-bottom: 1px solid #e5e7eb; flex-shrink: 0;">
               <button
                 style={`flex: 1; padding: 12px 16px; border: none; background: ${
                   this.state.activePanel === 'properties' ? '#ffffff' : '#f9fafb'
@@ -369,10 +369,12 @@ export default class Layout extends (Component as any) {
             </div>
 
             {/* 面板内容区域 */}
-            <div style="flex: 1; overflow: hidden; min-height: 0; display: flex; flex-direction: column;">
+            <div style="flex: 1; overflow: hidden; min-height: 0; display: flex; flex-direction: column; max-height: calc(100vh - 56px - 32px - 48px);">
               {this.state.activePanel === 'properties' && <property-panel></property-panel>}
               {this.state.activePanel === 'import-export' && (
-                <import-export-panel></import-export-panel>
+                <div style="flex: 1; min-height: 0; overflow: hidden;">
+                  <import-export-panel></import-export-panel>
+                </div>
               )}
               {this.state.activePanel === 'boolean-ops' && (
                 <div style="flex: 1; min-height: 0;">

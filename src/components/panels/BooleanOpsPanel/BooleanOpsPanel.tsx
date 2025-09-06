@@ -1411,20 +1411,6 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
   }
 
   override render() {
-    // 模式切换下拉框
-    const modeSelect = (
-      <div style={{ marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-        <label style={{ fontWeight: 500 }}>模式：</label>
-        <select
-          value={this.booleanMode}
-          onChange={this.handleModeChange}
-          style={{ padding: '2px 8px', borderRadius: '4px', border: '1px solid #ccc' }}
-        >
-          <option value="realtime">Realtime（极速）</option>
-          <option value="high-precision">High-Precision（高精度）</option>
-        </select>
-      </div>
-    )
     return (
       <div style="display: flex; flex-direction: column; height: 100%; min-height: 0;">
         {/* 标签页切换 */}
@@ -1525,6 +1511,33 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
   }
 
   private renderOperationsTab() {
+    // 模式切换下拉框
+    const modeSelect = (
+      <div class="mode-select-container">
+        <div class="mode-select-label">
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+          >
+            <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
+          </svg>
+          模式
+        </div>
+        <select
+          value={this.booleanMode}
+          onChange={this.handleModeChange}
+          class="mode-select-dropdown"
+        >
+          <option value="realtime">Realtime（极速）</option>
+          <option value="high-precision">High-Precision（高精度）</option>
+        </select>
+      </div>
+    )
+
     return (
       <div
         style="padding: 16px; height: 100%; overflow-y: auto; overscroll-behavior: contain;"
@@ -1551,21 +1564,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
         </div>
 
         {/* 模式切换下拉框 */}
-        <div style={{ marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <label style={{ fontWeight: 500 }}>模式：</label>
-          <select
-            value={this.booleanMode}
-            onChange={this.handleModeChange}
-            style={{
-              padding: '2px 8px',
-              borderRadius: 'var(--radius-sm)',
-              border: '1px solid var(--color-border-primary)',
-            }}
-          >
-            <option value="realtime">Realtime（极速）</option>
-            <option value="high-precision">High-Precision（高精度）</option>
-          </select>
-        </div>
+        {modeSelect}
 
         {/* 缓存命中提示 */}
         {this.state.cacheHitFlash && (
@@ -1611,6 +1610,50 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
           @keyframes spin {
             from { transform: rotate(0deg); }
             to { transform: rotate(360deg); }
+          }
+          .mode-select-container {
+            margin-bottom: var(--space-3);
+            display: flex;
+            align-items: center;
+            gap: var(--space-2);
+            padding: var(--space-2) var(--space-3);
+            background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
+            border-radius: var(--radius-lg);
+            border: 1px solid #e2e8f0;
+            box-shadow: var(--shadow-sm);
+          }
+          .mode-select-label {
+            font-size: var(--font-size-sm);
+            font-weight: var(--font-weight-semibold);
+            color: #374151;
+            display: flex;
+            align-items: center;
+            gap: var(--space-1);
+          }
+          .mode-select-label svg {
+            color: var(--color-accent);
+          }
+          .mode-select-dropdown {
+            padding: var(--space-2) var(--space-3);
+            border-radius: var(--radius-md);
+            border: 1px solid #cbd5e1;
+            background-color: #ffffff;
+            font-size: var(--font-size-sm);
+            font-weight: var(--font-weight-medium);
+            color: #374151;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+            min-width: 140px;
+            outline: none;
+          }
+          .mode-select-dropdown:hover {
+            border-color: #8b5cf6;
+            box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.1);
+          }
+          .mode-select-dropdown:focus {
+            border-color: #8b5cf6;
+            box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.1);
           }
         `}</style>
         {/* 路径处理信息面板 */}
@@ -2555,7 +2598,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
         </div>
 
         {/* 运算结果显示 - 已隐藏 */}
-        {this.state.lastBooleanResult && false && (
+        {false && (
           <div style="margin-bottom: 20px; background: white; border: 1px solid #d1d5db; border-radius: 8px; padding: 12px;">
             <h3 style="font-size: 16px; font-weight: 600; margin-bottom: 8px; color: #374151;">
               运算结果
