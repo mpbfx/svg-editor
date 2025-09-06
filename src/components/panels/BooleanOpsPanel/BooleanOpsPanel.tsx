@@ -1223,14 +1223,66 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
     }
   }
 
-  private getStatusIcon(status: string): string {
-    const icons: Record<string, string> = {
-      clean: '✅',
-      dirty: '🔄',
-      computing: '⚡',
-      error: '❌',
+  private getStatusIcon(status: string) {
+    const iconStyle = {
+      width: '14px',
+      height: '14px',
+      stroke: 'currentColor',
+      fill: 'none',
     }
-    return icons[status] || '❓'
+
+    switch (status) {
+      case 'clean': // ✅ 成功
+        return (
+          <svg {...iconStyle} viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+          </svg>
+        )
+      case 'dirty': // 🔄 脏数据/需要更新
+        return (
+          <svg {...iconStyle} viewBox="0 0 24 24">
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth={2}
+              d="M4 4v5h.582M20 20v-5h-.581M5 9a7.5 7.5 0 0113.418-2.418M19 15a7.5 7.5 0 01-13.418 2.418"
+            />
+          </svg>
+        )
+      case 'computing': // ⚡ 计算中
+        return (
+          <svg {...iconStyle} viewBox="0 0 24 24">
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth={2}
+              d="M13 10V3L4 14h7v7l9-11h-7z"
+            />
+          </svg>
+        )
+      case 'error': // ❌ 错误
+        return (
+          <svg {...iconStyle} viewBox="0 0 24 24">
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth={2}
+              d="M6 18L18 6M6 6l12 12"
+            />
+          </svg>
+        )
+      default: // 未知 ❓
+        return (
+          <svg {...iconStyle} viewBox="0 0 24 24">
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth={2}
+              d="M12 18h.01M12 14a4 4 0 100-8 4 4 0 000 8z"
+            />
+          </svg>
+        )
+    }
   }
 
   // 将图形类型转换为 ElementData 支持的类型
@@ -2696,42 +2748,47 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
     return (
       <div
         key={group.id}
-        style={`margin-bottom: var(--space-2); border: 1px solid ${
-          isSelected ? 'var(--color-accent)' : 'var(--color-border-primary)'
-        }; border-radius: var(--radius-lg); background: ${
-          isSelected ? 'var(--color-bg-secondary)' : 'var(--color-bg-primary)'
-        }; transition: all 0.2s ease; border-left: 4px solid ${this.getGroupStatusColor(
-          group.status
-        )};`}
+        class={`bool-group-item ${isSelected ? 'is-selected' : ''}`}
+        style={`border-left-color:${this.getGroupStatusColor(group.status)};`}
       >
         {/* 组头部 */}
-        <div
-          style="display: flex; align-items: center; padding: var(--space-3); cursor: pointer; transition: background 0.15s ease;"
-          onClick={() => this.selectGroup(group.id)}
-        >
+        <div class="group-head" onClick={() => this.selectGroup(group.id)}>
           <button
-            style="margin-right: var(--space-2); padding: 2px 6px; border: none; background: transparent; color: var(--color-text-secondary); font-size: var(--font-size-sm); cursor: pointer; transition: color 0.15s ease;"
+            class="mini-btn toggle"
             onClick={e => {
               e.stopPropagation()
               this.toggleGroupExpansion(group.id)
             }}
           >
-            {isExpanded ? '▼' : '▶'}
+            {isExpanded ? (
+              <svg width="12" height="12" viewBox="0 0 24 24" stroke="currentColor" fill="none">
+                <path
+                  d="M6 9l6 6 6-6"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            ) : (
+              <svg width="12" height="12" viewBox="0 0 24 24" stroke="currentColor" fill="none">
+                <path
+                  d="M9 6l6 6-6 6"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            )}
           </button>
 
-          <span style="margin-right: var(--space-2); font-size: var(--font-size-sm);">
-            {this.getStatusIcon(group.status)}
-          </span>
+          <span class="status-icon">{this.getStatusIcon(group.status)}</span>
 
-          <span style="flex: 1; font-weight: var(--font-weight-medium); color: var(--color-text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
-            {group.name}
-          </span>
+          <span class="group-name">{group.name}</span>
 
-          <div style="display: flex; gap: var(--space-1);">
+          <div class="group-actions">
+            {/* 启用/禁用 */}
             <button
-              style={`padding: var(--space-1) var(--space-2); border: none; border-radius: var(--radius-sm); background: ${
-                group.enabled ? '#10b981' : 'var(--color-text-secondary)'
-              }; color: white; font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); cursor: pointer; transition: all 0.15s ease; min-width: 28px;`}
+              class={`mini-btn ${group.enabled ? 'is-on' : 'is-off'}`}
               onClick={e => {
                 e.stopPropagation()
                 this.toggleEnabled(group.id)
@@ -2739,38 +2796,23 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
               title={group.enabled ? '禁用实时计算' : '启用实时计算'}
             >
               {group.enabled ? (
-                <svg
-                  style="width: 12px; height: 12px;"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M13 10V3L4 14h7v7l9-11h-7z"
-                  />
+                <svg viewBox="0 0 24 24" width="12" height="12" stroke="currentColor" fill="none">
+                  <path d="M13 10V3L4 14h7v7l9-11h-7z" strokeWidth="2" strokeLinecap="round" />
                 </svg>
               ) : (
-                <svg
-                  style="width: 12px; height: 12px;"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
+                <svg viewBox="0 0 24 24" width="12" height="12" stroke="currentColor" fill="none">
                   <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
                     d="M10 9v6m4-6v6m7-3a9 9 0 11-18 0 9 9 0 0118 0z"
+                    strokeWidth="2"
+                    strokeLinecap="round"
                   />
                 </svg>
               )}
             </button>
 
+            {/* 显示/隐藏 */}
             <button
-              style="padding: 4px 6px; border: none; border-radius: 4px; background: transparent; color: #6b7280; font-size: 14px; cursor: pointer; transition: all 0.15s ease;"
+              class="mini-btn"
               onClick={e => {
                 e.stopPropagation()
                 this.toggleVisibility(group.id)
@@ -2778,61 +2820,43 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
               title={group.visible ? '隐藏' : '显示'}
             >
               {group.visible ? (
-                <svg
-                  style="width: 12px; height: 12px;"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
+                <svg width="12" height="12" viewBox="0 0 24 24" stroke="currentColor" fill="none">
+                  <path d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" strokeWidth="2" />
                   <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
-                  />
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"
+                    d="M2.5 12C3.8 8 7.5 5 12 5c4.5 0 8.2 3 9.5 7-1.3 4-5 7-9.5 7S3.8 16 2.5 12z"
+                    strokeWidth="2"
                   />
                 </svg>
               ) : (
-                <svg
-                  style="width: 12px; height: 12px;"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
+                <svg width="12" height="12" viewBox="0 0 24 24" stroke="currentColor" fill="none">
                   <path
+                    d="M3 3l18 18M9.9 9.9a3 3 0 104.2 4.2"
+                    strokeWidth="2"
                     strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.878 9.878L3 3m6.878 6.878L21 21"
+                  />
+                  <path
+                    d="M6.5 6.5A10 10 0 0012 5c4.5 0 8.2 3 9.5 7-.6 1.8-1.7 3.4-3.1 4.6"
+                    strokeWidth="2"
                   />
                 </svg>
               )}
             </button>
 
+            {/* 删除 */}
             <button
-              style="padding: 4px 6px; border: none; border-radius: 4px; background: transparent; color: #6b7280; font-size: 14px; cursor: pointer; transition: all 0.15s ease;"
+              class="mini-btn"
               onClick={e => {
                 e.stopPropagation()
                 this.deleteGroup(group.id)
               }}
               title="删除"
             >
-              <svg
-                style="width: 12px; height: 12px;"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
+              <svg width="12" height="12" viewBox="0 0 24 24" stroke="currentColor" fill="none">
                 <path
+                  d="M19 7l-1 12a2 2 0 01-2 2H8a2 2 0 01-2-2L5 7m5 4v6m4-6v6M9 7V4a1 1 0 011-1h4a1 1 0 011 1v3M4 7h16"
+                  strokeWidth="2"
                   strokeLinecap="round"
                   strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
                 />
               </svg>
             </button>
@@ -2841,12 +2865,10 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
 
         {/* 展开内容 */}
         {isExpanded && (
-          <div style="padding: 16px; border-top: 1px solid #f3f4f6; background: #f8fafc;">
-            {/* 操作类型选择 */}
-            <div style="margin-bottom: 16px;">
-              <label style="display: block; font-size: 12px; font-weight: 600; color: #374151; margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.5px;">
-                布尔运算:
-              </label>
+          <div class="group-body">
+            {/* 操作类型 */}
+            <div class="group-section">
+              <label class="section-label">布尔运算</label>
               <select
                 value={group.operation}
                 onChange={e =>
@@ -2855,94 +2877,72 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
                     (e.target as HTMLSelectElement).value as BooleanOpType
                   )
                 }
-                style="width: 100%; padding: 6px 8px; border: 1px solid #d1d5db; border-radius: 4px; background: white; font-size: 13px; color: #1f2937; cursor: pointer;"
+                class="section-select"
               >
                 <option value="union">并集 (∪)</option>
-                <option value="intersect">差集 (-)</option>
-                <option value="subtract">交集 (∩)</option>
+                <option value="intersect">交集 (∩)</option>
+                <option value="subtract">差集 (−)</option>
                 <option value="xor">异或 (⊕)</option>
               </select>
             </div>
 
             {/* 源元素列表 */}
-            <div style="margin-bottom: 16px;">
-              <div style="font-size: 12px; font-weight: 600; color: #374151; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.5px;">
-                源元素:
-              </div>
-              <div style="max-height: 120px; overflow-y: auto; border: 1px solid #e5e7eb; border-radius: 4px; background: white;">
+            <div class="group-section">
+              <div class="section-label">源元素</div>
+              <div class="source-list">
                 {group.sourceElementIds.map(elementId => (
-                  <div
-                    key={elementId}
-                    style="display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid #f3f4f6; font-size: 13px;"
-                  >
-                    <span style="font-size: 14px; color: #6b7280;">📐</span>
-                    <span style="font-family: 'Monaco', 'Menlo', monospace; color: #374151; font-size: 12px;">
-                      {elementId}
-                    </span>
+                  <div key={elementId} class="source-item">
+                    <svg
+                      width="12"
+                      height="12"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                      fill="none"
+                    >
+                      <path d="M4 4h16v16H4z" strokeWidth="2" />
+                    </svg>
+                    <span class="source-id">{elementId}</span>
                   </div>
                 ))}
               </div>
             </div>
 
             {/* 性能信息 */}
-            <div style="margin-bottom: 16px;">
-              <div style="font-size: 12px; font-weight: 600; color: #374151; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.5px;">
-                性能统计:
-              </div>
-              <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
-                <div style="display: flex; justify-content: space-between; align-items: center; padding: 6px 8px; background: white; border-radius: 4px; font-size: 12px;">
-                  <span style="color: #6b7280; font-weight: 500;">计算次数:</span>
-                  <span style="color: #1f2937; font-weight: 600; font-family: 'Monaco', 'Menlo', monospace;">
-                    {stats.computeCount}
-                  </span>
+            <div class="group-section">
+              <div class="section-label">性能统计</div>
+              <div class="stats-grid">
+                <div class="stat">
+                  <span>计算次数</span>
+                  <span>{stats.computeCount}</span>
                 </div>
-                <div style="display: flex; justify-content: space-between; align-items: center; padding: 6px 8px; background: white; border-radius: 4px; font-size: 12px;">
-                  <span style="color: #6b7280; font-weight: 500;">上次耗时:</span>
-                  <span style="color: #1f2937; font-weight: 600; font-family: 'Monaco', 'Menlo', monospace;">
-                    {stats.lastComputeTime.toFixed(2)}ms
-                  </span>
+                <div class="stat">
+                  <span>上次耗时</span>
+                  <span>{stats.lastComputeTime.toFixed(2)}ms</span>
                 </div>
-                <div style="display: flex; justify-content: space-between; align-items: center; padding: 6px 8px; background: white; border-radius: 4px; font-size: 12px;">
-                  <span style="color: #6b7280; font-weight: 500;">平均耗时:</span>
-                  <span style="color: #1f2937; font-weight: 600; font-family: 'Monaco', 'Menlo', monospace;">
-                    {stats.averageComputeTime.toFixed(2)}ms
-                  </span>
+                <div class="stat">
+                  <span>平均耗时</span>
+                  <span>{stats.averageComputeTime.toFixed(2)}ms</span>
                 </div>
               </div>
             </div>
 
             {/* 生成操作 */}
-            <div style="margin-bottom: 16px;">
-              <div style="font-size: 12px; font-weight: 600; color: #374151; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.5px;">
-                操作:
-              </div>
-              <div style="display: flex; gap: 8px;">
-                <button
-                  style={`flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 10px 12px; border: 1px solid #10b981; border-radius: 6px; background: ${
-                    group.status === 'clean' ? '#10b981' : '#9ca3af'
-                  }; color: white; font-size: 13px; font-weight: 500; cursor: ${
-                    group.status === 'clean' ? 'pointer' : 'not-allowed'
-                  }; transition: all 0.2s ease;`}
-                  onClick={e => {
-                    e.stopPropagation()
-                    this.generateBooleanResult(group.id)
-                  }}
-                  disabled={group.status !== 'clean'}
-                  title={
-                    group.status === 'clean'
-                      ? group.resultCache && group.resultCache.trim() !== ''
-                        ? '将布尔组结果生成为新图形'
-                        : '布尔运算结果为空，但可以生成空图形'
-                      : '请等待布尔组计算完成'
-                  }
-                >
-                  <span>✨</span>
-                  <span>生成图形</span>
-                </button>
-              </div>
-              <div style="font-size: 11px; color: #6b7280; margin-top: 4px; text-align: center;">
-                将当前布尔运算结果生成为独立图形，并添加到历史记录中
-              </div>
+            <div class="group-section">
+              <div class="section-label">操作</div>
+              <button
+                class={`gen-btn ${group.status === 'clean' ? 'is-active' : 'is-disabled'}`}
+                onClick={e => {
+                  e.stopPropagation()
+                  this.generateBooleanResult(group.id)
+                }}
+                disabled={group.status !== 'clean'}
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" stroke="currentColor" fill="none">
+                  <path d="M12 3v18m9-9H3" strokeWidth="2" strokeLinecap="round" />
+                </svg>
+                <span>生成图形</span>
+              </button>
+              <div class="gen-hint">将当前布尔运算结果生成为独立图形</div>
             </div>
           </div>
         )}

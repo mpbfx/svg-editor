@@ -911,3 +911,129 @@
   font-size: 12px;
   color: #6b7280;
 }
+
+/* 布尔组css */
+.bool-group-item {
+  border: 1px solid var(--color-border-primary);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-primary);
+  transition: all 0.2s ease;
+  margin-bottom: var(--space-2);
+}
+.bool-group-item.is-selected {
+  border-color: var(--color-accent);
+  background: var(--color-bg-secondary);
+}
+.group-head {
+  display: flex;
+  align-items: center;
+  padding: var(--space-3);
+  cursor: pointer;
+}
+.group-name {
+  flex: 1;
+  font-weight: 600;
+  color: var(--color-text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.group-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.mini-btn {
+  border: none;
+  background: transparent;
+  color: var(--color-text-secondary);
+  padding: 4px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.mini-btn:hover {
+  background: var(--fg-primary-50);
+  color: var(--fg-primary-600);
+}
+.mini-btn.is-on {
+  background: var(--fg-primary-100);
+  color: var(--fg-primary-600);
+}
+
+.group-body {
+  padding: 16px;
+  border-top: 1px solid #f3f4f6;
+  background: #fafbff;
+}
+.section-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #374151;
+  margin-bottom: 4px;
+  display: block;
+}
+.section-select {
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+}
+
+.source-list {
+  max-height: 120px;
+  overflow: auto;
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+  background: #fff;
+}
+.source-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  font-size: 12px;
+  border-bottom: 1px solid #f3f4f6;
+}
+
+.stats-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.stat {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  padding: 6px 8px;
+  background: #fff;
+  border-radius: 6px;
+}
+
+.gen-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  justify-content: center;
+  padding: 8px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.gen-btn.is-active {
+  background: var(--fg-primary);
+  color: #fff;
+  border: 1px solid var(--fg-primary);
+}
+.gen-btn.is-disabled {
+  background: #cfd4dc;
+  color: #fff;
+  border: 1px solid #cfd4dc;
+  cursor: not-allowed;
+}
+.gen-hint {
+  font-size: 11px;
+  color: #6b7280;
+  margin-top: 4px;
+  text-align: center;
+}
