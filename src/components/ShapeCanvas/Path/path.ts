@@ -2,6 +2,7 @@
 import Konva from 'konva'
 
 import { allElements } from '@/store'
+import { elements, updateElement } from '@/store'
 // 定义图形结构
 import { PathOffsetUtils } from '@/utils/pathOffset'
 import { ShapeToPathConverter } from '@/utils/shapeToPath'
@@ -1486,6 +1487,44 @@ export class Path {
     } else if (gType === 'none') {
       // 回到纯色
       shape.fill(shape.fill() || '#000000')
+    }
+
+    // === 将渐变相关属性同步到全局 elements store，以便 Canvas.reconcile 能持久应用 ===
+    const gradientKeys: Array<keyof PathData> = [
+      'gradientType',
+      'gradientColors',
+      'gradientAngle',
+      'gradientStartX',
+      'gradientStartY',
+      'gradientEndX',
+      'gradientEndY',
+      'gradientCenterX',
+      'gradientCenterY',
+      'gradientRadius',
+      'gradientColorStops',
+    ]
+    const hasGradientUpdate = gradientKeys.some(k => (updates as any)[k] !== undefined)
+    if (hasGradientUpdate) {
+      try {
+        const el = elements.value.find(el => el.id === shape.id())
+        const currentAttrs = el?.attrs || {}
+        const nextAttrs: any = { ...currentAttrs }
+        // 从 shape.attr 中读取最新值进行同步（避免部分字段未传入 updates 时丢失）
+        nextAttrs.gradientType = shape.getAttr('gradientType')
+        nextAttrs.gradientColors = shape.getAttr('gradientColors')
+        nextAttrs.gradientAngle = shape.getAttr('gradientAngle')
+        nextAttrs.gradientStartX = shape.getAttr('gradientStartX')
+        nextAttrs.gradientStartY = shape.getAttr('gradientStartY')
+        nextAttrs.gradientEndX = shape.getAttr('gradientEndX')
+        nextAttrs.gradientEndY = shape.getAttr('gradientEndY')
+        nextAttrs.gradientCenterX = shape.getAttr('gradientCenterX')
+        nextAttrs.gradientCenterY = shape.getAttr('gradientCenterY')
+        nextAttrs.gradientRadius = shape.getAttr('gradientRadius')
+        nextAttrs.gradientColorStops = shape.getAttr('gradientColorStops')
+        updateElement(shape.id(), { attrs: nextAttrs })
+      } catch (err) {
+        console.warn('同步渐变属性到 elements store 失败:', err)
+      }
     }
     // 处理pathOffset属性
     if (updates.pathOffset !== undefined) {

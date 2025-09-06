@@ -75,6 +75,7 @@ import {
   penHandlesSymmetryMode,
   setPenToolInstance,
   rightPanel,
+  setRightPanel,
   penSelectedAnchors,
   penSelectedHandles,
 } from '@/store'
@@ -1398,12 +1399,18 @@ export default class PenTool extends Component<PenToolProps> {
     // 切换到钢笔工具，确保事件绑定与覆盖形状可见
     toolbarState.setActiveTool('pen')
 
+    // 切换到属性面板，避免面板监听逻辑干扰编辑状态
+    setRightPanel('properties')
+
     const compound = (node as any).attrs?.penCompletedPaths as CompletedPath[] | undefined
     const rawPoints = (node as any).attrs?.penPoints as PathPoint[] | undefined
     const penClosed = !!(node as any).attrs?.penClosed
     const hasCompound = Array.isArray(compound) && compound.length > 0
     const hasSingle = Array.isArray(rawPoints) && rawPoints.length > 0
-    if (!hasCompound && !hasSingle) return
+
+    if (!hasCompound && !hasSingle) {
+      return
+    }
 
     // 标记为编辑现有节点并隐藏原节点
     this.editingNode = node
@@ -1541,14 +1548,10 @@ export default class PenTool extends Component<PenToolProps> {
         this.editingNode.setAttrs({
           penPoints: relativePoints,
           penClosed: payload.closed,
-          stroke: this.props.strokeColor || '#000000',
+          // 保留原有填充/渐变，不强制重置 fill；仅同步描边相关样式
+          stroke: this.props.strokeColor || this.editingNode.stroke() || '#000000',
           strokeWidth: this.strokeWidthState.value,
           dash: this.dashArray.value,
-          fill: payload.closed
-            ? this.editingNode.fill() === 'transparent'
-              ? 'rgba(59,130,246,0.1)'
-              : this.editingNode.fill()
-            : 'transparent',
         })
 
         // 更新 elements 状态中的路径数据，确保历史记录能正确恢复
@@ -1688,7 +1691,7 @@ export default class PenTool extends Component<PenToolProps> {
             y: 0,
             width: 60,
             height: 52,
-            fill: 'transparent',
+            // 不覆盖填充/渐变；让 Canvas 根据 attrs.gradient* 决定
             stroke: this.props.strokeColor || '#000000',
             strokeWidth: this.strokeWidthState.value,
             d: lastPathData,
@@ -1708,7 +1711,7 @@ export default class PenTool extends Component<PenToolProps> {
           locked: false,
           visible: true,
           children: [],
-          metadata: isCompound
+          metadata: (isCompound
             ? {
                 penCompletedPaths: JSON.stringify(
                   lastCompleted.map(cp => ({ points: cp.points, closed: cp.closed }))
@@ -1717,7 +1720,7 @@ export default class PenTool extends Component<PenToolProps> {
             : {
                 penPoints: JSON.stringify(payload.points),
                 penClosed: payload.closed.toString(),
-              },
+              }) as Record<string, string>,
         }
 
         // console.warn only
