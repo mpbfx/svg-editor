@@ -2240,21 +2240,6 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
             // 添加额外的元数据
             const enhancedData = {
               ...shapeData,
-              originalType: shapeData.type,
-              konvaClassName: node.getClassName(),
-              layerId: 'main',
-              lastExtracted: Date.now(),
-              bounds: node.getClientRect(),
-              // 保留原始的Konva变换信息
-              konvaTransform: {
-                x: node.x(),
-                y: node.y(),
-                rotation: node.rotation(),
-                scaleX: node.scaleX(),
-                scaleY: node.scaleY(),
-                skewX: node.skewX(),
-                skewY: node.skewY(),
-              },
             }
 
             nodesData.push(enhancedData)
