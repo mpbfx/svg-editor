@@ -1548,10 +1548,10 @@ export default class PenTool extends Component<PenToolProps> {
         this.editingNode.setAttrs({
           penPoints: relativePoints,
           penClosed: payload.closed,
-          stroke: this.props.strokeColor || '#000000',
+          // 保留原有填充/渐变，不强制重置 fill；仅同步描边相关样式
+          stroke: this.props.strokeColor || this.editingNode.stroke() || '#000000',
           strokeWidth: this.strokeWidthState.value,
           dash: this.dashArray.value,
-          fill: 'transparent',
         })
 
         // 更新 elements 状态中的路径数据，确保历史记录能正确恢复
@@ -1691,7 +1691,7 @@ export default class PenTool extends Component<PenToolProps> {
             y: 0,
             width: 60,
             height: 52,
-            fill: 'transparent',
+            // 不覆盖填充/渐变；让 Canvas 根据 attrs.gradient* 决定
             stroke: this.props.strokeColor || '#000000',
             strokeWidth: this.strokeWidthState.value,
             d: lastPathData,
