@@ -1419,7 +1419,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
     // 模式切换下拉框
     const modeSelect = (
       <div style={{ marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-        <label style={{ fontWeight: 500 }}>布尔运算模式：</label>
+        <label style={{ fontWeight: 500 }}>模式：</label>
         <select
           value={this.booleanMode}
           onChange={this.handleModeChange}
@@ -1433,29 +1433,46 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
     return (
       <div style="display: flex; flex-direction: column; height: 100%; min-height: 0;">
         {/* 标签页切换 */}
-        <div style="display: flex; border-bottom: 1px solid #e5e7eb; background: #f8fafc;">
+        <div style="display: flex; border-bottom: 1px solid var(--color-border-primary); background: var(--color-bg-secondary);">
           <button
             style={`flex: 1; padding: 12px 16px; border: none; background: ${
-              this.state.activeTab === 'operations' ? '#ffffff' : 'transparent'
+              this.state.activeTab === 'operations' ? 'var(--color-bg-primary)' : 'transparent'
             }; color: ${
-              this.state.activeTab === 'operations' ? '#1f2937' : '#6b7280'
+              this.state.activeTab === 'operations'
+                ? 'var(--color-text-primary)'
+                : 'var(--color-text-secondary)'
             }; font-size: 13px; font-weight: 500; cursor: pointer; border-bottom: 2px solid ${
-              this.state.activeTab === 'operations' ? '#3b82f6' : 'transparent'
+              this.state.activeTab === 'operations' ? 'var(--color-accent)' : 'transparent'
             }; transition: all 0.15s ease;`}
             onClick={() => {
               this.state.activeTab = 'operations'
               this.update()
             }}
           >
-            🔧 布尔运算
+            <svg
+              style="width: 16px; height: 16px; margin-right: 6px;"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M11 4a2 2 0 114 0v1a1 1 0 001 1h3a1 1 0 011 1v3a1 1 0 01-1 1h-1a2 2 0 100 4h1a1 1 0 011-1V7.414l-5.707 5.707a1 1 0 01-1.414 0L3 7.414V9a1 1 0 01-1 1H1a2 2 0 110-4h1a1 1 0 001-1V4a2 2 0 114 0z"
+              />
+            </svg>
+            布尔运算
           </button>
           <button
             style={`flex: 1; padding: 12px 16px; border: none; background: ${
-              this.state.activeTab === 'groups' ? '#ffffff' : 'transparent'
+              this.state.activeTab === 'groups' ? 'var(--color-bg-primary)' : 'transparent'
             }; color: ${
-              this.state.activeTab === 'groups' ? '#1f2937' : '#6b7280'
+              this.state.activeTab === 'groups'
+                ? 'var(--color-text-primary)'
+                : 'var(--color-text-secondary)'
             }; font-size: 13px; font-weight: 500; cursor: pointer; border-bottom: 2px solid ${
-              this.state.activeTab === 'groups' ? '#3b82f6' : 'transparent'
+              this.state.activeTab === 'groups' ? 'var(--color-accent)' : 'transparent'
             }; transition: all 0.15s ease;`}
             onClick={() => {
               this.state.activeTab = 'groups'
@@ -1464,7 +1481,20 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
               this.update()
             }}
           >
-            📁 布尔组
+            <svg
+              style="width: 16px; height: 16px; margin-right: 6px;"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"
+              />
+            </svg>
+            布尔组
           </button>
           {/* <button
             style={`flex: 1; padding: 12px 16px; border: none; background: ${
@@ -1507,18 +1537,35 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
         onScroll={e => e.stopPropagation()}
       >
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
-          <h2 style="font-size: 18px; font-weight: 600; color: #1f2937; margin: 0;">
-            🔧 布尔运算 - 完整版
+          <h2 style="font-size: 18px; font-weight: 600; color: #1f2937; margin: 0; display: flex; align-items: center;">
+            <svg
+              style="width: 20px; height: 20px; margin-right: 8px; color: #64748b;"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M11 4a2 2 0 114 0v1a1 1 0 001 1h3a1 1 0 011 1v3a1 1 0 01-1 1h-1a2 2 0 100 4h1a1 1 0 011-1V7.414l-5.707 5.707a1 1 0 01-1.414 0L3 7.414V9a1 1 0 01-1 1H1a2 2 0 110-4h1a1 1 0 001-1V4a2 2 0 114 0z"
+              />
+            </svg>
+            布尔运算
           </h2>
         </div>
 
         {/* 模式切换下拉框 */}
         <div style={{ marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <label style={{ fontWeight: 500 }}>布尔运算模式：</label>
+          <label style={{ fontWeight: 500 }}>模式：</label>
           <select
             value={this.booleanMode}
             onChange={this.handleModeChange}
-            style={{ padding: '2px 8px', borderRadius: '4px', border: '1px solid #ccc' }}
+            style={{
+              padding: '2px 8px',
+              borderRadius: 'var(--radius-sm)',
+              border: '1px solid var(--color-border-primary)',
+            }}
           >
             <option value="realtime">Realtime（极速）</option>
             <option value="high-precision">High-Precision（高精度）</option>
@@ -1541,7 +1588,20 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
               boxShadow: '0 0 8px 0 #d1d5db',
             }}
           >
-            ⚡ 命中缓存，极速返回
+            <svg
+              style="width: 16px; height: 16px; margin-right: 6px; color: #10b981;"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M13 10V3L4 14h7v7l9-11h-7z"
+              />
+            </svg>
+            命中缓存，极速返回
           </div>
         )}
         <style>{`
@@ -1553,48 +1613,68 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
             80% { opacity: 1; }
             100% { opacity: 0.7; }
           }
+          @keyframes spin {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+          }
         `}</style>
         {/* 路径处理信息面板 */}
         <PathProcessPanel />
 
-        {/* 状态显示 */}
-        <div style="background: #f3f4f6; padding: 12px; border-radius: 8px; margin-bottom: 16px;">
-          <div style="font-size: 14px; color: #6b7280; margin-bottom: 8px;">当前状态</div>
-          <div style="font-size: 16px; color: #1f2937; font-weight: 500;">{this.state.message}</div>
-          <div style="font-size: 14px; color: #6b7280; margin-top: 4px;">
-            已选择: {this.state.selectedShapeCount} 个图形 (调试: canPerformBoolean=
-            {this.state.canPerformBoolean ? 'true' : 'false'})
-          </div>
-          <div style="font-size: 12px; color: #6b7280; margin-top: 2px;">
-            历史记录: {historyInfo.value.total} 个快照 | 位置: {historyInfo.value.current} /{' '}
-            {historyInfo.value.total}
-          </div>
-        </div>
-
         {/* 性能监控显示 */}
-        <div style="background: #fef3c7; border: 1px solid #f59e0b; padding: 12px; border-radius: 8px; margin-bottom: 16px;">
+        <div style="background: var(--color-bg-secondary); border: 1px solid var(--color-border-primary); padding: var(--space-3); border-radius: var(--radius-md); margin-bottom: var(--space-4);">
           <div style="display: flex; align-items: center; margin-bottom: 8px;">
-            <h3 style="font-size: 16px; font-weight: 600; color: #92400e; margin: 0; flex-grow: 1;">
-              ⚡ 性能监控
+            <h3 style="font-size: var(--font-size-lg); font-weight: var(--font-weight-semibold); color: var(--color-text-primary); margin: 0; flex-grow: 1; display: flex; align-items: center;">
+              <svg
+                style="width: 18px; height: 18px; margin-right: 6px; color: var(--color-accent);"
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"
+                />
+              </svg>
+              性能监控
             </h3>
             {this.state.isOperating && (
-              <span style="font-size: 12px; color: #f59e0b; animation: pulse 2s infinite;">
-                🔄 运算中...
+              <span style="font-size: var(--font-size-xs); color: var(--color-accent); animation: pulse 2s infinite; display: flex; align-items: center;">
+                <svg
+                  style="width: 12px; height: 12px; margin-right: 4px; animation: spin 1s linear infinite;"
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
+                  />
+                </svg>
+                运算中...
               </span>
             )}
           </div>
 
           {/* 当前操作状态 */}
-          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px;">
-            <div style="background: white; padding: 6px 8px; border-radius: 4px; border: 1px solid #fbbf24;">
-              <div style="font-size: 11px; color: #92400e; font-weight: 600;">当前状态</div>
-              <div style="font-size: 14px; color: #92400e;">
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); margin-bottom: var(--space-2);">
+            <div style="background: var(--color-bg-primary); padding: var(--space-2); border-radius: var(--radius-sm); border: 1px solid var(--color-border-primary);">
+              <div style="font-size: var(--font-size-xs); color: var(--color-text-secondary); font-weight: var(--font-weight-semibold);">
+                当前状态
+              </div>
+              <div style="font-size: var(--font-size-base); color: var(--color-text-primary);">
                 {this.state.isOperating ? '运算中' : '空闲'}
               </div>
             </div>
-            <div style="background: white; padding: 6px 8px; border-radius: 4px; border: 1px solid #fbbf24;">
-              <div style="font-size: 11px; color: #92400e; font-weight: 600;">上次耗时</div>
-              <div style="font-size: 14px; color: #92400e;">
+            <div style="background: var(--color-bg-primary); padding: var(--space-2); border-radius: var(--radius-sm); border: 1px solid var(--color-border-primary);">
+              <div style="font-size: var(--font-size-xs); color: var(--color-text-secondary); font-weight: var(--font-weight-semibold);">
+                上次耗时
+              </div>
+              <div style="font-size: var(--font-size-base); color: var(--color-text-primary);">
                 {this.state.lastOperationDuration !== null
                   ? `${this.state.lastOperationDuration.toFixed(0)}ms`
                   : '无数据'}
@@ -1603,20 +1683,28 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
           </div>
 
           {/* 实时性能指标 */}
-          <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 8px;">
-            <div style="background: white; padding: 6px 8px; border-radius: 4px; border: 1px solid #fbbf24;">
-              <div style="font-size: 11px; color: #92400e; font-weight: 600;">FPS</div>
-              <div style="font-size: 14px; color: #92400e;">{this.state.fps}</div>
+          <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: var(--space-2); margin-bottom: var(--space-2);">
+            <div style="background: var(--color-bg-primary); padding: var(--space-2); border-radius: var(--radius-sm); border: 1px solid var(--color-border-primary);">
+              <div style="font-size: var(--font-size-xs); color: var(--color-text-secondary); font-weight: var(--font-weight-semibold);">
+                FPS
+              </div>
+              <div style="font-size: var(--font-size-base); color: var(--color-text-primary);">
+                {this.state.fps}
+              </div>
             </div>
-            <div style="background: white; padding: 6px 8px; border-radius: 4px; border: 1px solid #fbbf24;">
-              <div style="font-size: 11px; color: #92400e; font-weight: 600;">帧时间</div>
-              <div style="font-size: 14px; color: #92400e;">
+            <div style="background: var(--color-bg-primary); padding: var(--space-2); border-radius: var(--radius-sm); border: 1px solid var(--color-border-primary);">
+              <div style="font-size: var(--font-size-xs); color: var(--color-text-secondary); font-weight: var(--font-weight-semibold);">
+                帧时间
+              </div>
+              <div style="font-size: var(--font-size-base); color: var(--color-text-primary);">
                 {this.state.frameTime.toFixed(1)}ms
               </div>
             </div>
-            <div style="background: white; padding: 6px 8px; border-radius: 4px; border: 1px solid #fbbf24;">
-              <div style="font-size: 11px; color: #92400e; font-weight: 600;">内存</div>
-              <div style="font-size: 14px; color: #92400e;">
+            <div style="background: var(--color-bg-primary); padding: var(--space-2); border-radius: var(--radius-sm); border: 1px solid var(--color-border-primary);">
+              <div style="font-size: var(--font-size-xs); color: var(--color-text-secondary); font-weight: var(--font-weight-semibold);">
+                内存
+              </div>
+              <div style="font-size: var(--font-size-base); color: var(--color-text-primary);">
                 {this.state.memoryUsage ? `${this.state.memoryUsage.toFixed(1)}MB` : 'N/A'}
               </div>
             </div>
@@ -1624,11 +1712,11 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
 
           {/* 最近操作历史 */}
           {this.state.operationHistory.length > 0 && (
-            <div style="margin-top: 8px;">
-              <div style="font-size: 12px; color: #92400e; font-weight: 600; margin-bottom: 4px;">
+            <div style="margin-top: var(--space-2);">
+              <div style="font-size: var(--font-size-xs); color: var(--color-text-secondary); font-weight: var(--font-weight-semibold); margin-bottom: var(--space-1);">
                 最近操作记录:
               </div>
-              <div style="max-height: 120px; overflow-y: auto; background: white; border-radius: 4px; padding: 6px;">
+              <div style="max-height: 120px; overflow-y: auto; background: var(--color-bg-primary); border-radius: var(--radius-sm); border: 1px solid var(--color-border-primary); padding: var(--space-2);">
                 {this.state.operationHistory.slice(0, 5).map((record, index) => {
                   const timeColor = record.timeout
                     ? '#dc2626'
@@ -1691,7 +1779,20 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
               </h3>
               {this.state.isTransforming && (
                 <span class="transform-indicator" style="font-size: 12px; color: #0ea5e9;">
-                  🔄 变换中
+                  <svg
+                    style="width: 12px; height: 12px; margin-right: 4px; animation: spin 1s linear infinite;"
+                    fill="none"
+                    stroke="currentColor"
+                    viewBox="0 0 24 24"
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth={2}
+                      d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
+                    />
+                  </svg>
+                  变换中
                 </span>
               )}
             </div>
@@ -1762,8 +1863,8 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
           </div>
         )}
 
-        {/* 统一性能监控面板 */}
-        <div style="margin-bottom: 20px; padding: 12px; background: #f8fafc; border-radius: 8px; border: 1px solid #e2e8f0;">
+        {/* 统一性能监控面板 - 已隐藏 */}
+        <div style="margin-bottom: 20px; padding: 12px; background: #f8fafc; border-radius: 8px; border: 1px solid #e2e8f0; display: none;">
           <h3 style="font-size: 16px; font-weight: 600; margin-bottom: 12px; color: #374151;">
             📊 统一性能监控
           </h3>
@@ -1776,7 +1877,41 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
                   this.state.isOperating ? 'color: #f59e0b;' : 'color: #10b981;'
                 }`}
               >
-                {this.state.isOperating ? '🔄 运算中' : '✅ 空闲'}
+                {this.state.isOperating ? (
+                  <>
+                    <svg
+                      style="width: 12px; height: 12px; margin-right: 4px; animation: spin 1s linear infinite;"
+                      fill="none"
+                      stroke="currentColor"
+                      viewBox="0 0 24 24"
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth={2}
+                        d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
+                      />
+                    </svg>
+                    运算中
+                  </>
+                ) : (
+                  <>
+                    <svg
+                      style="width: 12px; height: 12px; margin-right: 4px; color: #10b981;"
+                      fill="none"
+                      stroke="currentColor"
+                      viewBox="0 0 24 24"
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth={2}
+                        d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"
+                      />
+                    </svg>
+                    空闲
+                  </>
+                )}
               </div>
             </div>
             <div style="background: white; padding: 8px; border-radius: 6px; border: 1px solid #e2e8f0;">
@@ -1860,60 +1995,174 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
         </div>
 
         {/* 布尔运算按钮 */}
-        <div style="margin-bottom: 20px;">
-          <h3 style="font-size: 16px; font-weight: 600; margin-bottom: 12px; color: #374151;">
+        <div style="margin-bottom: var(--space-5);">
+          <h3 style="font-size: var(--font-size-lg); font-weight: var(--font-weight-semibold); margin-bottom: var(--space-3); color: var(--color-text-primary);">
             布尔运算操作
           </h3>
-          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2);">
             <button
-              style={`padding: 10px; border-radius: 6px; border: none; font-size: 14px; font-weight: 500; cursor: pointer; transition: all 0.2s; ${
+              style={`padding: var(--space-3); border-radius: var(--radius-lg); border: 2px solid; background: white; font-size: var(--font-size-base); font-weight: var(--font-weight-medium); cursor: pointer; transition: all 0.2s; display: flex; flex-direction: column; align-items: center; gap: var(--space-1); ${
                 this.state.canPerformBoolean
-                  ? 'background: #3b82f6; color: white; hover:background: #2563eb'
-                  : 'background: #e5e7eb; color: #9ca3af; cursor: not-allowed'
+                  ? 'border-color: #10b981; color: #10b981; box-shadow: 0 2px 8px rgba(16, 185, 129, 0.15);'
+                  : 'border-color: var(--color-border-primary); color: var(--color-text-tertiary); cursor: not-allowed'
               }`}
+              onMouseEnter={e => {
+                if (this.state.canPerformBoolean) {
+                  e.currentTarget.style.borderColor = '#059669'
+                  e.currentTarget.style.backgroundColor = 'rgba(16, 185, 129, 0.1)'
+                  e.currentTarget.style.boxShadow = '0 4px 12px rgba(16, 185, 129, 0.25)'
+                  e.currentTarget.style.transform = 'translateY(-1px)'
+                }
+              }}
+              onMouseLeave={e => {
+                if (this.state.canPerformBoolean) {
+                  e.currentTarget.style.borderColor = '#10b981'
+                  e.currentTarget.style.backgroundColor = 'white'
+                  e.currentTarget.style.boxShadow = '0 2px 8px rgba(16, 185, 129, 0.15)'
+                  e.currentTarget.style.transform = 'translateY(0)'
+                }
+              }}
               disabled={!this.state.canPerformBoolean}
               onClick={() => this.performBooleanOp('union', false)}
+              title="并集 (Union)"
             >
-              并集
+              <svg
+                style="width: 20px; height: 20px; color: currentColor;"
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M12 4v16m8-8H4"
+                />
+              </svg>
+              <span style="font-size: var(--font-size-sm);">并集</span>
             </button>
 
             <button
-              style={`padding: 10px; border-radius: 6px; border: none; font-size: 14px; font-weight: 500; cursor: pointer; transition: all 0.2s; ${
+              style={`padding: var(--space-3); border-radius: var(--radius-lg); border: 2px solid; background: white; font-size: var(--font-size-base); font-weight: var(--font-weight-medium); cursor: pointer; transition: all 0.2s; display: flex; flex-direction: column; align-items: center; gap: var(--space-1); ${
                 this.state.canPerformBoolean
-                  ? 'background: #f59e0b; color: white; hover:background: #d97706'
-                  : 'background: #e5e7eb; color: #9ca3af; cursor: not-allowed'
+                  ? 'border-color: #06b6d4; color: #06b6d4; box-shadow: 0 2px 8px rgba(6, 182, 212, 0.15);'
+                  : 'border-color: var(--color-border-primary); color: var(--color-text-tertiary); cursor: not-allowed'
               }`}
-              disabled={!this.state.canPerformBoolean}
-              onClick={() => this.performBooleanOp('subtract', false)}
-            >
-              交集
-            </button>
-
-            <button
-              style={`padding: 10px; border-radius: 6px; border: none; font-size: 14px; font-weight: 500; cursor: pointer; transition: all 0.2s; ${
-                this.state.canPerformBoolean
-                  ? 'background: #ef4444; color: white; hover:background: #dc2626'
-                  : 'background: #e5e7eb; color: #9ca3af; cursor: not-allowed'
-              }`}
+              onMouseEnter={e => {
+                if (this.state.canPerformBoolean) {
+                  e.currentTarget.style.borderColor = '#0891b2'
+                  e.currentTarget.style.backgroundColor = 'rgba(6, 182, 212, 0.1)'
+                  e.currentTarget.style.boxShadow = '0 4px 12px rgba(6, 182, 212, 0.25)'
+                  e.currentTarget.style.transform = 'translateY(-1px)'
+                }
+              }}
+              onMouseLeave={e => {
+                if (this.state.canPerformBoolean) {
+                  e.currentTarget.style.borderColor = '#06b6d4'
+                  e.currentTarget.style.backgroundColor = 'white'
+                  e.currentTarget.style.boxShadow = '0 2px 8px rgba(6, 182, 212, 0.15)'
+                  e.currentTarget.style.transform = 'translateY(0)'
+                }
+              }}
               disabled={!this.state.canPerformBoolean}
               onClick={() => this.performBooleanOp('intersect', false)}
+              title="交集 (Intersect)"
             >
-              差集
+              <svg
+                style="width: 20px; height: 20px; color: currentColor;"
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+              >
+                <circle cx="8" cy="8" r="3" />
+                <circle cx="16" cy="16" r="3" />
+                <path d="M8 8l8 8" />
+              </svg>
+              <span style="font-size: var(--font-size-sm);">交集</span>
             </button>
 
             <button
-              style={`padding: 10px; border-radius: 6px; border: none; font-size: 14px; font-weight: 500; cursor: pointer; transition: all 0.2s; ${
+              style={`padding: var(--space-3); border-radius: var(--radius-lg); border: 2px solid; background: white; font-size: var(--font-size-base); font-weight: var(--font-weight-medium); cursor: pointer; transition: all 0.2s; display: flex; flex-direction: column; align-items: center; gap: var(--space-1); ${
                 this.state.canPerformBoolean
-                  ? 'background: #8b5cf6; color: white; hover:background: #7c3aed'
-                  : 'background: #e5e7eb; color: #9ca3af; cursor: not-allowed'
+                  ? 'border-color: #f59e0b; color: #f59e0b; box-shadow: 0 2px 8px rgba(245, 158, 11, 0.15);'
+                  : 'border-color: var(--color-border-primary); color: var(--color-text-tertiary); cursor: not-allowed'
               }`}
+              onMouseEnter={e => {
+                if (this.state.canPerformBoolean) {
+                  e.currentTarget.style.borderColor = '#d97706'
+                  e.currentTarget.style.backgroundColor = 'rgba(245, 158, 11, 0.1)'
+                  e.currentTarget.style.boxShadow = '0 4px 12px rgba(245, 158, 11, 0.25)'
+                  e.currentTarget.style.transform = 'translateY(-1px)'
+                }
+              }}
+              onMouseLeave={e => {
+                if (this.state.canPerformBoolean) {
+                  e.currentTarget.style.borderColor = '#f59e0b'
+                  e.currentTarget.style.backgroundColor = 'white'
+                  e.currentTarget.style.boxShadow = '0 2px 8px rgba(245, 158, 11, 0.15)'
+                  e.currentTarget.style.transform = 'translateY(0)'
+                }
+              }}
+              disabled={!this.state.canPerformBoolean}
+              onClick={() => this.performBooleanOp('subtract', false)}
+              title="差集 (Subtract)"
+            >
+              <svg
+                style="width: 20px; height: 20px; color: currentColor;"
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M20 12H4m8-8v16m8-8a8 8 0 01-8 8 8 8 0 01-8-8 8 8 0 018-8"
+                />
+              </svg>
+              <span style="font-size: var(--font-size-sm);">差集</span>
+            </button>
+
+            <button
+              style={`padding: var(--space-3); border-radius: var(--radius-lg); border: 2px solid; background: white; font-size: var(--font-size-base); font-weight: var(--font-weight-medium); cursor: pointer; transition: all 0.2s; display: flex; flex-direction: column; align-items: center; gap: var(--space-1); ${
+                this.state.canPerformBoolean
+                  ? 'border-color: #8b5cf6; color: #8b5cf6; box-shadow: 0 2px 8px rgba(139, 92, 246, 0.15);'
+                  : 'border-color: var(--color-border-primary); color: var(--color-text-tertiary); cursor: not-allowed'
+              }`}
+              onMouseEnter={e => {
+                if (this.state.canPerformBoolean) {
+                  e.currentTarget.style.borderColor = '#7c3aed'
+                  e.currentTarget.style.backgroundColor = 'rgba(139, 92, 246, 0.1)'
+                  e.currentTarget.style.boxShadow = '0 4px 12px rgba(139, 92, 246, 0.25)'
+                  e.currentTarget.style.transform = 'translateY(-1px)'
+                }
+              }}
+              onMouseLeave={e => {
+                if (this.state.canPerformBoolean) {
+                  e.currentTarget.style.borderColor = '#8b5cf6'
+                  e.currentTarget.style.backgroundColor = 'white'
+                  e.currentTarget.style.boxShadow = '0 2px 8px rgba(139, 92, 246, 0.15)'
+                  e.currentTarget.style.transform = 'translateY(0)'
+                }
+              }}
               disabled={!this.state.canPerformBoolean}
               onClick={() => this.performBooleanOp('xor', false)}
+              title="异或 (XOR)"
             >
-              异或
+              <svg
+                style="width: 20px; height: 20px; color: currentColor;"
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+              >
+                <circle cx="8" cy="8" r="3" />
+                <circle cx="16" cy="16" r="3" />
+                <path d="M11 5l8 8M5 11l8 8" />
+              </svg>
+              <span style="font-size: var(--font-size-sm);">异或</span>
             </button>
           </div>
-          <div style="margin-top: 8px; font-size: 12px; color: #6b7280;">
+          <div style="margin-top: var(--space-2); font-size: var(--font-size-xs); color: var(--color-text-secondary);">
             提示：按 Ctrl/Cmd 的同时按 U / I / S / X 可触发并集 / 交集 / 差集 / 异或
           </div>
         </div>
@@ -1925,9 +2174,9 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
           </h3>
           <div style="display: grid; grid-template-columns: 1fr; gap: 8px;">
             <button
-              style={`padding: 10px; border-radius: 6px; border: none; font-size: 14px; font-weight: 500; cursor: pointer; transition: all 0.2s; ${
+              style={`padding: var(--space-3); border-radius: var(--radius-md); border: none; font-size: var(--font-size-base); font-weight: var(--font-weight-medium); cursor: pointer; transition: all 0.2s; ${
                 this.state.selectedShapeCount > 0
-                  ? 'background: #10b981; color: white; hover:background: #059669'
+                  ? 'background: #8b5cf6; color: white; hover:background: #7c3aed'
                   : 'background: #e5e7eb; color: #9ca3af; cursor: not-allowed'
               }`}
               disabled={this.state.selectedShapeCount === 0}
@@ -1938,6 +2187,24 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
           </div>
           <div style="margin-top: 8px; font-size: 12px; color: #6b7280;">
             提示：用于修复导入的或复杂的自相交路径。
+          </div>
+        </div>
+
+        {/* 状态显示 */}
+        <div style="background: var(--color-bg-secondary); padding: var(--space-3); border-radius: var(--radius-md); margin-bottom: var(--space-4); border: 1px solid var(--color-border-primary);">
+          <div style="font-size: var(--font-size-base); color: var(--color-text-secondary); margin-bottom: var(--space-2);">
+            当前状态
+          </div>
+          <div style="font-size: var(--font-size-lg); color: var(--color-text-primary); font-weight: 500;">
+            {this.state.message}
+          </div>
+          <div style="font-size: var(--font-size-base); color: var(--color-text-secondary); margin-top: var(--space-1);">
+            已选择: {this.state.selectedShapeCount} 个图形 (调试: canPerformBoolean=
+            {this.state.canPerformBoolean ? 'true' : 'false'})
+          </div>
+          <div style="font-size: var(--font-size-xs); color: var(--color-text-secondary); margin-top: var(--space-1);">
+            历史记录: {historyInfo.value.total} 个快照 | 位置: {historyInfo.value.current} /{' '}
+            {historyInfo.value.total}
           </div>
         </div>
 
@@ -1982,61 +2249,110 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
         </div>
 
         {/* 辅助功能控制 */}
-        <div style="margin-bottom: 20px;">
-          <h3 style="font-size: 16px; font-weight: 600; margin-bottom: 12px; color: #374151;">
-            🎯 辅助功能
+        <div style="margin-bottom: var(--space-5);">
+          <h3 style="font-size: var(--font-size-lg); font-weight: var(--font-weight-semibold); margin-bottom: var(--space-3); color: var(--color-text-primary); display: flex; align-items: center;">
+            <svg
+              style="width: 18px; height: 18px; margin-right: var(--space-2); color: var(--color-accent);"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M13 10V3L4 14h7v7l9-11h-7z"
+              />
+            </svg>
+            辅助功能
           </h3>
-          <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 12px;">
+          <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: var(--space-2); margin-bottom: var(--space-3);">
             <button
-              style={`padding: 10px 12px; border-radius: 6px; border: 1px solid ${
-                this.state.snapEnabled ? '#10b981' : '#d1d5db'
-              }; font-size: 14px; font-weight: 500; cursor: pointer; transition: all 0.2s; ${
+              style={`padding: var(--space-3); border-radius: var(--radius-md); border: 1px solid var(--color-border-primary); font-size: var(--font-size-base); font-weight: var(--font-weight-medium); cursor: pointer; transition: all 0.2s; ${
                 this.state.snapEnabled
-                  ? 'background: #10b981; color: white; box-shadow: 0 2px 4px rgba(16, 185, 129, 0.2);'
-                  : 'background: white; color: #6b7280;'
+                  ? 'background: var(--color-accent); color: var(--color-text-inverse); box-shadow: var(--shadow-sm);'
+                  : 'background: var(--color-bg-primary); color: var(--color-text-secondary);'
               }`}
               onClick={this.toggleSnap}
             >
-              <div style="display: flex; align-items: center; justify-content: center; gap: 4px;">
-                <span>🧲</span>
-                <span style="font-size: 13px;">
+              <div style="display: flex; align-items: center; justify-content: center; gap: var(--space-1);">
+                <svg
+                  style="width: 16px; height: 16px; color: currentColor;"
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M17.657 16.657l-4.243 4.243a2 2 0 01-2.827 0l-4.244-4.243a3 3 0 010-4.243l1.414-1.414a2 2 0 012.828 0l1.415 1.414a2 2 0 002.828 0l1.414-1.414a3 3 0 014.243 0l1.414 1.414a3 3 0 010 4.243z"
+                  />
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M9 12l2 2 4-4"
+                  />
+                </svg>
+                <span style="font-size: var(--font-size-sm);">
                   {this.state.snapEnabled ? '吸附: 开' : '吸附: 关'}
                 </span>
               </div>
             </button>
 
             <button
-              style={`padding: 10px 12px; border-radius: 6px; border: 1px solid ${
-                this.state.guidesEnabled ? '#3b82f6' : '#d1d5db'
-              }; font-size: 14px; font-weight: 500; cursor: pointer; transition: all 0.2s; ${
+              style={`padding: var(--space-3); border-radius: var(--radius-md); border: 1px solid var(--color-border-primary); font-size: var(--font-size-base); font-weight: var(--font-weight-medium); cursor: pointer; transition: all 0.2s; ${
                 this.state.guidesEnabled
-                  ? 'background: #3b82f6; color: white; box-shadow: 0 2px 4px rgba(59, 130, 246, 0.2);'
-                  : 'background: white; color: #6b7280;'
+                  ? 'background: var(--color-accent); color: var(--color-text-inverse); box-shadow: var(--shadow-sm);'
+                  : 'background: var(--color-bg-primary); color: var(--color-text-secondary);'
               }`}
               onClick={this.toggleGuides}
             >
-              <div style="display: flex; align-items: center; justify-content: center; gap: 4px;">
-                <span>📏</span>
-                <span style="font-size: 13px;">
+              <div style="display: flex; align-items: center; justify-content: center; gap: var(--space-1);">
+                <svg
+                  style="width: 16px; height: 16px; color: currentColor;"
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M17 3v2a2 2 0 01-2 2H5a2 2 0 00-2 2v6a2 2 0 002 2h2M17 21v-2a2 2 0 012-2h4a2 2 0 002-2V9a2 2 0 00-2-2h-2"
+                  />
+                </svg>
+                <span style="font-size: var(--font-size-sm);">
                   {this.state.guidesEnabled ? '辅助线: 开' : '辅助线: 关'}
                 </span>
               </div>
             </button>
 
             <button
-              style={`padding: 10px 12px; border-radius: 6px; border: 1px solid ${
-                this.state.goldenRatioEnabled ? '#fbbf24' : '#d1d5db'
-              }; font-size: 14px; font-weight: 500; cursor: pointer; transition: all 0.2s; ${
+              style={`padding: var(--space-3); border-radius: var(--radius-md); border: 1px solid var(--color-border-primary); font-size: var(--font-size-base); font-weight: var(--font-weight-medium); cursor: pointer; transition: all 0.2s; ${
                 this.state.goldenRatioEnabled
-                  ? 'background: #fbbf24; color: white; box-shadow: 0 2px 4px rgba(251, 191, 36, 0.2);'
-                  : 'background: white; color: #6b7280;'
+                  ? 'background: var(--color-accent); color: var(--color-text-inverse); box-shadow: var(--shadow-sm);'
+                  : 'background: var(--color-bg-primary); color: var(--color-text-secondary);'
               }`}
               onClick={this.toggleGoldenRatio}
               title="黄金比例吸附 (0.382, 0.618)"
             >
-              <div style="display: flex; align-items: center; justify-content: center; gap: 4px;">
-                <span>🌟</span>
-                <span style="font-size: 13px;">
+              <div style="display: flex; align-items: center; justify-content: center; gap: var(--space-1);">
+                <svg
+                  style="width: 16px; height: 16px; color: currentColor;"
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z"
+                  />
+                </svg>
+                <span style="font-size: var(--font-size-sm);">
                   {this.state.goldenRatioEnabled ? '黄金: 开' : '黄金: 关'}
                 </span>
               </div>
@@ -2089,31 +2405,83 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
             </button>
 
             <button
-              style="padding: 10px; border-radius: 6px; border: 1px solid #d1d5db; background: white; color: #374151; font-size: 14px; font-weight: 500; cursor: pointer; transition: all 0.2s; hover:background: #f9fafb;"
+              style="padding: var(--space-3); border-radius: var(--radius-md); border: 1px solid var(--color-border-primary); background: white; color: #7c3aed; font-size: var(--font-size-base); font-weight: var(--font-weight-medium); cursor: pointer; transition: all 0.2s; hover:background: rgba(139, 92, 246, 0.1);"
               onClick={this.clearSelection}
             >
-              🧹 清除选择
+              <svg
+                style="width: 14px; height: 14px; margin-right: var(--space-2); color: currentColor;"
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
+                />
+              </svg>
+              清除选择
             </button>
 
             <button
               style="padding: 10px; border-radius: 6px; border: 1px solid #d1d5db; background: white; color: #374151; font-size: 14px; font-weight: 500; cursor: pointer; transition: all 0.2s; hover:background: #f9fafb;"
               onClick={this.clearResult}
             >
-              🗑️ 清除结果
+              <svg
+                style="width: 14px; height: 14px; margin-right: 6px;"
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
+                />
+              </svg>
+              清除结果
             </button>
 
             <button
               style="padding: 10px; border-radius: 6px; border: 1px solid #d1d5db; background: white; color: #374151; font-size: 14px; font-weight: 500; cursor: pointer; transition: all 0.2s; hover:background: #f9fafb;"
               onClick={this.resetScene}
             >
-              🔄 重置场景
+              <svg
+                style="width: 14px; height: 14px; margin-right: 6px;"
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
+                />
+              </svg>
+              重置场景
             </button>
 
             <button
               style="padding: 10px; border-radius: 6px; border: 1px solid #d1d5db; background: white; color: #374151; font-size: 14px; font-weight: 500; cursor: pointer; transition: all 0.2s; hover:background: #f9fafb;"
               onClick={this.addRandomShape}
             >
-              🎲 添加随机图形
+              <svg
+                style="width: 14px; height: 14px; margin-right: 6px;"
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M12 6v6m0 0v6m0-6h6m-6 0H6"
+                />
+              </svg>
+              添加随机图形
             </button>
           </div>
         </div>
@@ -2148,7 +2516,20 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
               disabled={historyInfo.value.current < 1}
               onClick={this.undo}
             >
-              ↩️ 撤销
+              <svg
+                style="width: 14px; height: 14px; margin-right: 6px;"
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"
+                />
+              </svg>
+              撤销
             </button>
 
             <button
@@ -2160,7 +2541,20 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
               disabled={historyInfo.value.current >= historyInfo.value.total}
               onClick={this.redo}
             >
-              ↪️ 重做
+              <svg
+                style="width: 14px; height: 14px; margin-right: 6px;"
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M21 10h-10a8 8 0 00-8 8v2M21 10l-6 6m6-6l-6-6"
+                />
+              </svg>
+              重做
             </button>
           </div>
         </div>
@@ -2359,21 +2753,21 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
     return (
       <div
         key={group.id}
-        style={`margin-bottom: 8px; border: 1px solid ${
-          isSelected ? '#3b82f6' : '#e5e7eb'
-        }; border-radius: 8px; background: ${
-          isSelected ? '#eff6ff' : '#ffffff'
+        style={`margin-bottom: var(--space-2); border: 1px solid ${
+          isSelected ? 'var(--color-accent)' : 'var(--color-border-primary)'
+        }; border-radius: var(--radius-lg); background: ${
+          isSelected ? 'var(--color-bg-secondary)' : 'var(--color-bg-primary)'
         }; transition: all 0.2s ease; border-left: 4px solid ${this.getGroupStatusColor(
           group.status
         )};`}
       >
         {/* 组头部 */}
         <div
-          style="display: flex; align-items: center; padding: 12px; cursor: pointer; transition: background 0.15s ease;"
+          style="display: flex; align-items: center; padding: var(--space-3); cursor: pointer; transition: background 0.15s ease;"
           onClick={() => this.selectGroup(group.id)}
         >
           <button
-            style="margin-right: 8px; padding: 2px 6px; border: none; background: transparent; color: #6b7280; font-size: 12px; cursor: pointer; transition: color 0.15s ease;"
+            style="margin-right: var(--space-2); padding: 2px 6px; border: none; background: transparent; color: var(--color-text-secondary); font-size: var(--font-size-xs); cursor: pointer; transition: color 0.15s ease;"
             onClick={e => {
               e.stopPropagation()
               this.toggleGroupExpansion(group.id)
@@ -2382,26 +2776,54 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
             {isExpanded ? '▼' : '▶'}
           </button>
 
-          <span style="margin-right: 8px; font-size: 16px;">
+          <span style="margin-right: var(--space-2); font-size: var(--font-size-lg);">
             {this.getStatusIcon(group.status)}
           </span>
 
-          <span style="flex: 1; font-weight: 500; color: #1f2937; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+          <span style="flex: 1; font-weight: var(--font-weight-medium); color: var(--color-text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
             {group.name}
           </span>
 
-          <div style="display: flex; gap: 4px;">
+          <div style="display: flex; gap: var(--space-1);">
             <button
-              style={`padding: 4px 8px; border: none; border-radius: 4px; background: ${
-                group.enabled ? '#10b981' : '#6b7280'
-              }; color: white; font-size: 12px; font-weight: 500; cursor: pointer; transition: all 0.15s ease; min-width: 28px;`}
+              style={`padding: var(--space-1) var(--space-2); border: none; border-radius: var(--radius-sm); background: ${
+                group.enabled ? '#10b981' : 'var(--color-text-secondary)'
+              }; color: white; font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); cursor: pointer; transition: all 0.15s ease; min-width: 28px;`}
               onClick={e => {
                 e.stopPropagation()
                 this.toggleEnabled(group.id)
               }}
               title={group.enabled ? '禁用实时计算' : '启用实时计算'}
             >
-              {group.enabled ? '⚡' : '⏸️'}
+              {group.enabled ? (
+                <svg
+                  style="width: 12px; height: 12px;"
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M13 10V3L4 14h7v7l9-11h-7z"
+                  />
+                </svg>
+              ) : (
+                <svg
+                  style="width: 12px; height: 12px;"
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M10 9v6m4-6v6m7-3a9 9 0 11-18 0 9 9 0 0118 0z"
+                  />
+                </svg>
+              )}
             </button>
 
             <button
@@ -2412,7 +2834,41 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
               }}
               title={group.visible ? '隐藏' : '显示'}
             >
-              {group.visible ? '👁️' : '🙈'}
+              {group.visible ? (
+                <svg
+                  style="width: 12px; height: 12px;"
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
+                  />
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"
+                  />
+                </svg>
+              ) : (
+                <svg
+                  style="width: 12px; height: 12px;"
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.878 9.878L3 3m6.878 6.878L21 21"
+                  />
+                </svg>
+              )}
             </button>
 
             <button
@@ -2423,7 +2879,19 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
               }}
               title="删除"
             >
-              🗑️
+              <svg
+                style="width: 12px; height: 12px;"
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
+                />
+              </svg>
             </button>
           </div>
         </div>
