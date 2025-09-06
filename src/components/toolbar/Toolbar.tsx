@@ -35,7 +35,6 @@ export default class Toolbar extends Component<Record<string, never>, ToolbarSta
   override render() {
     return (
       <div class="toolbar-container">
-        <div className="toolbar-title">🛠️ 工具</div>
         <div className="toolbar">
           <div className="toolbar-tools">
             <move-tool></move-tool>

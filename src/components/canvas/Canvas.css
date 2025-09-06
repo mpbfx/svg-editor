@@ -37,7 +37,7 @@ canvas:hover {
   background: transparent;
   outline: none;
   min-width: 100px;
-  z-index: 1000;
+  z-index: 999;
   padding: 2px 4px;
   border-radius: 2px;
 }

@@ -271,9 +271,109 @@ function getElementTransformedBBox(el: ElementData): {
   }
 }
 
+/* ----------------------------- 渐变（回退路径） ----------------------------- */
+
+/** store 回退路径的渐变类型（使用 objectBoundingBox 归一化坐标 0..1） */
+type Stop = { offset: number; color: string; opacity?: number }
+
+type LinearGradientStyle = {
+  type: 'linear'
+  x1: number
+  y1: number
+  x2: number
+  y2: number
+  stops: Stop[]
+  spreadMethod?: 'pad' | 'reflect' | 'repeat'
+}
+
+type RadialGradientStyle = {
+  type: 'radial'
+  cx: number
+  cy: number
+  r: number
+  fx?: number
+  fy?: number
+  fr?: number // SVG2；若目标环境不支持，将通过偏移 stops 近似
+  stops: Stop[]
+  spreadMethod?: 'pad' | 'reflect' | 'repeat'
+}
+
+type GradientStyle = LinearGradientStyle | RadialGradientStyle
+
+// 收集与去重
+const gradDefs2: string[] = []
+const gradCache2 = new Map<string, string>() // key -> id
+
+function rgbaOf(c: string): { c: string; a?: number } {
+  const m = c.match(/rgba?\(([^)]+)\)/i)
+  if (m) {
+    const parts = m[1].split(',').map(s => s.trim())
+    if (parts.length === 4) {
+      return { c: `rgb(${parts[0]}, ${parts[1]}, ${parts[2]})`, a: +parts[3] }
+    }
+  }
+  if (/^#([0-9a-f]{8})$/i.test(c)) {
+    const hex = c.slice(1)
+    const r = parseInt(hex.slice(0, 2), 16)
+    const g = parseInt(hex.slice(2, 4), 16)
+    const b = parseInt(hex.slice(4, 6), 16)
+    const a = parseInt(hex.slice(6, 8), 16) / 255
+    return { c: `rgb(${r}, ${g}, ${b})`, a }
+  }
+  return { c }
+}
+
+function emitLinear(g: LinearGradientStyle, id: string) {
+  const sm = g.spreadMethod ? ` spreadMethod="${g.spreadMethod}"` : ''
+  const stops = g.stops
+    .map(s => {
+      const { c, a } = rgbaOf(s.color)
+      const op = s.opacity ?? a
+      return `    <stop offset="${Math.round(s.offset * 100)}%" stop-color="${c}"${
+        op != null ? ` stop-opacity="${+op.toFixed(4)}"` : ''
+      } />`
+    })
+    .join('\n')
+  return `<linearGradient id="${id}" gradientUnits="objectBoundingBox" x1="${g.x1}" y1="${g.y1}" x2="${g.x2}" y2="${g.y2}"${sm}>
+${stops}
+  </linearGradient>`
+}
+
+function emitRadial(g: RadialGradientStyle, id: string) {
+  const sm = g.spreadMethod ? ` spreadMethod="${g.spreadMethod}"` : ''
+  const frAttr = g.fr != null ? ` fr="${g.fr}"` : ''
+  const cx = g.cx,
+    cy = g.cy,
+    fx = g.fx ?? g.cx,
+    fy = g.fy ?? g.cy
+  const stops = g.stops
+    .map(s => {
+      const { c, a } = rgbaOf(s.color)
+      const op = s.opacity ?? a
+      return `    <stop offset="${Math.round(s.offset * 100)}%" stop-color="${c}"${
+        op != null ? ` stop-opacity="${+op.toFixed(4)}"` : ''
+      } />`
+    })
+    .join('\n')
+  return `<radialGradient id="${id}" gradientUnits="objectBoundingBox" cx="${cx}" cy="${cy}" r="${g.r}" fx="${fx}" fy="${fy}"${frAttr}${sm}>
+${stops}
+  </radialGradient>`
+}
+
+function registerGradient2(g: GradientStyle): string {
+  const key = JSON.stringify(g)
+  const hit = gradCache2.get(key)
+  if (hit) return hit
+  const id = `sg${gradCache2.size + 1}`
+  gradCache2.set(key, id)
+  if (g.type === 'linear') gradDefs2.push(emitLinear(g, id))
+  else gradDefs2.push(emitRadial(g, id))
+  return id
+}
+
 /* ------------------------------ 元素 → 片段（回退） ------------------------------ */
 
-function elementToSVGString(el: ElementData): string {
+function elementToSVGString_WithGrad(el: ElementData): string {
   if (!el.visible) return ''
   const tag = mapElementTypeToSVG(el.type)
   const attrs: string[] = []
@@ -328,9 +428,32 @@ function elementToSVGString(el: ElementData): string {
   const transform = getFinalTransformString(el)
   if (transform) attrs.push(`transform="${transform}"`)
 
-  const style = (el.style ?? {}) as ElementData['style']
-  if (style.fill !== undefined) attrs.push(`fill="${style.fill}"`)
-  if (style.stroke !== undefined) attrs.push(`stroke="${style.stroke}"`)
+  // ——— 新增：支持 style.fill / style.stroke 为渐变对象 ———
+  const style = (el.style ?? {}) as ElementData['style'] & {
+    fill?: string | GradientStyle
+    stroke?: string | GradientStyle
+    strokeWidth?: number
+    opacity?: number
+  }
+
+  // fill
+  if (style.fill && typeof style.fill === 'object' && 'type' in style.fill) {
+    // 线/折线若非闭合，SVG fill 无意义；但 store 的 line 就是 <line>，不闭合，允许显式 none
+    const gid = registerGradient2(style.fill as GradientStyle)
+    // 对开放 line，仍然允许写 fill（不会影响几何），如需强制 none 可按需判断 el.type==='line'
+    attrs.push(`fill="url(#${gid})"`)
+  } else if (style.fill !== undefined) {
+    attrs.push(`fill="${style.fill}"`)
+  }
+
+  // stroke
+  if (style.stroke && typeof style.stroke === 'object' && 'type' in style.stroke) {
+    const gid = registerGradient2(style.stroke as GradientStyle)
+    attrs.push(`stroke="url(#${gid})"`)
+  } else if (style.stroke !== undefined) {
+    attrs.push(`stroke="${style.stroke}"`)
+  }
+
   if (style.strokeWidth !== undefined) attrs.push(`stroke-width="${style.strokeWidth}"`)
   if (style.opacity !== undefined) attrs.push(`opacity="${style.opacity}"`)
 
@@ -399,7 +522,7 @@ function computeSceneBBoxMath(
 /**
  * 导出 SVG（与画布一致）：
  * 1) 如果通过 getKonva() 能拿到 stage/layer，将使用严格的“基于 Konva 的导出”，输出与画布显示 1:1。
- * 2) 否则，回退到 store-based 导出（使用元素的 transform/metadata）。
+ * 2) 否则，回退到 store-based 导出（使用元素的 transform/metadata），并支持渐变 <defs>。
  */
 export function exportCanvasToSVG(
   options: {
@@ -430,8 +553,12 @@ export function exportCanvasToSVG(
   }
 
   // —— 路径 B：Store 回退 —— //
+  // 重置回退路径的渐变收集
+  gradDefs2.length = 0
+  gradCache2.clear()
+
   const toExport = elements.value.filter(el => includeInvisible || el.visible)
-  const parts = toExport.map(elementToSVGString).filter(Boolean)
+  const parts = toExport.map(elementToSVGString_WithGrad).filter(Boolean)
   const inner = parts.join('')
 
   // 指定 viewBox 则不自适应
@@ -442,12 +569,13 @@ export function exportCanvasToSVG(
       `     width="${width}"`,
       `     height="${height}"`,
       `     viewBox="${viewBox}">`,
+      ...(gradDefs2.length ? [`  <defs>`, ...gradDefs2.map(s => `    ${s}`), `  </defs>`] : []),
       ...parts.map(s => `  ${s}`),
       `</svg>`,
     ].join('\n')
   }
 
-  // 自适应场景范围（优先 DOM 精确版）
+  // 自适应场景范围（优先 DOM 精确版）。注意：<defs> 不影响 getBBox。
   const domBox = computeSceneBBoxFromMarkup(inner)
   const bbox = domBox
     ? {
@@ -466,6 +594,7 @@ export function exportCanvasToSVG(
       `     width="${width}"`,
       `     height="${height}"`,
       `     viewBox="${vb}">`,
+      ...(gradDefs2.length ? [`  <defs>`, ...gradDefs2.map(s => `    ${s}`), `  </defs>`] : []),
       `</svg>`,
     ].join('\n')
   }
@@ -489,6 +618,7 @@ export function exportCanvasToSVG(
     `     width="${width}"`,
     `     height="${height}"`,
     `     viewBox="${vb}">`,
+    ...(gradDefs2.length ? [`  <defs>`, ...gradDefs2.map(s => `    ${s}`), `  </defs>`] : []),
     ...parts.map(s => `  ${s}`),
     `</svg>`,
   ].join('\n')

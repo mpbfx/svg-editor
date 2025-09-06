@@ -2,6 +2,7 @@
  *  x' = a*x + c*y + e
  *  y' = b*x + d*y + f
  */
+import Konva from 'konva'
 export type Matrix = [number, number, number, number, number, number]
 
 export const IDENTITY: Matrix = [1, 0, 0, 1, 0, 0]
@@ -61,7 +62,81 @@ export function inverse(m: Matrix): Matrix | null {
   return [na, nb, nc, nd, ne, nf]
 }
 
-/** 原子矩阵构造器 */
+/* =========================
+ * 单位 / 百分比 支持（用于 transform 中的 translate/rotate(cx,cy)）
+ * ========================= */
+export interface LengthCtx {
+  dpi?: number // 默认 96
+  fontSize?: number // 默认 16
+  exSize?: number // 默认 fontSize * 0.5
+  vw?: number // 视口宽（% 的备选基准）
+  vh?: number // 视口高
+  percentBaseX?: number // x 方向 % 的基准（优先于 vw）
+  percentBaseY?: number // y 方向 % 的基准（优先于 vh）
+}
+
+const DPI_DEFAULT = 96
+const FONT_DEFAULT = 16
+
+/** 将长度字符串或数字换算为 px。返回 undefined 表示无法解析。 */
+export function lengthToPx(
+  v: number | string | null | undefined,
+  ctx: LengthCtx = {},
+  axis: 'x' | 'y' = 'x'
+): number | undefined {
+  if (v == null) return undefined
+  if (typeof v === 'number' && Number.isFinite(v)) return v
+  const s = String(v).trim()
+  if (!s) return undefined
+
+  // 纯数字（无单位）
+  const num = Number(s)
+  if (Number.isFinite(num)) return num
+
+  // 携带单位
+  const m = s.match(/^([+-]?[\d.]+(?:e[+-]?\d+)?)\s*(px|pt|pc|in|cm|mm|q|Q|em|ex|%)$/i)
+  if (!m) return undefined
+  const val = Number(m[1])
+  const unit = m[2].toLowerCase()
+  const dpi = ctx.dpi ?? DPI_DEFAULT
+  const font = ctx.fontSize ?? FONT_DEFAULT
+  const ex = ctx.exSize ?? font * 0.5
+
+  switch (unit) {
+    case 'px':
+      return val
+    case 'pt':
+      return (val * dpi) / 72 // 1pt = 1/72 in
+    case 'pc':
+      return (val * dpi) / 6 // 1pc = 12pt = 1/6 in
+    case 'in':
+      return val * dpi
+    case 'cm':
+      return (val * dpi) / 2.54
+    case 'mm':
+      return (val * dpi) / 25.4
+    case 'q':
+    case 'Q':
+      return (val * dpi) / (25.4 * 4) // 1Q = 0.25mm
+    case 'em':
+      return val * font
+    case 'ex':
+      return val * ex
+    case '%': {
+      const base =
+        (axis === 'x' ? ctx.percentBaseX : ctx.percentBaseY) ??
+        (axis === 'x' ? ctx.vw : ctx.vh) ??
+        0
+      return (val / 100) * base
+    }
+    default:
+      return undefined
+  }
+}
+
+/* =========================
+ * 原子矩阵构造器
+ * ========================= */
 export const mTranslate = (tx = 0, ty = 0): Matrix => [1, 0, 0, 1, tx, ty]
 export const mScale = (sx = 1, sy = sx): Matrix => [sx, 0, 0, sy, 0, 0]
 export const mRotate = (deg = 0): Matrix => {
@@ -82,23 +157,23 @@ export const mSkewY = (deg = 0): Matrix => {
 /** 解析 transform 字符串为矩阵
  *  SVG 语义：从左到右依次应用 → curr = term ∘ curr
  *  支持：matrix/translate/scale/rotate(,cx,cy)/skewX/skewY
+ *  注：translate 与 rotate(cx,cy) 的长度支持单位/百分比（通过 ctx 控制基准）
  */
-export function parseTransformToMatrix(str?: string | null): Matrix {
+export function parseTransformToMatrix(str?: string | null, ctx: LengthCtx = {}): Matrix {
   if (!str || !str.trim()) return IDENTITY
   const re = /(matrix|translate|scale|rotate|skewX|skewY)\s*\(([^)]*)\)/gi
   let curr: Matrix = IDENTITY
   let m: RegExpExecArray | null
+
   while ((m = re.exec(str))) {
     const kind = m[1].toLowerCase()
-    const nums = (m[2] || '')
-      .split(/[\s,]+/)
-      .filter(Boolean)
-      .map(Number)
-      .filter(n => Number.isFinite(n))
+    const raw = (m[2] || '').trim()
+    const parts = raw.split(/[\s,]+/).filter(Boolean)
 
     let t: Matrix = IDENTITY
     switch (kind) {
       case 'matrix': {
+        const nums = parts.map(Number).filter(n => Number.isFinite(n))
         if (nums.length >= 6) {
           const [a, b, c, d, e, f] = nums
           t = [a, b, c, d, e, f]
@@ -106,35 +181,41 @@ export function parseTransformToMatrix(str?: string | null): Matrix {
         break
       }
       case 'translate': {
-        const [tx = 0, ty = 0] = nums
+        const tx = lengthToPx(parts[0], ctx, 'x') ?? 0
+        const ty = lengthToPx(parts[1], ctx, 'y') ?? 0
         t = mTranslate(tx, ty)
         break
       }
       case 'scale': {
-        const [sx = 1, sy = sx] = nums
+        const sx = Number(parts[0] ?? 1)
+        const sy = parts[1] != null ? Number(parts[1]) : sx
         t = mScale(sx, sy)
         break
       }
       case 'rotate': {
-        const [deg = 0, cx, cy] = nums
-        if (Number.isFinite(cx) && Number.isFinite(cy)) {
-          t = multiply(mTranslate(cx!, cy!), multiply(mRotate(deg), mTranslate(-cx!, -cy!)))
+        const deg = Number(parts[0] ?? 0)
+        const cx = parts[1] != null ? lengthToPx(parts[1], ctx, 'x') ?? 0 : undefined
+        const cy = parts[2] != null ? lengthToPx(parts[2], ctx, 'y') ?? 0 : undefined
+        if (cx != null && cy != null) {
+          // T(cx,cy) ∘ R ∘ T(-cx,-cy)
+          t = multiply(mTranslate(cx, cy), multiply(mRotate(deg), mTranslate(-cx, -cy)))
         } else {
           t = mRotate(deg)
         }
         break
       }
       case 'skewx': {
-        const [ax = 0] = nums
+        const ax = Number(parts[0] ?? 0)
         t = mSkewX(ax)
         break
       }
       case 'skewy': {
-        const [ay = 0] = nums
+        const ay = Number(parts[0] ?? 0)
         t = mSkewY(ay)
         break
       }
     }
+    // 左乘：保持“先写先用”的 SVG 顺序
     curr = multiply(t, curr)
   }
   return curr
@@ -150,15 +231,20 @@ export function matrixToString(m: Matrix, precision = 6): string {
 }
 
 /** 父子 transform 串联（先父后子），返回规范化 matrix(...) 字符串 */
-export function accumulateTransform(parent: string, self: string, precision = 6): string {
-  const M = accumulateToMatrix(parent, self)
+export function accumulateTransform(
+  parent: string,
+  self: string,
+  precision = 6,
+  ctx: LengthCtx = {}
+): string {
+  const M = accumulateToMatrix(parent, self, ctx)
   return isIdentity(M) ? '' : matrixToString(M, precision)
 }
 
 /** 父子 transform 串联（先父后子），返回矩阵 */
-export function accumulateToMatrix(parent: string, self: string): Matrix {
-  const Mp = parseTransformToMatrix(parent) // 先 parent
-  const Ms = parseTransformToMatrix(self) // 后 self
+export function accumulateToMatrix(parent: string, self: string, ctx: LengthCtx = {}): Matrix {
+  const Mp = parseTransformToMatrix(parent, ctx) // 先 parent
+  const Ms = parseTransformToMatrix(self, ctx) // 后 self
   return multiply(Ms, Mp) // M = Ms ∘ Mp
 }
 
@@ -314,11 +400,7 @@ function normalizePath(d: string): PathToken[] {
           const [x0, y0] = take(nums, 2)
           const x = isRel ? cur.cx + x0 : x0
           const y = isRel ? cur.cy + y0 : y0
-          if (out.length === 0 || cur.cx !== cur.sx || cur.cy !== cur.sy) {
-            out.push({ cmd: 'M', nums: [x, y] })
-          } else {
-            out.push({ cmd: 'M', nums: [x, y] })
-          }
+          out.push({ cmd: 'M', nums: [x, y] })
           cur.cx = x
           cur.cy = y
           cur.sx = x
@@ -489,8 +571,8 @@ function normalizePath(d: string): PathToken[] {
 /** 判断是否为“相似变换”（旋转 + 均匀缩放 + 平移），可安全烘焙 A 弧 */
 function isSimilarTransform(m: Matrix): { ok: boolean; scale: number; rotation: number } {
   const { rotation, scaleX, scaleY, shear } = decomposeMatrix(m)
-  const noShear = Math.abs(shear) < 1e-9
-  const uniform = Math.abs(scaleX - scaleY) < 1e-9
+  const noShear = nearlyEqual(shear, 0, 1e-9)
+  const uniform = nearlyEqual(scaleX, scaleY, 1e-9)
   if (noShear && uniform) return { ok: true, scale: scaleX, rotation }
   return { ok: false, scale: 1, rotation: 0 }
 }
@@ -552,9 +634,8 @@ export function applyMatrixToPathD(d: string, m: Matrix, precision = 6): string 
           const p = applyToPoint(m, x, y)
           const newRx = rx * sim.scale
           const newRy = ry * sim.scale
-          // 新的 xAxisRotation = 原角度 + 旋转角（保持在 [-180,180) 或 [0,360) 任选）
+          // 新的 xAxisRotation = 原角度 + 旋转角（规范到 [0,360)）
           let newAng = ang + sim.rotation
-          // 规范到 [0,360)
           newAng = ((newAng % 360) + 360) % 360
           write('A', [newRx, newRy, newAng, laf, swf, p.x, p.y])
         } else {
@@ -571,4 +652,209 @@ export function applyMatrixToPathD(d: string, m: Matrix, precision = 6): string 
   }
 
   return parts.join(' ')
+}
+
+/** 轻量判断 path 是否闭合：有 Z，或最后点 ~ 起点 */
+export function isPathClosedByGeometry(d: string, eps = 1e-6): boolean {
+  if (/[zZ]/.test(d)) return true
+
+  let x = 0,
+    y = 0
+  let sx = 0,
+    sy = 0 // 当前子路径起点
+  let hasMove = false
+
+  // 拆 token（命令或数），兼容逗号/空格
+  const tokens = d
+    .replace(/,/g, ' ')
+    .replace(/([AaBbCcDdEeFfGgHhIiJjKkLlMmNnOoPpQqRrSsTtUuVvWwXxYyZz])/g, ' $1 ')
+    .trim()
+    .split(/\s+/)
+
+  let i = 0
+  let cmd = ''
+  const readNum = () => parseFloat(tokens[i++])
+
+  while (i < tokens.length) {
+    const t = tokens[i]
+    if (/^[a-zA-Z]$/.test(t)) {
+      cmd = t
+      i++
+    }
+    switch (cmd) {
+      case 'M': {
+        const X = readNum(),
+          Y = readNum()
+        x = X
+        y = Y
+        sx = X
+        sy = Y
+        hasMove = true
+        // 规范：额外坐标对按 L 处理
+        while (i < tokens.length && !/^[a-zA-Z]$/.test(tokens[i])) {
+          const X2 = readNum(),
+            Y2 = readNum()
+          x = X2
+          y = Y2
+        }
+        break
+      }
+      case 'm': {
+        const dx = readNum(),
+          dy = readNum()
+        x += dx
+        y += dy
+        sx = x
+        sy = y
+        hasMove = true
+        while (i < tokens.length && !/^[a-zA-Z]$/.test(tokens[i])) {
+          const dx2 = readNum(),
+            dy2 = readNum()
+          x += dx2
+          y += dy2
+        }
+        break
+      }
+      case 'L':
+      case 'T': {
+        x = readNum()
+        y = readNum()
+        break
+      }
+      case 'l':
+      case 't': {
+        x += readNum()
+        y += readNum()
+        break
+      }
+      case 'H': {
+        x = readNum()
+        break
+      }
+      case 'h': {
+        x += readNum()
+        break
+      }
+      case 'V': {
+        y = readNum()
+        break
+      }
+      case 'v': {
+        y += readNum()
+        break
+      }
+      case 'C': {
+        readNum()
+        readNum()
+        readNum()
+        readNum()
+        x = readNum()
+        y = readNum()
+        break
+      }
+      case 'c': {
+        readNum()
+        readNum()
+        readNum()
+        readNum()
+        x += readNum()
+        y += readNum()
+        break
+      }
+      case 'S':
+      case 'Q': {
+        readNum()
+        readNum()
+        x = readNum()
+        y = readNum()
+        break
+      }
+      case 's':
+      case 'q': {
+        readNum()
+        readNum()
+        x += readNum()
+        y += readNum()
+        break
+      }
+      case 'A': {
+        readNum()
+        readNum()
+        readNum()
+        readNum()
+        readNum()
+        x = readNum()
+        y = readNum()
+        break
+      }
+      case 'a': {
+        readNum()
+        readNum()
+        readNum()
+        readNum()
+        readNum()
+        x += readNum()
+        y += readNum()
+        break
+      }
+      case 'Z':
+      case 'z': {
+        return true
+      }
+      default: {
+        // 未知或多余 token，跳过
+        i++
+      }
+    }
+  }
+
+  if (!hasMove) return false
+  return Math.abs(x - sx) <= eps && Math.abs(y - sy) <= eps
+}
+
+/** 从 Konva.Node 计算矩阵
+ *  约定：节点自身变换为 T(x,y) · R(θ) · S(sx,sy) · T(-ox,-oy)
+ *  注意 multiply 的定义：multiply(m2, m1) = m2 ∘ m1
+ *  所以累积时要“左乘”当前 term：m = multiply(term, m)
+ */
+
+export function matrixFromNode(node: Konva.Node, absolute = false): Matrix {
+  const x = node.x() || 0
+  const y = node.y() || 0
+  const sx = node.scaleX?.() ?? 1
+  const sy = node.scaleY?.() ?? 1
+  const rot = node.rotation?.() ?? 0
+  const ox = node.offsetX?.() ?? 0
+  const oy = node.offsetY?.() ?? 0
+
+  let m: Matrix = IDENTITY
+  if (ox || oy) m = multiply(mTranslate(-ox, -oy), m)
+  if (sx !== 1 || sy !== 1) m = multiply(mScale(sx, sy), m)
+  if (rot) m = multiply(mRotate(rot), m)
+  if (x || y) m = multiply(mTranslate(x, y), m)
+
+  if (!absolute) return m
+
+  // 若需要绝对矩阵，继续把祖先 Group/Layer 的变换乘上来（父在前、子在后）
+  let p = node.getParent?.() as Konva.Node | null
+  while (p && p.getClassName && p.getClassName() !== 'Stage') {
+    const px = (p as any).x?.() ?? 0
+    const py = (p as any).y?.() ?? 0
+    const psx = (p as any).scaleX?.() ?? 1
+    const psy = (p as any).scaleY?.() ?? 1
+    const prot = (p as any).rotation?.() ?? 0
+    const pox = (p as any).offsetX?.() ?? 0
+    const poy = (p as any).offsetY?.() ?? 0
+
+    let pm: Matrix = IDENTITY
+    if (pox || poy) pm = multiply(mTranslate(-pox, -poy), pm)
+    if (psx !== 1 || psy !== 1) pm = multiply(mScale(psx, psy), pm)
+    if (prot) pm = multiply(mRotate(prot), pm)
+    if (px || py) pm = multiply(mTranslate(px, py), pm)
+
+    // 父在前、子在后：M = P ∘ M
+    m = multiply(pm, m)
+    p = p.getParent?.() as Konva.Node | null
+  }
+  return m
 }
