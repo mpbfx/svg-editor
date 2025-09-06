@@ -1,8 +1,8 @@
-import { tag, Component, effect } from 'omi'
+import { tag, Component } from 'omi'
 
 import cssString from './Brush.css?raw'
 
-import { activeTool, setActiveTool } from '@/store/uiState'
+import { toolbarState, LocalToolType } from '@/components/toolbar/ToolbarState'
 
 type State = { isActive: boolean }
 
@@ -10,30 +10,25 @@ type State = { isActive: boolean }
 export default class BrushTool extends Component<Record<string, never>, State> {
   static css = cssString
 
-  private dispose?: () => void
+  private unsubscribe?: () => void
   state: State = { isActive: false }
 
   override install() {
-    // Follow the global tool state
-    this.dispose = effect(() => {
-      this.setState({ isActive: activeTool.value === 'brush' })
+    // Subscribe to the local toolbar state
+    this.unsubscribe = toolbarState.subscribe((activeTool: LocalToolType) => {
+      this.setState({ isActive: activeTool === 'brush' })
     })
+    // Set initial state
+    this.setState({ isActive: toolbarState.getActiveTool() === 'brush' })
   }
+
   override uninstall() {
-    this.dispose?.()
+    this.unsubscribe?.()
   }
 
   private handleClick = () => {
-    const willActive = !this.state.isActive
-    // Set the global tool
-    setActiveTool(willActive ? 'brush' : 'select') // Use 'select' as a default when deactivating
-    // The 'tool-changed' event is likely still needed for other parts of the app
-    document.dispatchEvent(
-      new CustomEvent('tool-changed', {
-        detail: { tool: willActive ? 'brush' : 'select' },
-        bubbles: true,
-      })
-    )
+    const newTool = this.state.isActive ? null : 'brush'
+    toolbarState.setActiveTool(newTool as LocalToolType)
   }
 
   // 右键“快速设置”（示例改粗细）
@@ -50,7 +45,7 @@ export default class BrushTool extends Component<Record<string, never>, State> {
           className={`brush-tool ${isActive ? 'active' : ''}`}
           onClick={this.handleClick}
           onContextmenu={this.openQuickPanel}
-          title="笔刷（点击切换，右键快速设置）"
+          title="笔刷"
           role="button"
           aria-pressed={isActive ? 'true' : 'false'}
         >

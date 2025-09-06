@@ -15,6 +15,7 @@ export type LocalToolType =
   | 'line'
   | 'text'
   | 'offset'
+  | 'brush' // <-- Add brush here
   | null
 
 // 本地工具类型映射到全局状态工具类型
@@ -35,6 +36,8 @@ const mapLocalToolType = (tool: LocalToolType): ToolType => {
       return 'pen'
     case 'text':
       return 'text'
+    case 'brush': // <-- Add brush case
+      return 'brush'
     case 'offset':
       return 'select' // 偏移工具映射为选择工具，因为需要先选中图形
     default:
