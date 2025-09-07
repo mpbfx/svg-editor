@@ -3,6 +3,7 @@ import { tag, Component, effect } from 'omi'
 import BrushProperties from '../BrushProperties.tsx'
 import shapePropertyCssString from '../ShapePropertyPanel/ShapePropertyPanel.css?raw'
 
+import PenProperties from './PenProperties'
 import cssString from './PropertyPanel.css?raw'
 
 import Path, { PathData } from '@/components/ShapeCanvas/Path/path'
@@ -541,39 +542,56 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
 
   private renderPenProperties() {
     const s = this.state.penState
+    const hasSel = s?.selectedPointIndex != null
+    const canClose = (s?.points?.length || 0) >= 3
+
     return (
-      <div class="properties-container">
-        <div class="property-group">
-          <div class="group-title">钢笔工具</div>
-          <div class="property-row">
-            <button class="action-button" onclick={() => penNewPath()}>
-              新建路径
+      <div class="properties-container pen-props">
+        {/* 标题区 */}
+        <div class="panel-head">
+          <div class="panel-title">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 20l6-2 9-9-4-4-9 9-2 6zM14 6l4 4" />
+            </svg>
+            <span>钢笔工具</span>
+          </div>
+          <div class="panel-actions">
+            <button class="btn ghost" title="新建路径" onclick={() => penNewPath()}>
+              <svg viewBox="0 0 24 24">
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+              <span>新建路径</span>
             </button>
-            <button class="action-button" onclick={() => penToggleMode()}>
-              {s?.mode === 'create' ? '编辑模式' : '创建模式'}
+            <button class="btn" title="切换创建/编辑模式" onclick={() => penToggleMode()}>
+              <svg viewBox="0 0 24 24">
+                <path d="M4 8h16M4 16h10" />
+              </svg>
+              <span>{s?.mode === 'create' ? '编辑模式' : '创建模式'}</span>
             </button>
           </div>
         </div>
 
+        {/* 线条样式 */}
         <div class="property-group">
           <div class="group-title">线条样式</div>
-          <div class="property-row">
-            <div class="property-item">
-              <label class="property-label">宽度</label>
+          <div class="grid">
+            <div class="form-item">
+              <label class="label">宽度</label>
               <input
                 type="number"
-                class="property-input"
-                style="width: 90px;"
+                class="input"
                 min="1"
                 max="24"
+                step="1"
                 value={s?.strokeWidth ?? 1}
                 oninput={(e: Event) => setPenStrokeWidth((e.target as HTMLInputElement).value)}
               />
             </div>
-            <div class="property-item">
-              <label class="property-label">样式</label>
+
+            <div class="form-item">
+              <label class="label">样式</label>
               <select
-                class="property-input"
+                class="input"
                 value={s?.dashPreset ?? 'solid'}
                 onchange={(e: Event) => setPenDashPreset((e.target as HTMLSelectElement).value)}
               >
@@ -585,13 +603,14 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
           </div>
         </div>
 
+        {/* 控制柄 */}
         <div class="property-group">
           <div class="group-title">控制柄</div>
-          <div class="property-row">
-            <div class="property-item full-width">
-              <label class="property-label">对称模式</label>
+          <div class="grid">
+            <div class="form-item full">
+              <label class="label">对称模式</label>
               <select
-                class="property-input"
+                class="input"
                 value={s?.handlesSymmetryMode ?? 'independent'}
                 onchange={(e: Event) => {
                   const v = (e.target as HTMLSelectElement).value
@@ -611,36 +630,42 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
           </div>
         </div>
 
+        {/* 编辑 */}
         <div class="property-group">
           <div class="group-title">编辑</div>
-          <div class="property-row">
-            <button
-              class="action-button"
-              onclick={() => penDeleteSelectedNode()}
-              disabled={s?.selectedPointIndex == null}
-            >
-              删除节点
+          <div class="row-actions">
+            <button class="btn danger" onclick={() => penDeleteSelectedNode()} disabled={!hasSel}>
+              <svg viewBox="0 0 24 24">
+                <path d="M6 7h12M9 7v12m6-12v12M5 7l1 14a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-14M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2" />
+              </svg>
+              <span>删除节点</span>
             </button>
-            <button
-              class="action-button"
-              onclick={() => penTogglePointType()}
-              disabled={s?.selectedPointIndex == null}
-            >
-              {s?.selectedPointIndex != null && s?.points?.[s.selectedPointIndex]?.type === 'C'
-                ? '转为直线'
-                : '转为曲线'}
+
+            <button class="btn" onclick={() => penTogglePointType()} disabled={!hasSel}>
+              <svg viewBox="0 0 24 24">
+                <path d="M4 12h6l4 6 6-12" />
+              </svg>
+              <span>
+                {hasSel && s?.points?.[s.selectedPointIndex]?.type === 'C'
+                  ? '转为直线'
+                  : '转为曲线'}
+              </span>
             </button>
           </div>
-          <div class="property-row">
-            <button
-              class="action-button"
-              onclick={() => penCloseOpenPath()}
-              disabled={(s?.points?.length || 0) < 3}
-            >
-              {s?.closed ? '打开路径' : '关闭路径'}
+
+          <div class="row-actions">
+            <button class="btn" onclick={() => penCloseOpenPath()} disabled={!canClose}>
+              <svg viewBox="0 0 24 24">
+                <path d="M4 12a8 8 0 1 0 16 0M8 12h8" />
+              </svg>
+              <span>{s?.closed ? '打开路径' : '关闭路径'}</span>
             </button>
-            <button class="action-button" onclick={() => penClearPath()}>
-              清除
+
+            <button class="btn ghost" onclick={() => penClearPath()}>
+              <svg viewBox="0 0 24 24">
+                <path d="M4 4h16M6 7h12l-1.5 12a2 2 0 0 1-2 2h-5a2 2 0 0 1-2-2L6 7z" />
+              </svg>
+              <span>清除</span>
             </button>
           </div>
         </div>
@@ -660,7 +685,20 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
             {isBrushActive ? (
               <BrushProperties />
             ) : isPenActive ? (
-              this.renderPenProperties()
+              <PenProperties
+                state={this.state.penState}
+                onNewPath={penNewPath}
+                onToggleMode={penToggleMode}
+                onSetStrokeWidth={v => setPenStrokeWidth(v)}
+                onSetDashPreset={v => setPenDashPreset(v)}
+                onSetHandlesSymmetryMode={(v, usePoint) =>
+                  usePoint ? penSetPointHandlesSymmetryMode(v) : setPenHandlesSymmetryMode(v)
+                }
+                onDeleteSelected={penDeleteSelectedNode}
+                onTogglePointType={penTogglePointType}
+                onToggleClose={penCloseOpenPath}
+                onClear={penClearPath}
+              />
             ) : this.state.selectedShape ? (
               this.renderShapeProperties()
             ) : (
