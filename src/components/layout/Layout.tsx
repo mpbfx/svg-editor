@@ -224,13 +224,13 @@ export default class Layout extends (Component as any) {
                     stroke-linecap="round"
                     stroke-linejoin="round"
                     stroke-width="1.5"
-                    d="M12 8v4l3 3"
+                    d="M11 17l-5-5m0 0l5-5m-5 5h12"
                   />
                   <path
                     stroke-linecap="round"
                     stroke-linejoin="round"
                     stroke-width="1.5"
-                    d="M12 3a9 9 0 100 18 9 9 0 000-18z"
+                    d="M3 12a9 9 0 1018 0 9 9 0 00-18 0z"
                   />
                 </svg>
               </div>
@@ -256,7 +256,7 @@ export default class Layout extends (Component as any) {
 
           {/* 右侧属性面板 */}
           <aside
-            style="width: 300px; background-color: #ffffff; border-left: 1px solid #e5e7eb; display: flex; flex-direction: column; margin: 16px 16px 16px 0; border-radius: 12px; box-shadow: -2px 0 8px rgba(0, 0, 0, 0.06); overflow: hidden; z-index: 1; overscroll-behavior: contain; min-height: 0; max-height: calc(100vh - 56px - 32px);"
+            style="width: 300px; background-color: #ffffff; border-left: 1px solid #e5e7eb; display: flex; flex-direction: column; margin: 0 16px 16px 0; border-radius: 12px; box-shadow: -2px 0 8px rgba(0, 0, 0, 0.06); overflow: hidden; z-index: 1; overscroll-behavior: contain; min-height: 0; max-height: calc(100vh - 44px);"
             onWheel={(e: WheelEvent) => e.stopPropagation()}
             onScroll={(e: Event) => e.stopPropagation()}
           >
