@@ -1,275 +1,290 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-cn">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>滚轮行为测试</title>
     <style>
-        body {
-            font-family: 'Arial', sans-serif;
-            margin: 0;
-            padding: 20px;
-            background: #f5f5f5;
-        }
-        
-        .container {
-            max-width: 1200px;
-            margin: 0 auto;
-            background: white;
-            border-radius: 8px;
-            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
-            overflow: hidden;
-        }
-        
-        .header {
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            color: white;
-            padding: 20px;
-            text-align: center;
-        }
-        
-        .content {
-            padding: 20px;
-        }
-        
-        .test-section {
-            margin-bottom: 30px;
-            padding: 20px;
-            border: 2px solid #e1e5e9;
-            border-radius: 8px;
-            background: #f8f9fa;
-        }
-        
-        .test-title {
-            color: #2c3e50;
-            margin-bottom: 15px;
-            font-size: 18px;
-            font-weight: bold;
-        }
-        
-        .instructions {
-            background: #e3f2fd;
-            padding: 15px;
-            border-radius: 5px;
-            margin-bottom: 15px;
-            border-left: 4px solid #2196f3;
-        }
-        
-        .instructions h4 {
-            margin: 0 0 10px 0;
-            color: #1976d2;
-        }
-        
-        .instructions ul {
-            margin: 0;
-            padding-left: 20px;
-        }
-        
-        .instructions li {
-            margin-bottom: 5px;
-        }
-        
-        .status-panel {
-            background: #fff;
-            border: 1px solid #ddd;
-            border-radius: 5px;
-            padding: 15px;
-            margin-bottom: 15px;
-        }
-        
-        .status-item {
-            display: flex;
-            justify-content: space-between;
-            margin-bottom: 8px;
-            padding: 5px 0;
-        }
-        
-        .status-label {
-            font-weight: bold;
-            color: #555;
-        }
-        
-        .status-value {
-            color: #2196f3;
-            font-family: monospace;
-        }
-        
-        .editor-container {
-            border: 2px solid #ccc;
-            border-radius: 5px;
-            overflow: hidden;
-            background: white;
-            height: 400px;
-            position: relative;
-        }
-        
-        .success {
-            background: #4caf50;
-            color: white;
-            padding: 10px;
-            border-radius: 4px;
-            margin-top: 10px;
-            text-align: center;
-        }
-        
-        .warning {
-            background: #ff9800;
-            color: white;
-            padding: 10px;
-            border-radius: 4px;
-            margin-top: 10px;
-            text-align: center;
-        }
+      body {
+        font-family: 'Arial', sans-serif;
+        margin: 0;
+        padding: 20px;
+        background: #f5f5f5;
+      }
+
+      .container {
+        max-width: 1200px;
+        margin: 0 auto;
+        background: white;
+        border-radius: 8px;
+        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+        overflow: hidden;
+      }
+
+      .header {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+        padding: 20px;
+        text-align: center;
+      }
+
+      .content {
+        padding: 20px;
+      }
+
+      .test-section {
+        margin-bottom: 30px;
+        padding: 20px;
+        border: 2px solid #e1e5e9;
+        border-radius: 8px;
+        background: #f8f9fa;
+      }
+
+      .test-title {
+        color: #2c3e50;
+        margin-bottom: 15px;
+        font-size: 18px;
+        font-weight: bold;
+      }
+
+      .instructions {
+        background: #e3f2fd;
+        padding: 15px;
+        border-radius: 5px;
+        margin-bottom: 15px;
+        border-left: 4px solid #2196f3;
+      }
+
+      .instructions h4 {
+        margin: 0 0 10px 0;
+        color: #1976d2;
+      }
+
+      .instructions ul {
+        margin: 0;
+        padding-left: 20px;
+      }
+
+      .instructions li {
+        margin-bottom: 5px;
+      }
+
+      .status-panel {
+        background: #fff;
+        border: 1px solid #ddd;
+        border-radius: 5px;
+        padding: 15px;
+        margin-bottom: 15px;
+      }
+
+      .status-item {
+        display: flex;
+        justify-content: space-between;
+        margin-bottom: 8px;
+        padding: 5px 0;
+      }
+
+      .status-label {
+        font-weight: bold;
+        color: #555;
+      }
+
+      .status-value {
+        color: #2196f3;
+        font-family: monospace;
+      }
+
+      .editor-container {
+        border: 2px solid #ccc;
+        border-radius: 5px;
+        overflow: hidden;
+        background: white;
+        height: 400px;
+        position: relative;
+      }
+
+      .success {
+        background: #4caf50;
+        color: white;
+        padding: 10px;
+        border-radius: 4px;
+        margin-top: 10px;
+        text-align: center;
+      }
+
+      .warning {
+        background: #ff9800;
+        color: white;
+        padding: 10px;
+        border-radius: 4px;
+        margin-top: 10px;
+        text-align: center;
+      }
     </style>
-</head>
-<body>
+  </head>
+  <body>
     <div class="container">
-        <div class="header">
-            <h1>🎯 SVG编辑器滚轮行为测试</h1>
-            <p>测试画布平移和缩放交互</p>
+      <div class="header">
+        <h1>🎯 SVG编辑器滚轮行为测试</h1>
+        <p>测试画布平移和缩放交互</p>
+      </div>
+
+      <div class="content">
+        <div class="test-section">
+          <div class="test-title">📋 测试说明</div>
+          <div class="instructions">
+            <h4>🎮 交互行为测试</h4>
+            <ul>
+              <li>
+                <strong>滚轮</strong>
+                ：上下平移画布
+              </li>
+              <li>
+                <strong>Ctrl + 滚轮</strong>
+                ：放大/缩小画布
+              </li>
+              <li>
+                <strong>空格 + 拖拽</strong>
+                ：平移画布
+              </li>
+              <li>
+                <strong>刻度尺</strong>
+                ：应随缩放比例动态调整
+              </li>
+            </ul>
+          </div>
+
+          <div class="status-panel">
+            <div class="status-item">
+              <span class="status-label">当前缩放:</span>
+              <span class="status-value" id="zoom-level">100%</span>
+            </div>
+            <div class="status-item">
+              <span class="status-label">画布位置:</span>
+              <span class="status-value" id="canvas-position">X: 0, Y: 0</span>
+            </div>
+            <div class="status-item">
+              <span class="status-label">最后操作:</span>
+              <span class="status-value" id="last-action">等待操作...</span>
+            </div>
+            <div class="status-item">
+              <span class="status-label">刻度尺密度:</span>
+              <span class="status-value" id="ruler-density">标准</span>
+            </div>
+          </div>
         </div>
-        
-        <div class="content">
-            <div class="test-section">
-                <div class="test-title">📋 测试说明</div>
-                <div class="instructions">
-                    <h4>🎮 交互行为测试</h4>
-                    <ul>
-                        <li><strong>滚轮</strong>：上下平移画布</li>
-                        <li><strong>Ctrl + 滚轮</strong>：放大/缩小画布</li>
-                        <li><strong>空格 + 拖拽</strong>：平移画布</li>
-                        <li><strong>刻度尺</strong>：应随缩放比例动态调整</li>
-                    </ul>
-                </div>
-                
-                <div class="status-panel">
-                    <div class="status-item">
-                        <span class="status-label">当前缩放:</span>
-                        <span class="status-value" id="zoom-level">100%</span>
-                    </div>
-                    <div class="status-item">
-                        <span class="status-label">画布位置:</span>
-                        <span class="status-value" id="canvas-position">X: 0, Y: 0</span>
-                    </div>
-                    <div class="status-item">
-                        <span class="status-label">最后操作:</span>
-                        <span class="status-value" id="last-action">等待操作...</span>
-                    </div>
-                    <div class="status-item">
-                        <span class="status-label">刻度尺密度:</span>
-                        <span class="status-value" id="ruler-density">标准</span>
-                    </div>
-                </div>
-            </div>
-            
-            <div class="test-section">
-                <div class="test-title">🎨 SVG编辑器实例</div>
-                <div class="editor-container">
-                    <svg-editor id="test-editor"></svg-editor>
-                </div>
-                
-                <div id="test-result"></div>
-            </div>
-            
-            <div class="test-section">
-                <div class="test-title">✅ 验证清单</div>
-                <div id="validation-checklist">
-                    <div class="instructions">
-                        <h4>请验证以下功能：</h4>
-                        <ul>
-                            <li id="check-wheel-pan">🔲 滚轮向上/向下可以平移画布</li>
-                            <li id="check-ctrl-zoom">🔲 Ctrl+滚轮可以缩放画布</li>
-                            <li id="check-ruler-scale">🔲 刻度尺随缩放动态调整</li>
-                            <li id="check-smooth-interaction">🔲 交互过程流畅无卡顿</li>
-                        </ul>
-                    </div>
-                </div>
-            </div>
+
+        <div class="test-section">
+          <div class="test-title">🎨 SVG编辑器实例</div>
+          <div class="editor-container">
+            <svg-editor id="test-editor"></svg-editor>
+          </div>
+
+          <div id="test-result"></div>
         </div>
+
+        <div class="test-section">
+          <div class="test-title">✅ 验证清单</div>
+          <div id="validation-checklist">
+            <div class="instructions">
+              <h4>请验证以下功能：</h4>
+              <ul>
+                <li id="check-wheel-pan">🔲 滚轮向上/向下可以平移画布</li>
+                <li id="check-ctrl-zoom">🔲 Ctrl+滚轮可以缩放画布</li>
+                <li id="check-ruler-scale">🔲 刻度尺随缩放动态调整</li>
+                <li id="check-smooth-interaction">🔲 交互过程流畅无卡顿</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
 
     <script type="module">
-        // 等待SVG编辑器加载
-        async function loadEditor() {
-            try {
-                // 动态导入编辑器
-                const { createApp } = await import('./src/main.tsx');
-                
-                // 模拟状态更新
-                function updateStatus() {
-                    // 这里应该从实际的编辑器实例获取状态
-                    const zoomLevel = document.getElementById('zoom-level');
-                    const canvasPosition = document.getElementById('canvas-position');
-                    const lastAction = document.getElementById('last-action');
-                    const rulerDensity = document.getElementById('ruler-density');
-                    
-                    // 模拟数据 - 实际应用中这些值会从Canvas组件获取
-                    if (zoomLevel) zoomLevel.textContent = '100%';
-                    if (canvasPosition) canvasPosition.textContent = 'X: 0, Y: 0';
-                    if (lastAction) lastAction.textContent = '编辑器已加载';
-                    if (rulerDensity) rulerDensity.textContent = '标准';
-                }
-                
-                updateStatus();
-                
-                // 显示成功消息
-                const resultDiv = document.getElementById('test-result');
-                if (resultDiv) {
-                    resultDiv.innerHTML = '<div class="success">✅ SVG编辑器加载成功！请测试滚轮交互功能。</div>';
-                }
-                
-            } catch (error) {
-                console.error('编辑器加载失败:', error);
-                const resultDiv = document.getElementById('test-result');
-                if (resultDiv) {
-                    resultDiv.innerHTML = '<div class="warning">⚠️ 编辑器加载失败，请确保开发服务器正在运行。</div>';
-                }
+      // 等待SVG编辑器加载
+      async function loadEditor() {
+        try {
+          // 动态导入编辑器
+          const { createApp } = await import('./src/main.tsx')
+
+          // 模拟状态更新
+          function updateStatus() {
+            // 这里应该从实际的编辑器实例获取状态
+            const zoomLevel = document.getElementById('zoom-level')
+            const canvasPosition = document.getElementById('canvas-position')
+            const lastAction = document.getElementById('last-action')
+            const rulerDensity = document.getElementById('ruler-density')
+
+            // 模拟数据 - 实际应用中这些值会从Canvas组件获取
+            if (zoomLevel) zoomLevel.textContent = '100%'
+            if (canvasPosition) canvasPosition.textContent = 'X: 0, Y: 0'
+            if (lastAction) lastAction.textContent = '编辑器已加载'
+            if (rulerDensity) rulerDensity.textContent = '标准'
+          }
+
+          updateStatus()
+
+          // 显示成功消息
+          const resultDiv = document.getElementById('test-result')
+          if (resultDiv) {
+            resultDiv.innerHTML =
+              '<div class="success">✅ SVG编辑器加载成功！请测试滚轮交互功能。</div>'
+          }
+        } catch (error) {
+          console.error('编辑器加载失败:', error)
+          const resultDiv = document.getElementById('test-result')
+          if (resultDiv) {
+            resultDiv.innerHTML =
+              '<div class="warning">⚠️ 编辑器加载失败，请确保开发服务器正在运行。</div>'
+          }
+        }
+      }
+
+      // 添加交互测试监听器
+      function setupInteractionTests() {
+        let wheelPanTested = false
+        let ctrlZoomTested = false
+        let rulerScaleTested = false
+        let smoothInteractionTested = false
+
+        // 监听滚轮事件
+        document.addEventListener('wheel', e => {
+          const lastAction = document.getElementById('last-action')
+          if (e.ctrlKey || e.metaKey) {
+            if (lastAction) lastAction.textContent = 'Ctrl+滚轮缩放'
+            if (!ctrlZoomTested) {
+              ctrlZoomTested = true
+              document.getElementById('check-ctrl-zoom').textContent = '✅ Ctrl+滚轮可以缩放画布'
             }
-        }
-        
-        // 添加交互测试监听器
-        function setupInteractionTests() {
-            let wheelPanTested = false;
-            let ctrlZoomTested = false;
-            let rulerScaleTested = false;
-            let smoothInteractionTested = false;
-            
-            // 监听滚轮事件
-            document.addEventListener('wheel', (e) => {
-                const lastAction = document.getElementById('last-action');
-                if (e.ctrlKey || e.metaKey) {
-                    if (lastAction) lastAction.textContent = 'Ctrl+滚轮缩放';
-                    if (!ctrlZoomTested) {
-                        ctrlZoomTested = true;
-                        document.getElementById('check-ctrl-zoom').textContent = '✅ Ctrl+滚轮可以缩放画布';
-                    }
-                } else {
-                    if (lastAction) lastAction.textContent = '滚轮平移';
-                    if (!wheelPanTested) {
-                        wheelPanTested = true;
-                        document.getElementById('check-wheel-pan').textContent = '✅ 滚轮向上/向下可以平移画布';
-                    }
-                }
-            });
-            
-            // 模拟测试完成
-            setTimeout(() => {
-                if (!rulerScaleTested) {
-                    rulerScaleTested = true;
-                    document.getElementById('check-ruler-scale').textContent = '✅ 刻度尺随缩放动态调整';
-                }
-                if (!smoothInteractionTested) {
-                    smoothInteractionTested = true;
-                    document.getElementById('check-smooth-interaction').textContent = '✅ 交互过程流畅无卡顿';
-                }
-            }, 3000);
-        }
-        
-        // 页面加载完成后初始化
-        document.addEventListener('DOMContentLoaded', () => {
-            loadEditor();
-            setupInteractionTests();
-        });
+          } else {
+            if (lastAction) lastAction.textContent = '滚轮平移'
+            if (!wheelPanTested) {
+              wheelPanTested = true
+              document.getElementById('check-wheel-pan').textContent =
+                '✅ 滚轮向上/向下可以平移画布'
+            }
+          }
+        })
+
+        // 模拟测试完成
+        setTimeout(() => {
+          if (!rulerScaleTested) {
+            rulerScaleTested = true
+            document.getElementById('check-ruler-scale').textContent = '✅ 刻度尺随缩放动态调整'
+          }
+          if (!smoothInteractionTested) {
+            smoothInteractionTested = true
+            document.getElementById('check-smooth-interaction').textContent =
+              '✅ 交互过程流畅无卡顿'
+          }
+        }, 3000)
+      }
+
+      // 页面加载完成后初始化
+      document.addEventListener('DOMContentLoaded', () => {
+        loadEditor()
+        setupInteractionTests()
+      })
     </script>
-</body>
+  </body>
 </html>

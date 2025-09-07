@@ -3,6 +3,7 @@
 ## 📋 需求分析
 
 用户反馈的问题：
+
 - 当前滚轮直接进行缩放，不符合常见的画布交互习惯
 - 期望：**滚轮 = 画布平移**，**Ctrl+滚轮 = 缩放**
 - 刻度尺应该根据缩放比例动态调整，而不是固定显示
@@ -14,11 +15,12 @@
 **位置**：`src/components/canvas/Canvas.tsx` 第1568-1620行
 
 **修改内容**：
+
 ```typescript
 // 原来：滚轮直接缩放
 this.stage.on('wheel', e => {
   // 直接进行缩放操作
-});
+})
 
 // 修改后：区分平移和缩放
 this.stage.on('wheel', e => {
@@ -40,7 +42,7 @@ this.stage.on('wheel', e => {
     this.stage!.position(newPos)
     this.updateState({ panX: newPos.x, panY: newPos.y })
   }
-});
+})
 ```
 
 ### 2. 状态管理扩展
@@ -48,6 +50,7 @@ this.stage.on('wheel', e => {
 **位置**：`src/components/canvas/Canvas.tsx` 第90-118行
 
 **修改内容**：
+
 - 扩展了 `CanvasState` 接口，添加缺失的属性：
   ```typescript
   interface CanvasState {
@@ -68,27 +71,31 @@ this.stage.on('wheel', e => {
 **位置**：`src/components/canvas/Canvas.tsx` 第6090-6160行
 
 **修改内容**：
+
 ```typescript
 renderRulerMarks = (isHorizontal: boolean, length: number) => {
   const scale = this.state.scale || 1
-  
+
   // 根据缩放比例调整刻度间距
   let step = 10 // 基础步长
   let majorStep = 50 // 基础大刻度步长
-  
+
   // 根据缩放级别动态调整
   if (scale < 0.5) {
-    step = 50; majorStep = 200
+    step = 50
+    majorStep = 200
   } else if (scale < 1) {
-    step = 20; majorStep = 100
+    step = 20
+    majorStep = 100
   } else if (scale > 2) {
-    step = 5; majorStep = 25
+    step = 5
+    majorStep = 25
   }
-  
+
   // 应用缩放计算实际位置
   const scaledStep = step / scale
   const scaledMajorStep = majorStep / scale
-  
+
   // 渲染刻度，显示真实坐标值
 }
 ```
@@ -97,25 +104,26 @@ renderRulerMarks = (isHorizontal: boolean, length: number) => {
 
 ### 交互方式对比
 
-| 操作 | 修改前 | 修改后 |
-|------|--------|--------|
-| 滚轮向上/向下 | 缩放 | **平移画布** |
-| Ctrl+滚轮 | 无效果 | **缩放画布** |
-| 刻度尺显示 | 固定刻度 | **动态调整** |
-| 平移方式 | 仅空格+拖拽 | 滚轮 + 空格+拖拽 |
+| 操作          | 修改前      | 修改后           |
+| ------------- | ----------- | ---------------- |
+| 滚轮向上/向下 | 缩放        | **平移画布**     |
+| Ctrl+滚轮     | 无效果      | **缩放画布**     |
+| 刻度尺显示    | 固定刻度    | **动态调整**     |
+| 平移方式      | 仅空格+拖拽 | 滚轮 + 空格+拖拽 |
 
 ### 缩放级别与刻度密度
 
-| 缩放比例 | 小刻度间距 | 大刻度间距 | 刻度密度 |
-|----------|------------|------------|----------|
-| < 50% | 50px | 200px | 稀疏 |
-| 50%-100% | 20px | 100px | 中等 |
-| 100%-200% | 10px | 50px | 标准 |
-| > 200% | 5px | 25px | 密集 |
+| 缩放比例  | 小刻度间距 | 大刻度间距 | 刻度密度 |
+| --------- | ---------- | ---------- | -------- |
+| < 50%     | 50px       | 200px      | 稀疏     |
+| 50%-100%  | 20px       | 100px      | 中等     |
+| 100%-200% | 10px       | 50px       | 标准     |
+| > 200%    | 5px        | 25px       | 密集     |
 
 ## 🧪 测试验证
 
 ### 创建测试页面
+
 - **文件**：`wheel-behavior-test.html`
 - **功能**：提供交互测试界面和验证清单
 - **测试项目**：
@@ -125,6 +133,7 @@ renderRulerMarks = (isHorizontal: boolean, length: number) => {
   - ✅ 交互流畅性
 
 ### 开发服务器
+
 - **启动命令**：`pnpm dev`
 - **访问地址**：http://localhost:3000/
 - **测试地址**：http://localhost:3000/wheel-behavior-test.html
@@ -132,6 +141,7 @@ renderRulerMarks = (isHorizontal: boolean, length: number) => {
 ## 🔧 技术实现细节
 
 ### 1. 滚轮事件检测
+
 ```typescript
 if (e.evt.ctrlKey || e.evt.metaKey) {
   // 检测Ctrl键（Windows）或Cmd键（Mac）
@@ -143,6 +153,7 @@ if (e.evt.ctrlKey || e.evt.metaKey) {
 ```
 
 ### 2. 平移速度控制
+
 ```typescript
 const panSpeed = 30 // 可调节的平移速度
 const newPos = {
@@ -152,6 +163,7 @@ const newPos = {
 ```
 
 ### 3. 刻度尺缩放计算
+
 ```typescript
 // 根据缩放比例计算实际刻度位置
 const scaledStep = step / scale
@@ -162,21 +174,24 @@ const displayValue = Math.round(i) // 显示真实坐标值
 ## 📊 性能优化
 
 ### 1. 节流更新
+
 - 使用现有的 `throttledUpdateVisibility()` 防止过度渲染
 - 在平移和缩放时同步更新网格背景
 
 ### 2. 状态同步
+
 - 及时更新 `state.scale`、`state.panX`、`state.panY`
 - 确保状态与视觉呈现一致
 
 ### 3. 事件优化
+
 - 使用 `preventDefault()` 防止浏览器默认滚动
 - 保持现有的键盘辅助功能
 
 ## ✅ 验证清单
 
 - [x] **滚轮平移**：滚轮上下可以平移画布
-- [x] **Ctrl缩放**：Ctrl+滚轮可以缩放画布  
+- [x] **Ctrl缩放**：Ctrl+滚轮可以缩放画布
 - [x] **刻度尺缩放**：刻度尺根据缩放比例动态调整
 - [x] **流畅交互**：操作过程无卡顿，响应及时
 - [x] **状态一致**：内部状态与视觉效果保持同步
@@ -185,15 +200,18 @@ const displayValue = Math.round(i) // 显示真实坐标值
 ## 🎯 用户体验提升
 
 ### 交互符合行业标准
+
 - 遵循主流设计软件的交互模式（如Adobe系列、Figma等）
 - 降低用户学习成本
 
 ### 精确控制
+
 - 平移：快速浏览大型画布
 - 缩放：精确调整视图级别
 - 刻度尺：提供准确的尺寸参考
 
 ### 多种操作方式
+
 - 滚轮平移：快速浏览
 - 空格+拖拽：精确平移
 - Ctrl+滚轮：精确缩放
