@@ -7,7 +7,7 @@ import { recordPerf } from '@/utils/localPerf'
 interface MoveToolState {
   isActive: boolean
   showDropdown: boolean
-  selectedTool: string
+  selectedTool: 'move' | 'hand'
 }
 
 @tag('move-tool')
@@ -58,14 +58,14 @@ export default class MoveTool extends Component<Record<string, never>, MoveToolS
     this.setState({ showDropdown: !this.state.showDropdown })
   }
 
-  handleToolSelect = (tool: string) => {
+  handleToolSelect = (tool: 'move' | 'hand') => {
     toolbarState.setActiveTool(tool as LocalToolType)
     const event = new CustomEvent('tool-changed', {
       detail: { tool },
       bubbles: true,
     })
     document.dispatchEvent(event)
-    this.setState({ showDropdown: false, selectedTool: tool })
+    this.setState({ showDropdown: false, selectedTool: tool, isActive: tool === 'move' })
   }
 
   handleDocumentClick = (_e: Event) => {
@@ -74,31 +74,23 @@ export default class MoveTool extends Component<Record<string, never>, MoveToolS
     }
   }
 
-  getToolIcon = (toolType: string) => {
+  getToolIcon = (toolType: 'move' | 'hand') => {
     switch (toolType) {
-      case 'move':
-        return (
-          <path
-            d="M5.29318 58.5L26.8125 36.9807L33.7068 43.875L23.9568 53.625L53.625 53.625L53.625 23.9568L43.875 33.7068L36.9807 26.8125L58.5 5.29324L80.0193 26.8125L73.125 33.7068L63.375 23.9568L63.375 53.625L93.0432 53.625L83.2932 43.875L90.1875 36.9807L111.707 58.5L90.1875 80.0193L83.2932 73.125L93.0432 63.375L63.375 63.375L63.375 93.0432L73.125 83.2932L80.0193 90.1875L58.5 111.707L36.9807 90.1875L43.875 83.2932L53.625 93.0432L53.625 63.375L23.9567 63.375L33.7068 73.125L26.8125 80.0193L5.29318 58.5Z"
-            fill="currentColor"
-            fillOpacity="0.9"
-          />
-        )
       case 'hand':
         return (
           <path
-            d="M15.1667 34.125C15.1667 17.3724 28.7474 3.79166 45.5 3.79166C62.2526 3.79166 75.8333 17.3724 75.8333 34.125V56.875C75.8333 73.6276 62.2526 87.2083 45.5 87.2083C28.7474 87.2083 15.1667 73.6276 15.1667 56.875V34.125ZM41.7083 11.6895C30.9487 13.4947 22.75 22.8524 22.75 34.125H41.7083V11.6895ZM49.2917 11.6895V34.125H68.25C68.25 22.8524 60.0513 13.4947 49.2917 11.6895ZM68.25 41.7083H22.75V56.875C22.75 69.4395 32.9355 79.625 45.5 79.625C58.0645 79.625 68.25 69.4395 68.25 56.875V41.7083Z"
+            d="M15.1667 34.125C15.1667 17.3724 28.7474 3.79166 45.5 3.79166C62.2526 3.79166 75.8333 17.375 75.8333 34.125V56.875C75.8333 73.6276 62.2526 87.2083 45.5 87.2083C28.7474 87.2083 15.1667 73.6276 15.1667 56.875V34.125ZM41.7083 11.6895C30.9487 13.4947 22.75 22.8524 22.75 34.125H41.7083V11.6895ZM49.2917 11.6895V34.125H68.25C68.25 22.8524 60.0513 13.4947 49.2917 11.6895ZM68.25 41.7083H22.75V56.875C22.75 69.4395 32.9355 79.625 45.5 79.625C58.0645 79.625 68.25 69.4395 68.25 56.875V41.7083Z"
             fill="currentColor"
-            fillOpacity="0.9"
+            fillOpacity="0.95"
           />
         )
+      case 'move':
       default:
         return (
           <path
-            d="M5.29318 58.5L26.8125 36.9807L33.7068 43.875L23.9568 53.625L53.625edoc
- 53.625L43.875 33.7068L36.9807 26.8125L58.5 5.29324L80.0193 26.8125L73.125 33.7068L63.375 23.9568L63.375 53.625L93.0432 53.625L83.2932 43.875L90.1875 36.9807L111.707 58.5L90.1875 80.0193L83.2932 73.125L93.0432 63.375L63.375 63.375L63.375 93.0432L73.125 83.2932L80.0193 90.1875L58.5 111.707L36.9807 90.1875L43.875 83.2932L53.625 93.0432L53.625 63.375L23.9567 63.375L33.7068 73.125L26.8125 80.0193L5.29318 58.5Z"
+            d="M5.29318 58.5L26.8125 36.9807L33.7068 43.875L23.9568 53.625H53.625V23.9568L43.875 33.7068L36.9807 26.8125L58.5 5.29324L80.0193 26.8125L73.125 33.7068L63.375 23.9568V53.625H93.0432L83.2932 43.875L90.1875 36.9807L111.707 58.5L90.1875 80.0193L83.2932 73.125L93.0432 63.375H63.375V93.0432L73.125 83.2932L80.0193 90.1875L58.5 111.707L36.9807 90.1875L43.875 83.2932L53.625 93.0432V63.375H23.9567L33.7068 73.125L26.8125 80.0193L5.29318 58.5Z"
             fill="currentColor"
-            fillOpacity="0.9"
+            fillOpacity="0.95"
           />
         )
     }
@@ -108,52 +100,60 @@ export default class MoveTool extends Component<Record<string, never>, MoveToolS
     const { isActive, showDropdown, selectedTool } = this.state
     return (
       <div className="move-tool-container">
-        <div className={`move-tool ${isActive ? 'active' : ''}`} onClick={this.handleClick}>
+        <div
+          className={`move-tool ${isActive ? 'active' : ''}`}
+          onClick={this.handleClick}
+          role="button"
+          aria-label="移动工具"
+          title="移动工具 (Move)"
+        >
           <svg
             className="icon"
             viewBox={selectedTool === 'hand' ? '0 0 91 91' : '0 0 117 117'}
-            fill="none"
             xmlns="http://www.w3.org/2000/svg"
           >
             {this.getToolIcon(selectedTool)}
           </svg>
-          <span>移动</span>
-          <svg
-            viewBox="0 0 60 60"
-            fill="none"
-            xmlns="http://www.w3.org/2000/svg"
-            className="dropdown-arrow"
+
+          <button
+            className="dropdown-arrow-btn"
+            title="切换工具"
+            aria-label="切换工具"
             onClick={this.handleDropdownClick}
           >
-            <path
-              d="M30 39.2105L17.6256 26.8361L21.1611 23.3006L30 32.1394L38.8388 23.3006L42.3743 26.8361L30 39.2105Z"
-              fill="currentColor"
-              fillOpacity="0.9"
-            />
-          </svg>
+            <svg viewBox="0 0 60 60" xmlns="http://www.w3.org/2000/svg">
+              <path
+                d="M30 39.2105L17.6256 26.8361L21.1611 23.3006L30 32.1394L38.8388 23.3006L42.3743 26.8361L30 39.2105Z"
+                fill="currentColor"
+                fillOpacity="0.95"
+              />
+            </svg>
+          </button>
         </div>
+
         {showDropdown && (
-          <div className="dropdown-menu">
-            <div className="dropdown-item" onClick={() => this.handleToolSelect('move')}>
-              <svg viewBox="0 0 117 117" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <path
-                  d="M5.29318 58.5L26.8125 36.9807L33.7068 43.875L23.9568 53.625L53.625 53.625L53.625 23.9568L43.875 33.7068L36.9807 26.8125L58.5 5.29324L80.0193 26.8125L73.125 33.7068L63.375 23.9568L63.375 53.625L93.0432 53.625L83.2932 43.875L90.1875 36.9807L111.707 58.5L90.1875 80.0193L83.2932 73.125L93.0432 63.375L63.375 63.375L63.375 93.0432L73.125 83.2932L80.0193 90.1875L58.5 111.707L36.9807 90.1875L43.875 83.2932L53.625 93.0432L53.625 63.375L23.9567 63.375L33.7068 73.125L26.8125 80.0193L5.29318 58.5Z"
-                  fill="currentColor"
-                  fillOpacity="0.9"
-                />
+          <div className="dropdown-menu" role="menu">
+            <button
+              className={`dropdown-item ${selectedTool === 'move' ? 'selected' : ''}`}
+              onClick={() => this.handleToolSelect('move')}
+              title="移动"
+              aria-label="移动"
+            >
+              <svg viewBox="0 0 117 117" xmlns="http://www.w3.org/2000/svg">
+                {this.getToolIcon('move')}
               </svg>
-              <span>移动</span>
-            </div>
-            <div className="dropdown-item" onClick={() => this.handleToolSelect('hand')}>
-              <svg viewBox="0 0 91 91" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <path
-                  d="M15.1667 34.125C15.1667 17.3724 28.7474 3.79166 45.5 3.79166C62.2526 3.79166 75.8333 17.375 75.8333 34.125V56.875C75.8333 73.6276 62.2526 87.2083 45.5 87.2083C28.7474 87.2083 15.1667 73.6276 15.1667 56.875V34.125ZM41.7083 11.6895C30.9487 13.4947 22.75 22.8524 22.75 34.125H41.7083V11.6895ZM49.2917 11.6895V34.125H68.25C68.25 22.8524 60.0513 13.4947 49.2917 11.6895ZM68.25 41.7083H22.75V56.875C22.75 69.4395 32.9355 79.625 45.5 79.625C58.0645 79.625 68.25 69.4395 68.25 56.875V41.7083Z"
-                  fill="currentColor"
-                  fillOpacity="0.9"
-                />
+            </button>
+
+            <button
+              className={`dropdown-item ${selectedTool === 'hand' ? 'selected' : ''}`}
+              onClick={() => this.handleToolSelect('hand')}
+              title="手形"
+              aria-label="手形"
+            >
+              <svg viewBox="0 0 91 91" xmlns="http://www.w3.org/2000/svg">
+                {this.getToolIcon('hand')}
               </svg>
-              <span>手动工具</span>
-            </div>
+            </button>
           </div>
         )}
       </div>

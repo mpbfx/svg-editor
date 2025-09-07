@@ -1,0 +1,268 @@
+/* ===== 继承你的全局 token（取不到则回落默认紫） ===== */
+:host,
+.pen-props {
+  --fg-bright: var(--fg-bright, #9747ff);
+  --fg-bright-600: var(--fg-bright-600, #7d30f2);
+  --fg-bright-100: var(--fg-bright-100, #f0e7ff);
+  --fg-bright-050: var(--fg-bright-050, #f7f2ff);
+
+  --bg: var(--bg, #fbfcfe);
+  --card: var(--card, #ffffff);
+  --text: var(--text, #1f2328);
+  --muted: var(--muted, #6b7280);
+  --line: var(--line, #e6e8ee);
+  --line-strong: var(--line-strong, #d8dbe6);
+
+  --ring: var(--ring, var(--fg-bright));
+  --ring-soft: var(--ring-soft, rgba(151, 71, 255, 0.16));
+
+  --shadow-sm: var(--shadow-sm, 0 1px 2px rgba(16, 24, 40, 0.05));
+  --shadow-md: var(
+    --shadow-md,
+    0 8px 20px rgba(37, 17, 77, 0.08),
+    0 2px 6px rgba(37, 17, 77, 0.06)
+  );
+
+  --radius: 12px;
+  --radius-sm: 10px;
+  --gap: 10px;
+  --gap-lg: 12px;
+  --h: 32px; /* 略小更精致 */
+}
+
+/* 容器与卡片 */
+:where(.pen-props) {
+  color: var(--text);
+  background: var(--bg);
+}
+:where(.pen-props) .pp-group,
+:where(.pen-props) .pp-head {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm), var(--shadow-md);
+}
+
+/* ===== 标题条：一行显示 & 与按钮排布 ===== */
+:where(.pen-props) .pp-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px;
+  gap: 10px;
+}
+:where(.pen-props) .pp-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+  /* 关键：不允许换行 */
+  white-space: nowrap;
+  /* 关键：标题占内容宽，不被挤压换行 */
+  flex: 0 0 auto;
+}
+:where(.pen-props) .pp-title svg {
+  width: 16px;
+  height: 16px;
+  stroke: var(--fg-bright);
+  fill: none;
+  stroke-width: 1.8;
+}
+:where(.pen-props) .pp-head-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  /* 关键：避免因内容挤压导致标题换行 */
+  min-width: 0;
+  flex: 1 1 auto;
+  justify-content: flex-end;
+}
+
+/* ===== 分组标题：带细分隔线 ===== */
+:where(.pen-props) .pp-group {
+  padding: 12px;
+}
+:where(.pen-props) .pp-group + .pp-group {
+  margin-top: 10px;
+}
+:where(.pen-props) .pp-group-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+:where(.pen-props) .pp-group-title::after {
+  content: '';
+  flex: 1 1 auto;
+  height: 1px;
+  background: var(--line);
+  border-radius: 2px;
+}
+
+/* ===== 表单网格更紧凑 ===== */
+:where(.pen-props) .pp-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--gap);
+}
+:where(.pen-props) .pp-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+:where(.pen-props) .pp-full {
+  grid-column: 1 / -1;
+}
+:where(.pen-props) .pp-label {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+/* ===== 输入控件 ===== */
+:where(.pen-props) .pp-input {
+  appearance: none;
+  height: var(--h);
+  line-height: var(--h);
+  padding: 0 8px;
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--text);
+  outline: none;
+  transition:
+    box-shadow 0.15s,
+    border-color 0.15s;
+}
+:where(.pen-props) .pp-input:focus {
+  box-shadow: 0 0 0 2px var(--ring-soft);
+  border-color: #e0d5ff;
+}
+
+/* ===== 行内按钮（分段按钮风格） ===== */
+:where(.pen-props) .pp-row-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+:where(.pen-props) .pp-btn {
+  appearance: none;
+  border: 1px solid var(--line);
+  background: #fafbff;
+  padding: 6px 10px;
+  border-radius: 10px;
+  font-size: 12px;
+  color: #374151;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  justify-content: center;
+  transition:
+    background 0.15s,
+    border-color 0.15s,
+    box-shadow 0.15s,
+    transform 0.04s;
+  height: var(--h);
+}
+:where(.pen-props) .pp-btn:hover {
+  background: #f2f4ff;
+  border-color: #e2e5ff;
+}
+:where(.pen-props) .pp-btn:active {
+  transform: translateY(0.5px);
+}
+:where(.pen-props) .pp-btn svg {
+  width: 14px;
+  height: 14px;
+  stroke: currentColor;
+  fill: none;
+}
+:where(.pen-props) .pp-ghost {
+  background: #fff;
+}
+:where(.pen-props) .pp-danger {
+  background: var(--fg-bright-050);
+  border-color: #f2c6c6;
+  color: #7f1d1d;
+}
+:where(.pen-props) .pp-btn.is-active {
+  background: var(--fg-bright-050);
+  border-color: #e3d7ff;
+  color: #3b2f86;
+  box-shadow: 0 0 0 2px var(--ring-soft);
+}
+
+/* 禁用 */
+:where(.pen-props) button[disabled].pp-btn {
+  opacity: 0.5;
+  cursor: not-allowed;
+  filter: grayscale(0.1);
+  box-shadow: none;
+}
+
+/* 小屏单列 */
+@media (max-width: 720px) {
+  :where(.pen-props) .pp-grid {
+    grid-template-columns: 1fr;
+  }
+}
+/* ===== 私有 tokens（带全局回退） ===== */
+:host,
+.pen-props {
+  --pp-bg: var(--bg, #fbfcfe);
+  --pp-card: var(--card, #ffffff);
+  --pp-text: var(--text, #1f2328);
+  --pp-muted: var(--muted, #6b7280);
+  --pp-line: var(--line, #e6e8ee);
+  --pp-line-strong: var(--line-strong, #d8dbe6);
+  --pp-ring-soft: var(--ring-soft, rgba(151, 71, 255, 0.16));
+
+  --pp-radius: 12px;
+  --pp-radius-sm: 10px;
+  --pp-gap: 10px;
+  --pp-h: 32px;
+}
+
+/* 容器文字、背景 */
+:where(.pen-props) {
+  color: var(--pp-text);
+  background: var(--pp-bg);
+}
+
+/* ==== 卡片&标题条：强制边框/背景使用私有变量 ==== */
+:where(.pen-props) .pp-group,
+:where(.pen-props) .pp-head {
+  background: var(--pp-card) !important; /* 防止被全局覆写 */
+  border: 1px solid var(--pp-line) !important; /* 关键：边框恢复 */
+  border-radius: var(--pp-radius);
+  box-shadow:
+    0 1px 2px rgba(16, 24, 40, 0.05),
+    0 8px 20px rgba(37, 17, 77, 0.08);
+  overflow: hidden; /* 圆角更干净 */
+  background-clip: padding-box;
+  -webkit-background-clip: padding-box;
+}
+
+/* 分组标题分隔线也改用私有变量 */
+:where(.pen-props) .pp-group-title::after {
+  background: var(--pp-line);
+}
+
+/* 输入控件/按钮里的边框也切到私有变量 */
+:where(.pen-props) .pp-input {
+  height: var(--pp-h);
+  border: 1px solid var(--pp-line);
+}
+:where(.pen-props) .pp-btn {
+  height: var(--pp-h);
+  border: 1px solid var(--pp-line);
+}

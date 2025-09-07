@@ -4,11 +4,13 @@ import Path from '../../ShapeCanvas/Path/path'
 
 import cssString from '@/components/toolbar/Shapes/Shapes.css?raw'
 import { toolbarState, LocalToolType } from '@/components/toolbar/ToolbarState'
+
 interface ShapesState {
   isActive: boolean
   showDropdown: boolean
   selectedShape: string
 }
+
 const RECTANGLE_SHAPE = {
   id: 'rectangle',
   name: 'rectangle',
@@ -25,7 +27,6 @@ const CIRCLE_SHAPE = {
   id: 'circle',
   name: 'circle',
   type: 'path',
-  // 使用椭圆近似，基准宽60高52，方便与 Path 模块的缩放计算对齐
   attrs: {
     d: 'M30,26 m-30,0 a30,26 0 1,0 60,0 a30,26 0 1,0 -60,0',
     fill: '#90ee90',
@@ -38,7 +39,6 @@ const LINE_SHAPE = {
   id: 'line',
   name: 'line',
   type: 'path',
-  // 基准对角线，从原点到(60,52)，方便按 dx/dy 缩放成任意角度
   attrs: {
     d: 'M0 0 L60 52',
     fill: '#000000',
@@ -46,6 +46,7 @@ const LINE_SHAPE = {
     strokeWidth: 3,
   },
 }
+
 const TRIANGLE_SHAPE = {
   id: 'triangle',
   name: 'triangle',
@@ -108,7 +109,7 @@ export default class Shapes extends Component<Record<string, never>, ShapesState
 
   handleClick = () => {
     const newTool = this.state.isActive ? null : 'shapes'
-    toolbarState.setActiveTool(newTool)
+    toolbarState.setActiveTool(newTool as LocalToolType)
 
     // 触发工具变化事件
     const event = new CustomEvent('tool-changed', {
@@ -133,6 +134,7 @@ export default class Shapes extends Component<Record<string, never>, ShapesState
       bubbles: true,
     })
     document.dispatchEvent(event)
+
     const shape =
       shapeType === 'rectangle'
         ? RECTANGLE_SHAPE
@@ -157,59 +159,77 @@ export default class Shapes extends Component<Record<string, never>, ShapesState
     }
   }
 
-  // 根据选中的形状返回对应的SVG图标
+  // ► 更醒目的实心图标（保持 117 视窗）
   getShapeIcon = (shapeType: string) => {
     switch (shapeType) {
       case 'rectangle':
         return (
-          <path
-            d="M10.7493 10.7493H118.249V118.249H10.7493V10.7493ZM21.4993 21.4993V107.499H107.499V21.4993H21.4993Z"
+          <rect
+            x="18"
+            y="18"
+            width="81"
+            height="81"
+            rx="6"
             fill="currentColor"
-            fillOpacity="0.9"
+            fillOpacity="0.95"
           />
         )
       case 'circle':
-        return (
-          <circle
-            cx="58.5"
-            cy="58.5"
-            r="48"
-            stroke="currentColor"
-            strokeWidth="10"
-            fill="none"
-            fillOpacity="0.9"
-          />
-        )
+        return <circle cx="58.5" cy="58.5" r="40" fill="currentColor" fillOpacity="0.95" />
       case 'triangle':
-        return (
-          <path
-            d="M58.5 10 L108.5 100 L8.5 100 Z"
-            stroke="currentColor"
-            strokeWidth="10"
-            fill="none"
-            fillOpacity="0.9"
-          />
-        )
+        return <path d="M58.5 18 L100 99 H17 Z" fill="currentColor" fillOpacity="0.95" />
       case 'line':
+        // 用旋转矩形代替细线，更显眼
         return (
-          <line
-            x1="10"
-            y1="107"
-            x2="107"
-            y2="10"
-            stroke="currentColor"
-            strokeWidth="10"
-            fillOpacity="0.9"
+          <rect
+            x="25"
+            y="54"
+            width="72"
+            height="10"
+            rx="3"
+            transform="rotate(-45 25 54)"
+            fill="currentColor"
+            fillOpacity="0.95"
           />
         )
       default:
         return (
-          <path
-            d="M10.7493 10.7493H118.249V118.249H10.7493V10.7493ZM21.4993 21.4993V107.499H107.499V21.4993H21.4993Z"
+          <rect
+            x="18"
+            y="18"
+            width="81"
+            height="81"
+            rx="6"
             fill="currentColor"
-            fillOpacity="0.9"
+            fillOpacity="0.95"
           />
         )
+    }
+  }
+
+  // 下拉里的小图标（同样改为实心，去掉文字）
+  getDropdownIcon = (shapeType: string) => {
+    switch (shapeType) {
+      case 'rectangle':
+        return <rect x="3" y="5" width="18" height="14" rx="2" fill="currentColor" />
+      case 'circle':
+        return <circle cx="12" cy="12" r="8" fill="currentColor" />
+      case 'triangle':
+        return <path d="M12 5 L20 19 H4 Z" fill="currentColor" />
+      case 'line':
+        return (
+          <rect
+            x="5"
+            y="11"
+            width="14"
+            height="2.5"
+            rx="1.25"
+            transform="rotate(-45 5 11)"
+            fill="currentColor"
+          />
+        )
+      default:
+        return <rect x="3" y="5" width="18" height="14" rx="2" fill="currentColor" />
     }
   }
 
@@ -227,7 +247,8 @@ export default class Shapes extends Component<Record<string, never>, ShapesState
           >
             {this.getShapeIcon(selectedShape)}
           </svg>
-          <span>图形</span>
+
+          {/* 去掉“图形”文字，只保留图标与箭头 */}
           <svg
             viewBox="0 0 60 60"
             fill="none"
@@ -247,35 +268,24 @@ export default class Shapes extends Component<Record<string, never>, ShapesState
           <div className="dropdown-menu">
             <div className="dropdown-item" onClick={() => this.handleShapeSelect('rectangle')}>
               <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <rect
-                  x="3"
-                  y="6"
-                  width="18"
-                  height="12"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  fill="none"
-                />
+                {this.getDropdownIcon('rectangle')}
               </svg>
-              <span>矩形</span>
+              {/* 去掉文字 */}
             </div>
             <div className="dropdown-item" onClick={() => this.handleShapeSelect('circle')}>
               <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="2" fill="none" />
+                {this.getDropdownIcon('circle')}
               </svg>
-              <span>圆形</span>
             </div>
             <div className="dropdown-item" onClick={() => this.handleShapeSelect('triangle')}>
               <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <path d="M12 2 L22 20 L2 20 Z" stroke="currentColor" strokeWidth="2" fill="none" />
+                {this.getDropdownIcon('triangle')}
               </svg>
-              <span>三角形</span>
             </div>
             <div className="dropdown-item" onClick={() => this.handleShapeSelect('line')}>
               <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <line x1="3" y1="21" x2="21" y2="3" stroke="currentColor" strokeWidth="2" />
+                {this.getDropdownIcon('line')}
               </svg>
-              <span>直线</span>
             </div>
           </div>
         )}

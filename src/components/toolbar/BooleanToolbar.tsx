@@ -67,8 +67,8 @@ class BooleanToolbar extends Component<BooleanToolbarProps> {
         </div>
 
         <div className="mt-3 text-sm text-gray-600">
-          {!canPerformOp && <p className="text-orange-600">⚠️ 请选择两个图形进行布尔运算</p>}
-          {isProcessing && <p className="text-blue-600">🔄 正在执行布尔运算...</p>}
+          {!canPerformOp && <p className="text-orange-600"> 请选择两个图形进行布尔运算</p>}
+          {isProcessing && <p className="text-blue-600"> 正在执行布尔运算...</p>}
         </div>
       </div>
     )

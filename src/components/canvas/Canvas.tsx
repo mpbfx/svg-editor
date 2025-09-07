@@ -110,6 +110,12 @@ interface CanvasState {
     fontSize: number
     fontFamily: string
   } | null
+  // 无限画布状态
+  scale: number
+  panX: number
+  panY: number
+  isPanning: boolean
+  lastPanPoint: { x: number; y: number } | null
   // 新增：键盘状态和交互辅助
   isShiftPressed: boolean
   isCtrlPressed: boolean
@@ -229,6 +235,8 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     selectedShapeId: null,
     isDragging: false,
     dragOffset: { x: 0, y: 0 },
+    isEditingText: false,
+    textInput: null,
     // 无限画布初始状态
     scale: 1,
     panX: 0,
@@ -270,11 +278,11 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
     // 2) 新增 / 更新
     for (const el of next) {
-      console.log('🎨 Canvas reconcile 处理元素:', el.id, el.type, 'attrs:', el.attrs)
+      // console.log('🎨 Canvas reconcile 处理元素:', el.id, el.type, 'attrs:', el.attrs)
 
       const node = this.nodeMap.get(el.id)
       if (!node) {
-        console.log('🎨 Canvas reconcile 创建新节点:', el.id, el.type)
+        // console.log('🎨 Canvas reconcile 创建新节点:', el.id, el.type)
         const created = this.createNode(el)
         applyPaintToKonva(created, {
           fill: el.style?.fill ?? (el.attrs as any)?.fill,
@@ -283,7 +291,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
           opacity: el.style?.opacity ?? (el.attrs as any)?.opacity,
         })
         if (created) {
-          console.log('🎨 Canvas reconcile 节点创建成功，添加到layer:', el.id)
+          // console.log('🎨 Canvas reconcile 节点创建成功，添加到layer:', el.id)
 
           // 如果是图片类型且标记为背景图，添加到背景图片组
           if (el.type === 'image' && el.metadata?.isBackground) {
@@ -347,28 +355,28 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       const renderedNodes = this.layer.getChildren(node => node.hasName('shape'))
       console.log('🎨 Canvas reconcile 实际渲染的节点数量:', renderedNodes.length)
       renderedNodes.forEach(node => {
-        console.log('🎨 Canvas reconcile 渲染节点:', {
-          id: node.id(),
-          type: node.getClassName(),
-          visible: node.visible(),
-          position: { x: node.x(), y: node.y() },
-          scale: { x: node.scaleX(), y: node.scaleY() },
-          rotation: node.rotation(),
-          opacity: node.opacity(),
-        })
+        // console.log('🎨 Canvas reconcile 渲染节点:', {
+        //   id: node.id(),
+        //   type: node.getClassName(),
+        //   visible: node.visible(),
+        //   position: { x: node.x(), y: node.y() },
+        //   scale: { x: node.scaleX(), y: node.scaleY() },
+        //   rotation: node.rotation(),
+        //   opacity: node.opacity(),
+        // })
 
         // 对于Path节点，添加额外的验证
-        if (node instanceof Konva.Path) {
-          console.log('🎨 Canvas reconcile Path节点渲染详情:', {
-            id: node.id(),
-            data: node.data(),
-            dataLength: node.data().length,
-            stroke: node.stroke(),
-            strokeWidth: node.strokeWidth(),
-            fill: node.fill(),
-            bounds: node.getClientRect(),
-          })
-        }
+        // if (node instanceof Konva.Path) {
+        //   console.log('🎨 Canvas reconcile Path节点渲染详情:', {
+        //     id: node.id(),
+        //     data: node.data(),
+        //     dataLength: node.data().length,
+        //     stroke: node.stroke(),
+        //     strokeWidth: node.strokeWidth(),
+        //     fill: node.fill(),
+        //     bounds: node.getClientRect(),
+        //   })
+        // }
 
         // 对于Rectangle节点，添加额外的验证
         if (node instanceof Konva.Rect) {
@@ -585,7 +593,6 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
                   radius: Math.random() * (Number(a.dotSize) || 2) + 1,
                   fill: (a.color as string) || '#000000',
                   opacity: Math.random() * (Number(a.opacity) || 1) * 0.5,
-                  listening: false,
                 })
               )
             }
@@ -614,7 +621,6 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
                   stroke: (a.color as string) || '#000000',
                   strokeWidth: seg.width,
                   lineCap: 'round',
-                  listening: false,
                 })
               )
             })
@@ -882,76 +888,9 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       const data = (node as Konva.Path).data?.() || ''
       const penClosed = (node as any).getAttr?.('penClosed')
       const isClosed = penClosed === true || isPathClosedByGeometry(data)
-      if (!isClosed) {
-        paint.fill = 'transparent'
-        // 设置较大的点击检测宽度，使非闭合路径更容易被点击
-        ;(node as Konva.Path).hitStrokeWidth(Math.max(20, (paint.strokeWidth || 2) * 3))
-      }
-
-      // 根据元素属性中的渐变配置，自动恢复/应用渐变（支持线性/径向）
-      // 说明：属性面板会把渐变参数写入 attrs.*，这里据此构造梯度样式
-      try {
-        const aAny: any = a
-        const gType = String(aAny?.gradientType || 'none')
-        const gColors = Array.isArray(aAny?.gradientColors)
-          ? (aAny.gradientColors as string[])
-          : undefined
-
-        if (gType !== 'none' && gColors && gColors.length >= 2) {
-          let gradient: any = null
-          if (gType === 'linear') {
-            const hasCustomPoints =
-              aAny.gradientStartX != null ||
-              aAny.gradientStartY != null ||
-              aAny.gradientEndX != null ||
-              aAny.gradientEndY != null
-
-            let x1 = 0,
-              y1 = 0,
-              x2 = 1,
-              y2 = 0
-            if (hasCustomPoints) {
-              x1 = Number(aAny.gradientStartX ?? 0)
-              y1 = Number(aAny.gradientStartY ?? 0)
-              x2 = Number(aAny.gradientEndX ?? 1)
-              y2 = Number(aAny.gradientEndY ?? 0)
-            } else {
-              const angle = Number(aAny.gradientAngle ?? 0)
-              const rad = (angle * Math.PI) / 180
-              const dx = Math.cos(rad) * 0.5
-              const dy = Math.sin(rad) * 0.5
-              x1 = 0.5 - dx
-              y1 = 0.5 - dy
-              x2 = 0.5 + dx
-              y2 = 0.5 + dy
-            }
-            const stops = [
-              { offset: 0, color: gColors[0] },
-              { offset: 1, color: gColors[gColors.length - 1] },
-            ]
-            gradient = { type: 'linear', x1, y1, x2, y2, stops }
-          } else if (gType === 'radial') {
-            const cx = Number(aAny.gradientCenterX ?? 0.5)
-            const cy = Number(aAny.gradientCenterY ?? 0.5)
-            const r = Number(aAny.gradientRadius ?? 0.5)
-            const stops = [
-              { offset: 0, color: gColors[0] },
-              { offset: 1, color: gColors[gColors.length - 1] },
-            ]
-            gradient = { type: 'radial', cx, cy, r, stops }
-          }
-
-          if (gradient) {
-            if (isClosed) {
-              paint.fill = gradient
-            } else {
-              paint.stroke = gradient
-            }
-          }
-        }
-      } catch {
-        // ignore gradient recovery errors
-      }
+      // 仅当用户没有显式设置填充时才在未闭合时清空填充
+      const userRequestedFill = s.fill !== undefined || a.fill !== undefined
+      if (!isClosed && !userRequestedFill) paint.fill = null
     }
 
     // 5) 一次性把涂装应用给 Konva（内部会清理/设置 fillLinearGradient* / fillRadialGradient* 等）
@@ -1717,40 +1656,60 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
   private setupInfiniteCanvasEvents() {
     if (!this.stage) return
 
-    // 鼠标滚轮缩放
+    // 鼠标滚轮事件 - 区分平移和缩放
     this.stage.on('wheel', e => {
       e.evt.preventDefault()
 
-      const oldScale = this.stage!.scaleX()
-      const pointer = this.stage!.getPointerPosition()!
+      if (e.evt.ctrlKey || e.evt.metaKey) {
+        // Ctrl+滚轮：缩放
+        const oldScale = this.stage!.scaleX()
+        const pointer = this.stage!.getPointerPosition()!
 
-      const mousePointTo = {
-        x: (pointer.x - this.stage!.x()) / oldScale,
-        y: (pointer.y - this.stage!.y()) / oldScale,
+        const mousePointTo = {
+          x: (pointer.x - this.stage!.x()) / oldScale,
+          y: (pointer.y - this.stage!.y()) / oldScale,
+        }
+
+        // 缩放因子
+        const scaleBy = 1.1
+        const direction = e.evt.deltaY > 0 ? -1 : 1
+        const newScale = direction > 0 ? oldScale * scaleBy : oldScale / scaleBy
+
+        // 限制缩放范围
+        const clampedScale = Math.max(0.1, Math.min(5, newScale))
+
+        this.stage!.scale({ x: clampedScale, y: clampedScale })
+
+        const newPos = {
+          x: pointer.x - mousePointTo.x * clampedScale,
+          y: pointer.y - mousePointTo.y * clampedScale,
+        }
+
+        this.stage!.position(newPos)
+        this.updateState({ scale: clampedScale, panX: newPos.x, panY: newPos.y })
+
+        // 触发虚拟化渲染更新
+        this.throttledUpdateVisibility()
+        // 更新网格背景
+        this.createGridBackground()
+      } else {
+        // 滚轮：平移画布
+        const currentPos = this.stage!.position()
+        const panSpeed = 30 // 平移速度
+
+        const newPos = {
+          x: currentPos.x - e.evt.deltaX * panSpeed * 0.01,
+          y: currentPos.y - e.evt.deltaY * panSpeed * 0.01,
+        }
+
+        this.stage!.position(newPos)
+        this.updateState({ panX: newPos.x, panY: newPos.y })
+
+        // 触发虚拟化渲染更新
+        this.throttledUpdateVisibility()
+        // 更新网格背景
+        this.createGridBackground()
       }
-
-      // 缩放因子
-      const scaleBy = 1.1
-      const direction = e.evt.deltaY > 0 ? -1 : 1
-      const newScale = direction > 0 ? oldScale * scaleBy : oldScale / scaleBy
-
-      // 限制缩放范围
-      const clampedScale = Math.max(0.1, Math.min(5, newScale))
-
-      this.stage!.scale({ x: clampedScale, y: clampedScale })
-
-      const newPos = {
-        x: pointer.x - mousePointTo.x * clampedScale,
-        y: pointer.y - mousePointTo.y * clampedScale,
-      }
-
-      this.stage!.position(newPos)
-      this.updateState({ scale: clampedScale, panX: newPos.x, panY: newPos.y })
-
-      // 触发虚拟化渲染更新
-      this.throttledUpdateVisibility()
-      // 更新网格背景
-      this.createGridBackground()
     })
 
     // 空格键 + 鼠标拖拽平移
@@ -1938,7 +1897,47 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     }
   }
 
-  // 将Konva节点转换为ElementData格式（修订版：统一类型映射、补齐各类型关键几何/文本字段、兼容半径/圆角/points）
+  // 处理双击事件
+  handleKonvaDoubleClick = (e: Konva.KonvaEventObject<MouseEvent>) => {
+    if (!this.stage) return
+
+    const target = e.target
+
+    // 如果双击的是文本元素，进入编辑模式
+    if (
+      target &&
+      (target.name() === 'editable-text' ||
+        target.name() === 'text-element' ||
+        target.className === 'Text')
+    ) {
+      this.handleTextEdit(target)
+      return
+    }
+
+    // 如果双击空白区域，可以添加其他逻辑
+    if (target === this.stage) {
+      // 双击空白区域的处理逻辑可以在这里添加
+      console.log('双击空白区域')
+    }
+  }
+
+  // 处理文本编辑
+  private handleTextEdit(textNode: Konva.Node) {
+    // 这里可以添加文本编辑的逻辑
+    console.log('双击文本，进入编辑模式', textNode.id())
+
+    // 示例：可以触发文本编辑模式
+    if (textNode instanceof Konva.Text) {
+      // 选中文本节点
+      this.transformer?.nodes([textNode])
+      this.layer?.draw()
+
+      // 可以在这里添加文本编辑的UI逻辑
+      // 比如显示输入框、获取文本内容等
+    }
+  }
+
+  // 将Konva节点转换为ElementData格式（增强图形缩略图生成逻辑）
   private convertKonvaNodesToElementData(nodes: Konva.Node[]): any[] {
     // 把 Konva 的类名映射为 store 里的 type
     const typeMap: Record<string, string> = {
@@ -1952,6 +1951,125 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       Group: 'group',
       Star: 'star',
       RegularPolygon: 'polygon',
+    }
+
+    // 辅助函数：生成 Konva 节点的 Base64 缩略图
+    const generateNodeThumbnail = (node: Konva.Node): string | null => {
+      try {
+        // 1. 克隆节点（避免修改原始节点属性）
+        const clone = node.clone()
+
+        // 2. 创建临时舞台和图层（用于渲染克隆节点）
+        const tempStage = new Konva.Stage({
+          container: document.createElement('div'),
+          width: 32, // 缩略图宽度（可自定义）
+          height: 32, // 缩略图高度（可自定义）
+        })
+        const tempLayer = new Konva.Layer()
+        tempStage.add(tempLayer)
+
+        // 3. 调整克隆节点的位置和尺寸（确保适配缩略图容器）
+        clone.setAttrs({
+          x: 0, // 重置x坐标，避免偏移
+          y: 0, // 重置y坐标，避免偏移
+          scaleX: 1, // 重置缩放
+          scaleY: 1, // 重置缩放
+        })
+
+        // 4. 特殊处理：根据节点类型调整尺寸（避免图形超出缩略图）
+        const nodeType = node.getClassName()
+        if (nodeType === 'Circle') {
+          const circle = clone as Konva.Circle
+          // 确保圆的直径不超过缩略图尺寸
+          const maxRadius = Math.min(tempStage.width() / 2, tempStage.height() / 2)
+          if (circle.radius() > maxRadius) {
+            circle.radius(maxRadius)
+          }
+        } else if (nodeType === 'Rect' || nodeType === 'Ellipse' || nodeType === 'Image') {
+          const targetWidth = tempStage.width()
+          const targetHeight = tempStage.height()
+          const originalWidth = (clone as Konva.Shape).width() || 1
+          const originalHeight = (clone as Konva.Shape).height() || 1
+
+          // 计算缩放比例（等比缩放，确保图形完全适配缩略图）
+          const scaleRatio = Math.min(targetWidth / originalWidth, targetHeight / originalHeight)
+          clone.scaleX(scaleRatio)
+          clone.scaleY(scaleRatio)
+        } else if (nodeType === 'Text') {
+          const text = clone as Konva.Text
+          // 调整字体大小，避免文本超出缩略图
+          if (text.fontSize() > 16) {
+            text.fontSize(16)
+          }
+        } else if (nodeType === 'Path') {
+          // Path类型（钢笔工具绘制的路径）的特殊处理
+          const path = clone as Konva.Path
+          const clientRect = path.getClientRect()
+
+          if (clientRect.width > 0 && clientRect.height > 0) {
+            const targetWidth = tempStage.width()
+            const targetHeight = tempStage.height()
+
+            // 计算缩放比例
+            const scaleRatio =
+              Math.min(targetWidth / clientRect.width, targetHeight / clientRect.height) * 0.9 // 稍微缩小一点，留出边距
+
+            // 调整位置到中心
+            const centerX = (targetWidth - clientRect.width * scaleRatio) / 2
+            const centerY = (targetHeight - clientRect.height * scaleRatio) / 2
+
+            clone.setAttrs({
+              x: centerX - clientRect.x * scaleRatio,
+              y: centerY - clientRect.y * scaleRatio,
+              scaleX: scaleRatio,
+              scaleY: scaleRatio,
+            })
+          }
+        } else if (nodeType === 'Line') {
+          // Line类型的特殊处理
+          const line = clone as Konva.Line
+          const points = line.points()
+
+          if (points && points.length >= 4) {
+            // 计算线条的边界框
+            const minX = Math.min(points[0], points[2])
+            const maxX = Math.max(points[0], points[2])
+            const minY = Math.min(points[1], points[3])
+            const maxY = Math.max(points[1], points[3])
+
+            const lineWidth = maxX - minX
+            const lineHeight = maxY - minY
+
+            if (lineWidth > 0 || lineHeight > 0) {
+              const targetWidth = tempStage.width()
+              const targetHeight = tempStage.height()
+
+              const scaleRatio =
+                Math.min(
+                  targetWidth / Math.max(lineWidth, 1),
+                  targetHeight / Math.max(lineHeight, 1)
+                ) * 0.8
+
+              clone.scaleX(scaleRatio)
+              clone.scaleY(scaleRatio)
+            }
+          }
+        }
+
+        // 5. 渲染克隆节点并生成 Base64 图片
+        tempLayer.add(clone)
+        tempLayer.draw() // 必须调用 draw() 才能渲染
+        const base64Image = tempStage.toDataURL() // 生成 Base64 数据
+
+        // 6. 清理临时资源（避免内存泄漏）
+        tempStage.destroy()
+        tempLayer.destroy()
+        clone.destroy()
+        return base64Image
+      } catch (error) {
+        console.error('生成节点缩略图失败:', error)
+        return null
+      }
     }
 
     return nodes.map(node => {
@@ -1980,13 +2098,16 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         height = (node as any).height() * Math.abs(scaleY)
       }
 
-      // ---- Image 专用：带回 src 等 ----
+      // ---- 生成图形影像（仅对非 Group 节点，避免递归生成）----
+      const imageData = className !== 'Group' ? generateNodeThumbnail(node) : null
+      // ---- Image 专用：带回 src 等 + 新增 image 属性 ----
       if (className === 'Image') {
         const src = node.getAttr('src') || ''
         return {
           id: node.id(),
           type: 'image',
           name: node.id(),
+          image: imageData, // 存储生成的 Base64 缩略图
           attrs: {
             id: node.id(),
             name: node.id(),
@@ -2015,25 +2136,25 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         }
       }
 
-      // ---- Text 专用：带回文本与字体信息 ----
+      // ---- Text 专用：带回文本与字体信息 + 新增 image 属性 ----
       if (className === 'Text') {
         const t = node as Konva.Text
         return {
           id: node.id(),
           type: 'text',
           name: node.id(),
+          image: imageData, // 存储生成的 Base64 缩略图
           attrs: {
             id: node.id(),
             name: node.id(),
             x: node.x(),
             y: node.y(),
-            // Konva.Text 的宽高依赖内容与字号，保留给属性面板展示
             width,
             height,
             text: t.text(),
             fontSize: t.fontSize(),
             fontFamily: t.fontFamily(),
-            fontWeight: t.fontStyle(), // Konva 用 fontStyle 表示 normal/bold/italic…
+            fontWeight: t.fontStyle(),
             fill: (t as any).fill?.() || '#000000',
             stroke: (t as any).stroke?.() || 'transparent',
             strokeWidth: (t as any).strokeWidth?.() || 0,
@@ -2057,7 +2178,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         }
       }
 
-      // ---- Circle 专用：带回 radius（创建时用 radius）----
+      // ---- Circle 专用：带回 radius + 新增 image 属性 ----
       if (className === 'Circle') {
         const c = node as Konva.Circle
         const r = c.radius()
@@ -2065,12 +2186,12 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
           id: node.id(),
           type: 'circle',
           name: node.id(),
+          image: imageData, // 存储生成的 Base64 缩略图
           attrs: {
             id: node.id(),
             name: node.id(),
             x: node.x(),
             y: node.y(),
-            // 仍保留 width/height 给面板，但创建时我们会使用 radius
             width: r * 2 * Math.abs(scaleX),
             height: r * 2 * Math.abs(scaleY),
             radius: r,
@@ -2097,7 +2218,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         }
       }
 
-      // ---- Ellipse 专用：带回 radiusX / radiusY----
+      // ---- Ellipse 专用：带回 radiusX / radiusY + 新增 image 属性 ----
       if (className === 'Ellipse') {
         const e = node as Konva.Ellipse
         const rx = e.radiusX()
@@ -2106,6 +2227,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
           id: node.id(),
           type: 'ellipse',
           name: node.id(),
+          image: imageData, // 存储生成的 Base64 缩略图
           attrs: {
             id: node.id(),
             name: node.id(),
@@ -2138,13 +2260,14 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         }
       }
 
-      // ---- Line 专用：带回 points ----
+      // ---- Line 专用：带回 points + 新增 image 属性 ----
       if (className === 'Line') {
         const l = node as Konva.Line
         return {
           id: node.id(),
           type: 'line',
           name: node.id(),
+          image: imageData, // 存储生成的 Base64 缩略图
           attrs: {
             id: node.id(),
             name: node.id(),
@@ -2176,7 +2299,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         }
       }
 
-      // ---- Rect 专用：带回圆角（rx/ry）----
+      // ---- Rect 专用：带回圆角（rx/ry） + 新增 image 属性 ----
       if (className === 'Rect') {
         const r = node as Konva.Rect
         const cr = r.cornerRadius()
@@ -2190,6 +2313,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
           id: node.id(),
           type: 'rectangle',
           name: node.id(),
+          image: imageData, // 存储生成的 Base64 缩略图
           attrs: {
             id: node.id(),
             name: node.id(),
@@ -2221,11 +2345,12 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         }
       }
 
-      // ---- 默认分支（包含 Path 等）：尽量带回通用样式；Path 额外返回 d ----
+      // ---- 默认分支（包含 Path 等）：新增 image 属性 ----
       return {
         id: node.id(),
         type: mappedType,
         name: node.id(),
+        image: imageData, // 存储生成的 Base64 缩略图
         attrs: {
           id: node.id(),
           name: node.id(),
@@ -6539,21 +6664,44 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
   renderRulerMarks = (isHorizontal: boolean, length: number) => {
     const marks = []
-    const step = 10 // 每10像素一个小刻度
-    const majorStep = 50 // 每50像素一个大刻度
+    const scale = this.state.scale || 1
 
-    for (let i = 0; i <= length; i += step) {
-      const isMajor = i % majorStep === 0
+    // 根据缩放比例调整刻度间距
+    let step = 10 // 基础步长
+    let majorStep = 50 // 基础大刻度步长
+
+    // 根据缩放级别调整步长
+    if (scale < 0.5) {
+      step = 50
+      majorStep = 200
+    } else if (scale < 1) {
+      step = 20
+      majorStep = 100
+    } else if (scale > 2) {
+      step = 5
+      majorStep = 25
+    }
+
+    // 应用缩放到步长
+    const scaledStep = step / scale
+    const scaledMajorStep = majorStep / scale
+
+    for (let i = 0; i <= length / scale; i += scaledStep) {
+      const isMajor = i % scaledMajorStep < scaledStep * 0.1 // 允许一些浮点误差
+      const pixelPos = i * scale
+
+      if (pixelPos > length) break
+
       const markStyle = isHorizontal
         ? {
-            left: `${i}px`,
+            left: `${pixelPos}px`,
             top: isMajor ? '20px' : '22px',
             width: '1px',
             height: isMajor ? '10px' : '6px',
           }
         : {
             left: isMajor ? '20px' : '22px',
-            top: `${i}px`,
+            top: `${pixelPos}px`,
             width: isMajor ? '10px' : '6px',
             height: '1px',
           }
@@ -6568,19 +6716,20 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
       // 添加数字标签（仅大刻度）
       if (isMajor && i > 0) {
+        const displayValue = Math.round(i)
         const numberStyle = isHorizontal
           ? {
-              left: `${i - 8}px`,
+              left: `${pixelPos - 8}px`,
               top: '2px',
             }
           : {
               left: '2px',
-              top: `${i - 6}px`,
+              top: `${pixelPos - 6}px`,
             }
 
         marks.push(
           <div key={`number-${i}`} className="ruler-number" style={numberStyle}>
-            {i}
+            {displayValue}
           </div>
         )
       }
