@@ -1346,9 +1346,9 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       }
     })
 
-    // 鼠标拖拽平移（当按住空格键时）
+    // 鼠标拖拽平移（当按住空格键时或使用移动画布工具时）
     this.stage.on('mousedown', _e => {
-      if (spacePressed) {
+      if (spacePressed || this.state.currentTool === 'canvas-pan') {
         this.updateState({
           isPanning: true,
           lastPanPoint: this.stage!.getPointerPosition(),
@@ -1386,7 +1386,11 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     this.stage.on('mouseup', () => {
       if (this.state.isPanning) {
         this.updateState({ isPanning: false, lastPanPoint: null })
-        this.stage!.container().style.cursor = spacePressed ? 'grab' : 'default'
+        this.stage!.container().style.cursor = spacePressed
+          ? 'grab'
+          : this.state.currentTool === 'canvas-pan'
+          ? 'grab'
+          : 'default'
       }
     })
   }
@@ -1514,6 +1518,16 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     // 如果正在编辑文本，点击任何地方都应该完成文本编辑
     if (this.state.isEditingText && this.state.textInput) {
       this.finishTextInput()
+      return
+    }
+
+    // 如果是移动画布工具，开始拖拽画布
+    if (this.state.currentTool === 'canvas-pan') {
+      this.updateState({
+        isPanning: true,
+        lastPanPoint: this.stage.getPointerPosition(),
+      })
+      this.stage.container().style.cursor = 'grabbing'
       return
     }
 
@@ -3936,6 +3950,15 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         Path.stopDrawing()
       }
       this.state.currentTool = e.detail.tool
+
+      // 更新鼠标光标
+      if (this.stage) {
+        if (e.detail.tool === 'canvas-pan') {
+          this.stage.container().style.cursor = 'grab'
+        } else {
+          this.stage.container().style.cursor = 'default'
+        }
+      }
     }
     document.addEventListener('tool-changed', this.toolChangeHandler as EventListener)
 

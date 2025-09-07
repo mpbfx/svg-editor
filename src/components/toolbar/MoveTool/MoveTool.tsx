@@ -92,6 +92,14 @@ export default class MoveTool extends Component<Record<string, never>, MoveToolS
             fillOpacity="0.9"
           />
         )
+      case 'canvas-pan':
+        return (
+          <path
+            d="M12 2L2 7L12 12L22 7L12 2ZM2 17L12 22L22 17L12 12L2 17ZM2 27L12 32L22 27L12 22L2 27Z"
+            fill="currentColor"
+            fillOpacity="0.9"
+          />
+        )
       default:
         return (
           <path
@@ -111,7 +119,13 @@ export default class MoveTool extends Component<Record<string, never>, MoveToolS
         <div className={`move-tool ${isActive ? 'active' : ''}`} onClick={this.handleClick}>
           <svg
             className="icon"
-            viewBox={selectedTool === 'hand' ? '0 0 91 91' : '0 0 117 117'}
+            viewBox={
+              selectedTool === 'hand'
+                ? '0 0 91 91'
+                : selectedTool === 'canvas-pan'
+                ? '0 0 24 34'
+                : '0 0 117 117'
+            }
             fill="none"
             xmlns="http://www.w3.org/2000/svg"
           >
@@ -153,6 +167,16 @@ export default class MoveTool extends Component<Record<string, never>, MoveToolS
                 />
               </svg>
               <span>手动工具</span>
+            </div>
+            <div className="dropdown-item" onClick={() => this.handleToolSelect('canvas-pan')}>
+              <svg viewBox="0 0 24 34" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <path
+                  d="M12 2L2 7L12 12L22 7L12 2ZM2 17L12 22L22 17L12 12L2 17ZM2 27L12 32L22 27L12 22L2 27Z"
+                  fill="currentColor"
+                  fillOpacity="0.9"
+                />
+              </svg>
+              <span>移动画布</span>
             </div>
           </div>
         )}
