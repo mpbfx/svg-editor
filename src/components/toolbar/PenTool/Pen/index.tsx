@@ -63,6 +63,7 @@ import {
   penPathPoints,
   penCompletedPaths,
   penMode,
+  penEditSubMode,
   penSelectedPointIndex,
   penDragState,
   penIsDrawing,
@@ -123,6 +124,7 @@ export default class PenTool extends Component<PenToolProps> {
   pathPoints = penPathPoints
   completedPaths = penCompletedPaths
   mode = penMode
+  editSubMode = penEditSubMode
   selectedPointIndex = penSelectedPointIndex
   dragState = penDragState
   isDrawing = penIsDrawing
@@ -195,6 +197,7 @@ export default class PenTool extends Component<PenToolProps> {
   }
   private disposeStyleEffect?: () => void
   private disposeRightPanelEffect?: () => void
+  private disposeEditSubModeEffect?: () => void
   private unbindKeyboard?: () => void
   private unsubscribeToolbar?: () => void
   private handleGlobalKeyDown?: (e: KeyboardEvent) => void
@@ -261,6 +264,7 @@ export default class PenTool extends Component<PenToolProps> {
       pathPoints: this.pathPoints,
       completedPaths: this.completedPaths,
       mode: this.mode,
+      editSubMode: this.editSubMode,
       selectedPointIndex: this.selectedPointIndex,
       dragState: this.dragState,
       isDrawing: this.isDrawing,
@@ -321,6 +325,16 @@ export default class PenTool extends Component<PenToolProps> {
       void this.dashPreset.value
       this.applyStrokeStyle()
     })
+
+    // 监听编辑子模式变化，重新构建段命中形状
+    this.disposeEditSubModeEffect = effect(() => {
+      void this.editSubMode.value // 建立依赖
+      // 当editSubMode变化时，需要重新构建段命中形状，因为allowSegmentClick条件改变了
+      if (this.shapes && this.layer && this.stage) {
+        this.rebuildSegmentHitShapes()
+        this.updateCursorForEditSubMode() // 同时更新光标
+      }
+    })
     // 监听右侧面板切换：离开"属性"时，若处于编辑态则退出编辑
     this.disposeRightPanelEffect = effect(() => {
       const panel = rightPanel.value
@@ -372,6 +386,15 @@ export default class PenTool extends Component<PenToolProps> {
         if (nextActive) {
           // 激活时绑定舞台事件
           this.ensureStageBindingOnActivate()
+          if (this.stage) {
+            import('@/utils/cursor')
+              .then(({ applyCursor }) => {
+                applyCursor(this.stage!.container(), 'pen')
+                // eslint-disable-next-line no-console
+                console.debug('[cursor] pen-tool activate -> pen')
+              })
+              .catch(() => void 0)
+          }
 
           // 重置钢笔工具的核心状态，确保每次激活都从干净状态开始
           this.mode.value = 'create'
@@ -421,6 +444,15 @@ export default class PenTool extends Component<PenToolProps> {
         } else {
           // 关闭时解绑舞台事件
           this.unbindStageEvents()
+          if (this.stage) {
+            import('@/utils/cursor')
+              .then(({ applyCursor }) => {
+                applyCursor(this.stage!.container(), 'default')
+                // eslint-disable-next-line no-console
+                console.debug('[cursor] pen-tool deactivate -> default')
+              })
+              .catch(() => void 0)
+          }
           // 若有隐藏的编辑目标，恢复显示并清理编辑态
           if (this.editingNode) {
             try {
@@ -506,6 +538,7 @@ export default class PenTool extends Component<PenToolProps> {
     this.unbindKeyboard?.()
     this.disposeStyleEffect?.()
     this.disposeRightPanelEffect?.()
+    this.disposeEditSubModeEffect?.()
     this.unbindStageEvents()
     if (this.unsubscribeToolbar) this.unsubscribeToolbar()
     document.removeEventListener('canvas-ready', this.handleCanvasReadyEvent)
@@ -546,6 +579,17 @@ export default class PenTool extends Component<PenToolProps> {
     this.updateMainPathData()
     this.rebuildSegmentHitShapes()
     layer.draw()
+
+    // 如果钢笔工具已处于激活状态，且此时 stage 刚就绪，则立即应用光标
+    if (this.state.isActive && this.stage) {
+      import('@/utils/cursor')
+        .then(({ applyCursor }) => {
+          applyCursor(this.stage!.container(), 'pen')
+          // eslint-disable-next-line no-console
+          console.log('[cursor] pen-tool canvas-ready -> pen')
+        })
+        .catch(() => void 0)
+    }
   }
 
   /** 应用线条样式到主路径形状 */
@@ -849,12 +893,20 @@ export default class PenTool extends Component<PenToolProps> {
     // 若没有有效的 hoveredPathIndex，或预览点属于不同路径，则隐藏
     const hp = this.hoverPreviewPoint.value
     const hv = this.hoveredPathIndex.value
-    if (!hp || !hv || (hp.pathIndex !== -1 && hp.pathIndex !== hv.pathIndex)) {
+    // 显示规则：
+    // - 只要存在 hp（包括创建模式下 pathIndex:-1 的尖端预览），就显示；
+    // - 仅当 hp 属于某条路径且与当前 hoveredPathIndex 冲突时隐藏
+    if (!hp) {
       this.shapes.hoverPreviewPointShape.visible(false)
       this.requestDraw()
       return
     }
-    updateHoverPreviewPoint(this.shapes, this.hoverPreviewPoint.value, this.mode.value)
+    if (hp.pathIndex !== -1 && hv && hp.pathIndex !== hv.pathIndex) {
+      this.shapes.hoverPreviewPointShape.visible(false)
+      this.requestDraw()
+      return
+    }
+    updateHoverPreviewPoint(this.shapes, hp, this.mode.value, this.editSubMode.value)
     this.requestDraw()
   }
 
@@ -867,8 +919,10 @@ export default class PenTool extends Component<PenToolProps> {
       e.cancelBubble = true
       e.evt?.preventDefault?.()
       if (!this.hoverPreviewPoint.value) return
-      // 仅在编辑模式下生效
-      if (this.mode.value !== 'edit') return
+      // 仅在编辑模式且加点模式下生效
+      if (this.mode.value !== 'edit' || this.editSubMode.value !== 'add-point') return
+
+      // 根据 suika 实现：直接添加锚点，预览点消失，新锚点被选中（蓝色填充）
       this.addPointAtPosition(this.hoverPreviewPoint.value)
     }
     this.shapes.hoverPreviewPointShape.on('mousedown', handler)
@@ -1202,14 +1256,15 @@ export default class PenTool extends Component<PenToolProps> {
         const idle = this.dragState.value.mode === 'none' && !this.isDrawing.value
         if (this.mode.value === 'create' && idle) return
 
-        // Cmd/Ctrl 拖拽段：进入 Bend；否则移动整段
-        if ((info as any).modifiers?.cmd) {
+        // bend模式或Cmd/Ctrl 拖拽段：进入 Bend；否则移动整段
+        if (this.editSubMode.value === 'bend' || (info as any).modifiers?.cmd) {
           this.startBendDrag(info as any)
         } else {
           this.startSegmentDrag(info)
         }
       },
       clearPathHover: () => this.clearPathHover(),
+      allowSegmentClick: this.mode.value !== 'create' && this.editSubMode.value !== 'add-point',
     })
 
     this.requestDraw()
@@ -1278,6 +1333,36 @@ export default class PenTool extends Component<PenToolProps> {
   /** 切换创建/编辑模式 */
   toggleMode() {
     controllerToggleMode(this.createContext())
+  }
+
+  /** 更新编辑子模式的光标样式 */
+  updateCursorForEditSubMode() {
+    if (!this.stage) return
+
+    try {
+      import('@/utils/cursor')
+        .then(({ applyCursor }) => {
+          const container = this.stage!.container()
+          if (this.mode.value === 'edit') {
+            switch (this.editSubMode.value) {
+              case 'add-point':
+                applyCursor(container, 'pen-anchor-add')
+                break
+              case 'bend':
+                applyCursor(container, 'crosshair') // 使用十字光标表示bend模式
+                break
+              default:
+                applyCursor(container, 'pen')
+                break
+            }
+          }
+        })
+        .catch(() => {
+          // ignore cursor error
+        })
+    } catch {
+      // ignore cursor error
+    }
   }
 
   /** 清空所有路径与状态 */

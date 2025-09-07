@@ -3,6 +3,7 @@ import Konva from 'konva'
 
 import { allElements } from '@/store'
 import { elements, updateElement } from '@/store'
+import { applyCursor } from '@/utils/cursor'
 // 定义图形结构
 import { PathOffsetUtils } from '@/utils/pathOffset'
 import { ShapeToPathConverter } from '@/utils/shapeToPath'
@@ -671,8 +672,7 @@ export class Path {
     }
 
     this.currentTool = 'draw'
-    this.stage.container().style.cursor = 'crosshair'
-    document.body.style.cursor = 'crosshair'
+    applyCursor(this.stage.container(), 'crosshair')
 
     // console.log('🎯 进入绘制模式：请在画布上点击并拖拽', this.currentTool)
 
@@ -865,8 +865,7 @@ export class Path {
         }
 
         // 重置状态
-        this.stage!.container().style.cursor = 'default'
-        document.body.style.cursor = 'default'
+        applyCursor(this.stage!.container(), 'default')
         this.currentTool = 'select'
         this.requestLayerSync()
         // 同步舞台中的 Konva 节点到全局 elements（类型上此处仅占位，避免类型错误）
@@ -1177,8 +1176,7 @@ export class Path {
   static stopDrawing() {
     if (this.currentTool === 'draw' && this.stage) {
       this.currentTool = 'select'
-      this.stage.container().style.cursor = 'default'
-      document.body.style.cursor = 'default'
+      applyCursor(this.stage.container(), 'default')
       this.stage.off('mousedown.draw')
       this.stage.off('mousemove.draw')
       this.stage.off('mouseup.draw')
@@ -1191,8 +1189,7 @@ export class Path {
     if (!this.stage) return
     this.stopDrawing() // 退出绘制模式，确保不干扰文本模式
     this.currentTool = 'text'
-    this.stage.container().style.cursor = 'text'
-    document.body.style.cursor = 'text'
+    applyCursor(this.stage.container(), 'text')
     console.log('📝 进入文本创建模式')
     // 文本创建逻辑应由其他模块（如 Canvas 或 Text 工具）处理
     // 这里仅设置状态，确保不干扰其他事件

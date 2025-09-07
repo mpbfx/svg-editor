@@ -30,6 +30,9 @@ export interface CompletedPath {
 /** 工具模式 */
 export type ToolMode = 'create' | 'edit'
 
+/** 编辑子模式 */
+export type EditSubMode = 'normal' | 'add-point' | 'bend'
+
 /** 拖拽模式 */
 export type DragMode =
   | 'none'
@@ -131,6 +134,7 @@ export interface PenContext {
   pathPoints: { value: PathPoint[] }
   completedPaths: { value: CompletedPath[] }
   mode: { value: ToolMode }
+  editSubMode: { value: EditSubMode }
   selectedPointIndex: { value: number | null }
   dragState: { value: DragState }
   isDrawing: { value: boolean }
