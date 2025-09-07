@@ -722,6 +722,8 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
                 onTogglePointType={penTogglePointType}
                 onToggleClose={penCloseOpenPath}
                 onClear={penClearPath}
+                editSubMode={penEditSubMode.value}
+                onSetEditSubMode={mode => penSetEditSubMode(mode)}
               />
             ) : this.state.selectedShape ? (
               this.renderShapeProperties()
