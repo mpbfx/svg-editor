@@ -121,7 +121,9 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
       fill: typeof data.fill === 'string' ? data.fill : '#000000',
       stroke: typeof data.stroke === 'string' ? data.stroke : '#000000',
       strokeWidth: Number.isFinite(data.strokeWidth) ? data.strokeWidth : 1,
-      opacity: Number.isFinite(data.opacity) ? data.opacity : 1,
+
+      opacity: Number.isFinite(+(data as any).opacity) ? +(data as any).opacity : 1,
+
       pathOffset: Number.isFinite(data.pathOffset) ? data.pathOffset : 0,
     }
   }
@@ -152,20 +154,21 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
 
   private handleOpacityChange = (e: Event) => {
     const target = e.target as HTMLInputElement
+    // range/number 均传 0~100
     const percent = Number(target.value)
     const opacity = Math.max(0, Math.min(1, percent / 100))
-    if (!this.state.selectedShape) return
 
-    const oldValue = this.state.selectedShape.opacity
-    if (oldValue === opacity) return // 没有变化，不记录历史
+    if (!this.state.selectedShape) return
+    if (this.state.selectedShape.opacity === opacity) return
 
     const next = { ...this.state.selectedShape, opacity }
     this.setState({ selectedShape: next })
 
-    // 通过Canvas事件更新属性，确保状态同步
-    this.updateCanvasProperty('opacity', opacity)
+    // 写回画布/全局数据源，避免 onDataChange 把它改回 1
+    Path.updateSelectedData({ opacity } as Partial<PathData>)
 
-    // 移除重复的历史记录，Canvas会统一处理
+    //（可选）如果你还要驱动 Konva 节点：
+    this.updateCanvasProperty('opacity', opacity)
   }
 
   private handleColorChange = (key: 'fill' | 'stroke') => (e: Event) => {
@@ -713,8 +716,9 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
 
   private renderBasicTab(data: PathData, isLine: boolean) {
     return (
-      <div class="tab-panel">
-        <div class="property-group">
+      <div class="tab-panel compact">
+        {/* 图形信息 */}
+        <div class="property-group compact">
           <div class="group-title">图形信息</div>
           <div class="property-row">
             <div class="property-item">
@@ -728,19 +732,20 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
             </div>
             <div class="property-item">
               <label class="property-label">类型</label>
-              <input type="text" class="property-input" readonly value={this.getShapeType(data)} />
+              <input type="text" class="property-input" readOnly value={this.getShapeType(data)} />
             </div>
           </div>
         </div>
 
-        <div class="property-group">
+        {/* 位置 */}
+        <div class="property-group compact">
           <div class="group-title">位置</div>
-
           <div class="property-row">
             <div class="property-item">
               <label class="property-label">X</label>
               <input
                 type="number"
+                step="0.01"
                 class="property-input"
                 value={String(Number(data.x.toFixed?.(2) ?? data.x))}
                 onInput={this.handleNumberInput('x')}
@@ -750,6 +755,7 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
               <label class="property-label">Y</label>
               <input
                 type="number"
+                step="0.01"
                 class="property-input"
                 value={String(Number(Number(data.y).toFixed?.(2) ?? data.y))}
                 onInput={this.handleNumberInput('y')}
@@ -758,15 +764,16 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
           </div>
         </div>
 
-        <div class="property-group">
+        {/* 大小 */}
+        <div class="property-group compact">
           <div class="group-title">大小</div>
           <div class="property-row">
             <div class="property-item">
               <label class="property-label">宽度</label>
               <input
                 type="number"
-                class="property-input"
                 min="0"
+                class="property-input"
                 value={String(Math.max(0, Math.round(data.width)))}
                 onInput={this.handleNumberInput('width')}
               />
@@ -775,21 +782,22 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
               <label class="property-label">高度</label>
               <input
                 type="number"
-                class="property-input"
                 min="0"
+                class="property-input"
                 value={String(Math.max(0, Math.round(data.height)))}
                 onInput={this.handleNumberInput('height')}
               />
             </div>
           </div>
+
           {isLine && (
             <div class="property-row">
               <div class="property-item full-width">
                 <label class="property-label">长度</label>
                 <input
                   type="number"
-                  class="property-input"
                   min="0"
+                  class="property-input"
                   value={String(Math.round(this.getLineLength(data)))}
                   onInput={this.setLineLength}
                 />
@@ -798,7 +806,8 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
           )}
         </div>
 
-        <div class="property-group">
+        {/* 变换 */}
+        <div class="property-group compact">
           <div class="group-title">变换</div>
           <div class="property-row">
             <div class="property-item">
@@ -814,8 +823,8 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
               <label class="property-label">缩放X</label>
               <input
                 type="number"
-                class="property-input"
                 disabled
+                class="property-input"
                 value={String(Number(data.scaleX.toFixed?.(2) ?? data.scaleX))}
               />
             </div>
@@ -825,24 +834,20 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
               <label class="property-label">缩放Y</label>
               <input
                 type="number"
-                class="property-input"
                 disabled
+                class="property-input"
                 value={String(Number(data.scaleY.toFixed?.(2) ?? data.scaleY))}
               />
             </div>
           </div>
 
-          <div class="property-row">
+          {/* <div class="property-row"> */}
+          <div class="property-row button-row">
             <button
-              class="action-button"
-              style={{ background: '#facc15', color: '#333', marginBottom: 8 }}
+              class="action-button primary full-width"
               onClick={() => {
                 const closed = Path.closeOpenPath?.()
-                if (closed) {
-                  alert('已自动闭合为多边形！')
-                } else {
-                  alert('当前图形已闭合或无选中路径')
-                }
+                alert(closed ? '已自动闭合为多边形！' : '当前图形已闭合或无选中路径')
               }}
             >
               自动闭合为多边形
@@ -850,6 +855,7 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
           </div>
         </div>
       </div>
+      // </div>
     )
   }
 
@@ -1125,21 +1131,28 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
           </div>
         )}
 
-        <div class="property-group">
+        {/* 透明度 */}
+        <div class="property-group compact">
           <div class="group-title">透明度</div>
-          <div class="property-row">
-            <div class="property-item full-width">
-              <label class="property-label">透明度</label>
-              <input
-                type="range"
-                class="property-slider"
-                min="0"
-                max="100"
-                value={String(opacityPercent)}
-                onInput={this.handleOpacityChange}
-              />
-              <span class="property-value">{opacityPercent}%</span>
-            </div>
+          <div class="opacity-row">
+            <input
+              type="range"
+              min="0"
+              max="100"
+              step="1"
+              class="opacity-slider"
+              value={Math.round((this.state.selectedShape?.opacity ?? 1) * 100)}
+              onInput={this.handleOpacityChange}
+            />
+            <input
+              type="number"
+              min="0"
+              max="100"
+              class="opacity-input"
+              value={String(Math.round((this.state.selectedShape?.opacity ?? 1) * 100))}
+              onInput={this.handleOpacityChange}
+            />
+            <span class="opacity-suffix">%</span>
           </div>
         </div>
 
@@ -1298,8 +1311,25 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
     return (
       <div class="properties-container">
         <div class="empty-state">
-          <div class="empty-icon">📐</div>
-          <div class="empty-text">选择一个对象以编辑其属性</div>
+          <div class="empty-icon" aria-hidden="true">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={1.8}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              {/* 量角器/直尺图标 */}
+              <path d="M3 21h18v-2a9 9 0 0 0-18 0v2z" />
+              <path d="M12 12v9" />
+              <path d="M8 15v6" />
+              <path d="M16 15v6" />
+            </svg>
+          </div>
+
+          <div class="empty-title">未选择对象</div>
+          <div class="empty-text">请在画布中选中一个对象以编辑属性</div>
         </div>
       </div>
     )
