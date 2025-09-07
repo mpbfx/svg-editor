@@ -18,7 +18,7 @@ interface HistoryPanelState {
 export default class HistoryPanel extends Component<any, HistoryPanelState> {
   static css = `
     .history-panel {
-      width: 100%;
+      width: 280px;
       background-color: #ffffff;
       display: flex;
       flex-direction: column;
@@ -34,7 +34,7 @@ export default class HistoryPanel extends Component<any, HistoryPanelState> {
     }
 
     .history-panel.expanded {
-      max-height: 400px;
+      max-height: 500px;
     }
 
     .panel-header {
@@ -51,7 +51,7 @@ export default class HistoryPanel extends Component<any, HistoryPanelState> {
     .history-list {
       flex: 1;
       overflow-y: auto;
-      max-height: 200px;
+      max-height: 320px;
       padding: 4px 0;
       position: absolute;
       width: 100%;
@@ -59,7 +59,7 @@ export default class HistoryPanel extends Component<any, HistoryPanelState> {
     }
 
     .history-item {
-      padding: 6px 12px;
+      padding: 8px 12px;
       cursor: pointer;
       border-bottom: 1px solid #f3f4f6;
       transition: background-color 0.2s;
@@ -67,6 +67,7 @@ export default class HistoryPanel extends Component<any, HistoryPanelState> {
       align-items: center;
       justify-content: space-between;
       position: relative;
+      min-height: 40px;
     }
 
     .history-item-content {
@@ -88,7 +89,7 @@ export default class HistoryPanel extends Component<any, HistoryPanelState> {
       width: 20px;
       height: 20px;
       border-radius: 50%;
-      background-color: #e2e8f0;
+      background-color: #e0e7ff;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -97,7 +98,7 @@ export default class HistoryPanel extends Component<any, HistoryPanelState> {
     }
 
     .history-item.active .history-index {
-      background-color: #3b82f6;
+      background-color: #8b5cf6;
       color: white;
     }
 
@@ -129,17 +130,17 @@ export default class HistoryPanel extends Component<any, HistoryPanelState> {
       background-color: #f1f5f9;
       border-color: #cbd5e1;
     }
-    
+
     .header-title {
       display: flex;
       align-items: center;
     }
-    
+
     .header-actions {
       display: flex;
       gap: 4px;
     }
-    
+
     .header-btn {
       background: none;
       border: none;
@@ -153,7 +154,7 @@ export default class HistoryPanel extends Component<any, HistoryPanelState> {
       border-radius: 4px;
       color: #64748b;
     }
-    
+
     .header-btn:hover {
       background-color: #f1f5f9;
     }
@@ -228,8 +229,26 @@ export default class HistoryPanel extends Component<any, HistoryPanelState> {
         <div>
           <div class="panel-header">
             <div class="header-title">
-              <span>📋</span>
-              <span style="margin-left: 6px;">历史记录</span>
+              <svg
+                fill="none"
+                stroke="#8b5cf6"
+                viewBox="0 0 24 24"
+                style="width: 16px; height: 16px; margin-right: 6px;"
+              >
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="1.5"
+                  d="M11 17l-5-5m0 0l5-5m-5 5h12"
+                />
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="1.5"
+                  d="M3 12a9 9 0 1018 0 9 9 0 00-18 0z"
+                />
+              </svg>
+              <span>历史记录</span>
             </div>
             <div class="header-actions">
               <button class="header-btn" onClick={this.togglePanel}>
@@ -256,7 +275,7 @@ export default class HistoryPanel extends Component<any, HistoryPanelState> {
                         <div class="history-index">{index + 1}</div>
                         <div
                           class="history-description"
-                          style="font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"
+                          style="font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: normal; word-break: break-word; line-height: 1.3; max-height: 2.6em;"
                         >
                           {item.description}
                         </div>
@@ -278,7 +297,10 @@ export default class HistoryPanel extends Component<any, HistoryPanelState> {
                 onClick={() => this.handleJumpToHistory(-1)}
               >
                 <div class="history-index">●</div>
-                <div class="history-description" style="font-size: 12px;">
+                <div
+                  class="history-description"
+                  style="font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: normal; word-break: break-word; line-height: 1.3; max-height: 2.6em;"
+                >
                   初始状态
                 </div>
               </div>

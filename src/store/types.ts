@@ -23,10 +23,19 @@ export interface Transform {
 }
 
 // 元素类型
-export type ElementType = 'rectangle' | 'circle' | 'line' | 'text' | 'path' | 'group' | 'image'
+export type ElementType =
+  | 'rectangle'
+  | 'circle'
+  | 'line'
+  | 'text'
+  | 'path'
+  | 'group'
+  | 'image'
+  | 'brush'
 export type Primitive = string | number | boolean
 export type AttrValue = Primitive | Primitive[] // 允许数组（如 points:number[]）
-export type StyleValue = Primitive // 样式依然是标量
+import type { GradientStyle as SvgGradientStyle } from '@/utils/svg-parser/svgGradients'
+export type StyleValue = Primitive | SvgGradientStyle // 样式支持渐变对象
 export interface ElementData {
   id: string
   type: ElementType
@@ -97,7 +106,15 @@ export interface HistoryItem {
 }
 
 // 工具类型
-export type ToolType = 'select' | 'rectangle' | 'circle' | 'line' | 'text' | 'pen' | 'hand'
+export type ToolType =
+  | 'select'
+  | 'rectangle'
+  | 'circle'
+  | 'line'
+  | 'text'
+  | 'pen'
+  | 'hand'
+  | 'brush'
 
 // 布尔运算类型
 export type BooleanOpType = 'union' | 'intersect' | 'subtract' | 'xor'

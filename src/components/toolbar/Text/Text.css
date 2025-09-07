@@ -1,78 +1,107 @@
-.text-tool {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 3.5rem;
-  height: 2.5rem;
-  padding: 0 0.4rem;
-  background: linear-gradient(145deg, #ffffff, #f1f3f5);
-  border: 0.0625rem solid #dee2e6;
-  border-radius: 0.75rem;
-  cursor: pointer;
-  color: #343a40;
-  transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
-  box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.08);
-  gap: 0.3rem;
-}
+:host {
+  --figma-purple: #9747ff;
+  --figma-purple-weak: #f2e8ff;
+  --tool-fg: #1f1f1f;
+  --tool-fg-weak: #5a5a5a;
+  --tool-bg: #ffffff;
+  --tool-bg-hover: #f5f5f7;
+  --tool-border: rgba(0, 0, 0, 0.08);
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
 
-.text-tool:hover {
-  background: linear-gradient(145deg, #f8f9fa, #e9ecef);
-  border-color: #ced4da;
-  box-shadow: 0 0.25rem 0.5rem rgba(0, 0, 0, 0.12);
-  transform: translateY(-0.1rem);
-}
-
-.text-tool.active {
-  background: linear-gradient(145deg, rgba(220, 53, 69, 0.15), rgba(220, 53, 69, 0.1)) !important;
-  border-color: #0d6efd !important;
-  color: #0d6efd !important;
-  box-shadow: 0 0 0 0.15rem rgba(220, 53, 69, 0.25) !important;
-  transform: scale(1.02);
-}
-
-.text-tool svg.icon {
-  width: 1.1rem;
-  height: 1.1rem;
-  color: #6c757d;
-  transition:
-    color 0.3s ease,
-    transform 0.3s ease;
-  flex-shrink: 0;
-}
-
-.text-tool:hover svg.icon {
-  transform: scale(1.1);
-}
-
-.text-tool.active svg.icon {
-  color: #0d6efd !important;
-}
-
-.text-tool span {
-  font-size: 0.6rem;
-  font-weight: 600;
-  flex-grow: 1;
-  text-align: center;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: #343a40;
-  transition: color 0.3s ease;
-}
-
-.text-tool.active span {
-  color: #0d6efd !important;
-}
-
-.text-tool span.placeholder {
-  width: 0.6rem;
-  height: 0.6rem;
-  flex-shrink: 0;
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  align-self: stretch;
+  font-family:
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    Segoe UI,
+    Roboto,
+    'Helvetica Neue',
+    Arial;
 }
 
 .text-tool-container {
   position: relative;
+}
+
+.text-tool {
   display: flex;
+  align-items: center;
   justify-content: center;
-  margin: 0.3rem 0;
+  width: 100%;
+  height: 40px;
+  padding: 0 8px;
+  box-sizing: border-box;
+  border: 1px solid var(--tool-border);
+  border-radius: 10px;
+  background: var(--tool-bg);
+  color: var(--tool-fg-weak);
+  box-shadow: var(--shadow);
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease,
+    border-color 120ms ease,
+    box-shadow 120ms ease,
+    transform 80ms ease;
+  font-size: 0;
+  line-height: 0;
+}
+.text-tool::after {
+  content: none !important;
+}
+
+.text-tool:hover {
+  background: var(--tool-bg-hover);
+  color: var(--tool-fg);
+}
+.text-tool:active {
+  transform: translateY(0.5px);
+}
+
+/* ✅ 提升优先级 + 兼容不支持 color-mix 的浏览器 */
+:host .text-tool.active {
+  border-color: var(--figma-purple) !important;
+  background: var(--figma-purple-weak) !important;
+  color: var(--figma-purple) !important;
+
+  /* Fallback 阴影圈 */
+  box-shadow:
+    0 0 0 2px rgba(151, 71, 255, 0.24),
+    var(--shadow);
+}
+/* 如果浏览器支持 color-mix，就用更加柔和的圈 */
+@supports (color: color-mix(in oklab, white, black)) {
+  :host .text-tool.active {
+    box-shadow:
+      0 0 0 2px color-mix(in oklab, var(--figma-purple) 24%, transparent),
+      var(--shadow);
+  }
+}
+
+.text-tool:focus-visible {
+  outline: none;
+  box-shadow:
+    0 0 0 2px rgba(151, 71, 255, 0.4),
+    var(--shadow);
+}
+
+.text-tool .icon {
+  width: 20px;
+  height: 20px;
+  display: block;
+}
+
+@media (prefers-color-scheme: dark) {
+  :host {
+    --tool-bg: #2a2a2a;
+    --tool-bg-hover: #343434;
+    --tool-border: rgba(255, 255, 255, 0.08);
+    --tool-fg: #f5f5f5;
+    --tool-fg-weak: #c8c8c8;
+    --figma-purple-weak: #2b1c42; /* 深色下的淡紫底，直接给常量更稳妥 */
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+  }
 }

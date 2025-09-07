@@ -2,6 +2,7 @@
 import Konva from 'konva'
 
 import { allElements } from '@/store'
+import { elements, updateElement } from '@/store'
 // 定义图形结构
 import { PathOffsetUtils } from '@/utils/pathOffset'
 import { ShapeToPathConverter } from '@/utils/shapeToPath'
@@ -1487,6 +1488,44 @@ export class Path {
       // 回到纯色
       shape.fill(shape.fill() || '#000000')
     }
+
+    // === 将渐变相关属性同步到全局 elements store，以便 Canvas.reconcile 能持久应用 ===
+    const gradientKeys: Array<keyof PathData> = [
+      'gradientType',
+      'gradientColors',
+      'gradientAngle',
+      'gradientStartX',
+      'gradientStartY',
+      'gradientEndX',
+      'gradientEndY',
+      'gradientCenterX',
+      'gradientCenterY',
+      'gradientRadius',
+      'gradientColorStops',
+    ]
+    const hasGradientUpdate = gradientKeys.some(k => (updates as any)[k] !== undefined)
+    if (hasGradientUpdate) {
+      try {
+        const el = elements.value.find(el => el.id === shape.id())
+        const currentAttrs = el?.attrs || {}
+        const nextAttrs: any = { ...currentAttrs }
+        // 从 shape.attr 中读取最新值进行同步（避免部分字段未传入 updates 时丢失）
+        nextAttrs.gradientType = shape.getAttr('gradientType')
+        nextAttrs.gradientColors = shape.getAttr('gradientColors')
+        nextAttrs.gradientAngle = shape.getAttr('gradientAngle')
+        nextAttrs.gradientStartX = shape.getAttr('gradientStartX')
+        nextAttrs.gradientStartY = shape.getAttr('gradientStartY')
+        nextAttrs.gradientEndX = shape.getAttr('gradientEndX')
+        nextAttrs.gradientEndY = shape.getAttr('gradientEndY')
+        nextAttrs.gradientCenterX = shape.getAttr('gradientCenterX')
+        nextAttrs.gradientCenterY = shape.getAttr('gradientCenterY')
+        nextAttrs.gradientRadius = shape.getAttr('gradientRadius')
+        nextAttrs.gradientColorStops = shape.getAttr('gradientColorStops')
+        updateElement(shape.id(), { attrs: nextAttrs })
+      } catch (err) {
+        console.warn('同步渐变属性到 elements store 失败:', err)
+      }
+    }
     // 处理pathOffset属性
     if (updates.pathOffset !== undefined) {
       const newPathOffset = updates.pathOffset
@@ -2073,7 +2112,17 @@ export class Path {
     const radius = data?.gradientRadius ?? 0.5
     const colorStops = data?.gradientColorStops
 
-    if (type === 'linear') {
+    // 判断路径是否闭合：优先依据 path data 是否包含 Z/z，其次读取 penClosed 属性
+    const dataStr =
+      typeof (shape as Konva.Path).data === 'function' ? (shape as Konva.Path).data() : ''
+    const isClosed = /[zZ]/.test(dataStr) || shape.getAttr('penClosed') === true
+
+    // 闭合路径 → 应用到填充；未闭合路径 → 应用到描边
+    if (isClosed && type === 'linear') {
+      // 先清理描边渐变，避免残留影响
+      ;(shape as any).strokeLinearGradientColorStops?.(undefined as any)
+      ;(shape as any).strokeRadialGradientColorStops?.(undefined as any)
+
       // 计算线性渐变的起始和结束点（基于角度）
       const radians = (angle * Math.PI) / 180
 
@@ -2123,7 +2172,11 @@ export class Path {
       }
 
       shape.fillPriority('linear-gradient')
-    } else {
+    } else if (isClosed && type === 'radial') {
+      // 先清理描边渐变，避免残留影响
+      ;(shape as any).strokeLinearGradientColorStops?.(undefined as any)
+      ;(shape as any).strokeRadialGradientColorStops?.(undefined as any)
+
       // 径向渐变
       const center = {
         x: centerX * width,
@@ -2151,6 +2204,76 @@ export class Path {
       }
 
       shape.fillPriority('radial-gradient')
+    } else if (!isClosed && type === 'linear') {
+      // 未闭合：对描边应用线性渐变，并清理填充渐变
+      shape.fillLinearGradientColorStops(undefined as any)
+      shape.fillRadialGradientColorStops(undefined as any)
+
+      const radians = (angle * Math.PI) / 180
+      let startPoint, endPoint
+      if (
+        data?.gradientStartX !== undefined ||
+        data?.gradientStartY !== undefined ||
+        data?.gradientEndX !== undefined ||
+        data?.gradientEndY !== undefined
+      ) {
+        startPoint = { x: startX * width, y: startY * height }
+        endPoint = { x: endX * width, y: endY * height }
+      } else {
+        const centerPointX = width / 2
+        const centerPointY = height / 2
+        const maxDistance = Math.max(width, height) / 2
+        startPoint = {
+          x: centerPointX - Math.cos(radians) * maxDistance,
+          y: centerPointY - Math.sin(radians) * maxDistance,
+        }
+        endPoint = {
+          x: centerPointX + Math.cos(radians) * maxDistance,
+          y: centerPointY + Math.sin(radians) * maxDistance,
+        }
+      }
+
+      ;(shape as any).strokeLinearGradientStartPoint?.(startPoint)
+      ;(shape as any).strokeLinearGradientEndPoint?.(endPoint)
+
+      if (colorStops && colorStops.length > 0) {
+        const stops: (string | number)[] = []
+        colorStops.forEach(stop => {
+          stops.push(stop.position, stop.color)
+        })
+        ;(shape as any).strokeLinearGradientColorStops?.(stops)
+      } else {
+        const c1 = colors[0] || '#ffffff'
+        const c2 = colors[1] || '#000000'
+        ;(shape as any).strokeLinearGradientColorStops?.([0, c1, 1, c2])
+      }
+    } else if (!isClosed && type === 'radial') {
+      // 未闭合：对描边应用径向渐变，并清理填充渐变
+      shape.fillLinearGradientColorStops(undefined as any)
+      shape.fillRadialGradientColorStops(undefined as any)
+
+      const center = {
+        x: centerX * width,
+        y: centerY * height,
+      }
+      const gradientRadius = radius * Math.max(width, height)
+
+      ;(shape as any).strokeRadialGradientStartPoint?.(center)
+      ;(shape as any).strokeRadialGradientEndPoint?.(center)
+      ;(shape as any).strokeRadialGradientStartRadius?.(0)
+      ;(shape as any).strokeRadialGradientEndRadius?.(gradientRadius)
+
+      if (colorStops && colorStops.length > 0) {
+        const stops: (string | number)[] = []
+        colorStops.forEach(stop => {
+          stops.push(stop.position, stop.color)
+        })
+        ;(shape as any).strokeRadialGradientColorStops?.(stops)
+      } else {
+        const c1 = colors[0] || '#ffffff'
+        const c2 = colors[1] || '#000000'
+        ;(shape as any).strokeRadialGradientColorStops?.([0, c1, 1, c2])
+      }
     }
   }
 

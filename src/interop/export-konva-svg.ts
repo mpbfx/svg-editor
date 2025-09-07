@@ -1,5 +1,7 @@
 import Konva from 'konva'
 
+/* ---------------------- 基础矩阵与数值工具 ---------------------- */
+
 type Mat = [number, number, number, number, number, number] // [a,b,c,d,e,f]
 
 const mul = (m1: Mat, m2: Mat): Mat => [
@@ -38,7 +40,18 @@ function nodeLocalMatrix(node: Konva.Node, stage: Konva.Stage): Mat {
   return mul(inv(stageAbs), abs)
 }
 
-/** 具备 getSelfRect 的节点接口 */
+/** 把矩阵应用到点 */
+const apply = (m: Mat, x: number, y: number) => ({
+  x: m[0] * x + m[2] * y + m[4],
+  y: m[1] * x + m[3] * y + m[5],
+})
+
+/** transform="matrix(...)" 字符串 */
+const matrixAttr = (m: Mat) =>
+  `matrix(${f6(m[0])} ${f6(m[1])} ${f6(m[2])} ${f6(m[3])} ${f6(m[4])} ${f6(m[5])})`
+
+/* ---------------------- 自包围盒（本地几何） ---------------------- */
+
 interface HasSelfRect {
   getSelfRect(): { x: number; y: number; width: number; height: number }
 }
@@ -78,33 +91,34 @@ function selfRect(node: Konva.Node) {
   return { x: 0, y: 0, w: 0, h: 0 }
 }
 
-/** 把矩阵应用到点 */
-const apply = (m: Mat, x: number, y: number) => ({
-  x: m[0] * x + m[2] * y + m[4],
-  y: m[1] * x + m[3] * y + m[5],
-})
+/* --------------------------- 绘制样式导出 --------------------------- */
 
-/** transform="matrix(...)" 字符串 */
-const matrixAttr = (m: Mat) =>
-  `matrix(${f6(m[0])} ${f6(m[1])} ${f6(m[2])} ${f6(m[3])} ${f6(m[4])} ${f6(m[5])})`
-
-/** 导出绘制样式（仅对 Shape 有意义），不使用 any */
-function paintAttrs(shape: Konva.Shape): string[] {
+/** 导出绘制样式；如 skipFill/skipStroke 为 true，则跳过相应属性（给渐变让位） */
+function paintAttrs(
+  shape: Konva.Shape,
+  opts?: { skipFill?: boolean; skipStroke?: boolean }
+): string[] {
   const s: string[] = []
   const id = shape.id()
   if (id) s.push(`id="${id}"`)
 
-  const fill = shape.fill()
-  if (fill != null && (shape as Konva.Line).closed?.()) {
+  // fill
+  if (!opts?.skipFill) {
+    const fill = shape.fill()
     // 只有闭合的 Line 才让 fill 生效；其它 Shape 按原样
-    s.push(`fill="${fill}"`)
-  } else if (!(shape instanceof Konva.Line)) {
-    // 非 Line，直接写 fill（允许 'none'）
-    if (fill != null) s.push(`fill="${fill}"`)
+    if (fill != null && (shape as Konva.Line).closed?.()) {
+      s.push(`fill="${fill}"`)
+    } else if (!(shape instanceof Konva.Line)) {
+      if (fill != null) s.push(`fill="${fill}"`)
+    }
   }
 
-  const stroke = shape.stroke()
-  if (stroke != null) s.push(`stroke="${stroke}"`)
+  // stroke
+  if (!opts?.skipStroke) {
+    const stroke = shape.stroke()
+    if (stroke != null) s.push(`stroke="${stroke}"`)
+  }
+
   const sw = shape.strokeWidth()
   if (sw != null) s.push(`stroke-width="${sw}"`)
 
@@ -128,14 +142,183 @@ function paintAttrs(shape: Konva.Shape): string[] {
   return s
 }
 
-/** 生成单个节点的 SVG 片段（严格按 Konva 的本地几何 + 矩阵） */
+/* --------------------------- 渐变支持（fill） --------------------------- */
+
+type Stop = { offset: number; color: string; opacity?: number }
+type LinGrad = { kind: 'linear'; x1: number; y1: number; x2: number; y2: number; stops: Stop[] }
+type RadGrad = {
+  kind: 'radial'
+  cx: number
+  cy: number
+  r: number
+  fx: number
+  fy: number
+  fr?: number
+  stops: Stop[]
+}
+type Grad = LinGrad | RadGrad
+
+const gradDefs: string[] = []
+const gradCache = new Map<string, string>() // key -> id
+
+const rgbaOf = (c: string): { c: string; a?: number } => {
+  // 提取 rgba 的 alpha；其他格式按原样输出颜色即可
+  const m = c.match(/rgba?\(([^)]+)\)/i)
+  if (m) {
+    const parts = m[1].split(',').map(s => s.trim())
+    if (parts.length === 4) {
+      return {
+        c: `rgb(${parts[0]}, ${parts[1]}, ${parts[2]})`,
+        a: +parts[3],
+      }
+    }
+  }
+  // #RRGGBBAA -> rgb + a
+  if (/^#([0-9a-f]{8})$/i.test(c)) {
+    const hex = c.slice(1)
+    const r = parseInt(hex.slice(0, 2), 16)
+    const g = parseInt(hex.slice(2, 4), 16)
+    const b = parseInt(hex.slice(4, 6), 16)
+    const a = parseInt(hex.slice(6, 8), 16) / 255
+    return { c: `rgb(${r}, ${g}, ${b})`, a }
+  }
+  return { c }
+}
+
+function gradKey(g: Grad) {
+  return JSON.stringify(g)
+}
+function nextGradId() {
+  return `g${gradCache.size + 1}`
+}
+
+function emitLinear(g: LinGrad, id: string) {
+  const stops = g.stops
+    .map(s => {
+      const { c, a } = rgbaOf(s.color)
+      const op = s.opacity ?? a
+      return `    <stop offset="${Math.round(s.offset * 100)}%" stop-color="${c}"${
+        op != null ? ` stop-opacity="${+op.toFixed(4)}"` : ''
+      } />`
+    })
+    .join('\n')
+  return `<linearGradient id="${id}" gradientUnits="objectBoundingBox" x1="${g.x1}" y1="${g.y1}" x2="${g.x2}" y2="${g.y2}">
+${stops}
+  </linearGradient>`
+}
+
+function emitRadial(g: RadGrad, id: string) {
+  const stops = g.stops
+    .map(s => {
+      const { c, a } = rgbaOf(s.color)
+      const op = s.opacity ?? a
+      return `    <stop offset="${Math.round(s.offset * 100)}%" stop-color="${c}"${
+        op != null ? ` stop-opacity="${+op.toFixed(4)}"` : ''
+      } />`
+    })
+    .join('\n')
+  const frAttr = g.fr != null ? ` fr="${g.fr}"` : ''
+  return `<radialGradient id="${id}" gradientUnits="objectBoundingBox" cx="${g.cx}" cy="${g.cy}" r="${g.r}" fx="${g.fx}" fy="${g.fy}"${frAttr}>
+${stops}
+  </radialGradient>`
+}
+
+function registerGradient(g: Grad): string {
+  const key = gradKey(g)
+  const cached = gradCache.get(key)
+  if (cached) return cached
+  const id = nextGradId()
+  gradCache.set(key, id)
+  gradDefs.push(g.kind === 'linear' ? emitLinear(g, id) : emitRadial(g, id))
+  return id
+}
+
+// 归一化到 objectBoundingBox：把 (px,py) 从节点自包围盒 r 映射到 [0,1]
+function norm(r: { x: number; y: number; w: number; h: number }, px: number, py: number) {
+  const nx = r.w ? (px - r.x) / r.w : 0
+  const ny = r.h ? (py - r.y) / r.h : 0
+  return { x: +nx.toFixed(6), y: +ny.toFixed(6) }
+}
+
+/** 尝试从 Konva.Shape 提取 fill 渐变；返回 url(#id) 或 null */
+function collectFillGradientIfAny(
+  node: Konva.Shape,
+  r: { x: number; y: number; w: number; h: number }
+): string | null {
+  // 线性
+  const lStops = (node as any).fillLinearGradientColorStops?.() as (number | string)[] | undefined
+  if (lStops && lStops.length >= 4) {
+    const sp = (node as any).fillLinearGradientStartPoint?.() ?? { x: 0, y: 0 }
+    const ep = (node as any).fillLinearGradientEndPoint?.() ?? { x: r.w, y: 0 }
+    const n1 = norm(r, sp.x, sp.y)
+    const n2 = norm(r, ep.x, ep.y)
+    const stops: Stop[] = []
+    for (let i = 0; i < lStops.length - 1; i += 2) {
+      stops.push({ offset: +lStops[i], color: String(lStops[i + 1]) })
+    }
+    const id = registerGradient({
+      kind: 'linear',
+      x1: n1.x,
+      y1: n1.y,
+      x2: n2.x,
+      y2: n2.y,
+      stops,
+    })
+    return `url(#${id})`
+  }
+
+  // 径向（Konva: startPoint+startRadius -> focal；endPoint+endRadius -> 圆心与半径）
+  const rStops = (node as any).fillRadialGradientColorStops?.() as (number | string)[] | undefined
+  if (rStops && rStops.length >= 4) {
+    const sp = (node as any).fillRadialGradientStartPoint?.() ?? { x: 0, y: 0 }
+    const ep = (node as any).fillRadialGradientEndPoint?.() ?? { x: r.w / 2, y: r.h / 2 }
+    const sr = +((node as any).fillRadialGradientStartRadius?.() ?? 0)
+    const er = +((node as any).fillRadialGradientEndRadius?.() ?? Math.max(r.w, r.h) / 2)
+
+    const nf = norm(r, sp.x, sp.y)
+    const nc = norm(r, ep.x, ep.y)
+    const rr = er ? +(er / Math.max(r.w, r.h)).toFixed(6) : 0
+    const fr = er ? +Math.max(0, Math.min(1, sr / er)).toFixed(6) : undefined
+
+    // 把 Konva 的 stops 平移到 [fr,1] 区间近似实现“内半径”
+    const stops: Stop[] = []
+    for (let i = 0; i < rStops.length - 1; i += 2) {
+      const off = +rStops[i]
+      const mapped = fr != null ? fr + (1 - fr) * off : off
+      stops.push({ offset: +mapped.toFixed(6), color: String(rStops[i + 1]) })
+    }
+
+    const id = registerGradient({
+      kind: 'radial',
+      cx: nc.x,
+      cy: nc.y,
+      r: rr,
+      fx: nf.x,
+      fy: nf.y,
+      fr,
+      stops,
+    })
+    return `url(#${id})`
+  }
+
+  return null
+}
+
+/* --------------------------- 节点转 SVG 片段 --------------------------- */
+
 function nodeToSVG(node: Konva.Node, m: Mat): string {
-  // 仅处理 Shape（其它如 Group/Transformer 跳过）
   if (!(node instanceof Konva.Shape)) return ''
 
-  const common = (extra: string) => {
-    const attrs = paintAttrs(node)
+  // 自包围盒
+  const r = selfRect(node as Konva.Shape)
+
+  // 尝试取 fill 渐变
+  const fillUrl = collectFillGradientIfAny(node as Konva.Shape, r)
+
+  const common = (extra: string, opts?: { skipFill?: boolean; skipStroke?: boolean }) => {
+    const attrs = paintAttrs(node as Konva.Shape, { skipFill: !!fillUrl, ...opts })
     attrs.push(`transform="${matrixAttr(m)}"`)
+    if (fillUrl) attrs.push(`fill="${fillUrl}"`)
     if (extra) attrs.push(extra)
     return attrs.join(' ')
   }
@@ -166,8 +349,8 @@ function nodeToSVG(node: Konva.Node, m: Mat): string {
     if (closed) {
       return `<polygon points="${ptsStr}" ${common('')} />`
     }
-    // 开放线路径不填充
-    const attrs = common('')
+    // 开放线路径不填充（无论是否存在 fillUrl）
+    const attrs = common('', {})
     const noFill = /(^|\s)fill=/.test(attrs)
       ? attrs.replace(/fill="[^"]*"/, 'fill="none"')
       : `${attrs} fill="none"`
@@ -178,7 +361,7 @@ function nodeToSVG(node: Konva.Node, m: Mat): string {
     // Konva.Text 以左上为 (0,0)，这里把 y 设为 fontSize 以接近基线（简单近似）
     const fontSize = node.fontSize()
     const fontFamily = node.fontFamily()
-    const fontStyle = node.fontStyle?.() ?? undefined
+    const fontStyle = (node as any).fontStyle?.() ?? undefined
     const textAnchor =
       node.align?.() === 'center' ? 'middle' : node.align?.() === 'right' ? 'end' : 'start'
 
@@ -202,13 +385,13 @@ function nodeToSVG(node: Konva.Node, m: Mat): string {
   // RegularPolygon
   if (node instanceof Konva.RegularPolygon) {
     const sides = node.sides()
-    const r = node.radius()
-    // 以 -90° 为起始角，使一个顶点朝上（贴近 Konva 默认观感）
+    const radius = node.radius()
+    // 以 -90° 为起始角，使一个顶点朝上
     const pts: string[] = []
     for (let i = 0; i < sides; i++) {
       const ang = -Math.PI / 2 + (i * 2 * Math.PI) / sides
-      const x = r * Math.cos(ang)
-      const y = r * Math.sin(ang)
+      const x = radius * Math.cos(ang)
+      const y = radius * Math.sin(ang)
       pts.push(`${f6(x)} ${f6(y)}`)
     }
     return `<polygon points="${pts.join(' ')}" ${common('')} />`
@@ -232,7 +415,8 @@ function nodeToSVG(node: Konva.Node, m: Mat): string {
   return ''
 }
 
-/** 是否在 Transformer 内（跳过导出） */
+/* --------------------------- 过滤可导出节点 --------------------------- */
+
 function isInTransformer(node: Konva.Node): boolean {
   return Boolean(node.findAncestor(n => n instanceof Konva.Transformer))
 }
@@ -251,7 +435,8 @@ function collectShapeNodes(layer: Konva.Layer, includeInvisible: boolean): Konva
   })
 }
 
-/** 导出：严格按画布视觉（去掉 stage 的平移/缩放） */
+/* --------------------------- 导出（严格 1:1） --------------------------- */
+
 export function exportStageToSVG(
   stage: Konva.Stage,
   layer?: Konva.Layer,
@@ -268,6 +453,10 @@ export function exportStageToSVG(
     (stage.getChildren(n => n instanceof Konva.Layer)[1] as Konva.Layer) ||
     stage.getLayers()[0]
   if (!candidate) throw new Error('No layer to export')
+
+  // 清空渐变收集（多次导出时保持独立）
+  gradDefs.length = 0
+  gradCache.clear()
 
   // 1) 收集节点（按类型，不看 name）
   const nodes = collectShapeNodes(candidate, includeInvisible)
@@ -316,6 +505,7 @@ export function exportStageToSVG(
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${f6(
       vbW
     )} ${f6(vbH)}" preserveAspectRatio="xMidYMid meet">`,
+    ...(gradDefs.length ? [`  <defs>`, ...gradDefs.map(s => `    ${s}`), `  </defs>`] : []),
     `  <g transform="${translate}">`,
     ...pieces.map(s => `    ${s}`),
     `  </g>`,

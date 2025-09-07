@@ -1,7 +1,7 @@
 import { AffineTransform, Point2D } from './affineTransform'
 
+import { isSimplificationEnabled, simplificationTolerance } from '@/store/uiState'
 import { ShapeObject } from '@/types'
-
 // Clipper2 路径格式
 export interface ClipperPath {
   points: Array<{ x: number; y: number }>
@@ -151,7 +151,7 @@ export function shapeToClipperPaths(shape: ShapeObject, scale: number = 1000): C
     console.log('🔧 使用几何转换（需要应用变换）')
     switch (shape.type) {
       case 'rect':
-        result = rectangleToClipperPaths(shape, scale)
+        result = pathDataToClipperPaths(shape, scale)
         break
       case 'circle':
         console.log('yuanxshi1', shape)
@@ -525,6 +525,7 @@ function pathDataToClipperPaths(shape: ShapeObject, scale: number): ClipperPaths
         y: Math.round(point.y + shape.y * scale),
       })),
     }))
+    console.log(globalPaths)
 
     console.log('✅ 已应用全局位置偏移')
     return { paths: globalPaths }
@@ -1140,8 +1141,29 @@ function circleToClipperPaths(shape: ShapeObject, scale: number): ClipperPaths {
 /**
  * 将 Clipper2 路径转换回 ShapeObject（带反缩放）
  */
-export function clipperPathsToShape(clipperPaths: ClipperPaths, scale: number = 1000): ShapeObject {
+/**
+ * 将 Clipper2 路径转换回 ShapeObject（带反缩放）
+ */
+export function clipperPathsToShape(
+  clipperPaths: ClipperPaths,
+  scale: number = 1000,
+  refShape?: ShapeObject,
+  isSimplificationEnabledParam?: boolean,
+  simplificationToleranceParam?: number
+): ShapeObject {
   console.log('🔄 开始转换 Clipper2 路径回 ShapeObject:', clipperPaths, '缩放因子:', scale)
+  console.log(
+    '🔍 isSimplificationEnabled:',
+    isSimplificationEnabled.value,
+    'param:',
+    isSimplificationEnabledParam
+  )
+  console.log(
+    '🔍 simplificationTolerance:',
+    simplificationTolerance.value,
+    'param:',
+    simplificationToleranceParam
+  )
 
   if (clipperPaths.paths.length === 0) {
     console.log('⚠️ 没有路径，返回空图形')
@@ -1170,21 +1192,44 @@ export function clipperPathsToShape(clipperPaths: ClipperPaths, scale: number = 
     return createEmptyShape()
   }
 
-  // 合并所有路径的点
-  const allUnscaledPoints: Array<{ x: number; y: number }> = []
+  // 使用参数或 uiState 的值
+  const simplifyEnabled = isSimplificationEnabledParam ?? isSimplificationEnabled.value
+  const tolerance = Math.min(
+    Math.max(simplificationToleranceParam ?? simplificationTolerance.value, 0),
+    10
+  ) // 限制在 0-10
 
-  validPaths.forEach((path, pathIndex) => {
+  // 合并所有路径的点，并根据需要进行路径简化
+  const allUnscaledPoints: Array<{ x: number; y: number }> = []
+  const processedPaths = validPaths.map((path, pathIndex) => {
     console.log(
       `🔍 处理路径 ${pathIndex + 1}/${validPaths.length}，包含 ${path.points.length} 个点`
     )
 
     // 反缩放：将整数坐标转换回浮点数
-    const unscaledPoints = path.points.map(point => ({
+    let points = path.points.map(point => ({
       x: point.x / scale,
       y: point.y / scale,
     }))
 
-    allUnscaledPoints.push(...unscaledPoints)
+    console.log(`🔍 反缩放后点数: ${points.length}`)
+
+    // 如果启用路径简化，减少点的数量
+    if (simplifyEnabled && points.length > 4) {
+      // 动态容差：1% of bounding box
+      const pathLength = Math.max(
+        Math.max(...points.map(p => p.x)) - Math.min(...points.map(p => p.x)),
+        Math.max(...points.map(p => p.y)) - Math.min(...points.map(p => p.y))
+      )
+      const dynamicTolerance = Math.max(1, pathLength * 0.01) // 至少 1
+      const finalTolerance = Math.min(Math.max(tolerance, 0), Math.min(10, dynamicTolerance)) // 限制 0-10
+      console.log(`🔧 路径简化启用，公差: ${finalTolerance}, 原始点数: ${points.length}`)
+      points = simplifyRDP(points, finalTolerance)
+      console.log(`🔧 简化后点数: ${points.length}`)
+    }
+
+    allUnscaledPoints.push(...points)
+    return { points }
   })
 
   console.log('🔍 合并后的总点数:', allUnscaledPoints.length)
@@ -1203,53 +1248,41 @@ export function clipperPathsToShape(clipperPaths: ClipperPaths, scale: number = 
 
   // 生成 SVG pathData（合并所有路径）
   let pathData = ''
-
-  validPaths.forEach((path, pathIndex) => {
-    // 每个路径都以 M 开始
+  processedPaths.forEach((path, pathIndex) => {
     for (let i = 0; i < path.points.length; i++) {
       const point = path.points[i]
-      const unscaledX = point.x / scale
-      const unscaledY = point.y / scale
-
       if (i === 0) {
-        pathData += `M ${unscaledX} ${unscaledY}`
+        pathData += `M ${point.x} ${point.y}`
       } else {
-        pathData += ` L ${unscaledX} ${unscaledY}`
+        pathData += ` L ${point.x} ${point.y}`
       }
     }
-
-    // 每个路径都要闭合
     if (path.points.length > 0) {
       pathData += ' Z'
     }
-
-    // 在路径之间添加空格分隔（除了最后一个路径）
-    if (pathIndex < validPaths.length - 1) {
+    if (pathIndex < processedPaths.length - 1) {
       pathData += ' '
     }
   })
 
-  // 检查是否为圆形（点数=33，且全部等距）
+  // 检查是否为圆形（放宽点数要求）
   let isCircle = false
   let centerX = 0,
     centerY = 0,
     radius = 0
-  if (validPaths.length === 1 && validPaths[0].points.length === 33) {
-    // 取所有点的平均值为圆心
-    const xs = validPaths[0].points.map(p => p.x / scale)
-    const ys = validPaths[0].points.map(p => p.y / scale)
+  if (processedPaths.length === 1 && processedPaths[0].points.length >= 10) {
+    const xs = processedPaths[0].points.map(p => p.x)
+    const ys = processedPaths[0].points.map(p => p.y)
     centerX = xs.reduce((a, b) => a + b, 0) / xs.length
     centerY = ys.reduce((a, b) => a + b, 0) / ys.length
-    // 半径取所有点到中心的平均距离
     radius =
-      validPaths[0].points.reduce(
-        (sum, p) => sum + Math.hypot(p.x / scale - centerX, p.y / scale - centerY),
+      processedPaths[0].points.reduce(
+        (sum, p) => sum + Math.hypot(p.x - centerX, p.y - centerY),
         0
       ) / xs.length
-    // 判断所有点到中心距离是否近似相等
     const maxDev = Math.max(
-      ...validPaths[0].points.map(p =>
-        Math.abs(Math.hypot(p.x / scale - centerX, p.y / scale - centerY) - radius)
+      ...processedPaths[0].points.map(p =>
+        Math.abs(Math.hypot(p.x - centerX, p.y - centerY) - radius)
       )
     )
     if (maxDev < 1e-3) isCircle = true
@@ -1266,15 +1299,71 @@ export function clipperPathsToShape(clipperPaths: ClipperPaths, scale: number = 
     radiusX: 0,
     radiusY: 0,
     pathData: pathData,
-    rotation: 0,
-    scaleX: 1,
-    scaleY: 1,
+    rotation: refShape?.rotation || 0,
+    scaleX: refShape?.scaleX || 1,
+    scaleY: refShape?.scaleY || 1,
     selected: false,
   } as ShapeObject
 
   console.log('✅ 转换完成:', result)
   console.log('📐 生成的 pathData:', pathData)
   return result
+}
+
+// Ramer-Douglas-Peucker 算法实现
+function simplifyRDP(
+  points: Array<{ x: number; y: number }>,
+  epsilon: number
+): Array<{ x: number; y: number }> {
+  if (points.length <= 2) return points
+
+  // 计算点到线段的最大距离
+  function perpendicularDistance(
+    point: { x: number; y: number },
+    start: { x: number; y: number },
+    end: { x: number; y: number }
+  ): number {
+    const dx = end.x - start.x
+    const dy = end.y - start.y
+    const len = Math.sqrt(dx * dx + dy * dy)
+    if (len < 1e-6) return Math.hypot(point.x - start.x, point.y - start.y)
+    const t = Math.max(
+      0,
+      Math.min(1, ((point.x - start.x) * dx + (point.y - start.y) * dy) / (len * len))
+    )
+    const projX = start.x + t * dx
+    const projY = start.y + t * dy
+    return Math.hypot(point.x - projX, point.y - projY)
+  }
+
+  // 递归简化
+  function simplifyRDPRecursive(
+    startIndex: number,
+    endIndex: number,
+    points: Array<{ x: number; y: number }>,
+    epsilon: number
+  ): Array<{ x: number; y: number }> {
+    let maxDistance = 0
+    let maxIndex = 0
+
+    for (let i = startIndex + 1; i < endIndex; i++) {
+      const distance = perpendicularDistance(points[i], points[startIndex], points[endIndex])
+      if (distance > maxDistance) {
+        maxDistance = distance
+        maxIndex = i
+      }
+    }
+
+    if (maxDistance > epsilon) {
+      const left = simplifyRDPRecursive(startIndex, maxIndex, points, epsilon)
+      const right = simplifyRDPRecursive(maxIndex, endIndex, points, epsilon)
+      return left.slice(0, -1).concat(right)
+    } else {
+      return [points[startIndex], points[endIndex]]
+    }
+  }
+
+  return simplifyRDPRecursive(0, points.length - 1, points, epsilon)
 }
 
 function createEmptyShape(): ShapeObject {
