@@ -326,11 +326,11 @@ export default class PenTool extends Component<PenToolProps> {
       this.applyStrokeStyle()
     })
 
-    // 监听编辑子模式变化，重新构建段命中形状
+    // 监听编辑子模式变化，重新构建段命中形状（仅在工具激活时）
     this.disposeEditSubModeEffect = effect(() => {
       void this.editSubMode.value // 建立依赖
       // 当editSubMode变化时，需要重新构建段命中形状，因为allowSegmentClick条件改变了
-      if (this.shapes && this.layer && this.stage) {
+      if (this.state.isActive && this.shapes && this.layer && this.stage) {
         this.rebuildSegmentHitShapes()
         this.updateCursorForEditSubMode() // 同时更新光标
       }
@@ -441,9 +441,19 @@ export default class PenTool extends Component<PenToolProps> {
           this.updateHoverHighlightPath()
           this.updateHoverPreviewPoint()
           this.requestDraw()
+          // 组件关闭时，重置编辑子模式，避免残留特殊光标
+          this.editSubMode.value = 'normal'
         } else {
           // 关闭时解绑舞台事件
           this.unbindStageEvents()
+          // 禁用段命中组，避免残留事件继续修改光标
+          if (this.shapes) {
+            try {
+              this.shapes.segmentHitGroup.listening(false)
+              this.shapes.segmentHitGroup.visible(false)
+              this.shapes.segmentHitGroup.off('mouseenter mousemove mousedown mouseleave')
+            } catch {}
+          }
           if (this.stage) {
             import('@/utils/cursor')
               .then(({ applyCursor }) => {

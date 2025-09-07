@@ -1985,6 +1985,25 @@ function finishPath(ctx: PenContext) {
     ctx.pathClosed.value = false
   }
 
+  // 重置编辑子模式，避免残留特殊光标
+  if (ctx.editSubMode) ctx.editSubMode.value = 'normal'
+  // 重置模式为 create，避免 edit 子模式 effect 继续作用
+  if (ctx.mode) ctx.mode.value = 'create'
+  // 关闭段命中监听，避免 hover 回调继续改光标
+  try {
+    ctx.shapes?.segmentHitGroup.listening(false)
+    ctx.shapes?.segmentHitGroup.visible(false)
+    ctx.shapes?.segmentHitGroup.off('mouseenter mousemove mousedown mouseleave')
+  } catch {}
+  // 立即重置容器光标为默认，清理遗留类/样式
+  try {
+    if (ctx.stage) {
+      import('@/utils/cursor')
+        .then(({ applyCursor }) => applyCursor(ctx.stage!.container(), 'default'))
+        .catch(() => void 0)
+    }
+  } catch {}
+
   ctx.requestDraw()
   ctx.emitPathUpdated()
 }
@@ -2011,6 +2030,20 @@ function finishEditPath(ctx: PenContext) {
 
     // 触发完成事件（使用当前闭合状态）
     ctx.emitPathFinished(currentClosed)
+    // 立即切换到移动工具，避免光标残留
+    try {
+      import('@/components/toolbar/ToolbarState')
+        .then(({ toolbarState }) => toolbarState.setActiveTool('move'))
+        .catch(() => void 0)
+    } catch {}
+    // 触发完成事件（使用当前闭合状态）
+    ctx.emitPathFinished(currentClosed)
+    // 立即切换到移动工具，避免光标残留
+    try {
+      import('@/components/toolbar/ToolbarState')
+        .then(({ toolbarState }) => toolbarState.setActiveTool('move'))
+        .catch(() => void 0)
+    } catch {}
 
     // 重置当前路径状态
     ctx.pathPoints.value = []
@@ -2029,6 +2062,25 @@ function finishEditPath(ctx: PenContext) {
       // ignore error
     }
   }
+
+  // 重置编辑子模式，避免残留特殊光标
+  if (ctx.editSubMode) ctx.editSubMode.value = 'normal'
+  // 重置模式为 create，避免 edit 子模式 effect 继续作用
+  if (ctx.mode) ctx.mode.value = 'create'
+  // 关闭段命中监听，避免 hover 回调继续改光标
+  try {
+    ctx.shapes?.segmentHitGroup.listening(false)
+    ctx.shapes?.segmentHitGroup.visible(false)
+    ctx.shapes?.segmentHitGroup.off('mouseenter mousemove mousedown mouseleave')
+  } catch {}
+  // 立即重置容器光标为默认，清理遗留类/样式
+  try {
+    if (ctx.stage) {
+      import('@/utils/cursor')
+        .then(({ applyCursor }) => applyCursor(ctx.stage!.container(), 'default'))
+        .catch(() => void 0)
+    }
+  } catch {}
 
   ctx.requestDraw()
   ctx.emitPathUpdated()
