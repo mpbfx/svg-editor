@@ -157,14 +157,23 @@ export default class Layout extends (Component as any) {
       <div style="display:flex;flex-direction:column;min-height:100vh;background:#fff;">
         <style>
           {`
-          .left-rail { --tool-gap:0; }
-          .left-rail toolbar-component{ display:flex; flex-direction:column; align-items:stretch; height:100%; gap:var(--tool-gap); }
-          .left-rail toolbar-component > *{ flex:1 1 0; min-height:0; }
-          .left-rail toolbar-component button,
-          .left-rail toolbar-component .tool,
-          .left-rail toolbar-component .tool-btn{ width:100%; height:100%; border-radius:0; padding:0; }
-        `}
+  .right-tools{
+    display:flex; align-items:center; margin-left:auto; justify-content:flex-end;
+    gap:8px; /* 统一组间距，分割线两侧也各是8px */
+  }
+  .tool{
+    display:flex; align-items:center; gap:8px; /* 组内：chip 与面板触发器间距 */
+  }
+  .header-divider{
+    width:1px; height:20px; background:var(--color-border-primary);
+    flex:0 0 auto;
+  }
+  /* 可选：隐藏面板内置触发器，避免一组出现两个按钮 */
+  page-selector::part(trigger),
+  history-panel::part(trigger){ display:none; }
+`}
         </style>
+
         {/* Kindle风格简约顶部工具栏 */}
         <header style="background:var(--color-bg-primary);border-bottom:1px solid var(--color-border-primary);padding:6px 8px;display:flex;align-items:center;height:44px;">
           {/* 左侧品牌区 - 仅保留Logo */}
@@ -196,11 +205,11 @@ export default class Layout extends (Component as any) {
             </div>
           </div>
 
-          {/* 右侧所有功能区 - 整合所有工具到右侧 */}
-          <div style="display: flex; align-items: center; gap: 12px; margin-left: auto; justify-content: flex-end;">
-            {/* 页面选择器（仅保留一个触发 UI：胶囊 chip） */}
-            <div style="position: relative; display: flex; align-items: center; gap: 12px;">
-              <div class="header-chip" title="页面">
+          {/* 右侧所有功能区 */}
+          <div class="right-tools">
+            {/* 组1：页面 */}
+            <div class="tool" title="页面">
+              <div class="header-chip">
                 <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path
                     stroke-linecap="round"
@@ -210,15 +219,14 @@ export default class Layout extends (Component as any) {
                   />
                 </svg>
               </div>
-              <page-selector></page-selector>
+              <page-selector external-trigger></page-selector>
             </div>
 
-            {/* 分割线 */}
             <div class="header-divider"></div>
 
-            {/* 历史记录（仅保留一个触发 UI：胶囊 chip） */}
-            <div style="position: relative; display: flex; align-items: center; gap: 12px;">
-              <div class="header-chip" title="历史记录">
+            {/* 组2：历史记录 */}
+            <div class="tool" title="历史记录">
+              <div class="header-chip">
                 <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path
                     stroke-linecap="round"
@@ -234,7 +242,7 @@ export default class Layout extends (Component as any) {
                   />
                 </svg>
               </div>
-              <history-panel></history-panel>
+              <history-panel external-trigger></history-panel>
             </div>
           </div>
         </header>
