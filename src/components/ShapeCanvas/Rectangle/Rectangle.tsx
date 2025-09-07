@@ -245,13 +245,14 @@ export default class Rectangle extends WeElement {
       currentTool.value = 'select'
     })
 
-    currentTool.subscribe(tool => {
+    currentTool.subscribe(async tool => {
       if (!this.stage) return
 
       const container = this.stage.container()
       if (!container) return
 
-      container.style.cursor = tool === 'rect' ? 'crosshair' : 'default'
+      const { applyCursor } = await import('@/utils/cursor')
+      applyCursor(container, tool === 'rect' ? 'crosshair' : 'default')
     })
   }
 

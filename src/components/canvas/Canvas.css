@@ -23,7 +23,7 @@ canvas {
   background-position:
     0 0,
     10px 10px;
-  cursor: crosshair;
+  cursor: inherit;
   display: block;
 }
 

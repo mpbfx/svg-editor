@@ -24,6 +24,7 @@ import {
 } from '@/store'
 import { setSelectedElements, allElements } from '@/store/shapesState'
 import { createBooleanResultTransformer } from '@/utils/boolean-ops/booleanResultTransformer'
+import { applyCursor } from '@/utils/cursor'
 import { isPathClosedByGeometry } from '@/utils/svg-parser/transform'
 interface Shape {
   type: string
@@ -1758,14 +1759,14 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     window.addEventListener('keydown', e => {
       if (e.code === 'Space' && !spacePressed) {
         spacePressed = true
-        this.stage!.container().style.cursor = 'grab'
+        applyCursor(this.stage!.container(), 'grab')
       }
     })
 
     window.addEventListener('keyup', e => {
       if (e.code === 'Space') {
         spacePressed = false
-        this.stage!.container().style.cursor = 'default'
+        applyCursor(this.stage!.container(), 'default')
         this.updateState({ isPanning: false, lastPanPoint: null })
       }
     })
@@ -1777,7 +1778,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
           isPanning: true,
           lastPanPoint: this.stage!.getPointerPosition(),
         })
-        this.stage!.container().style.cursor = 'grabbing'
+        applyCursor(this.stage!.container(), 'grabbing')
       }
     })
 
@@ -1809,7 +1810,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     this.stage.on('mouseup', () => {
       if (this.state.isPanning) {
         this.updateState({ isPanning: false, lastPanPoint: null })
-        this.stage!.container().style.cursor = spacePressed ? 'grab' : 'default'
+        applyCursor(this.stage!.container(), spacePressed ? ('grab' as any) : 'default')
       }
     })
   }
@@ -6624,7 +6625,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
               this.initKonva(el)
             }
           }}
-          className="bg-gray-50 border border-gray-300 cursor-default"
+          className="bg-gray-50 border border-gray-300"
           style={{
             outline: 'none',
             position: 'relative',
