@@ -151,7 +151,7 @@ export function shapeToClipperPaths(shape: ShapeObject, scale: number = 1000): C
     console.log('🔧 使用几何转换（需要应用变换）')
     switch (shape.type) {
       case 'rect':
-        result = rectangleToClipperPaths(shape, scale)
+        result = pathDataToClipperPaths(shape, scale)
         break
       case 'circle':
         console.log('yuanxshi1', shape)
@@ -525,6 +525,7 @@ function pathDataToClipperPaths(shape: ShapeObject, scale: number): ClipperPaths
         y: Math.round(point.y + shape.y * scale),
       })),
     }))
+    console.log(globalPaths)
 
     console.log('✅ 已应用全局位置偏移')
     return { paths: globalPaths }

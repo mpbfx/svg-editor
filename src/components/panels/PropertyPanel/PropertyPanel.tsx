@@ -653,7 +653,7 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
     return (
       <div>
         <div class="property-panel">
-          <div class="panel-content">
+          <div class="panel-content scrollbar-thin">
             {isBrushActive ? (
               <BrushProperties />
             ) : isPenActive ? (
