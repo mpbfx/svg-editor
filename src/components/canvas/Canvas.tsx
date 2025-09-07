@@ -879,76 +879,10 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       const data = (node as Konva.Path).data?.() || ''
       const penClosed = (node as any).getAttr?.('penClosed')
       const isClosed = penClosed === true || isPathClosedByGeometry(data)
-      if (!isClosed) {
-        paint.fill = 'transparent'
-        // 设置较大的点击检测宽度，使非闭合路径更容易被点击
-        ;(node as Konva.Path).hitStrokeWidth(Math.max(20, (paint.strokeWidth || 2) * 3))
-      }
+      // 仅当用户没有显式设置填充时才在未闭合时清空填充
+      const userRequestedFill = s.fill !== undefined || a.fill !== undefined
+      if (!isClosed && !userRequestedFill) paint.fill = null
 
-      // 根据元素属性中的渐变配置，自动恢复/应用渐变（支持线性/径向）
-      // 说明：属性面板会把渐变参数写入 attrs.*，这里据此构造梯度样式
-      try {
-        const aAny: any = a
-        const gType = String(aAny?.gradientType || 'none')
-        const gColors = Array.isArray(aAny?.gradientColors)
-          ? (aAny.gradientColors as string[])
-          : undefined
-
-        if (gType !== 'none' && gColors && gColors.length >= 2) {
-          let gradient: any = null
-          if (gType === 'linear') {
-            const hasCustomPoints =
-              aAny.gradientStartX != null ||
-              aAny.gradientStartY != null ||
-              aAny.gradientEndX != null ||
-              aAny.gradientEndY != null
-
-            let x1 = 0,
-              y1 = 0,
-              x2 = 1,
-              y2 = 0
-            if (hasCustomPoints) {
-              x1 = Number(aAny.gradientStartX ?? 0)
-              y1 = Number(aAny.gradientStartY ?? 0)
-              x2 = Number(aAny.gradientEndX ?? 1)
-              y2 = Number(aAny.gradientEndY ?? 0)
-            } else {
-              const angle = Number(aAny.gradientAngle ?? 0)
-              const rad = (angle * Math.PI) / 180
-              const dx = Math.cos(rad) * 0.5
-              const dy = Math.sin(rad) * 0.5
-              x1 = 0.5 - dx
-              y1 = 0.5 - dy
-              x2 = 0.5 + dx
-              y2 = 0.5 + dy
-            }
-            const stops = [
-              { offset: 0, color: gColors[0] },
-              { offset: 1, color: gColors[gColors.length - 1] },
-            ]
-            gradient = { type: 'linear', x1, y1, x2, y2, stops }
-          } else if (gType === 'radial') {
-            const cx = Number(aAny.gradientCenterX ?? 0.5)
-            const cy = Number(aAny.gradientCenterY ?? 0.5)
-            const r = Number(aAny.gradientRadius ?? 0.5)
-            const stops = [
-              { offset: 0, color: gColors[0] },
-              { offset: 1, color: gColors[gColors.length - 1] },
-            ]
-            gradient = { type: 'radial', cx, cy, r, stops }
-          }
-
-          if (gradient) {
-            if (isClosed) {
-              paint.fill = gradient
-            } else {
-              paint.stroke = gradient
-            }
-          }
-        }
-      } catch {
-        // ignore gradient recovery errors
-      }
     }
 
     // 5) 一次性把涂装应用给 Konva（内部会清理/设置 fillLinearGradient* / fillRadialGradient* 等）
