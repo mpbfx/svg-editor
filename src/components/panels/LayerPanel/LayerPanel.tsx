@@ -828,9 +828,214 @@ export default class TreeLayers extends Component<TreeLayersProps> {
     )
   }
 
+  // 渲染图层缩略图
+  renderLayerThumbnail(layer: Konva.Layer): any {
+    // 首先尝试获取layer中的图形元素
+    const shapes = this.getLayerShapes(layer)
+
+    // 如果有图形，尝试生成缩略图
+    if (shapes.length > 0) {
+      const thumbnail = this.generateLayerThumbnail(shapes)
+      if (thumbnail) {
+        return (
+          <div class="layer-thumbnail-container" data-shape-type={this.getShapeType(shapes[0])}>
+            <img src={thumbnail} alt="图层预览" class="layer-thumbnail" />
+          </div>
+        )
+      }
+    }
+
+    // 如果layer有image属性，显示它
+    if (layer.attrs.image) {
+      return (
+        <div class="layer-thumbnail-container">
+          <img src={layer.attrs.image} alt="图层预览" class="layer-thumbnail" />
+        </div>
+      )
+    }
+
+    // 没有缩略图时显示默认图标
+    const shapeType = shapes.length > 0 ? this.getShapeType(shapes[0]) : 'default'
+    return (
+      <div class="layer-thumbnail-container" data-shape-type={shapeType}>
+        {this.getDefaultIcon(shapeType)}
+      </div>
+    )
+  }
+
+  // 获取图层中的图形元素
+  getLayerShapes(layer: Konva.Layer): Konva.Node[] {
+    if (!layer.children) return []
+
+    return layer.children.filter((child: Konva.Node) => {
+      const id = child.id
+      console.log(child)
+
+      // 过滤掉系统元素
+      return (
+        id !== 'hit-rect' &&
+        id !== 'selection-rectangle' &&
+        id !== 'transformer' &&
+        !child.attrs?.penOverlay
+      )
+    })
+  }
+
+  // 生成图层缩略图
+  generateLayerThumbnail(shapes: Konva.Node[]): string | null {
+    try {
+      // 创建临时舞台
+      const tempStage = new Konva.Stage({
+        container: document.createElement('div'),
+        width: 32,
+        height: 32,
+      })
+      const tempLayer = new Konva.Layer()
+      tempStage.add(tempLayer)
+
+      // 计算所有图形的边界框
+      let minX = Infinity,
+        minY = Infinity,
+        maxX = -Infinity,
+        maxY = -Infinity
+
+      shapes.forEach(shape => {
+        const box = shape.getClientRect()
+        minX = Math.min(minX, box.x)
+        minY = Math.min(minY, box.y)
+        maxX = Math.max(maxX, box.x + box.width)
+        maxY = Math.max(maxY, box.y + box.height)
+      })
+
+      if (minX === Infinity) return null
+
+      const contentWidth = maxX - minX
+      const contentHeight = maxY - minY
+
+      if (contentWidth <= 0 || contentHeight <= 0) return null
+
+      // 计算缩放比例
+      const scale = Math.min(28 / contentWidth, 28 / contentHeight) // 留2px边距
+
+      // 克隆并调整图形
+      shapes.forEach(shape => {
+        const clone = shape.clone()
+
+        // 调整位置和缩放
+        clone.setAttrs({
+          x: (clone.x() - minX) * scale + 2,
+          y: (clone.y() - minY) * scale + 2,
+          scaleX: (clone.scaleX() || 1) * scale,
+          scaleY: (clone.scaleY() || 1) * scale,
+        })
+
+        tempLayer.add(clone)
+      })
+
+      tempLayer.draw()
+      const dataURL = tempStage.toDataURL()
+
+      // 清理资源
+      tempStage.destroy()
+      return dataURL
+    } catch (error) {
+      console.warn('生成图层缩略图失败:', error)
+      return null
+    }
+  }
+
+  // 获取图形类型
+  getShapeType(shape: Konva.Node): string {
+    const className = shape.className
+    switch (className) {
+      case 'Rect':
+        return 'rectangle'
+      case 'Circle':
+        return 'circle'
+      case 'Path':
+        return 'path'
+      case 'Text':
+        return 'text'
+      case 'Line':
+        return 'line'
+      case 'Ellipse':
+        return 'ellipse'
+      default:
+        return 'default'
+    }
+  }
+
+  // 获取默认图标
+  getDefaultIcon(shapeType: string): any {
+    const iconMap = {
+      rectangle: (
+        <svg class="layer-thumbnail-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <rect
+            x="3"
+            y="3"
+            width="18"
+            height="18"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+      ),
+      circle: (
+        <svg class="layer-thumbnail-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="9" stroke-width="2" />
+        </svg>
+      ),
+      path: (
+        <svg class="layer-thumbnail-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path
+            d="M12 2L22 12L12 22L2 12Z"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+      ),
+      text: (
+        <svg class="layer-thumbnail-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path
+            d="M4 7V4h16v3M9 20h6M12 4v16"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+      ),
+      line: (
+        <svg class="layer-thumbnail-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <line x1="6" y1="6" x2="18" y2="18" stroke-width="2" stroke-linecap="round" />
+        </svg>
+      ),
+      ellipse: (
+        <svg class="layer-thumbnail-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <ellipse cx="12" cy="12" rx="9" ry="6" stroke-width="2" />
+        </svg>
+      ),
+      default: (
+        <svg class="layer-thumbnail-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path
+            d="M12 6v6m0 0v6m0-6h6m-6 0H6"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+      ),
+    }
+
+    return iconMap[shapeType] || iconMap.default
+  }
+
   // 渲染图层项
   renderLayerItem(layer: Konva.Layer, depth = 0, index = 0): any {
-    // 修复：只有当Group有真正的子元素（非hit-rect）时才认为有子元素
+    // console.log('渲染图层项:', layer.attrs)
+
+    // 筛选真正的子元素（排除 hit-rect）
     const realChildren = layer.children?.filter(child => child.attrs?.id !== 'hit-rect') || []
     const hasChildren = realChildren.length > 0
     const layerId = this.getLayerId(layer, index)
@@ -859,6 +1064,9 @@ export default class TreeLayers extends Component<TreeLayersProps> {
         onClick={() => this.selectLayer(layerId, layer)}
       >
         <div class="layer-content">
+          {/* 图层缩略图 */}
+          {this.renderLayerThumbnail(layer)}
+
           {hasChildren ? (
             <button
               class="expand-button"
@@ -971,8 +1179,6 @@ export default class TreeLayers extends Component<TreeLayersProps> {
 
   render() {
     const layers = this.props.layers || []
-
-    console.log(layers)
 
     return (
       <div

@@ -1,8 +1,8 @@
-import { tag, Component, effect } from 'omi'
+import { tag, Component } from 'omi'
 
 import cssString from './Brush.css?raw'
 
-import { activeTool, setActiveTool } from '@/store/uiState'
+import { toolbarState, LocalToolType } from '@/components/toolbar/ToolbarState'
 
 type State = { isActive: boolean }
 
@@ -10,31 +10,25 @@ type State = { isActive: boolean }
 export default class BrushTool extends Component<Record<string, never>, State> {
   static css = cssString
 
-  private dispose?: () => void
+  private unsubscribe?: () => void
   state: State = { isActive: false }
 
   override install() {
-    // 跟随全局工具状态
-    this.dispose = effect(() => {
-      this.setState({ isActive: activeTool.value === 'brush' })
+    // Subscribe to the local toolbar state
+    this.unsubscribe = toolbarState.subscribe((activeTool: LocalToolType) => {
+      this.setState({ isActive: activeTool === 'brush' })
     })
+    // Set initial state
+    this.setState({ isActive: toolbarState.getActiveTool() === 'brush' })
   }
+
   override uninstall() {
-    this.dispose?.()
+    this.unsubscribe?.()
   }
 
   private handleClick = () => {
-    const willActive = !this.state.isActive
-    // 设置全局工具（未激活->激活为 brush；再次点击回落到 select）
-    setActiveTool(willActive ? 'brush' : 'select')
-
-    // 通知其他模块（保持与现有生态兼容）
-    document.dispatchEvent(
-      new CustomEvent('tool-changed', {
-        detail: { tool: willActive ? 'brush' : 'select' },
-        bubbles: true,
-      })
-    )
+    const newTool = this.state.isActive ? null : 'brush'
+    toolbarState.setActiveTool(newTool as LocalToolType)
   }
 
   // 右键“快速设置”（示例改粗细）
@@ -51,7 +45,7 @@ export default class BrushTool extends Component<Record<string, never>, State> {
           className={`brush-tool ${isActive ? 'active' : ''}`}
           onClick={this.handleClick}
           onContextmenu={this.openQuickPanel}
-          title="笔刷（点击切换，右键快速设置）"
+          title="笔刷"
           role="button"
           aria-pressed={isActive ? 'true' : 'false'}
           aria-label="笔刷工具"

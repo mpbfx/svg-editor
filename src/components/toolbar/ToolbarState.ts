@@ -16,6 +16,7 @@ export type LocalToolType =
   | 'line'
   | 'text'
   | 'offset'
+  | 'brush' // <-- Add brush here
   | null
 
 /** 本地 -> 全局 */
@@ -36,6 +37,8 @@ const mapLocalToGlobal = (tool: LocalToolType): ToolType => {
       return 'pen'
     case 'text':
       return 'text'
+    case 'brush': // <-- Add brush case
+      return 'brush'
     case 'offset':
       // 偏移工具依赖选择态
       return 'select'

@@ -12,6 +12,8 @@ interface LayoutState {
   activePanel: 'properties' | 'import-export' | 'boolean-ops' | 'layer'
   showDemo: boolean
 }
+const elementHistory: Map<string, { prefix: string; suffix: number }> = new Map()
+const prefixMaxSuffix: Map<string, number> = new Map()
 
 @tag('svg-layout')
 export default class Layout extends (Component as any) {
@@ -105,14 +107,43 @@ export default class Layout extends (Component as any) {
   }
 
   // 将ElementData转换为Layer格式
+  // 全局变量：保存所有已处理过的元素命名记录（id -> {prefix, suffix}）
+  // 放在函数外部，确保多次次调用函数都能访问到相同的历史记录
+
   convertElementsToLayers(elements: any[]): any[] {
     if (!elements || elements.length === 0) {
       return []
     }
-    // 按图层ID分组
-    const layerGroups = new Map<string, any[]>()
 
+    // 步骤1：先处理所有元素，更新历史记录（仅处理新元素）
     elements.forEach(element => {
+      const elementId = element.id
+      // 如果是已处理过的元素，直接跳过
+      if (elementHistory.has(elementId)) {
+        return
+      }
+
+      // 提取前缀（如 "circle-123" -> "circle"）
+      const name = element.name || element.id
+      const match = name.match(/^([a-zA-Z]+)-/)
+      const prefix = match ? match[1] : 'Path'
+
+      // 计算当前前缀的最大计数（新元素的后缀 = 最大计数 + 1）
+      const currentMax = prefixMaxSuffix.get(prefix) || 0
+      const newSuffix = currentMax + 1
+
+      // 保存到历史记录
+      elementHistory.set(elementId, { prefix, suffix: newSuffix })
+      // 更新前缀的最大计数
+      prefixMaxSuffix.set(prefix, newSuffix)
+    })
+
+    // 步骤2：将元素数组倒置（新元素显示在最前面）
+    const reversedElements = [...elements].reverse()
+
+    // 步骤3：按图层ID分组
+    const layerGroups = new Map<string, any[]>()
+    reversedElements.forEach(element => {
       const layerId = element.layerId || 'default-layer'
       if (!layerGroups.has(layerId)) {
         layerGroups.set(layerId, [])
@@ -120,30 +151,39 @@ export default class Layout extends (Component as any) {
       layerGroups.get(layerId)!.push(element)
     })
 
-    // 转换为Layer格式
+    // 步骤4：生成图层（使用历史记录中的命名）
     const layers: any[] = []
     layerGroups.forEach((groupElements, layerId) => {
-      const layerElements = groupElements.map(element => ({
-        attrs: {
-          id: element.id,
-          name: element.name || element.id,
-          x: element.transform?.x || 0,
-          y: element.transform?.y || 0,
-          width: element.attrs?.width || 0,
-          height: element.attrs?.height || 0,
-          fill: element.attrs?.fill || '#000000',
-          stroke: element.attrs?.stroke || 'transparent',
-          strokeWidth: element.attrs?.strokeWidth || 0,
-          locked: element.locked || false,
-          visible: element.visible !== false,
-          opacity: element.style?.opacity ? parseFloat(element.style.opacity) : 1,
-        },
-        className: element.type || 'path',
-        children: element.children ? this.convertElementsToLayers(element.children) : [],
-      }))
+      const layerElements = groupElements.map(element => {
+        // 从历史记录中获取命名信息（必存在，因为步骤1已处理）
+        const { prefix, suffix } = elementHistory.get(element.id)!
+        const newName = `${prefix} ${suffix}`
+
+        return {
+          attrs: {
+            id: element.id,
+            name: newName, // 使用历史记录中的命名（旧元素不变，新元素递增）
+            image: element.image || null,
+            x: element.transform?.x || 0,
+            y: element.transform?.y || 0,
+            width: element.attrs?.width || 0,
+            height: element.attrs?.height || 0,
+            fill: element.attrs?.fill || '#000000',
+            stroke: element.attrs?.stroke || 'transparent',
+            strokeWidth: element.attrs?.strokeWidth || 0,
+            locked: element.locked || false,
+            visible: element.visible !== false,
+            opacity: element.style?.opacity ? parseFloat(element.style.opacity) : 1,
+          },
+          className: element.type || 'path',
+          // 子元素递归处理（同样保留历史命名）
+          children: element.children ? this.convertElementsToLayers(element.children) : [],
+        }
+      })
 
       layers.push(...layerElements)
     })
+
     return layers
   }
 
