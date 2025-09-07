@@ -1180,6 +1180,11 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
     if (group) {
       group.operation = operation
       this.state.message = `已更改为${this.getOperationName(operation)}运算`
+
+      // 🔥 修复：运算类型更改后立即触发重新计算
+      console.log(`🔄 运算类型更改为${this.getOperationName(operation)}，触发重新计算`)
+      evaluationPipeline.scheduleEvaluation(groupId, 'high')
+
       this.update()
     }
   }
@@ -2491,18 +2496,20 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
               <div style="display: flex; gap: 8px;">
                 <button
                   style={`flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 10px 12px; border: 1px solid #10b981; border-radius: 6px; background: ${
-                    group.status === 'clean' && group.resultCache ? '#10b981' : '#9ca3af'
+                    group.status === 'clean' ? '#10b981' : '#9ca3af'
                   }; color: white; font-size: 13px; font-weight: 500; cursor: ${
-                    group.status === 'clean' && group.resultCache ? 'pointer' : 'not-allowed'
+                    group.status === 'clean' ? 'pointer' : 'not-allowed'
                   }; transition: all 0.2s ease;`}
                   onClick={e => {
                     e.stopPropagation()
                     this.generateBooleanResult(group.id)
                   }}
-                  disabled={group.status !== 'clean' || !group.resultCache}
+                  disabled={group.status !== 'clean'}
                   title={
-                    group.status === 'clean' && group.resultCache
-                      ? '将布尔组结果生成为新图形'
+                    group.status === 'clean'
+                      ? group.resultCache && group.resultCache.trim() !== ''
+                        ? '将布尔组结果生成为新图形'
+                        : '布尔运算结果为空，但可以生成空图形'
                       : '请等待布尔组计算完成'
                   }
                 >
@@ -2520,6 +2527,52 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
     )
   }
 
+  // 🔥 新增：更新布尔组状态，确保UI及时响应
+  private updateBooleanGroupsState = () => {
+    try {
+      // 获取最新的布尔组列表
+      const currentGroups = evaluationPipeline.getAllBooleanGroups()
+
+      // 检查是否有状态变化
+      let hasChanges = false
+
+      // 检查组数量变化
+      if (currentGroups.length !== this.state.booleanGroups.length) {
+        hasChanges = true
+      } else {
+        // 检查每个组的状态是否有变化
+        for (let i = 0; i < currentGroups.length; i++) {
+          const currentGroup = currentGroups[i]
+          const stateGroup = this.state.booleanGroups[i]
+
+          if (
+            !stateGroup ||
+            currentGroup.status !== stateGroup.status ||
+            currentGroup.operation !== stateGroup.operation ||
+            currentGroup.visible !== stateGroup.visible ||
+            currentGroup.enabled !== stateGroup.enabled ||
+            currentGroup.resultCache !== stateGroup.resultCache
+          ) {
+            hasChanges = true
+            break
+          }
+        }
+      }
+
+      // 如果有变化，更新状态并重新渲染
+      if (hasChanges) {
+        this.state.booleanGroups = currentGroups
+        this.update()
+        console.log('🔄 布尔组状态已更新', {
+          groupCount: currentGroups.length,
+          statuses: currentGroups.map(g => `${g.name}: ${g.status}`),
+        })
+      }
+    } catch (error) {
+      console.error('❌ 更新布尔组状态失败:', error)
+    }
+  }
+
   private generateBooleanResult = (groupId: string) => {
     try {
       const group = evaluationPipeline.getBooleanGroup(groupId)
@@ -2529,19 +2582,19 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
         return
       }
 
-      // 检查布尔组是否有有效的结果
-      if (group.status !== 'clean' || !group.resultCache) {
-        this.state.message = '⚠️ 布尔组尚未完成计算或结果无效，请等待计算完成'
+      // 检查布尔组是否完成计算
+      if (group.status !== 'clean') {
+        this.state.message = '⚠️ 布尔组尚未完成计算，请等待计算完成'
         this.update()
         return
       }
 
-      // 获取当前结果的路径数据
-      const pathData = group.resultCache
-      if (!pathData || pathData.trim().length === 0) {
-        this.state.message = '❌ 布尔组结果为空，无法生成图形'
-        this.update()
-        return
+      // 获取当前结果的路径数据（允许为空）
+      const pathData = group.resultCache || ''
+      const isEmpty = pathData.trim().length === 0
+
+      if (isEmpty) {
+        console.log('ℹ️ 布尔组结果为空，将生成空图形作为占位符')
       }
 
       // 构建简化的 inputShapes 数组（用于显示目的）
@@ -2566,18 +2619,18 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
       // 构建 BooleanResult 对象，格式与传统布尔运算结果一致
       const booleanResult: BooleanResult = {
         success: true,
-        pathData: pathData,
+        pathData: isEmpty ? '' : pathData, // 空结果时使用空字符串
         operationType: group.operation,
         inputShapes: inputShapes,
         timestamp: Date.now(),
         resultShape: {
           id: `boolean-group-result-${group.id}-${Date.now()}`,
-          type: 'path',
-          pathData: pathData,
-          x: 0,
-          y: 0,
-          width: 0,
-          height: 0,
+          type: 'path', // 统一使用path类型
+          pathData: isEmpty ? '' : pathData,
+          x: isEmpty ? 100 : 0,
+          y: isEmpty ? 100 : 0,
+          width: isEmpty ? 200 : 0,
+          height: isEmpty ? 30 : 0,
           selected: false,
           radius: 0,
           radiusX: 0,
@@ -2585,6 +2638,15 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
           rotation: 0,
           scaleX: 1,
           scaleY: 1,
+          // 为空结果添加特殊标记
+          ...(isEmpty && {
+            metadata: {
+              isEmpty: true,
+              emptyMessage: `${this.getOperationName(group.operation)}结果为空`,
+              isPlaceholder: true,
+            },
+            fill: '#6b7280',
+          }),
         },
       }
 
@@ -2596,7 +2658,9 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
 
       // 显示成功消息
       const operationName = this.getOperationName(group.operation)
-      this.state.message = `✅ 已从布尔组"${group.name}"生成${operationName}结果图形并添加到历史记录中`
+      this.state.message = isEmpty
+        ? `✅ 已从布尔组"${group.name}"生成${operationName}空结果占位符并添加到历史记录中`
+        : `✅ 已从布尔组"${group.name}"生成${operationName}结果图形并添加到历史记录中`
 
       // 可选：自动切换到操作标签页以查看结果
       this.state.activeTab = 'operations'
@@ -3042,6 +3106,11 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
       'shape-change-detected',
       this.handleShapeChangeDetected as EventListener
     )
+
+    // 🔥 设置定时器定期更新布尔组状态，确保UI及时响应状态变化
+    this.updateTimer = window.setInterval(() => {
+      this.updateBooleanGroupsState()
+    }, 100) // 每100ms检查一次状态变化
   }
 
   override install() {
@@ -3104,8 +3173,9 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
       this.taskCompleteUnsubscribe = null
     }
 
+    // 🔥 清理状态更新定时器
     if (this.updateTimer) {
-      clearInterval(this.updateTimer)
+      window.clearInterval(this.updateTimer)
       this.updateTimer = null
     }
 

@@ -2,35 +2,9 @@ import { tag, Component } from 'omi'
 
 import cssString from '@/components/toolbar/Toolbar.css?raw'
 
-interface ToolbarState {
-  activeTool: string | null
-}
-
-interface ToolChangeEvent {
-  detail: {
-    tool: string
-  }
-}
-
 @tag('toolbar-component')
-export default class Toolbar extends Component<Record<string, never>, ToolbarState> {
+export default class Toolbar extends Component {
   static css = cssString
-
-  state: ToolbarState = {
-    activeTool: null,
-  }
-
-  override install() {
-    document.addEventListener('tool-changed', this.handleToolChange)
-  }
-
-  override uninstall() {
-    document.removeEventListener('tool-changed', this.handleToolChange)
-  }
-
-  handleToolChange = (e: ToolChangeEvent) => {
-    this.setState({ activeTool: e.detail.tool })
-  }
 
   override render() {
     return (

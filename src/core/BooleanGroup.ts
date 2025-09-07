@@ -230,7 +230,16 @@ export class BooleanGroup {
 
   // ===== 计算与求值 =====
 
+  // 🔥 防止循环评估的标记
+  private static isEvaluating = new Set<string>()
+
   async evaluate(forceRecompute: boolean = false): Promise<string | null> {
+    // 🔥 防止循环评估
+    if (BooleanGroup.isEvaluating.has(this.data.id)) {
+      console.warn(`⚠️ 布尔组 ${this.data.name} 正在评估中，跳过重复调用`)
+      return this.data.resultCache || null
+    }
+
     // 如果布尔组未启用，返回缓存的结果或 null
     if (!this.data.enabled && !forceRecompute) {
       console.log(`🚫 布尔组 ${this.data.name} 已禁用，跳过计算`)
@@ -247,6 +256,8 @@ export class BooleanGroup {
       return this.evaluationPromise
     }
 
+    // 🔥 标记开始评估
+    BooleanGroup.isEvaluating.add(this.data.id)
     this.evaluationPromise = this.performEvaluation()
 
     try {
@@ -254,6 +265,8 @@ export class BooleanGroup {
       return result
     } finally {
       this.evaluationPromise = null
+      // 🔥 清除评估标记
+      BooleanGroup.isEvaluating.delete(this.data.id)
     }
   }
 
@@ -432,17 +445,14 @@ export class BooleanGroup {
 
   // 获取源元素数据（统一方法）
   private getSourceElements(): ElementData[] {
-    // 🔥 修复：强制从实时Canvas状态获取最新数据，避免使用过时缓存
-    // 不再优先使用本地缓存，确保Path工具的变化能被捕获
-
-    // 🔥 尝试从Canvas实时提取图形数据
-    const liveElementsArray = this.extractElementsFromCanvas()
-    if (liveElementsArray.length > 0) {
-      console.log(`🔧 布尔组 ${this.data.name} 使用Canvas实时数据:`, {
-        liveElementCount: liveElementsArray.length,
-        elementIds: liveElementsArray.map(el => el.id),
+    // 🔥 新机制：直接从Canvas获取实时Konva节点数据
+    const konvaElementsArray = this.getKonvaNodesData()
+    if (konvaElementsArray.length > 0) {
+      console.log(`🔧 布尔组 ${this.data.name} 使用Konva实时数据:`, {
+        konvaElementCount: konvaElementsArray.length,
+        elementIds: konvaElementsArray.map(el => el.id),
       })
-      return liveElementsArray
+      return konvaElementsArray
     }
 
     // 🔥 回退到本地缓存（如果Canvas数据不可用）
@@ -469,35 +479,76 @@ export class BooleanGroup {
     return sourceElementsArray
   }
 
-  // 🔥 修复：从Canvas实时提取图形数据
-  private extractElementsFromCanvas(): ElementData[] {
-    try {
-      // 🔥 通过全局事件请求Canvas当前的图形数据
-      let canvasElements: ElementData[] = []
+  // 🔥 防止循环调用的标记
+  private static isGettingKonvaData = false
 
-      const extractEvent = new CustomEvent('extract-canvas-elements', {
-        detail: {
-          requestedIds: this.data.sourceElementIds,
-          callback: (elements: ElementData[]) => {
-            canvasElements = elements
+  // 🔥 新增：直接从Canvas获取Konva节点数据
+  private getKonvaNodesData(): ElementData[] {
+    // 🔥 防止循环调用
+    if (BooleanGroup.isGettingKonvaData) {
+      console.warn(`⚠️ 布尔组 ${this.data.name}: 检测到循环调用，跳过Konva数据获取`)
+      return []
+    }
+
+    try {
+      BooleanGroup.isGettingKonvaData = true
+
+      // 获取全局Canvas实例
+      const canvasInstance = (window as any).globalCanvasInstance
+      if (!canvasInstance || typeof canvasInstance.getKonvaNodesData !== 'function') {
+        console.warn(`⚠️ 布尔组 ${this.data.name}: 全局Canvas实例不可用`)
+        return []
+      }
+
+      // 直接调用Canvas的方法获取Konva节点数据
+      const konvaNodesData = canvasInstance.getKonvaNodesData(this.data.sourceElementIds)
+
+      // 转换为ElementData格式
+      const elementDataArray: ElementData[] = konvaNodesData.map((nodeData: any) => {
+        const elementData: ElementData = {
+          id: nodeData.id,
+          type: nodeData.originalType || nodeData.type,
+          attrs: {
+            // 从Konva节点数据中提取属性
+            width: nodeData.width,
+            height: nodeData.height,
+            radius: nodeData.radius,
+            radiusX: nodeData.radiusX,
+            radiusY: nodeData.radiusY,
+            d: nodeData.pathData, // 路径数据
           },
-        },
+          transform: {
+            x: nodeData.x,
+            y: nodeData.y,
+            rotation: nodeData.rotation,
+            scaleX: nodeData.scaleX,
+            scaleY: nodeData.scaleY,
+          },
+          style: {},
+          layerId: nodeData.layerId || 'main',
+          metadata: {
+            lastModified: nodeData.lastExtracted,
+            originalType: nodeData.originalType,
+            konvaClassName: nodeData.konvaClassName,
+            extractedFromKonva: true, // 标记数据来源
+            konvaTransform: nodeData.konvaTransform, // 保留原始Konva变换信息
+          },
+        }
+
+        return elementData
       })
 
-      // 同步派发事件并等待Canvas响应
-      document.dispatchEvent(extractEvent)
-
-      // 验证获取到的数据
-      const validElements = canvasElements.filter(
-        el => el && el.id && this.data.sourceElementIds.includes(el.id)
-      )
-
-      if (validElements.length > 0) {
-        console.log(`✅ 从Canvas提取到 ${validElements.length} 个图形的实时数据`)
-        return validElements
+      if (elementDataArray.length > 0) {
+        console.log(
+          `✅ 布尔组 ${this.data.name} 从Konva获取到 ${elementDataArray.length} 个图形的实时数据`
+        )
+        return elementDataArray
       }
     } catch (error) {
-      console.warn(`⚠️ 从Canvas提取图形数据失败:`, error)
+      console.warn(`⚠️ 布尔组 ${this.data.name} 从Konva获取数据失败:`, error)
+    } finally {
+      // 🔥 确保总是重置标记，避免死锁
+      BooleanGroup.isGettingKonvaData = false
     }
 
     return []
@@ -572,6 +623,16 @@ export class BooleanGroup {
       // 获取原始图形类型（如果有的话）
       const originalType = (metadata?.originalType as string) || type
 
+      // 🔥 新增：检查是否为从Konva提取的数据
+      const fromKonva = metadata?.extractedFromKonva === true
+
+      console.log(`🔧 转换元素数据: ${element.id}`, {
+        type,
+        originalType,
+        fromKonva,
+        hasKonvaTransform: !!metadata?.konvaTransform,
+      })
+
       // 创建与 Canvas.extractShapeInfo 相同格式的数据
       const extractedInfo: any = {
         id: element.id,
@@ -587,6 +648,18 @@ export class BooleanGroup {
         scaleX: transform.scaleX || 1,
         scaleY: transform.scaleY || 1,
         pathData: undefined,
+      }
+
+      // 🔥 如果是从Konva提取的数据，使用更准确的变换信息
+      if (fromKonva && metadata?.konvaTransform) {
+        const konvaTransform = metadata.konvaTransform as any
+        extractedInfo.x = konvaTransform.x
+        extractedInfo.y = konvaTransform.y
+        extractedInfo.rotation = konvaTransform.rotation
+        extractedInfo.scaleX = konvaTransform.scaleX
+        extractedInfo.scaleY = konvaTransform.scaleY
+
+        console.log(`🔧 使用Konva变换信息: ${element.id}`, konvaTransform)
       }
 
       // 根据图形类型设置特定属性（与 BooleanOpsPanel 中的转换逻辑保持一致）
@@ -700,7 +773,11 @@ export class BooleanGroup {
       }
 
       // 🔥 修复：确保所有图形都有pathData，特别是图形工具生成的图形
-      if (!extractedInfo.pathData && (element as any).pathData) {
+      if (!extractedInfo.pathData && attrs.d) {
+        // 优先使用attrs中的路径数据（从Konva提取的数据会保存在这里）
+        extractedInfo.pathData = attrs.d as string
+        console.log(`🔧 从attrs.d获取pathData: ${element.id}`, extractedInfo.pathData)
+      } else if (!extractedInfo.pathData && (element as any).pathData) {
         // 如果element中有pathData，直接使用
         extractedInfo.pathData = (element as any).pathData as string
         console.log(`🔧 从元素中获取pathData: ${element.id}`, extractedInfo.pathData)
