@@ -48,8 +48,8 @@ export default class PageSelector extends Component<any, PageSelectorState> {
     }
 
     .page-current.open {
-      border-color: #6366f1;
-      box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.1);
+      border-color: #64748b;
+      box-shadow: 0 0 0 3px rgba(100, 116, 139, 0.1);
     }
 
     .page-name {
@@ -103,13 +103,13 @@ export default class PageSelector extends Component<any, PageSelectorState> {
     }
 
     .page-item.current {
-      background-color: #f0f1ff;
-      border-left: 3px solid #6366f1;
+      background-color: #f3f4f6;
+      border-left: 3px solid #64748b;
       padding-left: 11px;
     }
 
     .page-item.current:hover {
-      background-color: #e8eaff;
+      background-color: #e5e7eb;
     }
 
     .page-item:last-child {
@@ -128,11 +128,11 @@ export default class PageSelector extends Component<any, PageSelectorState> {
     }
 
     .page-item:hover .page-item-icon {
-      color: #6366f1;
+      color: #64748b;
     }
 
     .page-item.current .page-item-icon {
-      color: #6366f1;
+      color: #64748b;
     }
 
     .page-item-name {
@@ -146,11 +146,11 @@ export default class PageSelector extends Component<any, PageSelectorState> {
     }
 
     .page-item:hover .page-item-name {
-      color: #6366f1;
+      color: #64748b;
     }
 
     .page-item.current .page-item-name {
-      color: #6366f1;
+      color: #64748b;
     }
 
     .page-item-actions {
@@ -182,8 +182,8 @@ export default class PageSelector extends Component<any, PageSelectorState> {
     }
 
     .page-item-btn:hover {
-      background-color: #e8eaed;
-      color: #6366f1;
+      background-color: #e5e7eb;
+      color: #64748b;
     }
 
     .page-item-btn.delete:hover {
@@ -196,27 +196,27 @@ export default class PageSelector extends Component<any, PageSelectorState> {
       align-items: center;
       gap: 8px;
       padding: 8px 12px;
-      background-color: #6366f1;
-      border: 1px solid #6366f1;
+      background-color: #8b5cf6;
+      border: 1px solid #8b5cf6;
       border-radius: 8px;
       cursor: pointer;
       transition: all 0.2s ease;
       font-size: 13px;
       color: #ffffff;
       font-weight: 500;
-      box-shadow: 0 1px 3px rgba(99, 102, 241, 0.3);
+      box-shadow: 0 1px 3px rgba(139, 92, 246, 0.3);
     }
 
     .create-page-btn:hover {
-      background-color: #5855eb;
-      border-color: #5855eb;
-      box-shadow: 0 2px 6px rgba(99, 102, 241, 0.4);
+      background-color: #7c3aed;
+      border-color: #7c3aed;
+      box-shadow: 0 2px 6px rgba(139, 92, 246, 0.4);
       transform: translateY(-1px);
     }
 
     .create-page-btn:active {
       transform: translateY(0);
-      box-shadow: 0 1px 2px rgba(99, 102, 241, 0.2);
+      box-shadow: 0 1px 2px rgba(139, 92, 246, 0.2);
     }
 
     .create-page-btn svg {

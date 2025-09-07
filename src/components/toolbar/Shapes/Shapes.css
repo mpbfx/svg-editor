@@ -1,149 +1,180 @@
-.shapes-tool {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 3.5rem;
-  height: 2.5rem;
-  padding: 0 0.4rem;
-  background: linear-gradient(145deg, #ffffff, #f1f3f5);
-  border: 0.0625rem solid #dee2e6;
-  border-radius: 0.75rem;
-  cursor: pointer;
-  color: #343a40;
-  transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
-  box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.08);
-  gap: 0.3rem;
-}
+:host {
+  /* 主题与基础变量（与 Move/Pen 对齐） */
+  --figma-purple: #9747ff;
+  --figma-purple-weak: #f2e8ff;
 
-.shapes-tool:hover {
-  background: linear-gradient(145deg, #f8f9fa, #e9ecef);
-  border-color: #ced4da;
-  box-shadow: 0 0.25rem 0.5rem rgba(0, 0, 0, 0.12);
-  transform: translateY(-0.1rem);
-}
+  --tool-fg: #1f1f1f;
+  --tool-fg-weak: #5a5a5a;
+  --tool-bg: #ffffff;
+  --tool-bg-hover: #f5f5f7;
+  --tool-border: rgba(0, 0, 0, 0.08);
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  --shadow-strong: 0 4px 16px rgba(0, 0, 0, 0.12);
 
-.shapes-tool.active {
-  background: linear-gradient(145deg, rgba(220, 53, 69, 0.15), rgba(220, 53, 69, 0.1)) !important;
-  border-color: #0d6efd !important;
-  color: #0d6efd !important;
-  box-shadow: 0 0 0 0.15rem rgba(220, 53, 69, 0.25) !important;
-  transform: scale(1.02);
-}
-
-.shapes-tool svg.icon {
-  width: 1.1rem;
-  height: 1.1rem;
-  color: #6c757d;
-  transition:
-    color 0.3s ease,
-    transform 0.3s ease;
-  flex-shrink: 0;
-}
-
-.shapes-tool:hover svg.icon {
-  transform: scale(1.1);
-}
-
-.shapes-tool.active svg.icon {
-  color: #0d6efd !important;
-}
-
-.shapes-tool span {
-  font-size: 0.6rem;
-  font-weight: 600;
-  flex-grow: 1;
-  text-align: center;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: #343a40;
-  transition: color 0.3s ease;
-}
-
-.shapes-tool.active span {
-  color: #0d6efd !important;
-}
-
-.shapes-tool svg.dropdown-arrow {
-  width: 0.6rem;
-  height: 0.6rem;
-  color: #6c757d;
-  transition:
-    color 0.3s ease,
-    transform 0.3s ease;
-  flex-shrink: 0;
-}
-
-.shapes-tool:hover svg.dropdown-arrow {
-  transform: rotate(90deg);
-}
-
-.shapes-tool.active svg.dropdown-arrow {
-  color: #0d6efd !important;
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  align-self: stretch;
+  font-family:
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    Segoe UI,
+    Roboto,
+    'Helvetica Neue',
+    Arial;
 }
 
 .shapes-tool-container {
   position: relative;
-  display: flex;
-  justify-content: center;
-  margin: 0.3rem 0;
 }
 
+/* 主按钮：图标 + 小箭头（仅图标，无文字） */
+.shapes-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+
+  /* 铺满侧栏宽度 */
+  width: 100%;
+  height: 40px;
+  padding: 0 6px 0 8px;
+  box-sizing: border-box;
+
+  border: 1px solid var(--tool-border);
+  border-radius: 10px;
+  background: var(--tool-bg);
+  color: var(--tool-fg-weak);
+  box-shadow: var(--shadow);
+  cursor: pointer;
+
+  transition:
+    background-color 120ms ease,
+    color 120ms ease,
+    border-color 120ms ease,
+    box-shadow 120ms ease,
+    transform 80ms ease;
+
+  /* 彻底杜绝外部 ::after 文本注入 */
+  font-size: 0;
+  line-height: 0;
+}
+
+.shapes-tool:hover {
+  background: var(--tool-bg-hover);
+  color: var(--tool-fg);
+}
+.shapes-tool:active {
+  transform: translateY(0.5px);
+}
+
+/* 选中态：提高优先级并加 fallback，确保可见 */
+:host .shapes-tool.active {
+  border-color: var(--figma-purple) !important;
+  background: var(--figma-purple-weak) !important;
+  color: var(--figma-purple) !important;
+  box-shadow:
+    0 0 0 2px rgba(151, 71, 255, 0.24),
+    var(--shadow);
+}
+@supports (color: color-mix(in oklab, white, black)) {
+  :host .shapes-tool.active {
+    box-shadow:
+      0 0 0 2px color-mix(in oklab, var(--figma-purple) 24%, transparent),
+      var(--shadow);
+  }
+}
+
+/* 图标尺寸 */
+.shapes-tool .icon {
+  width: 20px;
+  height: 20px;
+  display: block;
+}
+
+/* 下拉箭头按钮 */
+.dropdown-arrow-btn {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  margin-left: auto; /* 让箭头贴右侧 */
+  border: none;
+  background: transparent;
+  color: currentColor;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+.dropdown-arrow-btn:hover {
+  background: rgba(0, 0, 0, 0.06);
+}
+.dropdown-arrow-btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* 下拉菜单 */
 .dropdown-menu {
   position: absolute;
-  top: 0;
-  left: 100%;
-  z-index: 10001;
-  min-width: 180px;
-  background: #ffffff;
-  border: 0.0625rem solid #dee2e6;
-  border-radius: 0.75rem;
-  box-shadow: 0 0.5rem 1.5rem rgba(0, 0, 0, 0.1);
-  margin-left: 8px;
-  animation: slideIn 0.2s ease-out;
+  top: calc(100% + 8px);
+  left: 0;
+  display: grid;
+  grid-auto-flow: row;
+  gap: 6px;
+  padding: 8px;
+  min-width: 120px;
+
+  background: var(--tool-bg);
+  border: 1px solid var(--tool-border);
+  border-radius: 10px;
+  box-shadow: var(--shadow-strong);
+  z-index: 10;
 }
 
-@keyframes slideIn {
-  from {
-    opacity: 0;
-    transform: translateX(-10px);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
-}
-
+/* 仅图标的菜单项 */
 .dropdown-item {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  padding: 0.6rem 0.85rem;
-  color: #343a40;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--tool-fg-weak);
   cursor: pointer;
-  transition: all 0.2s ease;
-  border-radius: 0.5rem;
-  margin: 0.3rem;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease,
+    border-color 120ms ease;
 }
-
 .dropdown-item:hover {
-  background: #f1f3f5;
-  color: #0d6efd;
+  background: var(--tool-bg-hover);
+  color: var(--tool-fg);
+  border-color: var(--tool-border);
 }
-
+.dropdown-item.selected {
+  background: var(--figma-purple-weak);
+  color: var(--figma-purple);
+  border-color: var(--figma-purple);
+}
 .dropdown-item svg {
-  width: 0.9rem;
-  height: 0.9rem;
-  flex-shrink: 0;
-  color: #6c757d;
-  transition: color 0.2s ease;
+  width: 20px;
+  height: 20px;
+  display: block;
 }
 
-.dropdown-item:hover svg {
-  color: #0d6efd;
-}
-
-.dropdown-item span {
-  font-size: 0.85rem;
-  font-weight: 500;
+/* 暗色模式 */
+@media (prefers-color-scheme: dark) {
+  :host {
+    --tool-bg: #2a2a2a;
+    --tool-bg-hover: #343434;
+    --tool-border: rgba(255, 255, 255, 0.08);
+    --tool-fg: #f5f5f5;
+    --tool-fg-weak: #c8c8c8;
+    --figma-purple-weak: #2b1c42; /* 稳定的暗色淡紫 */
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+    --shadow-strong: 0 10px 30px rgba(0, 0, 0, 0.55);
+  }
 }

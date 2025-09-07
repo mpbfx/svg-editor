@@ -4,7 +4,6 @@ import '../canvas/Canvas'
 import '@/components/panels/LayerPanel/LayerPanel'
 import '@/components/panels/HistoryPanel/HistoryPanel'
 import '@/components/panels/PageSelector/PageSelector'
-import '@/components/testing/HistoryDemo'
 import { Path } from '@/components/ShapeCanvas/Path/path'
 import { setRightPanel } from '@/store'
 import { allElements } from '@/store/shapesState'
@@ -195,96 +194,133 @@ export default class Layout extends (Component as any) {
 
   render() {
     return (
-      <div style="display: flex; flex-direction: column; min-height: 100vh; background-color: #ffffff;">
-        {/* Figma风格专业顶部工具栏 */}
-        <header style="background-color: #ffffff; border-bottom: 1px solid #dadce0; padding: 8px 20px; display: flex; align-items: center; justify-between; box-shadow: 0 1px 0 rgba(60, 64, 67, 0.08); height: 48px;">
-          {/* 左侧品牌区 */}
+      <div style="display:flex;flex-direction:column;min-height:100vh;background:#fff;">
+        <style>
+          {`
+  .right-tools{
+    display:flex; align-items:center; margin-left:auto; justify-content:flex-end;
+    gap:8px; /* 统一组间距，分割线两侧也各是8px */
+  }
+  .tool{
+    display:flex; align-items:center; gap:8px; /* 组内：chip 与面板触发器间距 */
+  }
+  .header-divider{
+    width:1px; height:20px; background:var(--color-border-primary);
+    flex:0 0 auto;
+  }
+  /* 可选：隐藏面板内置触发器，避免一组出现两个按钮 */
+  page-selector::part(trigger),
+  history-panel::part(trigger){ display:none; }
+`}
+        </style>
+
+        {/* Kindle风格简约顶部工具栏 */}
+        <header style="background:var(--color-bg-primary);border-bottom:1px solid var(--color-border-primary);padding:6px 8px;display:flex;align-items:center;height:44px;">
+          {/* 左侧品牌区 - 仅保留Logo */}
           <div style="display: flex; align-items: center; gap: 16px;">
-            {/* 精美Logo设计 */}
-            <div style="width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; border-radius: 8px; background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%); box-shadow: 0 2px 8px rgba(99, 102, 241, 0.3);">
+            {/* 醒目Logo设计 */}
+            <div style="width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; border-radius: 10px; background: linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%); box-shadow: 0 4px 12px rgba(139, 92, 246, 0.25); position: relative; overflow: hidden;">
               <svg
-                style="width: 18px; height: 18px; color: #ffffff;"
+                style="width: 20px; height: 20px; color: #ffffff; position: relative; z-index: 1;"
                 fill="none"
                 stroke="currentColor"
                 viewBox="0 0 24 24"
               >
-                {/* 专业SVG编辑器图标 */}
+                {/* 醒目SVG编辑器图标 */}
                 <path
                   strokeLinecap="round"
                   strokeLinejoin="round"
-                  strokeWidth={2.5}
-                  d="M3 7c0-1.105.895-2 2-2h14c1.105 0 2 .895 2 2v10c0 1.105-.895 2-2 2H5c-1.105 0-2-.895-2-2V7z"
+                  strokeWidth={2}
+                  d="M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v12a4 4 0 01-4 4zM21 5a2 2 0 00-2-2h-4a2 2 0 00-2 2v12a4 4 0 004 4h4a2 2 0 002-2V5z"
                 />
                 <path
                   strokeLinecap="round"
                   strokeLinejoin="round"
-                  strokeWidth={2.5}
-                  d="M8 12l2-2 2 2 2-2 2 2"
+                  strokeWidth={2}
+                  d="M15 9l-6 6m0-6l6 6"
                 />
-                <circle cx="8" cy="12" r="1" fill="currentColor" />
-                <circle cx="16" cy="12" r="1" fill="currentColor" />
               </svg>
+              {/* 装饰性背景图案 */}
+              <div style="position: absolute; top: -10px; right: -10px; width: 20px; height: 20px; border-radius: 50%; background: rgba(255, 255, 255, 0.1);"></div>
             </div>
           </div>
 
-          {/* 中间工作区工具 */}
-          <div style="display: flex; align-items: center; gap: 12px;">
-            <div style="position: relative;">
-              <page-selector></page-selector>
+          {/* 右侧所有功能区 */}
+          <div class="right-tools">
+            {/* 组1：页面 */}
+            <div class="tool" title="页面">
+              <div class="header-chip">
+                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    stroke-width="1.5"
+                    d="M4 6h16M4 12h16M4 18h16"
+                  />
+                </svg>
+              </div>
+              <page-selector external-trigger></page-selector>
             </div>
-          </div>
 
-          {/* 右侧功能区 */}
-          <div style="display: flex; align-items: center; gap: 12px;">
-            <div style="position: relative; width: 280px;">
-              <history-panel></history-panel>
+            <div class="header-divider"></div>
+
+            {/* 组2：历史记录 */}
+            <div class="tool" title="历史记录">
+              <div class="header-chip">
+                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    stroke-width="1.5"
+                    d="M11 17l-5-5m0 0l5-5m-5 5h12"
+                  />
+                  <path
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    stroke-width="1.5"
+                    d="M3 12a9 9 0 1018 0 9 9 0 00-18 0z"
+                  />
+                </svg>
+              </div>
+              <history-panel external-trigger></history-panel>
             </div>
-            {/* 分割线 */}
-            <div style="width: 1px; height: 24px; background-color: #dadce0;"></div>
-            <button
-              onClick={this.toggleDemo}
-              style="background-color: #f8f9fa; color: #5f6368; border: 1px solid #dadce0; border-radius: 8px; padding: 8px 16px; font-size: 13px; font-weight: 500; cursor: pointer; transition: all 0.2s ease; height: 32px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;"
-              onMouseOver="this.style.backgroundColor='#f1f3f4'; this.style.borderColor='#c4c7c5'"
-              onMouseOut="this.style.backgroundColor='#f8f9fa'; this.style.borderColor='#dadce0'"
-            >
-              {this.state.showDemo ? '隐藏演示' : '显示演示'}
-            </button>
           </div>
         </header>
 
-        {/* 演示区域 - 只在需要时显示 */}
-        {this.state.showDemo && (
-          <div style="padding: 12px 16px; background-color: #f8f9fa; border-bottom: 1px solid #e5e5e5;">
-            <history-demo></history-demo>
-          </div>
-        )}
-
         {/* 主体区域：左中右三栏布局 */}
-        <main style="display: flex; flex-direction: row; flex: 1; min-height: 0; background-color: #f8f9fa;">
+        <main style="display:flex;flex-direction:row;flex:1;min-height:0;background:#fff;">
           {/* 左侧工具栏 - 优雅设计 */}
-          <aside style="position: relative; width: 72px; background-color: #ffffff; border-right: 1px solid #dadce0; display: flex; flex-direction: column; align-items: stretch; padding: 16px 0; margin: 16px 0 16px 16px; border-radius: 8px; box-shadow: 0 2px 16px rgba(0, 0, 0, 0.04); overflow: visible; z-index: 1000;">
+          <aside
+            class="left-rail"
+            style="width:72px;background:#fff;border-right:1px solid #e5e7eb;display:flex;flex-direction:column;align-items:stretch;margin:0;padding:0;border-radius:0;box-shadow:none;overflow:hidden;z-index:1;min-height:0;max-height:calc(100vh - 44px);"
+          >
             <toolbar-component></toolbar-component>
           </aside>
 
           {/* 中间画布区域 */}
-          <section style="flex: 1; background-color: #ffffff; position: relative; margin: 16px; border-radius: 12px; box-shadow: 0 2px 16px rgba(0, 0, 0, 0.04); overflow: hidden; z-index: 1;">
+          <section style="flex:1;background:#fff;position:relative;margin:0;border-radius:0;box-shadow:none;overflow:hidden;z-index:1;">
             <svg-canvas ref={this.canvasRef}></svg-canvas>
           </section>
 
           {/* 右侧属性面板 */}
-          <aside style="width: 300px; background-color: #ffffff; border-left: 1px solid #dadce0; display: flex; flex-direction: column; margin: 16px 16px 16px 0; border-radius: 12px; box-shadow: -2px 0 8px rgba(0, 0, 0, 0.06); overflow: hidden; z-index: 1;">
-            {/* 现代化标签页设计 */}
-            <div style="display: flex; background-color: #ffffff; border-bottom: 1px solid #e8eaed;">
+          <aside
+            style="width: 300px; background-color: #ffffff; border-left: 1px solid #e5e7eb; display: flex; flex-direction: column; margin: 0 16px 16px 0; border-radius: 12px; box-shadow: -2px 0 8px rgba(0, 0, 0, 0.06); overflow: hidden; z-index: 1; overscroll-behavior: contain; min-height: 0; max-height: calc(100vh - 44px);"
+            onWheel={(e: WheelEvent) => e.stopPropagation()}
+            onScroll={(e: Event) => e.stopPropagation()}
+          >
+            {/* Kindle风格简约标签页设计 */}
+            <div style="display: flex; background-color: #ffffff; border-bottom: 1px solid #e5e7eb; flex-shrink: 0;">
               <button
-                style={`flex: 1; padding: 14px 16px; border: none; background: ${
-                  this.state.activePanel === 'properties' ? '#ffffff' : '#f8f9fa'
+                style={`flex: 1; padding: 12px 16px; border: none; background: ${
+                  this.state.activePanel === 'properties' ? '#ffffff' : '#f9fafb'
                 }; color: ${
-                  this.state.activePanel === 'properties' ? '#1a73e8' : '#5f6368'
+                  this.state.activePanel === 'properties' ? '#374151' : '#6b7280'
                 }; font-size: 13px; font-weight: 500; cursor: pointer; transition: all 0.2s ease; display: flex; align-items: center; justify-content: center; gap: 6px; position: relative;`}
                 onClick={() => this.handlePanelChange('properties')}
+                title="属性"
               >
                 <svg
-                  style="width: 16px; height: 16px;"
+                  style="width: 18px; height: 18px;"
                   fill="none"
                   stroke="currentColor"
                   viewBox="0 0 24 24"
@@ -292,25 +328,25 @@ export default class Layout extends (Component as any) {
                   <path
                     strokeLinecap="round"
                     strokeLinejoin="round"
-                    strokeWidth={2}
+                    strokeWidth={1.5}
                     d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 100 4m0-4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 100 4m0-4v2m0-6V4"
                   />
                 </svg>
-                属性
                 {this.state.activePanel === 'properties' && (
-                  <div style="position: absolute; bottom: 0; left: 0; right: 0; height: 2px; background-color: #1a73e8;"></div>
+                  <div style="position: absolute; bottom: 0; left: 0; right: 0; height: 2px; background-color: #64748b;"></div>
                 )}
               </button>
               <button
-                style={`flex: 1; padding: 14px 16px; border: none; background: ${
-                  this.state.activePanel === 'import-export' ? '#ffffff' : '#f8f9fa'
+                style={`flex: 1; padding: 12px 16px; border: none; background: ${
+                  this.state.activePanel === 'import-export' ? '#ffffff' : '#f9fafb'
                 }; color: ${
-                  this.state.activePanel === 'import-export' ? '#1a73e8' : '#5f6368'
+                  this.state.activePanel === 'import-export' ? '#374151' : '#6b7280'
                 }; font-size: 13px; font-weight: 500; cursor: pointer; transition: all 0.2s ease; display: flex; align-items: center; justify-content: center; gap: 6px; position: relative;`}
                 onClick={() => this.handlePanelChange('import-export')}
+                title="导入导出"
               >
                 <svg
-                  style="width: 16px; height: 16px;"
+                  style="width: 18px; height: 18px;"
                   fill="none"
                   stroke="currentColor"
                   viewBox="0 0 24 24"
@@ -318,25 +354,25 @@ export default class Layout extends (Component as any) {
                   <path
                     strokeLinecap="round"
                     strokeLinejoin="round"
-                    strokeWidth={2}
+                    strokeWidth={1.5}
                     d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"
                   />
                 </svg>
-                导入导出
                 {this.state.activePanel === 'import-export' && (
-                  <div style="position: absolute; bottom: 0; left: 0; right: 0; height: 2px; background-color: #1a73e8;"></div>
+                  <div style="position: absolute; bottom: 0; left: 0; right: 0; height: 2px; background-color: #64748b;"></div>
                 )}
               </button>
               <button
-                style={`flex: 1; padding: 14px 16px; border: none; background: ${
-                  this.state.activePanel === 'boolean-ops' ? '#ffffff' : '#f8f9fa'
+                style={`flex: 1; padding: 12px 16px; border: none; background: ${
+                  this.state.activePanel === 'boolean-ops' ? '#ffffff' : '#f9fafb'
                 }; color: ${
-                  this.state.activePanel === 'boolean-ops' ? '#1a73e8' : '#5f6368'
+                  this.state.activePanel === 'boolean-ops' ? '#374151' : '#6b7280'
                 }; font-size: 13px; font-weight: 500; cursor: pointer; transition: all 0.2s ease; display: flex; align-items: center; justify-content: center; gap: 6px; position: relative;`}
                 onClick={() => this.handlePanelChange('boolean-ops')}
+                title="布尔运算"
               >
                 <svg
-                  style="width: 16px; height: 16px;"
+                  style="width: 18px; height: 18px;"
                   fill="none"
                   stroke="currentColor"
                   viewBox="0 0 24 24"
@@ -344,25 +380,25 @@ export default class Layout extends (Component as any) {
                   <path
                     strokeLinecap="round"
                     strokeLinejoin="round"
-                    strokeWidth={2}
+                    strokeWidth={1.5}
                     d="M11 4a2 2 0 114 0v1a1 1 0 001 1h3a1 1 0 011 1v3a1 1 0 01-1 1h-1a2 2 0 100 4h1a1 1 0 011-1V7.414l-5.707 5.707a1 1 0 01-1.414 0L3 7.414V9a1 1 0 01-1 1H1a2 2 0 110-4h1a1 1 0 001-1V4a2 2 0 114 0z"
                   />
                 </svg>
-                布尔运算
                 {this.state.activePanel === 'boolean-ops' && (
-                  <div style="position: absolute; bottom: 0; left: 0; right: 0; height: 2px; background-color: #1a73e8;"></div>
+                  <div style="position: absolute; bottom: 0; left: 0; right: 0; height: 2px; background-color: #64748b;"></div>
                 )}
               </button>
               <button
-                style={`flex: 1; padding: 14px 16px; border: none; background: ${
-                  this.state.activePanel === 'layer' ? '#ffffff' : '#f8f9fa'
+                style={`flex: 1; padding: 12px 16px; border: none; background: ${
+                  this.state.activePanel === 'layer' ? '#ffffff' : '#f9fafb'
                 }; color: ${
-                  this.state.activePanel === 'layer' ? '#1a73e8' : '#5f6368'
+                  this.state.activePanel === 'layer' ? '#374151' : '#6b7280'
                 }; font-size: 13px; font-weight: 500; cursor: pointer; transition: all 0.2s ease; display: flex; align-items: center; justify-content: center; gap: 6px; position: relative;`}
                 onClick={() => this.setState({ activePanel: 'layer' })}
+                title="图层"
               >
                 <svg
-                  style="width: 16px; height: 16px;"
+                  style="width: 18px; height: 18px;"
                   fill="none"
                   stroke="currentColor"
                   viewBox="0 0 24 24"
@@ -370,42 +406,49 @@ export default class Layout extends (Component as any) {
                   <path
                     strokeLinecap="round"
                     strokeLinejoin="round"
-                    strokeWidth={2}
+                    strokeWidth={1.5}
                     d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"
                   />
                 </svg>
-                图层
                 {this.state.activePanel === 'layer' && (
-                  <div style="position: absolute; bottom: 0; left: 0; right: 0; height: 2px; background-color: #1a73e8;"></div>
+                  <div style="position: absolute; bottom: 0; left: 0; right: 0; height: 2px; background-color: #64748b;"></div>
                 )}
               </button>
             </div>
 
             {/* 面板内容区域 */}
-            <div style="flex: 1; overflow: hidden;">
+            <div style="flex: 1; overflow: hidden; min-height: 0; display: flex; flex-direction: column; max-height: calc(100vh - 56px - 32px - 48px);">
               {this.state.activePanel === 'properties' && <property-panel></property-panel>}
               {this.state.activePanel === 'import-export' && (
-                <import-export-panel></import-export-panel>
+                <div style="flex: 1; min-height: 0; overflow: hidden;">
+                  <import-export-panel></import-export-panel>
+                </div>
               )}
-              {this.state.activePanel === 'boolean-ops' && <boolean-ops-panel></boolean-ops-panel>}
+              {this.state.activePanel === 'boolean-ops' && (
+                <div style="flex: 1; min-height: 0;">
+                  <boolean-ops-panel></boolean-ops-panel>
+                </div>
+              )}
               {this.state.activePanel === 'layer' && (
-                <layer-panel
-                  layers={this.convertElementsToLayers(allElements.value)}
-                  onLayerSelect={this.handleLayerSelect}
-                  onLayerToggleVisibility={this.handleLayerToggleVisibility}
-                  onLayerToggleLock={this.handleLayerToggleLock}
-                  onCombineLayer={(blendMode: any) =>
-                    this.canvasRef.current?.combineLayer(blendMode.detail.blendMode)
-                  }
-                  onGroup-selected={() => this.canvasRef.current?.groupSelected()}
-                  onUngroup={() => this.canvasRef.current?.ungroup()}
-                  onMoveUp={layer => this.canvasRef.current?.moveUp(layer)}
-                  onMoveDown={layer => this.canvasRef.current?.moveDown(layer)}
-                  onMoveToBottom={layer => this.canvasRef.current?.moveToBottom(layer)}
-                  onMoveToTop={layer => this.canvasRef.current?.moveToTop(layer)}
-                  onUpdateLayer={() => this.canvasRef.current?.undateLayer()}
-                  onMakeComponent={() => this.canvasRef.current?.makeComponent()}
-                />
+                <div style="flex: 1; min-height: 0;">
+                  <layer-panel
+                    layers={this.convertElementsToLayers(allElements.value)}
+                    onLayerSelect={this.handleLayerSelect}
+                    onLayerToggleVisibility={this.handleLayerToggleVisibility}
+                    onLayerToggleLock={this.handleLayerToggleLock}
+                    onCombineLayer={(blendMode: any) =>
+                      this.canvasRef.current?.combineLayer(blendMode.detail.blendMode)
+                    }
+                    onGroup-selected={() => this.canvasRef.current?.groupSelected()}
+                    onUngroup={() => this.canvasRef.current?.ungroup()}
+                    onMoveUp={layer => this.canvasRef.current?.moveUp(layer)}
+                    onMoveDown={layer => this.canvasRef.current?.moveDown(layer)}
+                    onMoveToBottom={layer => this.canvasRef.current?.moveToBottom(layer)}
+                    onMoveToTop={layer => this.canvasRef.current?.moveToTop(layer)}
+                    onUpdateLayer={() => this.canvasRef.current?.undateLayer()}
+                    onMakeComponent={() => this.canvasRef.current?.makeComponent()}
+                  />
+                </div>
               )}
             </div>
           </aside>

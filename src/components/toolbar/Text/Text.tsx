@@ -9,16 +9,16 @@ interface TextState {
 
 @tag('text-tool')
 export default class Text extends Component<Record<string, never>, TextState> {
-  // 局部作用域的 css
   static css = cssString
-
   private unsubscribe?: () => void
 
-  state: TextState = {
-    isActive: false,
-  }
+  state: TextState = { isActive: false }
 
   override install() {
+    // 初始同步
+    const active = toolbarState.getActiveTool?.()
+    this.setState({ isActive: active === 'text' })
+
     this.unsubscribe = toolbarState.subscribe((activeTool: LocalToolType) => {
       this.setState({ isActive: activeTool === 'text' })
     })
@@ -30,9 +30,8 @@ export default class Text extends Component<Record<string, never>, TextState> {
 
   handleClick = () => {
     const newTool = this.state.isActive ? null : 'text'
-    toolbarState.setActiveTool(newTool)
+    toolbarState.setActiveTool(newTool as LocalToolType)
 
-    // 触发工具变化事件
     const event = new CustomEvent('tool-changed', {
       detail: { tool: newTool },
       bubbles: true,
@@ -45,22 +44,22 @@ export default class Text extends Component<Record<string, never>, TextState> {
 
     return (
       <div className="text-tool-container">
-        <div className={`text-tool ${isActive ? 'active' : ''}`} onClick={this.handleClick}>
-          <svg
-            className="icon"
-            viewBox="0 0 117 117"
-            fill="none"
-            xmlns="http://www.w3.org/2000/svg"
-          >
+        <button
+          className={`text-tool ${isActive ? 'active' : ''}`}
+          onClick={this.handleClick}
+          aria-pressed={isActive ? 'true' : 'false'}
+          aria-label="文本工具"
+          title="文本工具 (Text)"
+        >
+          <svg className="icon" viewBox="0 0 117 117" xmlns="http://www.w3.org/2000/svg">
+            {/* “T” 的边框式图标，简洁清晰 */}
             <path
-              d="M9.75 9.75L107.25 9.75L107.25 107.25L9.75 107.25L9.75 9.75ZM19.5 19.5L19.5 97.5L97.5 97.5L97.5 19.5L19.5 19.5ZM53.625 41.4375L29.25 41.4375V31.6875L87.75 31.6875V41.4375L63.375 41.4375L63.375 87.75L53.625 87.75L53.625 41.4375Z"
+              d="M9.75 9.75H107.25V107.25H9.75V9.75ZM19.5 19.5V97.5H97.5V19.5H19.5ZM53.625 41.4375H29.25V31.6875H87.75V41.4375H63.375V87.75H53.625V41.4375Z"
               fill="currentColor"
-              fillOpacity="0.9"
+              fillOpacity="0.95"
             />
           </svg>
-          <span>文本</span>
-          <span className="placeholder"></span>
-        </div>
+        </button>
       </div>
     )
   }
