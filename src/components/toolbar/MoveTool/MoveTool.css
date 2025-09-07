@@ -1,4 +1,16 @@
 :host {
+  /* 与 shapes-tool 保持一致：宿主占满行宽 */
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  font-family:
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    Segoe UI,
+    Roboto,
+    'Helvetica Neue',
+    Arial;
   --figma-purple: #9747ff;
   --figma-purple-weak: #f2e8ff;
   --tool-fg: #1f1f1f;
@@ -8,27 +20,24 @@
   --tool-border: rgba(0, 0, 0, 0.08);
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
   --shadow-strong: 0 4px 16px rgba(0, 0, 0, 0.12);
-  display: inline-block;
-  font-family:
-    ui-sans-serif,
-    system-ui,
-    -apple-system,
-    Segoe UI,
-    Roboto,
-    'Helvetica Neue',
-    Arial;
 }
 
 .move-tool-container {
   position: relative;
+  width: 100%; /* 关键：容器占满可用宽度 */
 }
 
-/* 主按钮：图标 + 小箭头，仿 Figma 圆角胶囊 */
+/* ✅ 统一为“侧栏 chip”规格：宽度铺满 + 高度 40px + 一致的 padding */
 .move-tool {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 6px 6px 8px;
+
+  width: 100%;
+  height: 40px;
+  padding: 0 6px 0 8px; /* 与 shapes-tool 一致 */
+  box-sizing: border-box;
+
   border-radius: 10px;
   background: var(--tool-bg);
   color: var(--tool-fg-weak);
@@ -41,41 +50,46 @@
     border-color 120ms ease,
     box-shadow 120ms ease,
     transform 80ms ease;
-  user-select: none;
+
+  /* 防止任何子元素文本撑高 */
+  font-size: 0;
+  line-height: 0;
 }
 
 .move-tool:hover {
   background: var(--tool-bg-hover);
   color: var(--tool-fg);
 }
-
 .move-tool:active {
   transform: translateY(0.5px);
 }
 
-/* 选中态：紫色描边 + 淡紫背景 + 深色前景 */
+/* 选中态（保持与 shapes-tool 一致） */
 .move-tool.active {
   border-color: var(--figma-purple);
   background: var(--figma-purple-weak);
   color: var(--figma-purple);
-  box-shadow: 0 0 0 2px color-mix(in oklab, var(--figma-purple) 24%, transparent);
+  box-shadow:
+    0 0 0 2px rgba(151, 71, 255, 0.24),
+    var(--shadow);
 }
 
-/* 图标大小与对齐 */
+/* 图标统一 20×20 */
 .move-tool .icon {
   width: 20px;
   height: 20px;
   display: block;
 }
 
-/* 下拉小箭头按钮 */
+/* 小箭头：放到最右侧、统一尺寸 22×22 */
 .dropdown-arrow-btn {
   display: grid;
   place-items: center;
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
   padding: 0;
-  margin: 0 2px 0 0;
+  margin: 0;
+  margin-left: auto; /* 关键：把箭头推到最右，保证布局一致 */
   border: none;
   background: transparent;
   color: currentColor;
@@ -83,17 +97,15 @@
   cursor: pointer;
   transition: background-color 120ms ease;
 }
-
 .dropdown-arrow-btn:hover {
   background: rgba(0, 0, 0, 0.06);
 }
-
 .dropdown-arrow-btn svg {
   width: 16px;
   height: 16px;
 }
 
-/* 下拉菜单：极简浮层 */
+/* 下拉菜单保持不变 */
 .dropdown-menu {
   position: absolute;
   top: calc(100% + 8px);
@@ -109,7 +121,6 @@
   z-index: 10;
   min-width: 88px;
 }
-
 /* 菜单项：纯图标按钮 */
 .dropdown-item {
   display: grid;

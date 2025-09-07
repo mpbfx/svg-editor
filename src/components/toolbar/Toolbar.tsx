@@ -41,11 +41,11 @@ export default class Toolbar extends Component<any> {
         <div className="toolbar">
           <div className="toolbar-tools">
             <move-tool></move-tool>
-            <pen-tool></pen-tool>
             <shapes-tool></shapes-tool>
+            <pen-tool></pen-tool>
+            <brush-tool></brush-tool>
             <text-tool></text-tool>
             <offset-tool></offset-tool>
-            <brush-tool></brush-tool>
           </div>
         </div>
       </div>
