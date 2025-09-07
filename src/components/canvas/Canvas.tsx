@@ -852,7 +852,9 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       const data = (node as Konva.Path).data?.() || ''
       const penClosed = (node as any).getAttr?.('penClosed')
       const isClosed = penClosed === true || isPathClosedByGeometry(data)
-      if (!isClosed) paint.fill = null
+      // 仅当用户没有显式设置填充时才在未闭合时清空填充
+      const userRequestedFill = s.fill !== undefined || a.fill !== undefined
+      if (!isClosed && !userRequestedFill) paint.fill = null
     }
 
     // 5) 一次性把涂装应用给 Konva（内部会清理/设置 fillLinearGradient* / fillRadialGradient* 等）

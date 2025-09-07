@@ -34,7 +34,8 @@ export type ElementType =
   | 'brush'
 export type Primitive = string | number | boolean
 export type AttrValue = Primitive | Primitive[] // 允许数组（如 points:number[]）
-export type StyleValue = Primitive // 样式依然是标量
+import type { GradientStyle as SvgGradientStyle } from '@/utils/svg-parser/svgGradients'
+export type StyleValue = Primitive | SvgGradientStyle // 样式支持渐变对象
 export interface ElementData {
   id: string
   type: ElementType
