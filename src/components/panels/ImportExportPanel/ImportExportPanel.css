@@ -70,7 +70,7 @@
 }
 
 .export-card {
-  border-color: #06b6d4;
+  border-color: #8b5cf6;
 }
 
 /* 卡片头部 */
@@ -101,8 +101,8 @@
 }
 
 .export-card .card-icon {
-  background: linear-gradient(135deg, #06b6d4 0%, #0891b2 100%);
-  box-shadow: 0 4px 12px rgba(6, 182, 212, 0.15);
+  background: linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%);
+  box-shadow: 0 4px 12px rgba(139, 92, 246, 0.15);
 }
 
 .card-icon svg {
