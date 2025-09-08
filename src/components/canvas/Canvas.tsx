@@ -259,7 +259,8 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
   private reconcile(next: ElementData[]) {
     if (!this.layer) return
 
-    if (next.length > 0) {
+    const DEBUG_RECONCILE = false
+    if (DEBUG_RECONCILE && next.length > 0) {
       console.log('🎨 Canvas reconcile 第一个元素:', next[0])
     }
 
@@ -268,7 +269,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     // 1) 删除：Konva 上有但 store 里没有的
     for (const [id, node] of this.nodeMap) {
       if (!nextIds.has(id)) {
-        console.log('🎨 Canvas reconcile 删除节点:', id)
+        DEBUG_RECONCILE && console.log('🎨 Canvas reconcile 删除节点:', id)
         node.destroy()
         this.nodeMap.delete(id)
       }
@@ -276,11 +277,12 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
     // 2) 新增 / 更新
     for (const el of next) {
-      console.log('🎨 Canvas reconcile 处理元素:', el.id, el.type, 'attrs:', el.attrs)
+      DEBUG_RECONCILE &&
+        console.log('🎨 Canvas reconcile 处理元素:', el.id, el.type, 'attrs:', el.attrs)
 
       const node = this.nodeMap.get(el.id)
       if (!node) {
-        console.log('🎨 Canvas reconcile 创建新节点:', el.id, el.type)
+        DEBUG_RECONCILE && console.log('🎨 Canvas reconcile 创建新节点:', el.id, el.type)
         const created = this.createNode(el)
         applyPaintToKonva(created, {
           fill: el.style?.fill ?? (el.attrs as any)?.fill,
@@ -289,12 +291,12 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
           opacity: el.style?.opacity ?? (el.attrs as any)?.opacity,
         })
         if (created) {
-          console.log('🎨 Canvas reconcile 节点创建成功，添加到layer:', el.id)
+          DEBUG_RECONCILE && console.log('🎨 Canvas reconcile 节点创建成功，添加到layer:', el.id)
 
           // 如果是图片类型且标记为背景图，添加到背景图片组
           if (el.type === 'image' && el.metadata?.isBackground) {
             this.backgroundImagesGroup?.add(created)
-            console.log('🎨 Canvas reconcile 图片节点添加到背景组:', el.id)
+            DEBUG_RECONCILE && console.log('🎨 Canvas reconcile 图片节点添加到背景组:', el.id)
           } else {
             this.layer!.add(created)
           }
@@ -306,15 +308,16 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
           console.error('🎨 Canvas reconcile 节点创建失败:', el.id, el.type)
         }
       } else {
-        console.log('🎨 Canvas reconcile 更新现有节点:', el.id, '类型:', el.type)
+        DEBUG_RECONCILE && console.log('🎨 Canvas reconcile 更新现有节点:', el.id, '类型:', el.type)
         if (el.type === 'path') {
-          console.log('🎨 Canvas reconcile Path节点更新详情:', {
-            id: el.id,
-            attrs: el.attrs,
-            transform: el.transform,
-            visible: el.visible,
-            style: el.style,
-          })
+          DEBUG_RECONCILE &&
+            console.log('🎨 Canvas reconcile Path节点更新详情:', {
+              id: el.id,
+              attrs: el.attrs,
+              transform: el.transform,
+              visible: el.visible,
+              style: el.style,
+            })
           applyPaintToKonva(node, {
             fill: el.style?.fill ?? (el.attrs as any)?.fill,
             stroke: el.style?.stroke ?? (el.attrs as any)?.stroke,
@@ -323,7 +326,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
           })
           // 验证path数据的有效性
           const pathData = el.attrs?.d || el.attrs?.data
-          if (pathData) {
+          if (DEBUG_RECONCILE && pathData) {
             console.log('🎨 Canvas reconcile Path数据验证:', {
               data: pathData,
               length: pathData.length,
@@ -332,17 +335,18 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
             })
           }
         } else if (el.type === 'rectangle') {
-          console.log('🎨 Canvas reconcile Rectangle节点详情:', {
-            id: el.id,
-            attrs: el.attrs,
-            transform: el.transform,
-            visible: el.visible,
-            style: el.style,
-            width: el.attrs?.width,
-            height: el.attrs?.height,
-            x: el.attrs?.x,
-            y: el.attrs?.y,
-          })
+          DEBUG_RECONCILE &&
+            console.log('🎨 Canvas reconcile Rectangle节点详情:', {
+              id: el.id,
+              attrs: el.attrs,
+              transform: el.transform,
+              visible: el.visible,
+              style: el.style,
+              width: el.attrs?.width,
+              height: el.attrs?.height,
+              x: el.attrs?.x,
+              y: el.attrs?.y,
+            })
         }
         this.applyElementToNode(node, el) // 属性/样式/变换的更新
       }
@@ -351,20 +355,22 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     // 验证实际渲染的节点
     if (this.layer) {
       const renderedNodes = this.layer.getChildren(node => node.hasName('shape'))
-      console.log('🎨 Canvas reconcile 实际渲染的节点数量:', renderedNodes.length)
+      DEBUG_RECONCILE &&
+        console.log('🎨 Canvas reconcile 实际渲染的节点数量:', renderedNodes.length)
       renderedNodes.forEach(node => {
-        console.log('🎨 Canvas reconcile 渲染节点:', {
-          id: node.id(),
-          type: node.getClassName(),
-          visible: node.visible(),
-          position: { x: node.x(), y: node.y() },
-          scale: { x: node.scaleX(), y: node.scaleY() },
-          rotation: node.rotation(),
-          opacity: node.opacity(),
-        })
+        DEBUG_RECONCILE &&
+          console.log('🎨 Canvas reconcile 渲染节点:', {
+            id: node.id(),
+            type: node.getClassName(),
+            visible: node.visible(),
+            position: { x: node.x(), y: node.y() },
+            scale: { x: node.scaleX(), y: node.scaleY() },
+            rotation: node.rotation(),
+            opacity: node.opacity(),
+          })
 
         // 对于Path节点，添加额外的验证
-        if (node instanceof Konva.Path) {
+        if (DEBUG_RECONCILE && node instanceof Konva.Path) {
           console.log('🎨 Canvas reconcile Path节点渲染详情:', {
             id: node.id(),
             data: node.data(),
@@ -377,7 +383,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         }
 
         // 对于Rectangle节点，添加额外的验证
-        if (node instanceof Konva.Rect) {
+        if (DEBUG_RECONCILE && node instanceof Konva.Rect) {
           console.log('🎨 Canvas reconcile Rectangle节点渲染详情:', {
             id: node.id(),
             width: node.width(),
@@ -806,9 +812,19 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     if (!node || !(node instanceof Konva.Shape)) return
 
     // 1) 变换 / 可见 / 交互
-    node.position({ x: el.transform.x, y: el.transform.y })
-    node.rotation(el.transform.rotation)
-    node.scale({ x: el.transform.scaleX, y: el.transform.scaleY })
+    const t: any = el.transform || {}
+    const toFinite = (v: any, d: number) => {
+      const n = Number(v)
+      return Number.isFinite(n) ? n : d
+    }
+    const posX = toFinite(t.x, 0)
+    const posY = toFinite(t.y, 0)
+    const rot = toFinite(t.rotation, 0)
+    const sx = toFinite(t.scaleX, 1)
+    const sy = toFinite(t.scaleY, 1)
+    node.position({ x: posX, y: posY })
+    node.rotation(rot)
+    node.scale({ x: sx, y: sy })
     node.visible(el.visible !== false)
     node.listening(!el.locked)
     if ((node as any).draggable) (node as any).draggable(!el.locked)
