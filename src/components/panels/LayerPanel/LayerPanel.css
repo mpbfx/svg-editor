@@ -18,6 +18,14 @@
   overflow: hidden;
 }
 
+/* ===== 主题变量（供“画笔按钮风格”复用） ===== */
+:root {
+  --figma-purple: #9747ff;
+  --figma-purple-weak: #f2e8ff; /* 淡紫底 */
+  --tool-ring: 0 0 0 3px color-mix(in oklab, var(--figma-purple) 22%, transparent);
+  --tool-ring-hover: 0 0 0 2px color-mix(in oklab, var(--figma-purple) 16%, transparent);
+}
+
 /* ===== 头部 ===== */
 .layers-header {
   display: flex;
@@ -27,7 +35,6 @@
   border-bottom: 1px solid #f1f2f5;
   background: #fafbff;
 }
-
 .layers-title {
   font-size: 13px;
   font-weight: 700;
@@ -36,7 +43,6 @@
   align-items: center;
   gap: 6px;
 }
-
 .menu-button {
   padding: 4px;
   border: none;
@@ -74,7 +80,6 @@
   position: relative;
   border-radius: 8px;
 }
-
 .layer-item:hover {
   background: #faf9ff;
 }
@@ -189,13 +194,15 @@
   align-items: center;
   justify-content: center;
   padding: 2px;
-  border: none;
-  background: transparent;
-  border-radius: 6px;
+  border: 1px solid transparent; /* 方便激活时出现描边 */
+  background: #fff;
+  border-radius: 8px;
   cursor: pointer;
   transition:
     background 0.15s ease,
-    color 0.15s ease;
+    color 0.15s ease,
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
 }
 .control-button:hover {
   background: #f3f0ff;
@@ -238,13 +245,14 @@
 .indent-6 {
   padding-left: 120px;
 }
+
+/* ===== 对齐按钮网格 ===== */
 .align-actions {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 6px;
   padding: 8px;
 }
-
 .align-actions button {
   display: flex;
   align-items: center;
@@ -253,83 +261,41 @@
   font-size: 12px;
   font-weight: 500;
   color: #374151;
-  padding: 6px 8px;
+  padding: 8px 10px;
   border: 1px solid #e5e7eb;
-  border-radius: 6px;
+  border-radius: 10px; /* 更接近画笔按钮圆角 */
   background: #fff;
   cursor: pointer;
   transition: all 0.2s ease;
 }
-
 .align-actions button:hover {
   background: #f7f2ff;
   border-color: #d6c8ff;
   color: #7d30f2;
+  box-shadow: var(--tool-ring-hover);
 }
 
 .fg-card-head .fg-title {
-  font-size: 13px; /* 比正文略大一点 */
-  font-weight: 600; /* 半粗，保持层级 */
-  color: #2f2a45; /* 深灰紫，沉稳 */
-  letter-spacing: 0.2px; /* 微调字距 */
+  font-size: 13px;
+  font-weight: 600;
+  color: #2f2a45;
+  letter-spacing: 0.2px;
   display: flex;
   align-items: center;
-  gap: 6px; /* 如果后续加图标，可以留间距 */
-}
-/* Tabs */
-.tabs {
-  display: flex;
-  gap: 20px;
-  padding: 8px 12px 0;
-  border-bottom: 1px solid var(--color-border-primary, #edf2f7);
-  background: var(--color-bg-secondary, #fafbfc);
+  gap: 6px;
 }
 
-.tab-btn {
-  position: relative;
-  background: none;
-  border: none;
-  padding: 10px 4px 12px;
-  cursor: pointer;
-  font-size: 14px;
-  color: #6b7280;
-  font-weight: 600;
-  outline: none;
-}
-
-.tab-btn.active {
-  color: #111827;
-}
-
-.tab-btn .tab-underline {
-  position: absolute;
-  left: 6px;
-  right: calc(100% - 42px); /* 让下划线更短，类似截图 */
-  bottom: -1px;
-  height: 3px;
-  background: #6b7280;
-  border-radius: 999px;
-  opacity: 0;
-  transition: all 0.2s ease;
-}
-
-.tab-btn.active .tab-underline {
-  opacity: 1;
-}
-
-/* Panel skeleton */
+/* ===== Panel skeleton ===== */
 .panel-head {
   background: var(--color-bg-secondary, #fafbfc);
   border-bottom: 1px solid var(--color-border-primary, #edf2f7);
   padding: 8px 12px;
 }
-
 .panel-title {
   font-size: 13px;
   font-weight: 600;
   color: var(--color-text-primary, #1f2937);
 }
-
 .panel-body {
   padding: 12px;
 }
@@ -343,7 +309,7 @@
   align-items: center;
 }
 
-/* Inputs / selects / buttons */
+/* ===== Inputs / selects / buttons ===== */
 .input,
 .select {
   padding: 8px 12px;
@@ -356,41 +322,92 @@
     box-shadow 0.2s;
 }
 
+/* —— 普通按钮 —— */
 .btn-basic {
-  background: white;
+  background: #fff;
   border: 1px solid #e5e7eb;
   color: #374151;
-  padding: 8px 12px;
-  border-radius: 6px;
+  padding: 10px 12px;
+  border-radius: 10px; /* 画笔按钮同类圆角 */
   cursor: pointer;
-  transition: all 0.25s ease;
+  transition: all 0.2s ease;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   font-size: 12px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
 }
 .btn-icon {
   display: inline-flex;
 }
 
+.btn-basic:hover {
+  background: #f5f5f7;
+  color: #1f1f1f;
+  border-color: #e3e6ec;
+  box-shadow:
+    var(--tool-ring-hover),
+    0 1px 2px rgba(0, 0, 0, 0.06);
+}
+
+/* —— 主按钮（保留但与画笔风格统一） —— */
 .btn-primary {
-  padding: 8px 12px;
-  border-radius: 8px;
-  border: none;
-  background: linear-gradient(135deg, #8b5cf6, #7c3aed);
-  color: white;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid #e5e7eb;
+  background: #fff;
+  color: #374151;
   font-size: 12px;
   font-weight: 500;
   cursor: pointer;
-  box-shadow: 0 2px 8px rgba(139, 92, 246, 0.3);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
   transition: all 0.2s ease;
 }
 .btn-primary:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(139, 92, 246, 0.4);
+  background: #f5f5f7;
+  color: #1f1f1f;
+  border-color: #e3e6ec;
+  box-shadow:
+    var(--tool-ring-hover),
+    0 1px 2px rgba(0, 0, 0, 0.06);
 }
 
-/* 状态提示 */
+/* ===== “画笔按钮”紫色高亮：除 tab 外的按钮通用激活态 ===== */
+/* 支持 .is-active / .active / [aria-pressed="true"] / [data-active="1"] */
+.btn-basic.is-active,
+.btn-basic.active,
+.btn-basic[aria-pressed='true'],
+.btn-basic[data-active='1'],
+.btn-primary.is-active,
+.btn-primary.active,
+.btn-primary[aria-pressed='true'],
+.btn-primary[data-active='1'],
+.align-actions button.is-active,
+.align-actions button.active,
+.align-actions button[aria-pressed='true'],
+.align-actions button[data-active='1'],
+.control-button.is-active,
+.control-button.active,
+.control-button[aria-pressed='true'],
+.control-button[data-active='1'] {
+  border-color: var(--figma-purple);
+  background: var(--figma-purple-weak);
+  color: var(--figma-purple);
+  box-shadow: var(--tool-ring);
+}
+
+/* 键盘可访问性 */
+.btn-basic:focus-visible,
+.btn-primary:focus-visible,
+.align-actions button:focus-visible,
+.control-button:focus-visible {
+  outline: none;
+  box-shadow:
+    0 0 0 2px color-mix(in oklab, var(--figma-purple) 40%, transparent),
+    0 1px 2px rgba(0, 0, 0, 0.06);
+}
+
+/* ===== 状态提示 ===== */
 .hint {
   margin: 10px 0 14px;
   padding: 8px 10px;
@@ -404,113 +421,67 @@
   color: #059669;
   background: linear-gradient(135deg, rgba(34, 197, 94, 0.08), rgba(16, 185, 129, 0.08));
 }
-.tab-btn {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 12px;
-  font-size: 14px;
-  font-weight: 500;
-  color: #6b7280; /* 默认灰色 */
-  background: transparent;
-  border: none;
-  cursor: pointer;
-  position: relative;
-  transition: color 0.2s ease;
+
+/* =========================
+   纯图标 Tabs（模仿 property-tabs 外观）
+   ========================= */
+.lt-tabs {
+  display: inline-flex; /* 只占自身宽度，不铺满 */
+  align-self: flex-start; /* 放在容器左上，不拉伸 */
+  border-bottom: 1px solid #e5e7eb; /* 底部分隔线 */
+  background-color: #f8fafc; /* 与 property-tabs 一致的浅灰底 */
+  padding: 0; /* 去多余内边距，和示例一致 */
+  margin: 0;
+  gap: 0; /* 由按钮自身内边距支撑间距 */
+  flex-shrink: 0;
+  max-width: fit-content;
 }
 
-.tab-btn .tab-icon {
-  display: flex;
+/* 图标按钮（仿 tab-button，只是无文字） */
+.lt-chip {
+  appearance: none;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: inherit; /* 跟随文字颜色 */
+  width: 48px; /* 紧凑宽度 */
+  height: 40px;
+  border: none;
+  background: transparent;
+  color: #6b7280;
+  cursor: pointer;
+  position: relative;
+  transition: all 0.15s ease;
 }
 
-.tab-btn .tab-label {
-  color: inherit;
+/* 悬停：浅灰背景、文字变深 */
+.lt-chip:hover {
+  background-color: #f3f4f6;
+  color: #374151;
 }
 
-.tab-btn.active {
-  color: #1f2937; /* 选中时文字/图标变深 */
+/* 激活：白底、颜色加深（tab 的激活，不使用紫色高亮） */
+.lt-chip.is-active {
+  background-color: #ffffff;
+  color: #1f2937;
+  font-weight: 600;
 }
-
-.tab-btn.active::after {
+.lt-chip.is-active::after {
   content: '';
   position: absolute;
   bottom: 0;
   left: 0;
+  right: 0;
   height: 2px;
-  width: 100%;
-  background: #6b7280; /* 下方灰色横线 */
-}
-/* --- Tabs 容器（小块排列，不铺满） --- */
-.tabs.chips {
-  display: flex;
-  gap: 12px; /* 小块间距 */
-  padding: 8px 12px 0;
-  border-bottom: 1px solid #e5e7eb;
-  background: #f7f9fc;
-  align-items: flex-end; /* 让下划线贴底 */
+  background-color: #68707e;
 }
 
-/* --- 小块按钮 --- */
-.tab-btn.chip {
-  appearance: none;
+/* 图标统一视觉 */
+.lt-icon {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 10px 14px;
-  border-radius: 10px;
-  background: #f6f8fb; /* 小块背景 */
-  border: 1px solid #edf1f5; /* 细边 */
-  color: #6b7280;
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 1;
-  position: relative;
-  cursor: pointer;
-  transition:
-    color 0.2s ease,
-    background 0.2s ease,
-    border-color 0.2s ease;
+  justify-content: center;
 }
-
-.tab-btn.chip:hover {
-  background: #f0f3f8;
-  color: #1f2937;
-  border-color: #e2e8f0;
-}
-
-/* 选中态：变亮、边框更实 */
-.tab-btn.chip.active {
-  background: #fff;
-  color: #0f172a;
-  border-color: #d7dee8;
-}
-
-/* 底部短灰线（与截图一致，卡片底边中央的“胶囊短线”） */
-.tab-btn.chip::after {
-  content: '';
-  position: absolute;
-  left: 12px;
-  right: 12px; /* 控制线的长度（越大越短） */
-  bottom: -1px; /* 紧贴下边框 */
-  height: 3px;
-  background: #6b7280;
-  border-radius: 999px;
-  opacity: 0;
-  transform: translateY(2px);
-  transition:
-    opacity 0.2s ease,
-    transform 0.2s ease;
-}
-.tab-btn.chip.active::after {
-  opacity: 1;
-  transform: translateY(0);
-}
-
-/* --- 图标统一视觉（更细腻） --- */
-.tab-btn .tab-icon svg {
+.lt-icon svg {
   width: 18px;
   height: 18px;
   stroke: currentColor;
@@ -520,12 +491,8 @@
   stroke-linejoin: round;
 }
 
-/* 只显示图标的场景可以隐藏标签 */
-.tabs.chips.icon-only .tab-label {
-  display: none;
-}
-/* 仅屏幕阅读器可见的文本（确保纯图标也可访问） */
-.sr-only {
+/* 仅屏幕阅读器可见文本（保证可访问性） */
+.lt-sr-only {
   position: absolute !important;
   width: 1px;
   height: 1px;
@@ -536,4 +503,37 @@
   clip-path: inset(50%);
   overflow: hidden;
   white-space: nowrap;
+}
+
+/* —— 暗色模式（可选，与画笔按钮风格协调） —— */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --figma-purple-weak: color-mix(in oklab, #9747ff 18%, #1a1a1a);
+    --tool-ring: 0 0 0 3px color-mix(in oklab, var(--figma-purple) 30%, transparent);
+    --tool-ring-hover: 0 0 0 2px color-mix(in oklab, var(--figma-purple) 24%, transparent);
+  }
+}
+/* 悬停或键盘聚焦时：双层紫色光环 */
+.btn-basic.btn-hover-highlight:is(:hover, :focus-visible) {
+  background: #f7f2ff;
+  border-color: #9747ff;
+  color: #7d30f2;
+  box-shadow:
+    0 0 0 2px rgba(151, 71, 255, 0.45),
+    /* 紧贴按钮的深紫内圈 */ 0 0 6px 3px rgba(151, 71, 255, 0.25),
+    /* 外扩柔和光晕 */ 0 1px 2px rgba(0, 0, 0, 0.06); /* 轻阴影 */
+  outline: none;
+}
+
+/* 按下时：轻微下压，光环缩小 */
+.btn-basic.btn-hover-highlight:active {
+  transform: translateY(0.5px);
+  box-shadow:
+    0 0 0 2px rgba(151, 71, 255, 0.45),
+    0 0 4px 2px rgba(151, 71, 255, 0.2),
+    0 1px 2px rgba(0, 0, 0, 0.06);
+}
+
+.btn-basic.btn-hover-highlight:focus {
+  outline: none;
 }
