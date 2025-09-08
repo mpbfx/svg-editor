@@ -1384,7 +1384,9 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       rotateAnchorOffset: 60,
       anchorSize: 8,
     })
-    this.layer.add(this.transformer)
+    // 将 Transformer 放到 guidesLayer，以确保永远在图形之上
+    this.guidesLayer.add(this.transformer)
+    this.transformer.moveToTop()
 
     // 绑定Transformer事件监听
     this.bindTransformerEvents()
