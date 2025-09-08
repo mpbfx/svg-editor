@@ -304,8 +304,7 @@ export default class Layout extends (Component as any) {
 
           {/* 右侧属性面板 */}
           <aside
-            style="width: 300px; background-color: #ffffff; border-left: 1px solid #e5e7eb; display: flex; flex-direction: column; margin: 0 16px 16px 0; border-radius: 12px; box-shadow: -2px 0 8px rgba(0, 0, 0, 0.06); overflow: hidden; z-index: 1; overscroll-behavior: contain; min-height: 0; max-height: calc(100vh - 44px);"
-            onWheel={(e: WheelEvent) => e.stopPropagation()}
+            style="width:300px;background-color:#ffffff;border-left:1px solid #e5e7eb;display:flex;flex-direction:column;border-radius:12px;box-shadow:-2px 0 8px rgba(0,0,0,.06);overflow:hidden;z-index:1;overscroll-behavior:contain;min-height:0;height:calc(100vh - 44px);"
             onScroll={(e: Event) => e.stopPropagation()}
           >
             {/* Kindle风格简约标签页设计 */}
@@ -420,8 +419,8 @@ export default class Layout extends (Component as any) {
             <div style="flex: 1; overflow: hidden; min-height: 0; display: flex; flex-direction: column; max-height: calc(100vh - 56px - 32px - 48px);">
               {this.state.activePanel === 'properties' && <property-panel></property-panel>}
               {this.state.activePanel === 'import-export' && (
-                <div style="flex: 1; min-height: 0; overflow: hidden;">
-                  <import-export-panel></import-export-panel>
+                <div style="flex: 1; min-height: 0;  min-width: 0; overflow: hidden;">
+                  <import-export-panel style="height:100%;"></import-export-panel>
                 </div>
               )}
               {this.state.activePanel === 'boolean-ops' && (
