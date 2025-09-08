@@ -21,6 +21,9 @@ export default class OffsetTool extends Component<Record<string, never>, OffsetT
   private unsubscribeSelection?: () => void
   private unsubscribeData?: () => void
   private portalContainer?: HTMLDivElement
+  private isDragging = false
+  private dragOffset = { x: 0, y: 0 }
+  private panelPosition = { x: 0, y: 0 }
 
   state: OffsetToolState = {
     isActive: false,
@@ -75,6 +78,9 @@ export default class OffsetTool extends Component<Record<string, never>, OffsetT
     this.unsubscribeSelection?.()
     this.unsubscribeData?.()
     document.removeEventListener('click', this.handleDocumentClick)
+    // 清理拖拽事件监听器
+    document.removeEventListener('mousemove', this.handleDragMove)
+    document.removeEventListener('mouseup', this.handleDragEnd)
     this.destroyPortal()
   }
 
@@ -104,17 +110,86 @@ export default class OffsetTool extends Component<Record<string, never>, OffsetT
   }
 
   private getOffsetToolPosition() {
+    // 如果已经有存储的位置，使用存储的位置
+    if (this.panelPosition.x !== 0 || this.panelPosition.y !== 0) {
+      return {
+        top: this.panelPosition.y,
+        left: this.panelPosition.x,
+      }
+    }
+
     // 查找偏移工具按钮的位置
     const offsetToolButton = document.querySelector('.offset-tool')
     if (offsetToolButton) {
       const rect = offsetToolButton.getBoundingClientRect()
-      return {
+      const position = {
         top: rect.bottom + 8, // 在按钮下方8px
         left: rect.left,
       }
+      // 存储初始位置
+      this.panelPosition = { x: position.left, y: position.top }
+      return position
     }
     // 默认位置
-    return { top: 100, left: 80 }
+    const defaultPosition = { top: 100, left: 80 }
+    this.panelPosition = { x: defaultPosition.left, y: defaultPosition.top }
+    return defaultPosition
+  }
+
+  private handleDragStart = (e: MouseEvent) => {
+    const target = e.target as HTMLElement
+
+    // 如果点击的是交互元素，不启动拖拽
+    if (
+      target.tagName === 'INPUT' ||
+      target.tagName === 'BUTTON' ||
+      target.closest('input') ||
+      target.closest('button')
+    ) {
+      return
+    }
+
+    this.isDragging = true
+    const panel = document.getElementById('offset-controls-panel')
+    if (panel) {
+      const rect = panel.getBoundingClientRect()
+      this.dragOffset = {
+        x: e.clientX - rect.left,
+        y: e.clientY - rect.top,
+      }
+    }
+    document.addEventListener('mousemove', this.handleDragMove)
+    document.addEventListener('mouseup', this.handleDragEnd)
+    e.preventDefault()
+  }
+
+  private handleDragMove = (e: MouseEvent) => {
+    if (!this.isDragging) return
+
+    const newX = e.clientX - this.dragOffset.x
+    const newY = e.clientY - this.dragOffset.y
+
+    // 限制在窗口范围内
+    const maxX = window.innerWidth - 300 // 弹窗宽度
+    const maxY = window.innerHeight - 200 // 估计弹窗高度
+
+    const constrainedX = Math.max(0, Math.min(newX, maxX))
+    const constrainedY = Math.max(0, Math.min(newY, maxY))
+
+    // 更新位置
+    this.panelPosition = { x: constrainedX, y: constrainedY }
+
+    const panel = document.getElementById('offset-controls-panel')
+    if (panel) {
+      panel.style.left = `${constrainedX}px`
+      panel.style.top = `${constrainedY}px`
+    }
+  }
+
+  private handleDragEnd = () => {
+    this.isDragging = false
+    document.removeEventListener('mousemove', this.handleDragMove)
+    document.removeEventListener('mouseup', this.handleDragEnd)
   }
 
   private renderControlsToPortal() {
@@ -141,6 +216,8 @@ export default class OffsetTool extends Component<Record<string, never>, OffsetT
           z-index: 2147483647;
           box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
           font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
+          cursor: move;
+          user-select: none;
         ">
           <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 8px;">
             <span style="color: #333; font-size: 12px; min-width: 80px;">
@@ -195,22 +272,24 @@ export default class OffsetTool extends Component<Record<string, never>, OffsetT
                 ? `
               <button id="commit-btn" style="
                 padding: 4px 8px; 
-                background: #8B5CF6; 
-                color: white; 
-                border: none; 
+                background: white; 
+                color: #333; 
+                border: 1px solid #ccc; 
                 border-radius: 4px; 
                 font-size: 11px;
                 cursor: pointer;
                 margin-left: 8px;
+                transition: all 0.2s ease;
               ">✓</button>
               <button id="cancel-btn" style="
                 padding: 4px 8px; 
-                background: #8B5CF6; 
-                color: white; 
-                border: none; 
+                background: white; 
+                color: #333; 
+                border: 1px solid #ccc; 
                 border-radius: 4px; 
                 font-size: 11px;
                 cursor: pointer;
+                transition: all 0.2s ease;
               ">✕</button>
             `
                 : ''
@@ -234,6 +313,17 @@ export default class OffsetTool extends Component<Record<string, never>, OffsetT
             border-radius: 50%;
             cursor: pointer;
             border: none;
+          }
+          #commit-btn:hover, #cancel-btn:hover {
+            background: #8B5CF6 !important;
+            color: white !important;
+            border-color: #8B5CF6 !important;
+          }
+          #offset-controls-panel input, #offset-controls-panel button {
+            cursor: pointer !important;
+          }
+          #offset-controls-panel input[type="range"] {
+            cursor: pointer !important;
           }
         </style>
       `
@@ -311,6 +401,12 @@ export default class OffsetTool extends Component<Record<string, never>, OffsetT
         // 提交和取消按钮
         document.getElementById('commit-btn')?.addEventListener('click', () => this.handleCommit())
         document.getElementById('cancel-btn')?.addEventListener('click', () => this.handleCancel())
+
+        // 拖拽功能 - 整个弹窗都可以拖拽
+        const panel = document.getElementById('offset-controls-panel')
+        if (panel) {
+          panel.addEventListener('mousedown', this.handleDragStart)
+        }
       }, 0)
     } else {
       portal.innerHTML = ''
