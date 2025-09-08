@@ -1,45 +1,33 @@
-/* 导入导出面板样式 */
-.import-export-panel {
+/* 宿主：占位，不滚 */
+:host {
+  display: flex; /* ← 用 flex 而不是写死 height:100% */
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
   width: 100%;
-  height: 100%;
-  background-color: var(--color-bg-primary);
+  box-sizing: border-box;
+  overflow: hidden; /* 关键：宿主不滚 */
+}
+
+/* 根容器：占满，不滚 */
+:host .import-export-panel {
   display: flex;
   flex-direction: column;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  font-size: var(--font-size-base);
-  color: var(--color-text-primary);
-}
-
-/* 面板内容区域 */
-.panel-content {
-  flex: 1;
-  padding: var(--space-4);
-  overflow-y: auto;
+  flex: 1 1 auto;
+  min-width: 0;
   min-height: 0;
-  max-height: 100%;
+  overflow: hidden; /* 根也不滚 */
+}
+
+/* 只让这一层滚 */
+:host .panel-content,
+.panel-content {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto; /* 唯一滚动容器 */
   overscroll-behavior: contain;
-}
-
-.panel-content.scrollbar-thin {
-  scrollbar-width: thin;
-  scrollbar-color: var(--color-border-secondary) transparent;
-}
-
-.panel-content.scrollbar-thin::-webkit-scrollbar {
-  width: 6px;
-}
-
-.panel-content.scrollbar-thin::-webkit-scrollbar-track {
-  background: var(--color-bg-primary);
-}
-
-.panel-content.scrollbar-thin::-webkit-scrollbar-thumb {
-  background-color: var(--color-border-secondary);
-  border-radius: 3px;
-}
-
-.panel-content.scrollbar-thin::-webkit-scrollbar-thumb:hover {
-  background-color: var(--color-accent);
+  padding: var(--space-4);
 }
 
 /* 现代化容器 */
@@ -47,9 +35,8 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-6);
-  max-width: 100%;
+  width: 100%;
 }
-
 /* 功能卡片 */
 .feature-card {
   background: var(--color-bg-primary);
@@ -70,7 +57,7 @@
 }
 
 .export-card {
-  border-color: #06b6d4;
+  border-color: #8b5cf6;
 }
 
 /* 卡片头部 */
@@ -101,8 +88,8 @@
 }
 
 .export-card .card-icon {
-  background: linear-gradient(135deg, #06b6d4 0%, #0891b2 100%);
-  box-shadow: 0 4px 12px rgba(6, 182, 212, 0.15);
+  background: linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%);
+  box-shadow: 0 4px 12px rgba(139, 92, 246, 0.15);
 }
 
 .card-icon svg {
@@ -523,8 +510,8 @@
 
 .info-notice {
   padding: var(--space-4);
-  background: linear-gradient(135deg, rgba(6, 182, 212, 0.05) 0%, rgba(8, 145, 178, 0.05) 100%);
-  border: 1px solid rgba(6, 182, 212, 0.2);
+  background: linear-gradient(135deg, rgba(139, 92, 246, 0.05) 0%, rgba(124, 58, 237, 0.05) 100%);
+  border: 1px solid rgba(139, 92, 246, 0.2);
   border-radius: var(--radius-lg);
   display: flex;
   align-items: center;
