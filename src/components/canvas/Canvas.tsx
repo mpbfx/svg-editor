@@ -1360,7 +1360,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     this.stage.add(this.layer)
 
     // 创建辅助线图层（在主图层之上）
-    this.guidesLayer = new Konva.Layer()
+    this.guidesLayer = new Konva.Layer({ id: 'guides-layer' })
     this.stage.add(this.guidesLayer)
 
     // 创建辅助线组
