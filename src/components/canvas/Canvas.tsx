@@ -1360,7 +1360,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     this.stage.add(this.layer)
 
     // 创建辅助线图层（在主图层之上）
-    this.guidesLayer = new Konva.Layer()
+    this.guidesLayer = new Konva.Layer({ id: 'guides-layer' })
     this.stage.add(this.guidesLayer)
 
     // 创建辅助线组
@@ -1384,7 +1384,9 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       rotateAnchorOffset: 60,
       anchorSize: 8,
     })
-    this.layer.add(this.transformer)
+    // 将 Transformer 放到 guidesLayer，以确保永远在图形之上
+    this.guidesLayer.add(this.transformer)
+    this.transformer.moveToTop()
 
     // 绑定Transformer事件监听
     this.bindTransformerEvents()
@@ -4340,7 +4342,8 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     const viewport = this.getViewportBounds()
     if (!viewport) return true
 
-    const nodeBox = node.getClientRect()
+    // 使用与 viewport 一致的坐标系（layer 局部坐标）计算可见性
+    const nodeBox = node.getClientRect({ relativeTo: this.layer! })
 
     // 添加一些边距以提前加载即将进入视口的元素
     const margin = 100
