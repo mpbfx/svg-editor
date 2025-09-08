@@ -1,335 +1,372 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-CN">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>偏移功能调试测试</title>
     <style>
-        body {
-            font-family: Arial, sans-serif;
-            margin: 20px;
-            background: #f5f5f5;
-        }
-        .container {
-            max-width: 1200px;
-            margin: 0 auto;
-            background: white;
-            padding: 20px;
-            border-radius: 8px;
-            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
-        }
-        .test-section {
-            margin-bottom: 30px;
-            padding: 20px;
-            border: 1px solid #ddd;
-            border-radius: 5px;
-        }
-        .controls {
-            margin-bottom: 20px;
-        }
-        .controls input, .controls button {
-            margin: 5px;
-            padding: 8px 15px;
-            border: 1px solid #ccc;
-            border-radius: 4px;
-        }
-        .controls button {
-            background: #007bff;
-            color: white;
-            cursor: pointer;
-        }
-        .controls button:hover {
-            background: #0056b3;
-        }
-        .result {
-            margin-top: 20px;
-            padding: 15px;
-            background: #f8f9fa;
-            border: 1px solid #dee2e6;
-            border-radius: 4px;
-            font-family: monospace;
-            white-space: pre-wrap;
-            max-height: 200px;
-            overflow-y: auto;
-        }
-        .error {
-            background: #f8d7da;
-            border-color: #f5c6cb;
-            color: #721c24;
-        }
-        .success {
-            background: #d4edda;
-            border-color: #c3e6cb;
-            color: #155724;
-        }
-        svg {
-            border: 1px solid #ccc;
-            margin: 10px;
-        }
+      body {
+        font-family: Arial, sans-serif;
+        margin: 20px;
+        background: #f5f5f5;
+      }
+      .container {
+        max-width: 1200px;
+        margin: 0 auto;
+        background: white;
+        padding: 20px;
+        border-radius: 8px;
+        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+      }
+      .test-section {
+        margin-bottom: 30px;
+        padding: 20px;
+        border: 1px solid #ddd;
+        border-radius: 5px;
+      }
+      .controls {
+        margin-bottom: 20px;
+      }
+      .controls input,
+      .controls button {
+        margin: 5px;
+        padding: 8px 15px;
+        border: 1px solid #ccc;
+        border-radius: 4px;
+      }
+      .controls button {
+        background: #007bff;
+        color: white;
+        cursor: pointer;
+      }
+      .controls button:hover {
+        background: #0056b3;
+      }
+      .result {
+        margin-top: 20px;
+        padding: 15px;
+        background: #f8f9fa;
+        border: 1px solid #dee2e6;
+        border-radius: 4px;
+        font-family: monospace;
+        white-space: pre-wrap;
+        max-height: 200px;
+        overflow-y: auto;
+      }
+      .error {
+        background: #f8d7da;
+        border-color: #f5c6cb;
+        color: #721c24;
+      }
+      .success {
+        background: #d4edda;
+        border-color: #c3e6cb;
+        color: #155724;
+      }
+      svg {
+        border: 1px solid #ccc;
+        margin: 10px;
+      }
     </style>
-</head>
-<body>
+  </head>
+  <body>
     <div class="container">
-        <h1>SVG偏移功能调试测试</h1>
-        
-        <div class="test-section">
-            <h3>1. Clipper2偏移模块加载测试</h3>
-            <div class="controls">
-                <button onclick="testClipperLoad()">测试Clipper2模块加载</button>
-            </div>
-            <div id="clipper-result" class="result"></div>
-        </div>
+      <h1>SVG偏移功能调试测试</h1>
 
-        <div class="test-section">
-            <h3>2. 基础图形偏移测试</h3>
-            <div class="controls">
-                <label>偏移量: <input type="number" id="offset-value" value="10" step="1"></label>
-                <button onclick="testRectangleOffset()">测试矩形偏移</button>
-                <button onclick="testCircleOffset()">测试圆形偏移</button>
-            </div>
-            <div id="shape-result" class="result"></div>
-            <div id="shape-visual">
-                <svg width="400" height="200" id="shape-svg">
-                    <rect x="50" y="50" width="100" height="80" fill="lightblue" stroke="blue" stroke-width="2" id="original-rect"/>
-                    <circle cx="250" cy="90" r="40" fill="lightgreen" stroke="green" stroke-width="2" id="original-circle"/>
-                </svg>
-            </div>
+      <div class="test-section">
+        <h3>1. Clipper2偏移模块加载测试</h3>
+        <div class="controls">
+          <button onclick="testClipperLoad()">测试Clipper2模块加载</button>
         </div>
+        <div id="clipper-result" class="result"></div>
+      </div>
 
-        <div class="test-section">
-            <h3>3. 路径数据转换测试</h3>
-            <div class="controls">
-                <label>SVG路径: <input type="text" id="path-input" value="M 10 10 L 100 10 L 100 100 L 10 100 Z" style="width: 300px;"></label>
-                <button onclick="testPathOffset()">测试路径偏移</button>
-            </div>
-            <div id="path-result" class="result"></div>
+      <div class="test-section">
+        <h3>2. 基础图形偏移测试</h3>
+        <div class="controls">
+          <label>
+            偏移量:
+            <input type="number" id="offset-value" value="10" step="1" />
+          </label>
+          <button onclick="testRectangleOffset()">测试矩形偏移</button>
+          <button onclick="testCircleOffset()">测试圆形偏移</button>
         </div>
+        <div id="shape-result" class="result"></div>
+        <div id="shape-visual">
+          <svg width="400" height="200" id="shape-svg">
+            <rect
+              x="50"
+              y="50"
+              width="100"
+              height="80"
+              fill="lightblue"
+              stroke="blue"
+              stroke-width="2"
+              id="original-rect"
+            />
+            <circle
+              cx="250"
+              cy="90"
+              r="40"
+              fill="lightgreen"
+              stroke="green"
+              stroke-width="2"
+              id="original-circle"
+            />
+          </svg>
+        </div>
+      </div>
+
+      <div class="test-section">
+        <h3>3. 路径数据转换测试</h3>
+        <div class="controls">
+          <label>
+            SVG路径:
+            <input
+              type="text"
+              id="path-input"
+              value="M 10 10 L 100 10 L 100 100 L 10 100 Z"
+              style="width: 300px"
+            />
+          </label>
+          <button onclick="testPathOffset()">测试路径偏移</button>
+        </div>
+        <div id="path-result" class="result"></div>
+      </div>
     </div>
 
     <script>
-        let clipperModule = null;
+      let clipperModule = null
 
-        // 测试Clipper2模块加载
-        async function testClipperLoad() {
-            const resultDiv = document.getElementById('clipper-result');
-            resultDiv.textContent = '正在加载Clipper2偏移模块...';
-            
-            try {
-                console.log('🔄 开始加载Clipper2偏移模块...');
-                
-                // 动态导入模块
-                const module = await import('/clipper2-offset.js');
-                clipperModule = await module.default();
-                
-                console.log('✅ Clipper2偏移模块加载成功');
-                console.log('🔍 可用的函数:', Object.keys(clipperModule));
-                
-                resultDiv.className = 'result success';
-                resultDiv.textContent = `✅ Clipper2偏移模块加载成功!\n可用函数: ${Object.keys(clipperModule).join(', ')}`;
-                
-                // 测试基础功能
-                if (clipperModule.testOffset) {
-                    const testResult = clipperModule.testOffset();
-                    resultDiv.textContent += `\n\n测试函数结果: ${testResult}`;
-                }
-                
-            } catch (error) {
-                console.error('❌ 加载Clipper2偏移模块失败:', error);
-                resultDiv.className = 'result error';
-                resultDiv.textContent = `❌ 加载失败: ${error.message}`;
-            }
+      // 测试Clipper2模块加载
+      async function testClipperLoad() {
+        const resultDiv = document.getElementById('clipper-result')
+        resultDiv.textContent = '正在加载Clipper2偏移模块...'
+
+        try {
+          console.log('🔄 开始加载Clipper2偏移模块...')
+
+          // 动态导入模块
+          const module = await import('/clipper2-offset.js')
+          clipperModule = await module.default()
+
+          console.log('✅ Clipper2偏移模块加载成功')
+          console.log('🔍 可用的函数:', Object.keys(clipperModule))
+
+          resultDiv.className = 'result success'
+          resultDiv.textContent = `✅ Clipper2偏移模块加载成功!\n可用函数: ${Object.keys(
+            clipperModule
+          ).join(', ')}`
+
+          // 测试基础功能
+          if (clipperModule.testOffset) {
+            const testResult = clipperModule.testOffset()
+            resultDiv.textContent += `\n\n测试函数结果: ${testResult}`
+          }
+        } catch (error) {
+          console.error('❌ 加载Clipper2偏移模块失败:', error)
+          resultDiv.className = 'result error'
+          resultDiv.textContent = `❌ 加载失败: ${error.message}`
+        }
+      }
+
+      // 测试矩形偏移
+      async function testRectangleOffset() {
+        const resultDiv = document.getElementById('shape-result')
+        const offsetValue = parseFloat(document.getElementById('offset-value').value)
+
+        if (!clipperModule) {
+          resultDiv.className = 'result error'
+          resultDiv.textContent = '请先加载Clipper2模块'
+          return
         }
 
-        // 测试矩形偏移
-        async function testRectangleOffset() {
-            const resultDiv = document.getElementById('shape-result');
-            const offsetValue = parseFloat(document.getElementById('offset-value').value);
-            
-            if (!clipperModule) {
-                resultDiv.className = 'result error';
-                resultDiv.textContent = '请先加载Clipper2模块';
-                return;
-            }
-            
-            try {
-                resultDiv.textContent = '正在测试矩形偏移...';
-                
-                // 矩形路径数据
-                const rectPath = "M 50 50 L 150 50 L 150 130 L 50 130 Z";
-                
-                // 转换为Clipper2格式的路径
-                const pathsJson = JSON.stringify([
-                    [[50, 50], [150, 50], [150, 130], [50, 130]]
-                ]);
-                
-                console.log('📊 输入路径JSON:', pathsJson);
-                console.log('🔧 偏移量:', offsetValue);
-                
-                // 调用偏移函数
-                const result = clipperModule.offsetPaths(pathsJson, offsetValue, 1, 0, 2.0, 0.25);
-                
-                console.log('📊 偏移结果:', result);
-                
-                resultDiv.className = 'result success';
-                resultDiv.textContent = `✅ 矩形偏移成功!\n输入: ${rectPath}\n偏移量: ${offsetValue}\n结果: ${result}`;
-                
-                // 可视化结果
-                visualizeOffset('rect', rectPath, result, offsetValue);
-                
-            } catch (error) {
-                console.error('❌ 矩形偏移失败:', error);
-                resultDiv.className = 'result error';
-                resultDiv.textContent = `❌ 矩形偏移失败: ${error.message}`;
-            }
+        try {
+          resultDiv.textContent = '正在测试矩形偏移...'
+
+          // 矩形路径数据
+          const rectPath = 'M 50 50 L 150 50 L 150 130 L 50 130 Z'
+
+          // 转换为Clipper2格式的路径
+          const pathsJson = JSON.stringify([
+            [
+              [50, 50],
+              [150, 50],
+              [150, 130],
+              [50, 130],
+            ],
+          ])
+
+          console.log('📊 输入路径JSON:', pathsJson)
+          console.log('🔧 偏移量:', offsetValue)
+
+          // 调用偏移函数
+          const result = clipperModule.offsetPaths(pathsJson, offsetValue, 1, 0, 2.0, 0.25)
+
+          console.log('📊 偏移结果:', result)
+
+          resultDiv.className = 'result success'
+          resultDiv.textContent = `✅ 矩形偏移成功!\n输入: ${rectPath}\n偏移量: ${offsetValue}\n结果: ${result}`
+
+          // 可视化结果
+          visualizeOffset('rect', rectPath, result, offsetValue)
+        } catch (error) {
+          console.error('❌ 矩形偏移失败:', error)
+          resultDiv.className = 'result error'
+          resultDiv.textContent = `❌ 矩形偏移失败: ${error.message}`
+        }
+      }
+
+      // 测试圆形偏移
+      async function testCircleOffset() {
+        const resultDiv = document.getElementById('shape-result')
+        const offsetValue = parseFloat(document.getElementById('offset-value').value)
+
+        if (!clipperModule) {
+          resultDiv.className = 'result error'
+          resultDiv.textContent = '请先加载Clipper2模块'
+          return
         }
 
-        // 测试圆形偏移
-        async function testCircleOffset() {
-            const resultDiv = document.getElementById('shape-result');
-            const offsetValue = parseFloat(document.getElementById('offset-value').value);
-            
-            if (!clipperModule) {
-                resultDiv.className = 'result error';
-                resultDiv.textContent = '请先加载Clipper2模块';
-                return;
-            }
-            
-            try {
-                resultDiv.textContent = '正在测试圆形偏移...';
-                
-                // 圆形转换为多边形近似
-                const centerX = 250, centerY = 90, radius = 40;
-                const points = [];
-                const segments = 32; // 32边形近似圆形
-                
-                for (let i = 0; i < segments; i++) {
-                    const angle = (i * 2 * Math.PI) / segments;
-                    const x = centerX + radius * Math.cos(angle);
-                    const y = centerY + radius * Math.sin(angle);
-                    points.push([Math.round(x), Math.round(y)]);
-                }
-                
-                const pathsJson = JSON.stringify([points]);
-                
-                console.log('📊 圆形多边形近似:', pathsJson.substring(0, 100) + '...');
-                console.log('🔧 偏移量:', offsetValue);
-                
-                // 调用偏移函数
-                const result = clipperModule.offsetPaths(pathsJson, offsetValue, 1, 0, 2.0, 0.25);
-                
-                console.log('📊 偏移结果:', result);
-                
-                resultDiv.className = 'result success';
-                resultDiv.textContent = `✅ 圆形偏移成功!\n中心: (${centerX}, ${centerY})\n半径: ${radius}\n偏移量: ${offsetValue}\n结果点数: ${JSON.parse(result)[0]?.length || 0}`;
-                
-                // 可视化结果
-                visualizeOffset('circle', '', result, offsetValue);
-                
-            } catch (error) {
-                console.error('❌ 圆形偏移失败:', error);
-                resultDiv.className = 'result error';
-                resultDiv.textContent = `❌ 圆形偏移失败: ${error.message}`;
-            }
+        try {
+          resultDiv.textContent = '正在测试圆形偏移...'
+
+          // 圆形转换为多边形近似
+          const centerX = 250,
+            centerY = 90,
+            radius = 40
+          const points = []
+          const segments = 32 // 32边形近似圆形
+
+          for (let i = 0; i < segments; i++) {
+            const angle = (i * 2 * Math.PI) / segments
+            const x = centerX + radius * Math.cos(angle)
+            const y = centerY + radius * Math.sin(angle)
+            points.push([Math.round(x), Math.round(y)])
+          }
+
+          const pathsJson = JSON.stringify([points])
+
+          console.log('📊 圆形多边形近似:', pathsJson.substring(0, 100) + '...')
+          console.log('🔧 偏移量:', offsetValue)
+
+          // 调用偏移函数
+          const result = clipperModule.offsetPaths(pathsJson, offsetValue, 1, 0, 2.0, 0.25)
+
+          console.log('📊 偏移结果:', result)
+
+          resultDiv.className = 'result success'
+          resultDiv.textContent = `✅ 圆形偏移成功!\n中心: (${centerX}, ${centerY})\n半径: ${radius}\n偏移量: ${offsetValue}\n结果点数: ${
+            JSON.parse(result)[0]?.length || 0
+          }`
+
+          // 可视化结果
+          visualizeOffset('circle', '', result, offsetValue)
+        } catch (error) {
+          console.error('❌ 圆形偏移失败:', error)
+          resultDiv.className = 'result error'
+          resultDiv.textContent = `❌ 圆形偏移失败: ${error.message}`
+        }
+      }
+
+      // 测试路径偏移
+      async function testPathOffset() {
+        const resultDiv = document.getElementById('path-result')
+        const pathInput = document.getElementById('path-input').value
+        const offsetValue = parseFloat(document.getElementById('offset-value').value)
+
+        if (!clipperModule) {
+          resultDiv.className = 'result error'
+          resultDiv.textContent = '请先加载Clipper2模块'
+          return
         }
 
-        // 测试路径偏移
-        async function testPathOffset() {
-            const resultDiv = document.getElementById('path-result');
-            const pathInput = document.getElementById('path-input').value;
-            const offsetValue = parseFloat(document.getElementById('offset-value').value);
-            
-            if (!clipperModule) {
-                resultDiv.className = 'result error';
-                resultDiv.textContent = '请先加载Clipper2模块';
-                return;
+        try {
+          resultDiv.textContent = '正在解析路径并执行偏移...'
+
+          // 简单的路径解析（仅支持基础的M L Z命令）
+          const points = parseSimplePath(pathInput)
+          if (points.length === 0) {
+            throw new Error('无法解析路径数据')
+          }
+
+          const pathsJson = JSON.stringify([points])
+
+          console.log('📊 解析的点:', points)
+          console.log('🔧 偏移量:', offsetValue)
+
+          // 调用偏移函数
+          const result = clipperModule.offsetPaths(pathsJson, offsetValue, 1, 0, 2.0, 0.25)
+
+          console.log('📊 偏移结果:', result)
+
+          resultDiv.className = 'result success'
+          resultDiv.textContent = `✅ 路径偏移成功!\n输入路径: ${pathInput}\n解析点数: ${points.length}\n偏移量: ${offsetValue}\n结果: ${result}`
+        } catch (error) {
+          console.error('❌ 路径偏移失败:', error)
+          resultDiv.className = 'result error'
+          resultDiv.textContent = `❌ 路径偏移失败: ${error.message}`
+        }
+      }
+
+      // 简单的SVG路径解析
+      function parseSimplePath(pathData) {
+        const points = []
+        const commands = pathData.match(/[MLZ][^MLZ]*/g) || []
+
+        for (const command of commands) {
+          const type = command[0]
+          const coords = command
+            .slice(1)
+            .trim()
+            .split(/[\s,]+/)
+            .map(n => parseFloat(n))
+            .filter(n => !isNaN(n))
+
+          if (type === 'M' || type === 'L') {
+            for (let i = 0; i < coords.length; i += 2) {
+              if (i + 1 < coords.length) {
+                points.push([coords[i], coords[i + 1]])
+              }
             }
-            
-            try {
-                resultDiv.textContent = '正在解析路径并执行偏移...';
-                
-                // 简单的路径解析（仅支持基础的M L Z命令）
-                const points = parseSimplePath(pathInput);
-                if (points.length === 0) {
-                    throw new Error('无法解析路径数据');
-                }
-                
-                const pathsJson = JSON.stringify([points]);
-                
-                console.log('📊 解析的点:', points);
-                console.log('🔧 偏移量:', offsetValue);
-                
-                // 调用偏移函数
-                const result = clipperModule.offsetPaths(pathsJson, offsetValue, 1, 0, 2.0, 0.25);
-                
-                console.log('📊 偏移结果:', result);
-                
-                resultDiv.className = 'result success';
-                resultDiv.textContent = `✅ 路径偏移成功!\n输入路径: ${pathInput}\n解析点数: ${points.length}\n偏移量: ${offsetValue}\n结果: ${result}`;
-                
-            } catch (error) {
-                console.error('❌ 路径偏移失败:', error);
-                resultDiv.className = 'result error';
-                resultDiv.textContent = `❌ 路径偏移失败: ${error.message}`;
-            }
+          }
         }
 
-        // 简单的SVG路径解析
-        function parseSimplePath(pathData) {
-            const points = [];
-            const commands = pathData.match(/[MLZ][^MLZ]*/g) || [];
-            
-            for (const command of commands) {
-                const type = command[0];
-                const coords = command.slice(1).trim().split(/[\s,]+/).map(n => parseFloat(n)).filter(n => !isNaN(n));
-                
-                if (type === 'M' || type === 'L') {
-                    for (let i = 0; i < coords.length; i += 2) {
-                        if (i + 1 < coords.length) {
-                            points.push([coords[i], coords[i + 1]]);
-                        }
-                    }
-                }
-            }
-            
-            return points;
-        }
+        return points
+      }
 
-        // 可视化偏移结果
-        function visualizeOffset(type, originalPath, resultJson, offset) {
-            const svg = document.getElementById('shape-svg');
-            
-            try {
-                const result = JSON.parse(resultJson);
-                if (result.length > 0 && result[0].length > 0) {
-                    // 清除之前的偏移结果
-                    const existingOffset = svg.querySelectorAll('.offset-result');
-                    existingOffset.forEach(el => el.remove());
-                    
-                    // 创建偏移结果路径
-                    const pathElement = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-                    const pathData = 'M ' + result[0].map(p => `${p[0]} ${p[1]}`).join(' L ') + ' Z';
-                    
-                    pathElement.setAttribute('d', pathData);
-                    pathElement.setAttribute('fill', offset > 0 ? 'rgba(255,0,0,0.3)' : 'rgba(0,0,255,0.3)');
-                    pathElement.setAttribute('stroke', offset > 0 ? 'red' : 'blue');
-                    pathElement.setAttribute('stroke-width', '1');
-                    pathElement.setAttribute('class', 'offset-result');
-                    
-                    svg.appendChild(pathElement);
-                }
-            } catch (error) {
-                console.error('可视化失败:', error);
-            }
-        }
+      // 可视化偏移结果
+      function visualizeOffset(type, originalPath, resultJson, offset) {
+        const svg = document.getElementById('shape-svg')
 
-        // 页面加载时自动测试模块加载
-        window.addEventListener('load', () => {
-            setTimeout(testClipperLoad, 500);
-        });
+        try {
+          const result = JSON.parse(resultJson)
+          if (result.length > 0 && result[0].length > 0) {
+            // 清除之前的偏移结果
+            const existingOffset = svg.querySelectorAll('.offset-result')
+            existingOffset.forEach(el => el.remove())
+
+            // 创建偏移结果路径
+            const pathElement = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+            const pathData = 'M ' + result[0].map(p => `${p[0]} ${p[1]}`).join(' L ') + ' Z'
+
+            pathElement.setAttribute('d', pathData)
+            pathElement.setAttribute('fill', offset > 0 ? 'rgba(255,0,0,0.3)' : 'rgba(0,0,255,0.3)')
+            pathElement.setAttribute('stroke', offset > 0 ? 'red' : 'blue')
+            pathElement.setAttribute('stroke-width', '1')
+            pathElement.setAttribute('class', 'offset-result')
+
+            svg.appendChild(pathElement)
+          }
+        } catch (error) {
+          console.error('可视化失败:', error)
+        }
+      }
+
+      // 页面加载时自动测试模块加载
+      window.addEventListener('load', () => {
+        setTimeout(testClipperLoad, 500)
+      })
     </script>
-</body>
+  </body>
 </html>
-
-
-
-
