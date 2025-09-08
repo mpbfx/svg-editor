@@ -49,11 +49,9 @@ canvas:hover {
 
 /* 刻度尺样式 */
 .ruler {
-  background-color: #e8e8e8;
-  border: 1px solid #ccc;
-
+  background-color: #ffffff;
+  border: 1px solid #e6e6e6;
   font-size: 12px;
-
   font-family: Arial, sans-serif;
   color: #666;
   overflow: hidden;
@@ -61,31 +59,27 @@ canvas:hover {
 
 .ruler-top {
   grid-area: ruler-top;
-  border-bottom: 2px solid #999;
+  border-bottom: 1px solid #e6e6e6;
 }
 
 .ruler-bottom {
   grid-area: ruler-bottom;
-  border-top: 2px solid #999;
+  border-top: 1px solid #e6e6e6;
 }
 
 .ruler-left {
   grid-area: ruler-left;
-  border-right: 2px solid #999;
-  writing-mode: vertical-lr;
-  text-orientation: mixed;
+  border-right: 1px solid #e6e6e6;
 }
 
 .ruler-right {
   grid-area: ruler-right;
-  border-left: 2px solid #999;
-  writing-mode: vertical-lr;
-  text-orientation: mixed;
+  border-left: 1px solid #e6e6e6;
 }
 
 .ruler-corner {
-  background-color: #d0d0d0;
-  border: 1px solid #ccc;
+  background-color: #ffffff;
+  border: 1px solid #e6e6e6;
 }
 
 .corner-tl {

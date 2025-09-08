@@ -110,12 +110,6 @@ interface CanvasState {
     fontSize: number
     fontFamily: string
   } | null
-  // 无限画布状态
-  scale: number
-  panX: number
-  panY: number
-  isPanning: boolean
-  lastPanPoint: { x: number; y: number } | null
   // 新增：键盘状态和交互辅助
   isShiftPressed: boolean
   isCtrlPressed: boolean
@@ -224,6 +218,12 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
   // 辅助线和吸附图层
   private guidesLayer: Konva.Layer | null = null
   private guideLines: Konva.Group | null = null
+  // rulers
+  private topRulerCanvas: HTMLCanvasElement | null = null
+  private leftRulerCanvas: HTMLCanvasElement | null = null
+  private rulerWidth = 20
+  private enableRulers = true
+  private toggleRulersHandler: ((e: CustomEvent) => void) | null = null
   private keyboardEventsBound = false
   private snapEnabled = true // 是否启用吸附
   private goldenRatioEnabled = true // 是否启用黄金比例吸附
@@ -235,8 +235,6 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     selectedShapeId: null,
     isDragging: false,
     dragOffset: { x: 0, y: 0 },
-    isEditingText: false,
-    textInput: null,
     // 无限画布初始状态
     scale: 1,
     panX: 0,
@@ -278,11 +276,11 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
     // 2) 新增 / 更新
     for (const el of next) {
-      // console.log('🎨 Canvas reconcile 处理元素:', el.id, el.type, 'attrs:', el.attrs)
+      console.log('🎨 Canvas reconcile 处理元素:', el.id, el.type, 'attrs:', el.attrs)
 
       const node = this.nodeMap.get(el.id)
       if (!node) {
-        // console.log('🎨 Canvas reconcile 创建新节点:', el.id, el.type)
+        console.log('🎨 Canvas reconcile 创建新节点:', el.id, el.type)
         const created = this.createNode(el)
         applyPaintToKonva(created, {
           fill: el.style?.fill ?? (el.attrs as any)?.fill,
@@ -291,7 +289,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
           opacity: el.style?.opacity ?? (el.attrs as any)?.opacity,
         })
         if (created) {
-          // console.log('🎨 Canvas reconcile 节点创建成功，添加到layer:', el.id)
+          console.log('🎨 Canvas reconcile 节点创建成功，添加到layer:', el.id)
 
           // 如果是图片类型且标记为背景图，添加到背景图片组
           if (el.type === 'image' && el.metadata?.isBackground) {
@@ -355,28 +353,28 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       const renderedNodes = this.layer.getChildren(node => node.hasName('shape'))
       console.log('🎨 Canvas reconcile 实际渲染的节点数量:', renderedNodes.length)
       renderedNodes.forEach(node => {
-        // console.log('🎨 Canvas reconcile 渲染节点:', {
-        //   id: node.id(),
-        //   type: node.getClassName(),
-        //   visible: node.visible(),
-        //   position: { x: node.x(), y: node.y() },
-        //   scale: { x: node.scaleX(), y: node.scaleY() },
-        //   rotation: node.rotation(),
-        //   opacity: node.opacity(),
-        // })
+        console.log('🎨 Canvas reconcile 渲染节点:', {
+          id: node.id(),
+          type: node.getClassName(),
+          visible: node.visible(),
+          position: { x: node.x(), y: node.y() },
+          scale: { x: node.scaleX(), y: node.scaleY() },
+          rotation: node.rotation(),
+          opacity: node.opacity(),
+        })
 
         // 对于Path节点，添加额外的验证
-        // if (node instanceof Konva.Path) {
-        //   console.log('🎨 Canvas reconcile Path节点渲染详情:', {
-        //     id: node.id(),
-        //     data: node.data(),
-        //     dataLength: node.data().length,
-        //     stroke: node.stroke(),
-        //     strokeWidth: node.strokeWidth(),
-        //     fill: node.fill(),
-        //     bounds: node.getClientRect(),
-        //   })
-        // }
+        if (node instanceof Konva.Path) {
+          console.log('🎨 Canvas reconcile Path节点渲染详情:', {
+            id: node.id(),
+            data: node.data(),
+            dataLength: node.data().length,
+            stroke: node.stroke(),
+            strokeWidth: node.strokeWidth(),
+            fill: node.fill(),
+            bounds: node.getClientRect(),
+          })
+        }
 
         // 对于Rectangle节点，添加额外的验证
         if (node instanceof Konva.Rect) {
@@ -593,6 +591,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
                   radius: Math.random() * (Number(a.dotSize) || 2) + 1,
                   fill: (a.color as string) || '#000000',
                   opacity: Math.random() * (Number(a.opacity) || 1) * 0.5,
+                  listening: false,
                 })
               )
             }
@@ -621,6 +620,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
                   stroke: (a.color as string) || '#000000',
                   strokeWidth: seg.width,
                   lineCap: 'round',
+                  listening: false,
                 })
               )
             })
@@ -787,7 +787,6 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     if (s.opacity != null) out.opacity = Number(s.opacity)
     return out
   }
-
   private readNodeTransform(node: Konva.Shape) {
     return {
       x: node.x(),
@@ -888,9 +887,76 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       const data = (node as Konva.Path).data?.() || ''
       const penClosed = (node as any).getAttr?.('penClosed')
       const isClosed = penClosed === true || isPathClosedByGeometry(data)
-      // 仅当用户没有显式设置填充时才在未闭合时清空填充
-      const userRequestedFill = s.fill !== undefined || a.fill !== undefined
-      if (!isClosed && !userRequestedFill) paint.fill = null
+      if (!isClosed) {
+        paint.fill = 'transparent'
+        // 设置较大的点击检测宽度，使非闭合路径更容易被点击
+        ;(node as Konva.Path).hitStrokeWidth(Math.max(20, (paint.strokeWidth || 2) * 3))
+      }
+
+      // 根据元素属性中的渐变配置，自动恢复/应用渐变（支持线性/径向）
+      // 说明：属性面板会把渐变参数写入 attrs.*，这里据此构造梯度样式
+      try {
+        const aAny: any = a
+        const gType = String(aAny?.gradientType || 'none')
+        const gColors = Array.isArray(aAny?.gradientColors)
+          ? (aAny.gradientColors as string[])
+          : undefined
+
+        if (gType !== 'none' && gColors && gColors.length >= 2) {
+          let gradient: any = null
+          if (gType === 'linear') {
+            const hasCustomPoints =
+              aAny.gradientStartX != null ||
+              aAny.gradientStartY != null ||
+              aAny.gradientEndX != null ||
+              aAny.gradientEndY != null
+
+            let x1 = 0,
+              y1 = 0,
+              x2 = 1,
+              y2 = 0
+            if (hasCustomPoints) {
+              x1 = Number(aAny.gradientStartX ?? 0)
+              y1 = Number(aAny.gradientStartY ?? 0)
+              x2 = Number(aAny.gradientEndX ?? 1)
+              y2 = Number(aAny.gradientEndY ?? 0)
+            } else {
+              const angle = Number(aAny.gradientAngle ?? 0)
+              const rad = (angle * Math.PI) / 180
+              const dx = Math.cos(rad) * 0.5
+              const dy = Math.sin(rad) * 0.5
+              x1 = 0.5 - dx
+              y1 = 0.5 - dy
+              x2 = 0.5 + dx
+              y2 = 0.5 + dy
+            }
+            const stops = [
+              { offset: 0, color: gColors[0] },
+              { offset: 1, color: gColors[gColors.length - 1] },
+            ]
+            gradient = { type: 'linear', x1, y1, x2, y2, stops }
+          } else if (gType === 'radial') {
+            const cx = Number(aAny.gradientCenterX ?? 0.5)
+            const cy = Number(aAny.gradientCenterY ?? 0.5)
+            const r = Number(aAny.gradientRadius ?? 0.5)
+            const stops = [
+              { offset: 0, color: gColors[0] },
+              { offset: 1, color: gColors[gColors.length - 1] },
+            ]
+            gradient = { type: 'radial', cx, cy, r, stops }
+          }
+
+          if (gradient) {
+            if (isClosed) {
+              paint.fill = gradient
+            } else {
+              paint.stroke = gradient
+            }
+          }
+        }
+      } catch {
+        // ignore gradient recovery errors
+      }
     }
 
     // 5) 一次性把涂装应用给 Konva（内部会清理/设置 fillLinearGradient* / fillRadialGradient* 等）
@@ -915,6 +981,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       this.stage.height(Math.floor(rect.height))
       this.layer?.batchDraw()
       this.guidesLayer?.batchDraw()
+      this.drawRulers()
     }
   }
 
@@ -1011,6 +1078,9 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       this.cleanupShapeChangeListeners()
     }
 
+    // 标尺高亮更新
+    this.drawRulers()
+
     // 选择状态更新
     // 通知Path模块选择状态变化（供属性面板使用）
     const selectedShape = selectedNodes.length === 1 ? (selectedNodes[0] as Konva.Path) : null
@@ -1101,7 +1171,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       } else if (id.includes('circle') && !id.includes('test')) {
         const rx = 30 * Math.abs(node.scaleX())
         const ry = 26 * Math.abs(node.scaleY())
-        pathData = `M${rx} 0 A${rx} ${ry} 0 1 0 ${rx - 0.01} 0 Z`
+        pathData = `M${rx} 0 A${rx} ${ry} 0 1,0 ${rx - 0.01} 0 Z`
         shapeType = 'ellipse'
         baseInfo.radius = {
           x: rx,
@@ -1445,6 +1515,15 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     })
     document.dispatchEvent(readyEvent)
     registerKonva(this.stage!, this.layer!)
+    // rulers: listen for toggle events and initial draw
+    this.toggleRulersHandler = (e: CustomEvent) => {
+      const detail = (e as any).detail || {}
+      const enabled = typeof detail.enabled === 'boolean' ? detail.enabled : !this.enableRulers
+      this.enableRulers = enabled
+      this.drawRulers()
+    }
+    document.addEventListener('toggle-rulers', this.toggleRulersHandler as EventListener)
+    this.drawRulers()
     // console.log('✅ Konva 初始化完成')
   }
 
@@ -1452,7 +1531,6 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     const prefix = originalId.split('-')[0] // 提取原始 ID 的前缀，如 "circle"
     return `${prefix}-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`
   }
-
   private bindCopyPasteEvents() {
     document.addEventListener('keydown', e => {
       // 检查是否按下 Ctrl/Cmd（用于复制和粘贴）
@@ -1539,7 +1617,6 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     const y = Math.round((maxH - h) / 2)
     return { width: w, height: h, x, y }
   }
-
   // 核心：从 File 导入背景图
   public importBackgroundImageFromFile(file: File, fit: 'contain' | 'none' = 'contain') {
     return new Promise<void>((resolve, reject) => {
@@ -1656,60 +1733,45 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
   private setupInfiniteCanvasEvents() {
     if (!this.stage) return
 
-    // 鼠标滚轮事件 - 区分平移和缩放
+    // 鼠标滚轮：默认垂直平移；按住 Ctrl/Cmd + 滚轮 才缩放
     this.stage.on('wheel', e => {
       e.evt.preventDefault()
+      const withCtrl = e.evt.ctrlKey || e.evt.metaKey
 
-      if (e.evt.ctrlKey || e.evt.metaKey) {
-        // Ctrl+滚轮：缩放
+      if (withCtrl) {
+        // 缩放
         const oldScale = this.stage!.scaleX()
         const pointer = this.stage!.getPointerPosition()!
-
         const mousePointTo = {
           x: (pointer.x - this.stage!.x()) / oldScale,
           y: (pointer.y - this.stage!.y()) / oldScale,
         }
-
-        // 缩放因子
         const scaleBy = 1.1
         const direction = e.evt.deltaY > 0 ? -1 : 1
         const newScale = direction > 0 ? oldScale * scaleBy : oldScale / scaleBy
-
-        // 限制缩放范围
         const clampedScale = Math.max(0.1, Math.min(5, newScale))
-
         this.stage!.scale({ x: clampedScale, y: clampedScale })
-
         const newPos = {
           x: pointer.x - mousePointTo.x * clampedScale,
           y: pointer.y - mousePointTo.y * clampedScale,
         }
-
         this.stage!.position(newPos)
         this.updateState({ scale: clampedScale, panX: newPos.x, panY: newPos.y })
-
-        // 触发虚拟化渲染更新
-        this.throttledUpdateVisibility()
-        // 更新网格背景
-        this.createGridBackground()
       } else {
-        // 滚轮：平移画布
-        const currentPos = this.stage!.position()
-        const panSpeed = 30 // 平移速度
-
+        // 垂直平移
+        const deltaY = e.evt.deltaY || 0
         const newPos = {
-          x: currentPos.x - e.evt.deltaX * panSpeed * 0.01,
-          y: currentPos.y - e.evt.deltaY * panSpeed * 0.01,
+          x: this.stage!.x(),
+          y: this.stage!.y() - deltaY,
         }
-
         this.stage!.position(newPos)
         this.updateState({ panX: newPos.x, panY: newPos.y })
-
-        // 触发虚拟化渲染更新
-        this.throttledUpdateVisibility()
-        // 更新网格背景
-        this.createGridBackground()
       }
+
+      // 可见性、网格与刻度同步更新
+      this.throttledUpdateVisibility()
+      this.createGridBackground()
+      this.drawRulers()
     })
 
     // 空格键 + 鼠标拖拽平移
@@ -1763,6 +1825,8 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         this.throttledUpdateVisibility()
         // 更新网格背景
         this.createGridBackground()
+        // 平移时同步更新刻度尺
+        this.drawRulers()
       }
     })
 
@@ -1770,8 +1834,182 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       if (this.state.isPanning) {
         this.updateState({ isPanning: false, lastPanPoint: null })
         applyCursor(this.stage!.container(), spacePressed ? ('grab' as any) : 'default')
+        this.drawRulers()
       }
     })
+  }
+
+  // ---- ruler implementation ----
+  private getStageScale(): number {
+    return this.stage ? this.stage.scaleX() : 1
+  }
+  private getStagePosition(): { x: number; y: number } {
+    return this.stage ? this.stage.position() : { x: 0, y: 0 }
+  }
+  private getViewportSize(): { width: number; height: number } {
+    if (!this.stage) return { width: 0, height: 0 }
+    return { width: this.stage.width(), height: this.stage.height() }
+  }
+  private getStepByZoom(zoom: number): number {
+    const steps = [1, 2, 5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000]
+    const step = 50 / Math.max(zoom, 0.0001)
+    for (let i = 0; i < steps.length; i++) if (steps[i] >= step) return steps[i]
+    return steps[0]
+  }
+  private nearestPixel(v: number): number {
+    return Math.round(v) + 0.5
+  }
+  private drawRulers() {
+    if (!this.enableRulers) return
+    const top = this.topRulerCanvas
+    const left = this.leftRulerCanvas
+    if (!top && !left) return
+    const { width: vpW, height: vpH } = this.getViewportSize()
+    const scale = this.getStageScale()
+    const pos = this.getStagePosition()
+
+    if (top) {
+      const dpr = window.devicePixelRatio || 1
+      const cssH = this.rulerWidth
+      top.width = Math.max(1, Math.floor(vpW * dpr))
+      top.height = Math.max(1, Math.floor(cssH * dpr))
+      top.style.width = vpW + 'px'
+      top.style.height = cssH + 'px'
+      const ctx = top.getContext('2d')!
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+      // background
+      ctx.clearRect(0, 0, vpW, cssH)
+      ctx.fillStyle = '#ffffff'
+      ctx.fillRect(0, 0, vpW, cssH)
+      // border bottom
+      ctx.strokeStyle = '#e6e6e6'
+      ctx.beginPath()
+      ctx.moveTo(0, cssH + 0.5)
+      ctx.lineTo(vpW, cssH + 0.5)
+      ctx.stroke()
+      ctx.closePath()
+      // selection highlight bands (draw before ticks so ticks stay on top)
+      try {
+        if (this.transformer && this.transformer.nodes().length) {
+          const rects = this.transformer.nodes().map(n => n.getClientRect({ skipTransform: false }))
+          const intervals: Array<[number, number]> = rects.map(bb => [bb.x, bb.x + bb.width])
+          intervals.sort((a, b) => a[0] - b[0])
+          const merged: Array<[number, number]> = []
+          for (const it of intervals) {
+            if (!merged.length || it[0] > merged[merged.length - 1][1])
+              merged.push([...it] as [number, number])
+            else merged[merged.length - 1][1] = Math.max(merged[merged.length - 1][1], it[1])
+          }
+          ctx.fillStyle = '#F0E8FD'
+          for (const [minX, maxX] of merged) {
+            const x1 = minX
+            const x2 = maxX
+            ctx.fillRect(x1, 0, Math.max(0, x2 - x1), cssH)
+          }
+        }
+      } catch {}
+      // ticks
+      const stepScene = this.getStepByZoom(scale)
+      const viewMinXScene = -pos.x / Math.max(scale, 0.0001)
+      const viewMaxXScene = (vpW - pos.x) / Math.max(scale, 0.0001)
+      const start = Math.floor(viewMinXScene / stepScene) * stepScene
+      const end = Math.ceil(viewMaxXScene / stepScene) * stepScene
+      const minor = Math.max(2, Math.floor(stepScene / 10))
+      const markSize = 6
+      const majorSize = 10
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'alphabetic'
+      ctx.font = '10px system-ui, -apple-system, Segoe UI, Roboto, Arial'
+      ctx.fillStyle = '#666'
+      ctx.strokeStyle = '#c1c1c1'
+      // minor ticks
+      for (let xScene = start; xScene <= end; xScene += stepScene / minor) {
+        const isMajor = Math.abs(xScene % stepScene) < 1e-6
+        const xView = xScene * scale + pos.x
+        const px = this.nearestPixel(xView)
+        ctx.beginPath()
+        ctx.moveTo(px, cssH - (isMajor ? majorSize : markSize))
+        ctx.lineTo(px, cssH)
+        ctx.stroke()
+        ctx.closePath()
+        if (isMajor) {
+          ctx.fillText(String(Math.round(xScene)), xView, cssH - majorSize - 2)
+        }
+      }
+    }
+
+    if (left) {
+      const dpr = window.devicePixelRatio || 1
+      const cssW = this.rulerWidth
+      left.width = Math.max(1, Math.floor(cssW * dpr))
+      left.height = Math.max(1, Math.floor(vpH * dpr))
+      left.style.width = cssW + 'px'
+      left.style.height = vpH + 'px'
+      const ctx = left.getContext('2d')!
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+      // background
+      ctx.clearRect(0, 0, cssW, vpH)
+      ctx.fillStyle = '#ffffff'
+      ctx.fillRect(0, 0, cssW, vpH)
+      // border right
+      ctx.strokeStyle = '#e6e6e6'
+      ctx.beginPath()
+      ctx.moveTo(cssW + 0.5, 0)
+      ctx.lineTo(cssW + 0.5, vpH)
+      ctx.stroke()
+      ctx.closePath()
+      // selection highlight bands (draw before ticks so ticks stay on top)
+      try {
+        if (this.transformer && this.transformer.nodes().length) {
+          const rects = this.transformer.nodes().map(n => n.getClientRect({ skipTransform: false }))
+          const intervals: Array<[number, number]> = rects.map(bb => [bb.y, bb.y + bb.height])
+          intervals.sort((a, b) => a[0] - b[0])
+          const merged: Array<[number, number]> = []
+          for (const it of intervals) {
+            if (!merged.length || it[0] > merged[merged.length - 1][1])
+              merged.push([...it] as [number, number])
+            else merged[merged.length - 1][1] = Math.max(merged[merged.length - 1][1], it[1])
+          }
+          ctx.fillStyle = '#F0E8FD'
+          for (const [minY, maxY] of merged) {
+            const y1 = minY
+            const y2 = maxY
+            ctx.fillRect(0, y1, cssW, Math.max(0, y2 - y1))
+          }
+        }
+      } catch {}
+      // ticks
+      const stepScene = this.getStepByZoom(scale)
+      const viewMinYScene = -pos.y / Math.max(scale, 0.0001)
+      const viewMaxYScene = (vpH - pos.y) / Math.max(scale, 0.0001)
+      const start = Math.floor(viewMinYScene / stepScene) * stepScene
+      const end = Math.ceil(viewMaxYScene / stepScene) * stepScene
+      const minor = Math.max(2, Math.floor(stepScene / 10))
+      const markSize = 6
+      const majorSize = 10
+      ctx.textAlign = 'center'
+      ctx.font = '10px system-ui, -apple-system, Segoe UI, Roboto, Arial'
+      ctx.fillStyle = '#666'
+      ctx.strokeStyle = '#c1c1c1'
+      for (let yScene = start; yScene <= end; yScene += stepScene / minor) {
+        const isMajor = Math.abs(yScene % stepScene) < 1e-6
+        const yView = yScene * scale + pos.y
+        const py = this.nearestPixel(yView)
+        ctx.beginPath()
+        ctx.moveTo(cssW - (isMajor ? majorSize : markSize), py)
+        ctx.lineTo(cssW, py)
+        ctx.stroke()
+        ctx.closePath()
+        if (isMajor) {
+          ctx.save()
+          // Move text further left to avoid overlap with toolbar
+          ctx.translate(cssW - majorSize, yView)
+          ctx.rotate(-Math.PI / 2)
+          ctx.fillText(String(Math.round(yScene)), 0, -2)
+          ctx.restore()
+        }
+      }
+    }
   }
   // 统一设置节点锁定/解锁（适用于 Image/Path/Rect/Group 等）
   private setNodeLocked(node: Konva.Node, locked: boolean) {
@@ -1860,6 +2098,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
   }
 
   handleKonvaMouseDown = (e: Konva.KonvaEventObject<MouseEvent>) => {
+    this.drawRulers()
     if (!this.stage) return
     // 如果是文本工具，创建文本
     if (this.state.currentTool === 'text') {
@@ -1880,6 +2119,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         // 同步更新全局状态
         setSelectedElements([])
         this.undateLayer() // 确保图层更新
+        this.drawRulers()
       } else if (
         target.name() === 'editable-text' ||
         target.name() === 'custom-path' ||
@@ -1896,48 +2136,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       return
     }
   }
-
-  // 处理双击事件
-  handleKonvaDoubleClick = (e: Konva.KonvaEventObject<MouseEvent>) => {
-    if (!this.stage) return
-
-    const target = e.target
-
-    // 如果双击的是文本元素，进入编辑模式
-    if (
-      target &&
-      (target.name() === 'editable-text' ||
-        target.name() === 'text-element' ||
-        target.className === 'Text')
-    ) {
-      this.handleTextEdit(target)
-      return
-    }
-
-    // 如果双击空白区域，可以添加其他逻辑
-    if (target === this.stage) {
-      // 双击空白区域的处理逻辑可以在这里添加
-      console.log('双击空白区域')
-    }
-  }
-
-  // 处理文本编辑
-  private handleTextEdit(textNode: Konva.Node) {
-    // 这里可以添加文本编辑的逻辑
-    console.log('双击文本，进入编辑模式', textNode.id())
-
-    // 示例：可以触发文本编辑模式
-    if (textNode instanceof Konva.Text) {
-      // 选中文本节点
-      this.transformer?.nodes([textNode])
-      this.layer?.draw()
-
-      // 可以在这里添加文本编辑的UI逻辑
-      // 比如显示输入框、获取文本内容等
-    }
-  }
-
-  // 将Konva节点转换为ElementData格式（增强图形缩略图生成逻辑）
+  // 将Konva节点转换为ElementData格式（修订版：统一类型映射、补齐各类型关键几何/文本字段、兼容半径/圆角/points）
   private convertKonvaNodesToElementData(nodes: Konva.Node[]): any[] {
     // 把 Konva 的类名映射为 store 里的 type
     const typeMap: Record<string, string> = {
@@ -1951,125 +2150,6 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       Group: 'group',
       Star: 'star',
       RegularPolygon: 'polygon',
-    }
-
-    // 辅助函数：生成 Konva 节点的 Base64 缩略图
-    const generateNodeThumbnail = (node: Konva.Node): string | null => {
-      try {
-        // 1. 克隆节点（避免修改原始节点属性）
-        const clone = node.clone()
-
-        // 2. 创建临时舞台和图层（用于渲染克隆节点）
-        const tempStage = new Konva.Stage({
-          container: document.createElement('div'),
-          width: 32, // 缩略图宽度（可自定义）
-          height: 32, // 缩略图高度（可自定义）
-        })
-        const tempLayer = new Konva.Layer()
-        tempStage.add(tempLayer)
-
-        // 3. 调整克隆节点的位置和尺寸（确保适配缩略图容器）
-        clone.setAttrs({
-          x: 0, // 重置x坐标，避免偏移
-          y: 0, // 重置y坐标，避免偏移
-          scaleX: 1, // 重置缩放
-          scaleY: 1, // 重置缩放
-        })
-
-        // 4. 特殊处理：根据节点类型调整尺寸（避免图形超出缩略图）
-        const nodeType = node.getClassName()
-        if (nodeType === 'Circle') {
-          const circle = clone as Konva.Circle
-          // 确保圆的直径不超过缩略图尺寸
-          const maxRadius = Math.min(tempStage.width() / 2, tempStage.height() / 2)
-          if (circle.radius() > maxRadius) {
-            circle.radius(maxRadius)
-          }
-        } else if (nodeType === 'Rect' || nodeType === 'Ellipse' || nodeType === 'Image') {
-          const targetWidth = tempStage.width()
-          const targetHeight = tempStage.height()
-          const originalWidth = (clone as Konva.Shape).width() || 1
-          const originalHeight = (clone as Konva.Shape).height() || 1
-
-          // 计算缩放比例（等比缩放，确保图形完全适配缩略图）
-          const scaleRatio = Math.min(targetWidth / originalWidth, targetHeight / originalHeight)
-          clone.scaleX(scaleRatio)
-          clone.scaleY(scaleRatio)
-        } else if (nodeType === 'Text') {
-          const text = clone as Konva.Text
-          // 调整字体大小，避免文本超出缩略图
-          if (text.fontSize() > 16) {
-            text.fontSize(16)
-          }
-        } else if (nodeType === 'Path') {
-          // Path类型（钢笔工具绘制的路径）的特殊处理
-          const path = clone as Konva.Path
-          const clientRect = path.getClientRect()
-
-          if (clientRect.width > 0 && clientRect.height > 0) {
-            const targetWidth = tempStage.width()
-            const targetHeight = tempStage.height()
-
-            // 计算缩放比例
-            const scaleRatio =
-              Math.min(targetWidth / clientRect.width, targetHeight / clientRect.height) * 0.9 // 稍微缩小一点，留出边距
-
-            // 调整位置到中心
-            const centerX = (targetWidth - clientRect.width * scaleRatio) / 2
-            const centerY = (targetHeight - clientRect.height * scaleRatio) / 2
-
-            clone.setAttrs({
-              x: centerX - clientRect.x * scaleRatio,
-              y: centerY - clientRect.y * scaleRatio,
-              scaleX: scaleRatio,
-              scaleY: scaleRatio,
-            })
-          }
-        } else if (nodeType === 'Line') {
-          // Line类型的特殊处理
-          const line = clone as Konva.Line
-          const points = line.points()
-
-          if (points && points.length >= 4) {
-            // 计算线条的边界框
-            const minX = Math.min(points[0], points[2])
-            const maxX = Math.max(points[0], points[2])
-            const minY = Math.min(points[1], points[3])
-            const maxY = Math.max(points[1], points[3])
-
-            const lineWidth = maxX - minX
-            const lineHeight = maxY - minY
-
-            if (lineWidth > 0 || lineHeight > 0) {
-              const targetWidth = tempStage.width()
-              const targetHeight = tempStage.height()
-
-              const scaleRatio =
-                Math.min(
-                  targetWidth / Math.max(lineWidth, 1),
-                  targetHeight / Math.max(lineHeight, 1)
-                ) * 0.8
-
-              clone.scaleX(scaleRatio)
-              clone.scaleY(scaleRatio)
-            }
-          }
-        }
-
-        // 5. 渲染克隆节点并生成 Base64 图片
-        tempLayer.add(clone)
-        tempLayer.draw() // 必须调用 draw() 才能渲染
-        const base64Image = tempStage.toDataURL() // 生成 Base64 数据
-
-        // 6. 清理临时资源（避免内存泄漏）
-        tempStage.destroy()
-        tempLayer.destroy()
-        clone.destroy()
-        return base64Image
-      } catch (error) {
-        console.error('生成节点缩略图失败:', error)
-        return null
-      }
     }
 
     return nodes.map(node => {
@@ -2098,16 +2178,13 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         height = (node as any).height() * Math.abs(scaleY)
       }
 
-      // ---- 生成图形影像（仅对非 Group 节点，避免递归生成）----
-      const imageData = className !== 'Group' ? generateNodeThumbnail(node) : null
-      // ---- Image 专用：带回 src 等 + 新增 image 属性 ----
+      // ---- Image 专用：带回 src 等 ----
       if (className === 'Image') {
         const src = node.getAttr('src') || ''
         return {
           id: node.id(),
           type: 'image',
           name: node.id(),
-          image: imageData, // 存储生成的 Base64 缩略图
           attrs: {
             id: node.id(),
             name: node.id(),
@@ -2136,25 +2213,25 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         }
       }
 
-      // ---- Text 专用：带回文本与字体信息 + 新增 image 属性 ----
+      // ---- Text 专用：带回文本与字体信息 ----
       if (className === 'Text') {
         const t = node as Konva.Text
         return {
           id: node.id(),
           type: 'text',
           name: node.id(),
-          image: imageData, // 存储生成的 Base64 缩略图
           attrs: {
             id: node.id(),
             name: node.id(),
             x: node.x(),
             y: node.y(),
+            // Konva.Text 的宽高依赖内容与字号，保留给属性面板展示
             width,
             height,
             text: t.text(),
             fontSize: t.fontSize(),
             fontFamily: t.fontFamily(),
-            fontWeight: t.fontStyle(),
+            fontWeight: t.fontStyle(), // Konva 用 fontStyle 表示 normal/bold/italic…
             fill: (t as any).fill?.() || '#000000',
             stroke: (t as any).stroke?.() || 'transparent',
             strokeWidth: (t as any).strokeWidth?.() || 0,
@@ -2178,7 +2255,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         }
       }
 
-      // ---- Circle 专用：带回 radius + 新增 image 属性 ----
+      // ---- Circle 专用：带回 radius（创建时用 radius）----
       if (className === 'Circle') {
         const c = node as Konva.Circle
         const r = c.radius()
@@ -2186,12 +2263,12 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
           id: node.id(),
           type: 'circle',
           name: node.id(),
-          image: imageData, // 存储生成的 Base64 缩略图
           attrs: {
             id: node.id(),
             name: node.id(),
             x: node.x(),
             y: node.y(),
+            // 仍保留 width/height 给面板，但创建时我们会使用 radius
             width: r * 2 * Math.abs(scaleX),
             height: r * 2 * Math.abs(scaleY),
             radius: r,
@@ -2218,7 +2295,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         }
       }
 
-      // ---- Ellipse 专用：带回 radiusX / radiusY + 新增 image 属性 ----
+      // ---- Ellipse 专用：带回 radiusX / radiusY----
       if (className === 'Ellipse') {
         const e = node as Konva.Ellipse
         const rx = e.radiusX()
@@ -2227,7 +2304,6 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
           id: node.id(),
           type: 'ellipse',
           name: node.id(),
-          image: imageData, // 存储生成的 Base64 缩略图
           attrs: {
             id: node.id(),
             name: node.id(),
@@ -2260,14 +2336,13 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         }
       }
 
-      // ---- Line 专用：带回 points + 新增 image 属性 ----
+      // ---- Line 专用：带回 points ----
       if (className === 'Line') {
         const l = node as Konva.Line
         return {
           id: node.id(),
           type: 'line',
           name: node.id(),
-          image: imageData, // 存储生成的 Base64 缩略图
           attrs: {
             id: node.id(),
             name: node.id(),
@@ -2299,7 +2374,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         }
       }
 
-      // ---- Rect 专用：带回圆角（rx/ry） + 新增 image 属性 ----
+      // ---- Rect 专用：带回圆角（rx/ry）----
       if (className === 'Rect') {
         const r = node as Konva.Rect
         const cr = r.cornerRadius()
@@ -2313,7 +2388,6 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
           id: node.id(),
           type: 'rectangle',
           name: node.id(),
-          image: imageData, // 存储生成的 Base64 缩略图
           attrs: {
             id: node.id(),
             name: node.id(),
@@ -2345,12 +2419,11 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         }
       }
 
-      // ---- 默认分支（包含 Path 等）：新增 image 属性 ----
+      // ---- 默认分支（包含 Path 等）：尽量带回通用样式；Path 额外返回 d ----
       return {
         id: node.id(),
         type: mappedType,
         name: node.id(),
-        image: imageData, // 存储生成的 Base64 缩略图
         attrs: {
           id: node.id(),
           name: node.id(),
@@ -2688,7 +2761,6 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
     this.keyboardEventsBound = true
   }
-
   /**
    * 绑定Transformer事件监听器
    */
@@ -3490,7 +3562,6 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       this.showGuideLines(snapResult.snapInfo)
     }
   }
-
   /**
    * 显示优化的辅助线
    */
@@ -4095,6 +4166,9 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       // 更新辅助线
       this.updateAlignmentGuides(target)
 
+      // 同步更新标尺（随选中元素位置移动高亮）
+      this.drawRulers()
+
       // 使用节流来控制更新频率
       this.throttle(`dragmove-${target.id()}`, () => {
         const currentTransform = {
@@ -4128,6 +4202,8 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
       // 发送拖拽结束事件
       this.dispatchTransformEvent('dragend', target, finalTransform)
+      // 最终更新标尺
+      this.drawRulers()
     })
 
     // 已绑定拖拽事件
@@ -4273,7 +4349,6 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       nodeBox.y > viewport.y + viewport.height + margin
     )
   }
-
   // 虚拟化不要隐藏整个背景分组
   private updateNodeVisibility() {
     if (!this.layer) return
@@ -4558,7 +4633,6 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     this.backgroundLayer.add(originY)
     this.backgroundLayer.draw()
   }
-
   // 更新Konva节点属性
   private updateKonvaNodeProperty(elementId: string, property: string, value: string) {
     if (!this.layer) return
@@ -4774,7 +4848,6 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       }
     }
   }
-
   setupEventListeners = () => {
     // 防止重复注册事件监听器
     if (this.eventListenersSetup) {
@@ -5549,7 +5622,6 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       this.clearShapeBuilderHighlights()
     }
   }
-
   // 🔥 找到最佳匹配区域（修复版 - 最小闭合块）
   private findBestRegionAtPoint(x: number, y: number, regions: any[]) {
     let bestRegion = null
@@ -5854,7 +5926,6 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     // 🔥 如果通过了边界框检测，进行简单的路径检测
     return this.isPointInPathSimple(x, y, region.pathData)
   }
-
   // 🔥 简化的路径内点检测（优化版）
   private isPointInPathSimple(x: number, y: number, pathData: string): boolean {
     try {
@@ -6071,6 +6142,9 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
   }
 
   uninstall() {
+    if (this.toggleRulersHandler) {
+      document.removeEventListener('toggle-rulers', this.toggleRulersHandler as EventListener)
+    }
     // 清理事件监听器
     if (this.toolChangeHandler) {
       document.removeEventListener('tool-changed', this.toolChangeHandler)
@@ -6323,7 +6397,6 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
     this.undateLayer()
   }
-
   handleMouseUp = (e: MouseEvent) => {
     // 如果正在拖拽，结束拖拽
     if (this.state.isDragging) {
@@ -6503,7 +6576,6 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
     this.redrawCanvas()
   }
-
   handleTextInputChange = (e: Event) => {
     const target = e.target as HTMLInputElement
     if (this.state.textInput) {
@@ -6664,44 +6736,21 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
   renderRulerMarks = (isHorizontal: boolean, length: number) => {
     const marks = []
-    const scale = this.state.scale || 1
+    const step = 10 // 每10像素一个小刻度
+    const majorStep = 50 // 每50像素一个大刻度
 
-    // 根据缩放比例调整刻度间距
-    let step = 10 // 基础步长
-    let majorStep = 50 // 基础大刻度步长
-
-    // 根据缩放级别调整步长
-    if (scale < 0.5) {
-      step = 50
-      majorStep = 200
-    } else if (scale < 1) {
-      step = 20
-      majorStep = 100
-    } else if (scale > 2) {
-      step = 5
-      majorStep = 25
-    }
-
-    // 应用缩放到步长
-    const scaledStep = step / scale
-    const scaledMajorStep = majorStep / scale
-
-    for (let i = 0; i <= length / scale; i += scaledStep) {
-      const isMajor = i % scaledMajorStep < scaledStep * 0.1 // 允许一些浮点误差
-      const pixelPos = i * scale
-
-      if (pixelPos > length) break
-
+    for (let i = 0; i <= length; i += step) {
+      const isMajor = i % majorStep === 0
       const markStyle = isHorizontal
         ? {
-            left: `${pixelPos}px`,
+            left: `${i}px`,
             top: isMajor ? '20px' : '22px',
             width: '1px',
             height: isMajor ? '10px' : '6px',
           }
         : {
             left: isMajor ? '20px' : '22px',
-            top: `${pixelPos}px`,
+            top: `${i}px`,
             width: isMajor ? '10px' : '6px',
             height: '1px',
           }
@@ -6716,20 +6765,19 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
       // 添加数字标签（仅大刻度）
       if (isMajor && i > 0) {
-        const displayValue = Math.round(i)
         const numberStyle = isHorizontal
           ? {
-              left: `${pixelPos - 8}px`,
+              left: `${i - 8}px`,
               top: '2px',
             }
           : {
               left: '2px',
-              top: `${pixelPos - 6}px`,
+              top: `${i - 6}px`,
             }
 
         marks.push(
           <div key={`number-${i}`} className="ruler-number" style={numberStyle}>
-            {displayValue}
+            {i}
           </div>
         )
       }
@@ -6749,7 +6797,15 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
         {/* 顶部刻度尺 */}
         <div className="ruler ruler-top" style={{ position: 'relative' }}>
-          {this.renderRulerMarks(true, canvasWidth)}
+          <canvas
+            ref={el => {
+              if (el) {
+                this.topRulerCanvas = el
+                this.drawRulers()
+              }
+            }}
+            style={{ width: '100%', height: '100%', display: this.enableRulers ? 'block' : 'none' }}
+          />
         </div>
 
         {/* 右上角 */}
@@ -6757,7 +6813,15 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
         {/* 左侧刻度尺 */}
         <div className="ruler ruler-left" style={{ position: 'relative' }}>
-          {this.renderRulerMarks(false, canvasHeight)}
+          <canvas
+            ref={el => {
+              if (el) {
+                this.leftRulerCanvas = el
+                this.drawRulers()
+              }
+            }}
+            style={{ width: '100%', height: '100%', display: this.enableRulers ? 'block' : 'none' }}
+          />
         </div>
 
         {/* 画布 */}
@@ -6785,18 +6849,14 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
           }}
         ></div>
 
-        {/* 右侧刻度尺 */}
-        <div className="ruler ruler-right" style={{ position: 'relative' }}>
-          {this.renderRulerMarks(false, canvasHeight)}
-        </div>
+        {/* 右侧刻度尺（隐藏，仅保留上、左）*/}
+        <div className="ruler ruler-right" style={{ position: 'relative', display: 'none' }}></div>
 
         {/* 左下角 */}
         <div className="ruler-corner corner-bl"></div>
 
-        {/* 底部刻度尺 */}
-        <div className="ruler ruler-bottom" style={{ position: 'relative' }}>
-          {this.renderRulerMarks(true, canvasWidth)}
-        </div>
+        {/* 底部刻度尺（隐藏，仅保留上、左）*/}
+        <div className="ruler ruler-bottom" style={{ position: 'relative', display: 'none' }}></div>
 
         {/* 右下角 */}
         <div className="ruler-corner corner-br"></div>
