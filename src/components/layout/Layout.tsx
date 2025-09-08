@@ -153,7 +153,7 @@ export default class Layout extends (Component as any) {
 
     // 步骤4：生成图层（使用历史记录中的命名）
     const layers: any[] = []
-    layerGroups.forEach((groupElements, layerId) => {
+    layerGroups.forEach((groupElements, _layerId) => {
       const layerElements = groupElements.map(element => {
         // 从历史记录中获取命名信息（必存在，因为步骤1已处理）
         const { prefix, suffix } = elementHistory.get(element.id)!
@@ -292,7 +292,7 @@ export default class Layout extends (Component as any) {
           {/* 左侧工具栏 - 优雅设计 */}
           <aside
             class="left-rail"
-            style="width:72px;background:#fff;border-right:1px solid #e5e7eb;display:flex;flex-direction:column;align-items:stretch;margin:0;padding:0;border-radius:0;box-shadow:none;overflow:hidden;z-index:1;min-height:0;max-height:calc(100vh - 44px);"
+            style="width:72px;background:#fff;border-right:1px solid #e5e7eb;display:flex;flex-direction:column;align-items:stretch;margin:0;padding:0;border-radius:0;box-shadow:none;overflow:visible;z-index:1;min-height:0;max-height:calc(100vh - 44px);"
           >
             <toolbar-component></toolbar-component>
           </aside>

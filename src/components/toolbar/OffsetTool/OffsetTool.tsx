@@ -20,6 +20,7 @@ export default class OffsetTool extends Component<Record<string, never>, OffsetT
   private unsubscribe?: () => void
   private unsubscribeSelection?: () => void
   private unsubscribeData?: () => void
+  private portalContainer?: HTMLDivElement
 
   state: OffsetToolState = {
     isActive: false,
@@ -74,6 +75,258 @@ export default class OffsetTool extends Component<Record<string, never>, OffsetT
     this.unsubscribeSelection?.()
     this.unsubscribeData?.()
     document.removeEventListener('click', this.handleDocumentClick)
+    this.destroyPortal()
+  }
+
+  private createPortal() {
+    if (!this.portalContainer) {
+      this.portalContainer = document.createElement('div')
+      this.portalContainer.id = 'offset-tool-portal'
+      this.portalContainer.style.cssText = `
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+        z-index: 2147483647;
+      `
+      document.body.appendChild(this.portalContainer)
+    }
+    return this.portalContainer
+  }
+
+  private destroyPortal() {
+    if (this.portalContainer && this.portalContainer.parentNode) {
+      this.portalContainer.parentNode.removeChild(this.portalContainer)
+      this.portalContainer = undefined
+    }
+  }
+
+  private getOffsetToolPosition() {
+    // 查找偏移工具按钮的位置
+    const offsetToolButton = document.querySelector('.offset-tool')
+    if (offsetToolButton) {
+      const rect = offsetToolButton.getBoundingClientRect()
+      return {
+        top: rect.bottom + 8, // 在按钮下方8px
+        left: rect.left,
+      }
+    }
+    // 默认位置
+    return { top: 100, left: 80 }
+  }
+
+  private renderControlsToPortal() {
+    const portal = this.createPortal()
+    const { offsetValue, hasPreview } = this.state
+
+    if (this.state.showControls && this.state.selectedShape) {
+      const position = this.getOffsetToolPosition()
+      const sliderId = `offset-slider-${Date.now()}`
+      const inputId = `offset-input-${Date.now()}`
+
+      portal.innerHTML = `
+        <div id="offset-controls-panel" style="
+          position: fixed;
+          top: ${position.top}px;
+          left: ${position.left}px;
+          width: 280px;
+          height: auto;
+          background: white;
+          border: 1px solid #e0e0e0;
+          border-radius: 8px;
+          padding: 12px;
+          pointer-events: auto;
+          z-index: 2147483647;
+          box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
+          font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
+        ">
+          <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 8px;">
+            <span style="color: #333; font-size: 12px; min-width: 80px;">
+              Offset: ${offsetValue}px ${
+                offsetValue > 0 ? 'outward' : offsetValue < 0 ? 'inward' : ''
+              }
+            </span>
+            <input type="range" min="-50" max="100" step="1" value="${offsetValue}" 
+                   id="${sliderId}"
+                   style="
+                     flex: 1; 
+                     height: 4px; 
+                     background: #000; 
+                     border-radius: 2px; 
+                     outline: none;
+                     -webkit-appearance: none;
+                     appearance: none;
+                     cursor: pointer;
+                   ">
+            <input type="number" min="-100" max="100" step="1" value="${offsetValue}" 
+                   id="${inputId}"
+                   style="
+                     width: 50px; 
+                     padding: 2px 4px; 
+                     border: 1px solid #ccc; 
+                     border-radius: 3px; 
+                     font-size: 11px;
+                     text-align: center;
+                   ">
+          </div>
+          <div style="display: flex; gap: 4px; justify-content: center;">
+            <button id="preset-10" style="
+              padding: 4px 8px; 
+              background: #f0f0f0; 
+              color: #333; 
+              border: 1px solid #ccc; 
+              border-radius: 4px; 
+              font-size: 11px;
+              cursor: pointer;
+            ">+10</button>
+            <button id="preset-minus5" style="
+              padding: 4px 8px; 
+              background: #f0f0f0; 
+              color: #333; 
+              border: 1px solid #ccc; 
+              border-radius: 4px; 
+              font-size: 11px;
+              cursor: pointer;
+            ">-5</button>
+            <button id="preset-0" style="
+              padding: 4px 8px; 
+              background: #f0f0f0; 
+              color: #333; 
+              border: 1px solid #ccc; 
+              border-radius: 4px; 
+              font-size: 11px;
+              cursor: pointer;
+            ">0</button>
+            ${
+              hasPreview
+                ? `
+              <button id="commit-btn" style="
+                padding: 4px 8px; 
+                background: #4CAF50; 
+                color: white; 
+                border: none; 
+                border-radius: 4px; 
+                font-size: 11px;
+                cursor: pointer;
+                margin-left: 8px;
+              ">✅</button>
+              <button id="cancel-btn" style="
+                padding: 4px 8px; 
+                background: #f44336; 
+                color: white; 
+                border: none; 
+                border-radius: 4px; 
+                font-size: 11px;
+                cursor: pointer;
+              ">✕</button>
+            `
+                : ''
+            }
+          </div>
+        </div>
+        <style>
+          input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 16px;
+            height: 16px;
+            background: #333;
+            border-radius: 50%;
+            cursor: pointer;
+          }
+          input[type="range"]::-moz-range-thumb {
+            width: 16px;
+            height: 16px;
+            background: #333;
+            border-radius: 50%;
+            cursor: pointer;
+            border: none;
+          }
+        </style>
+      `
+
+      // 添加事件监听器
+      setTimeout(() => {
+        const slider = document.getElementById(sliderId) as HTMLInputElement
+        const numberInput = document.getElementById(inputId) as HTMLInputElement
+
+        if (slider) {
+          // 使用防抖处理，避免频繁触发
+          let sliderTimeout: number | null = null
+
+          const handleSliderChange = (e: Event) => {
+            const value = parseInt((e.target as HTMLInputElement).value)
+
+            // 立即更新UI显示
+            this.updatePortalDisplay(value)
+
+            // 立即更新画布中的偏移效果
+            this.setState({ offsetValue: value, hasPreview: value !== 0 })
+            if (this.state.selectedShape) {
+              Path.updateSelectedData({ pathOffset: value }).then(success => {
+                if (success) {
+                  this.setState({ hasPreview: Path.hasOffsetPreview() })
+                }
+              })
+            }
+
+            // 清除之前的定时器
+            if (sliderTimeout) {
+              clearTimeout(sliderTimeout)
+            }
+
+            // 延迟检查是否需要重新渲染Portal（只为了按钮状态）
+            sliderTimeout = setTimeout(() => {
+              const currentHasPreview = value !== 0
+              const currentHasButtons = !!document.getElementById('commit-btn')
+              if (currentHasPreview !== currentHasButtons) {
+                this.renderControlsToPortal()
+              }
+            }, 100) as any
+          }
+
+          slider.addEventListener('input', handleSliderChange)
+          slider.addEventListener('change', e => {
+            // 在change事件中立即应用最终值
+            const value = parseInt((e.target as HTMLInputElement).value)
+            if (sliderTimeout) {
+              clearTimeout(sliderTimeout)
+            }
+            this.updateOffset(value)
+          })
+        }
+
+        if (numberInput) {
+          numberInput.addEventListener('input', e => {
+            const value = parseInt((e.target as HTMLInputElement).value) || 0
+            this.updateOffset(value)
+          })
+          numberInput.addEventListener('change', e => {
+            const value = parseInt((e.target as HTMLInputElement).value) || 0
+            this.updateOffset(value)
+          })
+        }
+
+        // 预设按钮
+        document
+          .getElementById('preset-10')
+          ?.addEventListener('click', () => this.handlePresetClick(10))
+        document
+          .getElementById('preset-minus5')
+          ?.addEventListener('click', () => this.handlePresetClick(-5))
+        document
+          .getElementById('preset-0')
+          ?.addEventListener('click', () => this.handlePresetClick(0))
+
+        // 提交和取消按钮
+        document.getElementById('commit-btn')?.addEventListener('click', () => this.handleCommit())
+        document.getElementById('cancel-btn')?.addEventListener('click', () => this.handleCancel())
+      }, 0)
+    } else {
+      portal.innerHTML = ''
+    }
   }
 
   handleClick = async (e: Event) => {
@@ -112,6 +365,7 @@ export default class OffsetTool extends Component<Record<string, never>, OffsetT
 
       toolbarState.setActiveTool('offset')
       nextTool = 'offset'
+      setTimeout(() => this.renderControlsToPortal(), 0) // 延迟渲染到Portal
     } else {
       this.setState({
         showControls: false,
@@ -119,6 +373,7 @@ export default class OffsetTool extends Component<Record<string, never>, OffsetT
       })
       toolbarState.setActiveTool(null)
       nextTool = null
+      setTimeout(() => this.renderControlsToPortal(), 0) // 清空Portal
     }
 
     const event = new CustomEvent('tool-changed', {
@@ -152,8 +407,22 @@ export default class OffsetTool extends Component<Record<string, never>, OffsetT
     this.updateOffset(value)
   }
 
-  handlePresetClick = (value: number) => {
-    this.updateOffset(value)
+  handlePresetClick = async (value: number) => {
+    // 预设按钮点击时，直接更新并重新渲染Portal
+    this.setState({
+      offsetValue: value,
+      hasPreview: value !== 0,
+    })
+
+    if (this.state.selectedShape) {
+      const success = await Path.updateSelectedData({ pathOffset: value })
+      if (success) {
+        this.setState({ hasPreview: Path.hasOffsetPreview() })
+      }
+    }
+
+    // 预设按钮点击后重新渲染Portal，确保按钮状态正确
+    setTimeout(() => this.renderControlsToPortal(), 0)
   }
 
   updateOffset = async (value: number) => {
@@ -168,6 +437,44 @@ export default class OffsetTool extends Component<Record<string, never>, OffsetT
         this.setState({ hasPreview: Path.hasOffsetPreview() })
       }
     }
+
+    // 立即更新Portal显示
+    this.updatePortalDisplay(value)
+
+    // 检查是否需要重新渲染Portal（为了按钮状态）
+    const hasPreview = value !== 0
+    const currentHasButtons = !!document.getElementById('commit-btn')
+    if (hasPreview !== currentHasButtons) {
+      setTimeout(() => this.renderControlsToPortal(), 0)
+    }
+  }
+
+  private updatePortalDisplay(value: number) {
+    // 更新显示文本
+    const offsetLabel = document.querySelector('#offset-controls-panel span')
+    if (offsetLabel) {
+      offsetLabel.textContent = `Offset: ${value}px ${
+        value > 0 ? 'outward' : value < 0 ? 'inward' : ''
+      }`
+    }
+
+    // 同步所有输入控件的值（但不触发事件）
+    const slider = document.querySelector(
+      '#offset-controls-panel input[type="range"]'
+    ) as HTMLInputElement
+    const numberInput = document.querySelector(
+      '#offset-controls-panel input[type="number"]'
+    ) as HTMLInputElement
+
+    if (slider && slider.value !== value.toString()) {
+      slider.value = value.toString()
+    }
+
+    if (numberInput && numberInput.value !== value.toString()) {
+      numberInput.value = value.toString()
+    }
+
+    // 不在这里检查按钮状态，由调用方决定是否需要重新渲染
   }
 
   handleCommit = () => {
@@ -184,6 +491,8 @@ export default class OffsetTool extends Component<Record<string, never>, OffsetT
       toolbarState.setActiveTool(null)
       const ev = new CustomEvent('tool-changed', { detail: { tool: null }, bubbles: true })
       document.dispatchEvent(ev)
+      // 清空Portal
+      setTimeout(() => this.renderControlsToPortal(), 0)
     }
   }
 
@@ -201,11 +510,13 @@ export default class OffsetTool extends Component<Record<string, never>, OffsetT
       toolbarState.setActiveTool(null)
       const ev = new CustomEvent('tool-changed', { detail: { tool: null }, bubbles: true })
       document.dispatchEvent(ev)
+      // 清空Portal
+      setTimeout(() => this.renderControlsToPortal(), 0)
     }
   }
 
   override render() {
-    const { isActive, showControls, selectedShape, offsetValue, hasPreview } = this.state
+    const { isActive, selectedShape } = this.state
     const isDisabled = !selectedShape
 
     return (
@@ -318,80 +629,7 @@ export default class OffsetTool extends Component<Record<string, never>, OffsetT
           {/* 仅图标，无文字 */}
         </div>
 
-        {showControls && selectedShape && (
-          <div className="offset-controls" onClick={(e: Event) => e.stopPropagation()}>
-            <div className="offset-controls-row">
-              <span className="offset-label">
-                偏移量: {offsetValue}px
-                {offsetValue > 0 ? ' 外扩' : offsetValue < 0 ? ' 内缩' : ''}
-              </span>
-
-              <input
-                type="range"
-                className="offset-slider"
-                min="-50"
-                max="100"
-                step="1"
-                value={offsetValue}
-                onInput={this.handleSliderChange}
-              />
-
-              <input
-                type="number"
-                className="offset-input"
-                min="-100"
-                max="100"
-                step="1"
-                value={offsetValue}
-                onInput={this.handleInputChange}
-                placeholder="0"
-              />
-            </div>
-
-            <div className="offset-buttons">
-              <button
-                className="offset-btn positive"
-                onClick={() => this.handlePresetClick(10)}
-                title="外扩10px"
-              >
-                +10
-              </button>
-              <button
-                className="offset-btn negative"
-                onClick={() => this.handlePresetClick(-5)}
-                title="内缩5px"
-              >
-                -5
-              </button>
-              <button
-                className="offset-btn"
-                onClick={() => this.handlePresetClick(0)}
-                title="重置偏移"
-              >
-                0
-              </button>
-            </div>
-
-            {hasPreview && (
-              <div className="offset-actions">
-                <button
-                  className="offset-action-btn commit"
-                  onClick={this.handleCommit}
-                  title="提交偏移：保留偏移后的图形"
-                >
-                  ✓ 提交
-                </button>
-                <button
-                  className="offset-action-btn cancel"
-                  onClick={this.handleCancel}
-                  title="撤销偏移：保留原图形"
-                >
-                  ✗ 撤销
-                </button>
-              </div>
-            )}
-          </div>
-        )}
+        {/* 控制面板现在通过Portal渲染到body */}
       </div>
     )
   }
