@@ -47,12 +47,16 @@ export default class Group {
       if (!this.isSelecting) return
 
       const pos = this.stage.getPointerPosition()
+      const scale = this.stage.scaleX()
+      const x = (pos.x - this.stage.x()) / scale
+      const y = (pos.y - this.stage.y()) / scale
+
       if (!pos || !this.selectionRect || !this.selectionStart) return
 
       this.selectionRect.x(Math.min(this.selectionStart.x, pos.x))
       this.selectionRect.y(Math.min(this.selectionStart.y, pos.y))
-      this.selectionRect.width(Math.abs(pos.x - this.selectionStart.x))
-      this.selectionRect.height(Math.abs(pos.y - this.selectionStart.y))
+      this.selectionRect.width(Math.abs(x - this.selectionStart.x))
+      this.selectionRect.height(Math.abs(y - this.selectionStart.y))
 
       this.layer.batchDraw()
     })

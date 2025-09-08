@@ -679,8 +679,12 @@ export class Path {
     // ✅ 2. 定义事件处理器
     const handleMouseDown = (e: Konva.KonvaEventObject<MouseEvent>) => {
       if (e.evt.button !== 0 || this.currentTool !== 'draw') return // ✅ 确保仅在绘制模式下触发
-
+      const x = this.stage.x()
+      const y = this.stage.y()
       const pos = this.stage!.getPointerPosition()!
+      const scale = this.stage!.scaleX()
+      // const startX = (pos.x - x)/scale
+      // const startY = (pos.y - y)/scale
       const startX = pos.x
       const startY = pos.y
 
