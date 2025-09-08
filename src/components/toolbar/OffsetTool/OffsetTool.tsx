@@ -230,7 +230,7 @@ export default class OffsetTool extends Component<Record<string, never>, OffsetT
                    style="
                      flex: 1; 
                      height: 4px; 
-                     background: #000; 
+                     background: #E9D5FF; 
                      border-radius: 2px; 
                      outline: none;
                      -webkit-appearance: none;
@@ -302,16 +302,27 @@ export default class OffsetTool extends Component<Record<string, never>, OffsetT
             appearance: none;
             width: 16px;
             height: 16px;
-            background: #333;
+            background: #8B5CF6;
             border-radius: 50%;
             cursor: pointer;
           }
           input[type="range"]::-moz-range-thumb {
             width: 16px;
             height: 16px;
-            background: #333;
+            background: #8B5CF6;
             border-radius: 50%;
             cursor: pointer;
+            border: none;
+          }
+          input[type="range"]::-webkit-slider-track {
+            background: #E9D5FF;
+            height: 4px;
+            border-radius: 2px;
+          }
+          input[type="range"]::-moz-range-track {
+            background: #E9D5FF;
+            height: 4px;
+            border-radius: 2px;
             border: none;
           }
           #commit-btn:hover, #cancel-btn:hover {
