@@ -724,8 +724,8 @@ export class Path {
         const scale = this.stage!.scaleX()
         const x = (currentPos.x - this.stage.x()) / scale
         const y = (currentPos.y - this.stage.y()) / scale
-        previewPath.x(Math.min(previewPath.x(), currentPos.x))
-        previewPath.y(Math.min(previewPath.y(), currentPos.y))
+        // previewPath.x(Math.min(previewPath.x(), x))
+        // previewPath.y(Math.min(previewPath.y(), y))
         previewPath.width(Math.abs(x - previewPath.x()))
         previewPath.height(Math.abs(y - previewPath.y()))
         const dx = x - previewPath.x()
@@ -737,7 +737,7 @@ export class Path {
         // ✅ 重新设计：Shift键绘制真正的正图形，尺寸与实际拖拽匹配
         if (this.isShiftPressed) {
           const shapeName = shape.name || shape.id
-          const size = Math.max(Math.abs(dx), Math.abs(dy))
+          // const size = Math.max(Math.abs(dx), Math.abs(dy))
 
           // 计算实际尺寸，不使用固定比例
           const actualWidth = Math.abs(dx)

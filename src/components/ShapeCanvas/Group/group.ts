@@ -53,8 +53,8 @@ export default class Group {
 
       if (!pos || !this.selectionRect || !this.selectionStart) return
 
-      this.selectionRect.x(Math.min(this.selectionStart.x, pos.x))
-      this.selectionRect.y(Math.min(this.selectionStart.y, pos.y))
+      this.selectionRect.x(Math.min(this.selectionStart.x, x))
+      this.selectionRect.y(Math.min(this.selectionStart.y, y))
       this.selectionRect.width(Math.abs(x - this.selectionStart.x))
       this.selectionRect.height(Math.abs(y - this.selectionStart.y))
 
@@ -296,24 +296,33 @@ export default class Group {
       maxY = -Infinity
 
     console.log('📐 [边界计算] 开始计算组的边界框...')
-
     validShapes.forEach((shape, index) => {
       const rect = shape.getClientRect()
-      console.log(`  节点 ${index} (${shape.id()}) 边界:`, {
-        x: rect.x,
-        y: rect.y,
-        width: rect.width,
-        height: rect.height,
-        right: rect.x + rect.width,
-        bottom: rect.y + rect.height,
-      })
+      const scale = this.stage.scaleX()
 
-      minX = Math.min(minX, rect.x)
-      minY = Math.min(minY, rect.y)
-      maxX = Math.max(maxX, rect.x + rect.width)
-      maxY = Math.max(maxY, rect.y + rect.height)
+      // console.log(`  节点 ${index} (${shape.id()}) 边界:`, {
+      //   x: (rect.x- this.stage.x())/scale,
+      //   y: (rect.y- this.stage.y())/scale,
+      //   width: (rect.x- this.stage.x())/scale-rect.attrs.x,
+      //   height: (rect.y- this.stage.y())/scale-rect.attrs.y,
+      //   right: rect.x + rect.width,
+      //   bottom: rect.y + rect.height,
+      // })
+      const x = (rect.x - this.stage.x()) / scale
+      const y = (rect.y - this.stage.y()) / scale
+      const width = x - rect.x
+      const height = y - rect.y
+      minX = Math.min(minX, x)
+      minY = Math.min(minY, y)
+      maxX = Math.max(maxX, x + rect.width / scale)
+      maxY = Math.max(maxY, y + rect.height / scale)
+      // minX = Math.min(minX, rect.x)
+      // minY = Math.min(minY, rect.y)
+      // maxX = Math.max(maxX, rect.x + rect.width)
+      // maxY = Math.max(maxY, rect.y + rect.height)
+      console.log(x, y, width, height, minX, minY, maxX, maxY)
     })
-
+    //     const scale = this.stage.scaleX();
     const groupWidth = maxX - minX
     const groupHeight = maxY - minY
 
