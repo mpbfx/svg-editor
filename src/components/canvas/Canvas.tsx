@@ -224,6 +224,8 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
   private rulerWidth = 20
   private enableRulers = true
   private toggleRulersHandler: ((e: CustomEvent) => void) | null = null
+  // 记录在手形工具下临时禁用可拖拽的节点
+  private handDisabledDraggableIds: Set<string> = new Set()
   private keyboardEventsBound = false
   private snapEnabled = true // 是否启用吸附
   private goldenRatioEnabled = true // 是否启用黄金比例吸附
@@ -1408,6 +1410,11 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
     // 添加点击事件监听器
     this.stage.on('click tap', e => {
+      // 手形工具：不进行任何选择操作
+      if (this.state.currentTool === 'hand') {
+        ;(e as any).cancelBubble = true
+        return
+      }
       // console.log(`🎯 Stage点击事件触发，目标:`, e.target.getClassName(), e.target.id())
 
       // 如果点击的是舞台本身，取消选择
@@ -1787,14 +1794,23 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     window.addEventListener('keyup', e => {
       if (e.code === 'Space') {
         spacePressed = false
-        applyCursor(this.stage!.container(), 'default')
+        applyCursor(this.stage!.container(), this.state.currentTool === 'hand' ? 'grab' : 'default')
         this.updateState({ isPanning: false, lastPanPoint: null })
       }
     })
 
     // 鼠标拖拽平移（当按住空格键时）
-    this.stage.on('mousedown', _e => {
-      if (spacePressed) {
+    this.stage.on('mousedown', e => {
+      if (spacePressed || this.state.currentTool === 'hand') {
+        // 阻止 shape 自身拖拽在手形下触发
+        if (
+          e.target &&
+          e.target !== this.stage &&
+          typeof (e.target as any).draggable === 'function'
+        ) {
+          ;(e.target as any).draggable(false)
+          this.handDisabledDraggableIds.add(e.target.id())
+        }
         this.updateState({
           isPanning: true,
           lastPanPoint: this.stage!.getPointerPosition(),
@@ -1833,8 +1849,24 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     this.stage.on('mouseup', () => {
       if (this.state.isPanning) {
         this.updateState({ isPanning: false, lastPanPoint: null })
-        applyCursor(this.stage!.container(), spacePressed ? ('grab' as any) : 'default')
+        applyCursor(
+          this.stage!.container(),
+          spacePressed || this.state.currentTool === 'hand' ? ('grab' as any) : 'default'
+        )
         this.drawRulers()
+      }
+      // 在手形下，释放后恢复目标节点的拖拽状态（仅恢复之前禁用的）
+      if (this.state.currentTool === 'hand' && this.handDisabledDraggableIds.size > 0) {
+        const layer = this.layer || (this.stage!.children?.[1] as Konva.Layer)
+        const children = (layer?.children || []).filter(
+          (child: Konva.Node) => child !== this.transformer
+        )
+        children.forEach((child: any) => {
+          if (this.handDisabledDraggableIds.has(child.id())) {
+            if (typeof child.draggable === 'function') child.draggable(true)
+          }
+        })
+        this.handDisabledDraggableIds.clear()
       }
     })
   }
@@ -2109,7 +2141,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       return
     }
 
-    // 如果是移动工具，处理选择逻辑
+    // 如果是移动工具，处理选择逻辑（手形禁用选择）
     if (this.state.currentTool === 'move') {
       const target = e.target
       if (target === this.stage) {
@@ -2133,6 +2165,11 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         this.syncKonvaToGlobalState(target)
         this.undateLayer() // 确保图层更新
       }
+      return
+    }
+    if (this.state.currentTool === 'hand') return
+    // 手形工具：禁用其它点击逻辑（避免出现选择框/选中图形）
+    if (this.state.currentTool === 'hand') {
       return
     }
   }
@@ -4870,6 +4907,40 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         Path.stopDrawing()
       }
       this.state.currentTool = e.detail.tool
+      // 手形工具：进入时清除选择并使用抓手光标；其他工具恢复默认光标
+      if (this.stage) {
+        if (this.state.currentTool === 'hand') {
+          this.transformer?.nodes([])
+          this.updateSelectionStatus([])
+          applyCursor(this.stage.container(), 'grab')
+          // 禁用所有 shape 的拖拽，防止在手形下移动图形
+          const layer = this.layer || (this.stage.children?.[1] as Konva.Layer)
+          const children = (layer?.children || []).filter(
+            (child: Konva.Node) => child !== this.transformer
+          )
+          children.forEach((child: any) => {
+            if (typeof child.draggable === 'function' && child.draggable()) {
+              child.draggable(false)
+              this.handDisabledDraggableIds.add(child.id())
+            }
+          })
+        } else {
+          applyCursor(this.stage.container(), 'default')
+          // 恢复被禁用拖拽
+          if (this.handDisabledDraggableIds.size > 0) {
+            const layer = this.layer || (this.stage.children?.[1] as Konva.Layer)
+            const children = (layer?.children || []).filter(
+              (child: Konva.Node) => child !== this.transformer
+            )
+            children.forEach((child: any) => {
+              if (this.handDisabledDraggableIds.has(child.id())) {
+                if (typeof child.draggable === 'function') child.draggable(true)
+              }
+            })
+            this.handDisabledDraggableIds.clear()
+          }
+        }
+      }
     }
     document.addEventListener('tool-changed', this.toolChangeHandler as EventListener)
 
