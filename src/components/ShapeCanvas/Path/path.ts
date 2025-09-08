@@ -188,39 +188,22 @@ export class Path {
         children: [],
       }
 
-      console.log('🔷 图形工具：准备添加图形到 elements 状态:', element)
-      console.log('🔷 图形工具：调用 addElement 前的 elements 数量:', allElements.value.length)
-      console.log('🔷 图形工具：addElement 函数类型:', typeof addElement)
-      console.log('🔷 图形工具：当前要添加的元素ID:', element.id)
-
+      // 添加图形到全局状态
       try {
         addElement(element)
-        console.log('🔷 图形工具：addElement 调用成功')
 
         // 立即检查 elements 状态是否更新
-        console.log(
-          '🔷 图形工具：addElement 调用后立即检查 elements 数量:',
-          allElements.value.length
-        )
-
-        // 验证元素是否真的被添加了
+        // 验证元素是否成功添加
         const addedElement = allElements.value.find(el => el.id === element.id)
-        if (addedElement) {
-          console.log('🔷 图形工具：元素成功添加到 elements 状态:', addedElement.id)
-        } else {
-          console.warn('🔷 图形工具：元素未找到，addElement 可能没有生效')
+        if (!addedElement) {
+          console.warn('图形工具：元素未添加到状态中')
         }
       } catch (error) {
-        console.error('🔷 图形工具：addElement 调用失败:', error)
+        console.error('图形工具：addElement 调用失败:', error)
       }
 
       // 验证元素是否成功添加到 elements 状态
-      console.log('🔷 图形工具：elements 状态更新后:', allElements.value.length, '个元素')
-      if (allElements.value.length > 0) {
-        console.log('🔷 图形工具：最新添加的元素:', allElements.value[allElements.value.length - 1])
-      } else {
-        console.warn('🔷 图形工具：elements 状态为空，addElement 可能没有生效')
-      }
+      // 元素添加完成
 
       // 添加全局历史记录
       const shapeName = this.getShapeDisplayName(originalShape.name || originalShape.id)
@@ -668,7 +651,6 @@ export class Path {
       this.stage.off('mousedown.draw')
       this.stage.off('mousemove.draw')
       this.stage.off('mouseup.draw')
-      console.log('🔄 重新设置绘制模式以支持连续绘制')
     }
 
     this.currentTool = 'draw'
@@ -684,8 +666,9 @@ export class Path {
       const startX = pos.x
       const startY = pos.y
 
+      const actualShapeId = shape.id + '-' + Date.now()
       const previewPath = new Konva.Path({
-        id: shape.id + '-' + Date.now(),
+        id: actualShapeId,
         x: startX,
         y: startY,
         data: shape.attrs.d || '',
@@ -705,9 +688,8 @@ export class Path {
       // 设置pathOffset初始值
       ;(previewPath as any).pathOffset = 0
 
-      // 保存原始路径数据
-      const pathId = shape.id || previewPath._id.toString()
-      this.originalPathData.set(pathId, shape.attrs.d || '')
+      // 保存原始路径数据，使用实际的图形ID
+      this.originalPathData.set(actualShapeId, shape.attrs.d || '')
 
       this.layer!.add(previewPath)
       this.layer!.draw()
@@ -724,7 +706,7 @@ export class Path {
         // ✅ 重新设计：Shift键绘制真正的正图形，尺寸与实际拖拽匹配
         if (this.isShiftPressed) {
           const shapeName = shape.name || shape.id
-          const size = Math.max(Math.abs(dx), Math.abs(dy))
+          const _size = Math.max(Math.abs(dx), Math.abs(dy))
 
           // 计算实际尺寸，不使用固定比例
           const actualWidth = Math.abs(dx)
@@ -1585,7 +1567,7 @@ export class Path {
       console.log(instance)
 
       // 获取实例的覆盖状态
-      const overrideState = instance.getAttr('overrideStyles') || {}
+      const _overrideState = instance.getAttr('overrideStyles') || {}
 
       // 获取实例的 stableId 映射（必须在 createInstance 时构建）
       const stableIdMap = instance.getAttr('stableIdMap') as Map<string, Konva.Node> | undefined
@@ -1620,7 +1602,7 @@ export class Path {
   private static markInstanceOverrides(shape: Konva.Group, updates: Partial<PathData>) {
     const instance = shape.getParent()
 
-    const overrideState = { ...instance.getAttr('overrideStyles') }
+    const _overrideState = { ...instance.getAttr('overrideStyles') }
 
     const stableId = shape.getAttr('stableId')
     if (!stableId) return
@@ -1774,8 +1756,6 @@ export class Path {
   ): Promise<Konva.Path | undefined> {
     try {
       const pathId = shape.id() || shape._id.toString()
-      console.log(`🔧 applyPathOffset: 查找图形 ${pathId} 的路径数据`)
-      console.log(`🔧 当前缓存的路径数据:`, Array.from(this.originalPathData.keys()))
 
       let originalPath = this.originalPathData.get(pathId)
 
@@ -1794,7 +1774,6 @@ export class Path {
           )
 
           if (matchingKey) {
-            console.log(`🔍 找到部分匹配的键: ${matchingKey}，使用它作为替代`)
             originalPath = this.originalPathData.get(matchingKey)
           }
         }
