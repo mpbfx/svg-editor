@@ -201,6 +201,8 @@ export default class PenTool extends Component<PenToolProps> {
   private unbindKeyboard?: () => void
   private unsubscribeToolbar?: () => void
   private handleGlobalKeyDown?: (e: KeyboardEvent) => void
+  // 防抖标记：避免右侧面板切换时的重复清理导致的响应式循环
+  private rightPanelResetScheduled: boolean = false
 
   // 舞台事件绑定
   private stageEventsBound: boolean = false
@@ -337,39 +339,48 @@ export default class PenTool extends Component<PenToolProps> {
     })
     // 监听右侧面板切换：离开"属性"时，若处于编辑态则退出编辑
     this.disposeRightPanelEffect = effect(() => {
+      // 仅追踪 rightPanel 的变化，其他状态读取与写入放到微任务中，避免依赖循环
       const panel = rightPanel.value
       if (panel !== 'properties') {
-        const isEditingState =
-          !!this.editingNode ||
-          this.mode.value === 'edit' ||
-          this.pathPoints.value.length > 0 ||
-          this.isDrawing.value
-        if (isEditingState) {
-          // 先恢复被隐藏的节点
-          if (this.editingNode) {
-            try {
-              this.editingNode.visible(true)
-              const layerOfNode = this.editingNode.getLayer ? this.editingNode.getLayer() : null
-              ;(layerOfNode || this.layer)?.draw()
-            } finally {
-              this.editingNode = null
+        if (this.rightPanelResetScheduled) return
+        this.rightPanelResetScheduled = true
+        Promise.resolve().then(() => {
+          this.rightPanelResetScheduled = false
+          // 若期间又切回了属性面板，则不再执行
+          if (rightPanel.value === 'properties') return
+
+          const isEditingState =
+            !!this.editingNode ||
+            this.mode.value === 'edit' ||
+            this.pathPoints.value.length > 0 ||
+            this.isDrawing.value
+          if (isEditingState) {
+            // 先恢复被隐藏的节点
+            if (this.editingNode) {
+              try {
+                this.editingNode.visible(true)
+                const layerOfNode = this.editingNode.getLayer ? this.editingNode.getLayer() : null
+                ;(layerOfNode || this.layer)?.draw()
+              } finally {
+                this.editingNode = null
+              }
             }
+
+            // 清理内部编辑状态（在微任务中执行，避免 effect 自身重复触发）
+            this.mode.value = 'create'
+            this.selectedPointIndex.value = null
+            this.clearPathHover()
+            this.pathPoints.value = []
+            this.pathClosed.value = false
+            this.completedPaths.value = []
+            this.updateMainPathData()
+            this.updateVisualization()
+            this.requestDraw()
+
+            // 切回移动工具，触发统一的隐藏/解绑逻辑
+            toolbarState.setActiveTool('move')
           }
-
-          // 清理内部编辑状态
-          this.mode.value = 'create'
-          this.selectedPointIndex.value = null
-          this.clearPathHover()
-          this.pathPoints.value = []
-          this.pathClosed.value = false
-          this.completedPaths.value = []
-          this.updateMainPathData()
-          this.updateVisualization()
-          this.requestDraw()
-
-          // 切回移动工具，触发统一的隐藏/解绑逻辑
-          toolbarState.setActiveTool('move')
-        }
+        })
       }
     })
 
