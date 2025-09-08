@@ -1733,41 +1733,44 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
   private setupInfiniteCanvasEvents() {
     if (!this.stage) return
 
-    // 鼠标滚轮缩放
+    // 鼠标滚轮：默认垂直平移；按住 Ctrl/Cmd + 滚轮 才缩放
     this.stage.on('wheel', e => {
       e.evt.preventDefault()
+      const withCtrl = e.evt.ctrlKey || e.evt.metaKey
 
-      const oldScale = this.stage!.scaleX()
-      const pointer = this.stage!.getPointerPosition()!
-
-      const mousePointTo = {
-        x: (pointer.x - this.stage!.x()) / oldScale,
-        y: (pointer.y - this.stage!.y()) / oldScale,
+      if (withCtrl) {
+        // 缩放
+        const oldScale = this.stage!.scaleX()
+        const pointer = this.stage!.getPointerPosition()!
+        const mousePointTo = {
+          x: (pointer.x - this.stage!.x()) / oldScale,
+          y: (pointer.y - this.stage!.y()) / oldScale,
+        }
+        const scaleBy = 1.1
+        const direction = e.evt.deltaY > 0 ? -1 : 1
+        const newScale = direction > 0 ? oldScale * scaleBy : oldScale / scaleBy
+        const clampedScale = Math.max(0.1, Math.min(5, newScale))
+        this.stage!.scale({ x: clampedScale, y: clampedScale })
+        const newPos = {
+          x: pointer.x - mousePointTo.x * clampedScale,
+          y: pointer.y - mousePointTo.y * clampedScale,
+        }
+        this.stage!.position(newPos)
+        this.updateState({ scale: clampedScale, panX: newPos.x, panY: newPos.y })
+      } else {
+        // 垂直平移
+        const deltaY = e.evt.deltaY || 0
+        const newPos = {
+          x: this.stage!.x(),
+          y: this.stage!.y() - deltaY,
+        }
+        this.stage!.position(newPos)
+        this.updateState({ panX: newPos.x, panY: newPos.y })
       }
 
-      // 缩放因子
-      const scaleBy = 1.1
-      const direction = e.evt.deltaY > 0 ? -1 : 1
-      const newScale = direction > 0 ? oldScale * scaleBy : oldScale / scaleBy
-
-      // 限制缩放范围
-      const clampedScale = Math.max(0.1, Math.min(5, newScale))
-
-      this.stage!.scale({ x: clampedScale, y: clampedScale })
-
-      const newPos = {
-        x: pointer.x - mousePointTo.x * clampedScale,
-        y: pointer.y - mousePointTo.y * clampedScale,
-      }
-
-      this.stage!.position(newPos)
-      this.updateState({ scale: clampedScale, panX: newPos.x, panY: newPos.y })
-
-      // 触发虚拟化渲染更新
+      // 可见性、网格与刻度同步更新
       this.throttledUpdateVisibility()
-      // 更新网格背景
       this.createGridBackground()
-      // 重新绘制刻度尺
       this.drawRulers()
     })
 
