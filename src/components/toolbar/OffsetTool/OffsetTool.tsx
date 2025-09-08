@@ -131,7 +131,7 @@ export default class OffsetTool extends Component<Record<string, never>, OffsetT
           position: fixed;
           top: ${position.top}px;
           left: ${position.left}px;
-          width: 280px;
+          width: 300px;
           height: auto;
           background: white;
           border: 1px solid #e0e0e0;
@@ -174,7 +174,7 @@ export default class OffsetTool extends Component<Record<string, never>, OffsetT
           <div style="display: flex; gap: 4px; justify-content: center;">
             <button id="preset-10" style="
               padding: 4px 8px; 
-              background: #f0f0f0; 
+              background: white; 
               color: #333; 
               border: 1px solid #ccc; 
               border-radius: 4px; 
@@ -183,38 +183,29 @@ export default class OffsetTool extends Component<Record<string, never>, OffsetT
             ">+10</button>
             <button id="preset-minus5" style="
               padding: 4px 8px; 
-              background: #f0f0f0; 
+              background: white; 
               color: #333; 
               border: 1px solid #ccc; 
               border-radius: 4px; 
               font-size: 11px;
               cursor: pointer;
             ">-5</button>
-            <button id="preset-0" style="
-              padding: 4px 8px; 
-              background: #f0f0f0; 
-              color: #333; 
-              border: 1px solid #ccc; 
-              border-radius: 4px; 
-              font-size: 11px;
-              cursor: pointer;
-            ">0</button>
             ${
               hasPreview
                 ? `
               <button id="commit-btn" style="
                 padding: 4px 8px; 
-                background: #4CAF50; 
+                background: #8B5CF6; 
                 color: white; 
                 border: none; 
                 border-radius: 4px; 
                 font-size: 11px;
                 cursor: pointer;
                 margin-left: 8px;
-              ">✅</button>
+              ">✓</button>
               <button id="cancel-btn" style="
                 padding: 4px 8px; 
-                background: #f44336; 
+                background: #8B5CF6; 
                 color: white; 
                 border: none; 
                 border-radius: 4px; 
@@ -316,9 +307,6 @@ export default class OffsetTool extends Component<Record<string, never>, OffsetT
         document
           .getElementById('preset-minus5')
           ?.addEventListener('click', () => this.handlePresetClick(-5))
-        document
-          .getElementById('preset-0')
-          ?.addEventListener('click', () => this.handlePresetClick(0))
 
         // 提交和取消按钮
         document.getElementById('commit-btn')?.addEventListener('click', () => this.handleCommit())
@@ -386,8 +374,9 @@ export default class OffsetTool extends Component<Record<string, never>, OffsetT
   handleDocumentClick = (e: Event) => {
     const target = e.target as HTMLElement
     const offsetContainer = target.closest('.offset-tool-container')
+    const offsetControlsPanel = target.closest('#offset-controls-panel')
 
-    if (!offsetContainer && this.state.showControls) {
+    if (!offsetContainer && !offsetControlsPanel && this.state.showControls) {
       this.setState({ showControls: false })
       if (this.state.isActive) {
         toolbarState.setActiveTool(null)
