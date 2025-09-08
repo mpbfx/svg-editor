@@ -4342,7 +4342,8 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     const viewport = this.getViewportBounds()
     if (!viewport) return true
 
-    const nodeBox = node.getClientRect()
+    // 使用与 viewport 一致的坐标系（layer 局部坐标）计算可见性
+    const nodeBox = node.getClientRect({ relativeTo: this.layer! })
 
     // 添加一些边距以提前加载即将进入视口的元素
     const margin = 100
