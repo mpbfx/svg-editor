@@ -276,3 +276,264 @@
   align-items: center;
   gap: 6px; /* 如果后续加图标，可以留间距 */
 }
+/* Tabs */
+.tabs {
+  display: flex;
+  gap: 20px;
+  padding: 8px 12px 0;
+  border-bottom: 1px solid var(--color-border-primary, #edf2f7);
+  background: var(--color-bg-secondary, #fafbfc);
+}
+
+.tab-btn {
+  position: relative;
+  background: none;
+  border: none;
+  padding: 10px 4px 12px;
+  cursor: pointer;
+  font-size: 14px;
+  color: #6b7280;
+  font-weight: 600;
+  outline: none;
+}
+
+.tab-btn.active {
+  color: #111827;
+}
+
+.tab-btn .tab-underline {
+  position: absolute;
+  left: 6px;
+  right: calc(100% - 42px); /* 让下划线更短，类似截图 */
+  bottom: -1px;
+  height: 3px;
+  background: #6b7280;
+  border-radius: 999px;
+  opacity: 0;
+  transition: all 0.2s ease;
+}
+
+.tab-btn.active .tab-underline {
+  opacity: 1;
+}
+
+/* Panel skeleton */
+.panel-head {
+  background: var(--color-bg-secondary, #fafbfc);
+  border-bottom: 1px solid var(--color-border-primary, #edf2f7);
+  padding: 8px 12px;
+}
+
+.panel-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text-primary, #1f2937);
+}
+
+.panel-body {
+  padding: 12px;
+}
+.row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 8px 0 10px;
+}
+.row.wrap {
+  align-items: center;
+}
+
+/* Inputs / selects / buttons */
+.input,
+.select {
+  padding: 8px 12px;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  font-size: 12px;
+  outline: none;
+  transition:
+    border-color 0.2s,
+    box-shadow 0.2s;
+}
+
+.btn-basic {
+  background: white;
+  border: 1px solid #e5e7eb;
+  color: #374151;
+  padding: 8px 12px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.25s ease;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+.btn-icon {
+  display: inline-flex;
+}
+
+.btn-primary {
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: none;
+  background: linear-gradient(135deg, #8b5cf6, #7c3aed);
+  color: white;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(139, 92, 246, 0.3);
+  transition: all 0.2s ease;
+}
+.btn-primary:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(139, 92, 246, 0.4);
+}
+
+/* 状态提示 */
+.hint {
+  margin: 10px 0 14px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--color-border-primary, #e5e7eb);
+  font-size: 12px;
+  color: #64748b;
+  background: linear-gradient(135deg, rgba(148, 163, 184, 0.08), rgba(148, 163, 184, 0.04));
+}
+.hint[data-ok='1'] {
+  color: #059669;
+  background: linear-gradient(135deg, rgba(34, 197, 94, 0.08), rgba(16, 185, 129, 0.08));
+}
+.tab-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  font-size: 14px;
+  font-weight: 500;
+  color: #6b7280; /* 默认灰色 */
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  position: relative;
+  transition: color 0.2s ease;
+}
+
+.tab-btn .tab-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: inherit; /* 跟随文字颜色 */
+}
+
+.tab-btn .tab-label {
+  color: inherit;
+}
+
+.tab-btn.active {
+  color: #1f2937; /* 选中时文字/图标变深 */
+}
+
+.tab-btn.active::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 2px;
+  width: 100%;
+  background: #6b7280; /* 下方灰色横线 */
+}
+/* --- Tabs 容器（小块排列，不铺满） --- */
+.tabs.chips {
+  display: flex;
+  gap: 12px; /* 小块间距 */
+  padding: 8px 12px 0;
+  border-bottom: 1px solid #e5e7eb;
+  background: #f7f9fc;
+  align-items: flex-end; /* 让下划线贴底 */
+}
+
+/* --- 小块按钮 --- */
+.tab-btn.chip {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #f6f8fb; /* 小块背景 */
+  border: 1px solid #edf1f5; /* 细边 */
+  color: #6b7280;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1;
+  position: relative;
+  cursor: pointer;
+  transition:
+    color 0.2s ease,
+    background 0.2s ease,
+    border-color 0.2s ease;
+}
+
+.tab-btn.chip:hover {
+  background: #f0f3f8;
+  color: #1f2937;
+  border-color: #e2e8f0;
+}
+
+/* 选中态：变亮、边框更实 */
+.tab-btn.chip.active {
+  background: #fff;
+  color: #0f172a;
+  border-color: #d7dee8;
+}
+
+/* 底部短灰线（与截图一致，卡片底边中央的“胶囊短线”） */
+.tab-btn.chip::after {
+  content: '';
+  position: absolute;
+  left: 12px;
+  right: 12px; /* 控制线的长度（越大越短） */
+  bottom: -1px; /* 紧贴下边框 */
+  height: 3px;
+  background: #6b7280;
+  border-radius: 999px;
+  opacity: 0;
+  transform: translateY(2px);
+  transition:
+    opacity 0.2s ease,
+    transform 0.2s ease;
+}
+.tab-btn.chip.active::after {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* --- 图标统一视觉（更细腻） --- */
+.tab-btn .tab-icon svg {
+  width: 18px;
+  height: 18px;
+  stroke: currentColor;
+  stroke-width: 2;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* 只显示图标的场景可以隐藏标签 */
+.tabs.chips.icon-only .tab-label {
+  display: none;
+}
+/* 仅屏幕阅读器可见的文本（确保纯图标也可访问） */
+.sr-only {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  overflow: hidden;
+  white-space: nowrap;
+}
