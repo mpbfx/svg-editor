@@ -692,6 +692,8 @@ export class Path {
         id: shape.id + '-' + Date.now(),
         x: startX,
         y: startY,
+        width: 0,
+        height: 0,
         data: shape.attrs.d || '',
         fill: shape.attrs.fill || 'lightblue',
         stroke: shape.attrs.stroke || 'blue',
@@ -719,8 +721,15 @@ export class Path {
 
       const handleMouseMove = () => {
         const currentPos = this.stage!.getPointerPosition()!
-        const dx = currentPos.x - startX
-        const dy = currentPos.y - startY
+        const scale = this.stage!.scaleX()
+        const x = (currentPos.x - this.stage.x()) / scale
+        const y = (currentPos.y - this.stage.y()) / scale
+        previewPath.x(Math.min(previewPath.x(), currentPos.x))
+        previewPath.y(Math.min(previewPath.y(), currentPos.y))
+        previewPath.width(Math.abs(x - previewPath.x()))
+        previewPath.height(Math.abs(y - previewPath.y()))
+        const dx = x - previewPath.x()
+        const dy = y - previewPath.y()
 
         const scaleX = Math.abs(dx) < 1 ? 0.1 : dx / 60
         const scaleY = Math.abs(dy) < 1 ? 0.1 : dy / 52
@@ -784,7 +793,7 @@ export class Path {
           duration: 0.0,
           easing: Konva.Easings.EaseOut,
         })
-
+        this.layer!.draw()
         this.layer!.batchDraw()
       }
 
