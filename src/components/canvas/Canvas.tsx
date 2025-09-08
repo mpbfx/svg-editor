@@ -410,7 +410,8 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
   private createNode(el: ElementData): Konva.Shape | null {
     let node: Konva.Shape | null = null
     this.undateLayer()
-    switch (el.type) {
+    const elementType = String(el.type).toLowerCase()
+    switch (elementType) {
       case 'rectangle': {
         const a = el.attrs ?? {}
         const t = el.transform ?? {}
@@ -665,18 +666,21 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         return brushNode
       }
       case 'text': {
+        const t = el.transform ?? {}
+        const a = el.attrs ?? {}
+
         node = new Konva.Text({
           id: el.id,
           name: 'shape',
-          x: el.transform.x,
-          y: el.transform.y,
-          rotation: el.transform.rotation,
-          scaleX: el.transform.scaleX,
-          scaleY: el.transform.scaleY,
-          text: String(el.attrs.text ?? ''),
-          fontSize: Number(el.attrs.fontSize ?? 16),
-          fontFamily: String(el.attrs.fontFamily ?? 'Arial'),
-          fontStyle: String(el.attrs.fontWeight ?? 'normal'),
+          x: Number((t as any).x ?? 0),
+          y: Number((t as any).y ?? 0),
+          rotation: Number((t as any).rotation ?? 0),
+          scaleX: Number((t as any).scaleX ?? 1),
+          scaleY: Number((t as any).scaleY ?? 1),
+          text: String((a as any).text ?? ''),
+          fontSize: Number((a as any).fontSize ?? 16),
+          fontFamily: String((a as any).fontFamily ?? 'Arial'),
+          fontStyle: String((a as any).fontWeight ?? 'normal'),
           ...this.styleToKonva(el.style),
           draggable: true,
           visible: el.visible !== false,
@@ -702,14 +706,15 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         placeholderCtx?.clearRect(0, 0, 1, 1) // 透明像素
 
         // 创建Konva.Image节点，先使用占位符图片
+        const t = el.transform ?? {}
         const imageNode = new Konva.Image({
           id: el.id,
           name: 'shape',
-          x: el.transform.x,
-          y: el.transform.y,
-          rotation: el.transform.rotation,
-          scaleX: el.transform.scaleX,
-          scaleY: el.transform.scaleY,
+          x: Number((t as any).x ?? 0),
+          y: Number((t as any).y ?? 0),
+          rotation: Number((t as any).rotation ?? 0),
+          scaleX: Number((t as any).scaleX ?? 1),
+          scaleY: Number((t as any).scaleY ?? 1),
           width: Number(el.attrs.width ?? 0),
           height: Number(el.attrs.height ?? 0),
           image: placeholderCanvas, // 使用占位符避免broken状态
