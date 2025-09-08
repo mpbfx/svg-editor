@@ -3,6 +3,9 @@
 @import 'tailwindcss/components';
 @import 'tailwindcss/utilities';
 
+/* Suika cursor styles */
+@import './cursor.css';
+
 /* 全局重置 */
 * {
   margin: 0;

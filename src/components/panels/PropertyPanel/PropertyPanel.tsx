@@ -12,6 +12,7 @@ import {
   penCompletedPaths,
   penPathClosed,
   penMode,
+  penEditSubMode,
   penSelectedPointIndex,
   penIsDrawing,
   penStrokeWidth,
@@ -27,6 +28,7 @@ import {
   penClearPath,
   penNewPath,
   penToggleMode,
+  penSetEditSubMode,
   activeTool as globalActiveTool,
 } from '@/store'
 
@@ -668,6 +670,28 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
               <span>清除</span>
             </button>
           </div>
+          <div class="property-row">
+            <button
+              class={`action-button ${
+                s?.mode === 'edit' && penEditSubMode.value === 'add-point' ? 'active' : ''
+              }`}
+              onclick={() =>
+                penSetEditSubMode(penEditSubMode.value === 'add-point' ? 'normal' : 'add-point')
+              }
+              disabled={s?.mode !== 'edit'}
+            >
+              {penEditSubMode.value === 'add-point' ? '✓ 加点模式' : '加点模式'}
+            </button>
+            <button
+              class={`action-button ${
+                s?.mode === 'edit' && penEditSubMode.value === 'bend' ? 'active' : ''
+              }`}
+              onclick={() => penSetEditSubMode(penEditSubMode.value === 'bend' ? 'normal' : 'bend')}
+              disabled={s?.mode !== 'edit'}
+            >
+              {penEditSubMode.value === 'bend' ? '✓ 弯曲模式' : '弯曲模式'}
+            </button>
+          </div>
         </div>
       </div>
     )
@@ -698,6 +722,8 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
                 onTogglePointType={penTogglePointType}
                 onToggleClose={penCloseOpenPath}
                 onClear={penClearPath}
+                editSubMode={penEditSubMode.value}
+                onSetEditSubMode={mode => penSetEditSubMode(mode)}
               />
             ) : this.state.selectedShape ? (
               this.renderShapeProperties()

@@ -2,11 +2,42 @@ import { tag, Component } from 'omi'
 
 import cssString from './PenProperties.css?raw'
 
+import type { EditSubMode } from '@/components/toolbar/PenTool/Pen/types'
+
+interface Props {
+  state: {
+    points: any[]
+    completedPaths: any[]
+    closed: boolean
+    mode: 'create' | 'edit'
+    selectedPointIndex: number | null
+    isDrawing: boolean
+    strokeWidth: number
+    pathOffset: number
+    dashPreset: 'solid' | 'dashed' | 'dotted'
+    handlesSymmetryMode: 'full' | 'angle' | 'length' | 'independent'
+  } | null
+  onNewPath: () => void
+  onToggleMode: () => void
+  onSetStrokeWidth: (v: number | string) => void
+  onSetDashPreset: (v: 'solid' | 'dashed' | 'dotted' | string) => void
+  onSetHandlesSymmetryMode: (
+    v: 'full' | 'angle' | 'length' | 'independent' | string,
+    usePoint: boolean
+  ) => void
+  onDeleteSelected: () => void
+  onTogglePointType: () => void
+  onToggleClose: () => void
+  onClear: () => void
+  editSubMode: EditSubMode
+  onSetEditSubMode: (mode: EditSubMode) => void
+}
+
 @tag('pen-properties')
 export default class PenProperties extends Component<Props> {
-  static css = cssString
+  static override css = cssString
 
-  render(props: Props) {
+  override render(props: Props) {
     const s = props.state
     const hasSel = s?.selectedPointIndex != null
     const canClose = (s?.points?.length || 0) >= 3
@@ -122,6 +153,30 @@ export default class PenProperties extends Component<Props> {
                 <path d="M4 4h16M6 7h12" />
               </svg>
               <span>清除</span>
+            </button>
+          </div>
+
+          <div class="pp-row-actions">
+            <button
+              class={`pp-btn ${
+                s?.mode === 'edit' && props.editSubMode === 'add-point' ? 'active' : ''
+              }`}
+              onclick={() =>
+                props.onSetEditSubMode(props.editSubMode === 'add-point' ? 'normal' : 'add-point')
+              }
+              disabled={s?.mode !== 'edit'}
+            >
+              {props.editSubMode === 'add-point' ? '✓ 加点模式' : '加点模式'}
+            </button>
+
+            <button
+              class={`pp-btn ${s?.mode === 'edit' && props.editSubMode === 'bend' ? 'active' : ''}`}
+              onclick={() =>
+                props.onSetEditSubMode(props.editSubMode === 'bend' ? 'normal' : 'bend')
+              }
+              disabled={s?.mode !== 'edit'}
+            >
+              {props.editSubMode === 'bend' ? '✓ 弯曲模式' : '弯曲模式'}
             </button>
           </div>
         </div>

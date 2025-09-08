@@ -23,6 +23,8 @@ import type {
   HoveredPathIndex,
 } from './types'
 
+import { applyCursor } from '@/utils/cursor'
+
 /** Konva 形状集合类型 */
 export interface PenViewShapes {
   pathShape: Konva.Path
@@ -205,19 +207,17 @@ export function initializeShapes(layer: Konva.Layer, style: PenViewStyle): PenVi
   layer.add(segmentHitGroup)
 
   // 创建悬浮预览点形状，用于在路径段中间显示可添加的预览点
+  // 与实际锚点样式完全一致：GRIP_RADIUS=4，白色填充，蓝色描边，描边宽度1
   const hoverPreviewPointShape = new Konva.Circle({
-    radius: 5,
-    fill: '#4A90E2',
-    stroke: '#ffffff',
-    strokeWidth: 2,
+    radius: GRIP_RADIUS, // 与实际锚点使用相同半径
+    fill: '#ffffff', // 白色填充，与实际锚点一致
+    stroke: HANDLE_STROKE, // 蓝色描边，与实际锚点一致
+    strokeWidth: 1, // 描边宽度1，与实际锚点一致
     strokeScaleEnabled: false,
     visible: false,
-    listening: true,
-    opacity: 0.8,
-    // 添加鼠标悬浮效果
-    shadowColor: '#4A90E2',
-    shadowBlur: 8,
-    shadowOpacity: 0.3,
+    listening: false, // 预览点不应该拦截事件
+    opacity: 1,
+    shadowForStrokeEnabled: false,
   })
   hoverPreviewPointShape.setAttr('penOverlay', true)
   layer.add(hoverPreviewPointShape)
@@ -384,18 +384,27 @@ export function updateHoverHighlightPath(
 export function updateHoverPreviewPoint(
   shapes: PenViewShapes,
   hoverPreviewPoint: HoverPreviewPoint | null,
-  mode: ToolMode
+  mode: ToolMode,
+  editSubMode?: string
 ): void {
-  // 只在编辑模式下显示预览点
-  if (hoverPreviewPoint && mode === 'edit') {
+  // 仅在以下情况显示预览点：
+  // 1. 创建模式下（用于跟随光标尖端）
+  // 2. 编辑模式且加点模式下（用于线段上加点）
+  // bend模式不显示预览点，因为是直接拖拽线段进行弯曲
+  const shouldShowPreview =
+    hoverPreviewPoint && (mode === 'create' || (mode === 'edit' && editSubMode === 'add-point'))
+
+  if (shouldShowPreview) {
     shapes.hoverPreviewPointShape.x(hoverPreviewPoint.x)
     shapes.hoverPreviewPointShape.y(hoverPreviewPoint.y)
     const inv = getInverseStageScale(shapes.hoverPreviewPointShape)
     shapes.hoverPreviewPointShape.scale(inv)
+    // 创建模式下不拦截事件，避免吞掉点击；编辑模式下仅在加点模式允许点击预览点加锚点
+    const canListenToClick = mode === 'edit' && editSubMode === 'add-point'
+    shapes.hoverPreviewPointShape.listening(canListenToClick)
     shapes.hoverPreviewPointShape.visible(true)
-    // 视觉反馈：根据是否可点击调整透明度和半径
-    shapes.hoverPreviewPointShape.opacity(0.95)
-    shapes.hoverPreviewPointShape.radius(5)
+    // 预览锚点与实际锚点样式完全一致：GRIP_RADIUS=4，白色填充，蓝色描边，描边宽度1
+    shapes.hoverPreviewPointShape.radius(GRIP_RADIUS) // 与实际锚点使用相同半径
   } else {
     shapes.hoverPreviewPointShape.visible(false)
   }
@@ -413,6 +422,7 @@ export function rebuildSegmentHitShapes(args: {
   onSegmentHover: (info: SegmentHoverInfo) => void
   onSegmentClick: (info: SegmentClickInfo) => void
   clearPathHover: () => void
+  allowSegmentClick?: boolean
 }): void {
   const {
     shapes,
@@ -425,6 +435,7 @@ export function rebuildSegmentHitShapes(args: {
     onSegmentHover,
     onSegmentClick,
     clearPathHover,
+    allowSegmentClick = true,
   } = args
 
   // 仅在编辑模式、非拖拽且非绘制时开启命中监听
@@ -445,13 +456,14 @@ export function rebuildSegmentHitShapes(args: {
         const dx = pointer.x - absPos.x
         const dy = pointer.y - absPos.y
         if (dx * dx + dy * dy <= effectiveRadius * effectiveRadius) {
-          stage.container()!.style.cursor = 'pointer'
+          // 提示段中点可添加锚点，用 suika 样式更明显
+          applyCursor(stage.container()!, 'pen-anchor-add')
           return
         }
       }
     }
 
-    if (stage) stage.container()!.style.cursor = 'crosshair'
+    if (stage) applyCursor(stage.container()!, 'pen')
     clearPathHover()
   })
 
@@ -499,27 +511,80 @@ export function rebuildSegmentHitShapes(args: {
       listening: activeForHover,
     })
 
-    // 悬浮时更新预览点与高亮段
+    // 悬浮时更新预览点与高亮段（使用指针对齐到最近的段位置）
     const onHover = () => {
       const start = points[segmentIndex]
       const end = points[endIdx]
-      const mid = calculateSegmentMidPoint(start, end, isClosing)
 
-      onSegmentHover({
-        pathIndex,
-        segmentIndex,
-        x: mid.x,
-        y: mid.y,
-        t: mid.t,
-      })
+      let px = start.x
+      let py = start.y
+      let t = 0.5
 
-      if (stage) stage.container()!.style.cursor = 'pointer'
+      try {
+        const layer = shapes.segmentHitGroup.getLayer?.()
+        const st = stage
+        const stagePos = st?.getPointerPosition()
+        const local =
+          stagePos && layer
+            ? layer.getAbsoluteTransform().copy().invert().point(stagePos)
+            : stagePos
+        if (local) {
+          // 计算最近参数 t
+          const isBezier = !!(start.cp2 || end.cp1)
+          if (isBezier) {
+            const c1 = computeFirstControl(start, end)
+            const c2 = end.cp1 ? { x: end.cp1.x, y: end.cp1.y } : { x: end.x, y: end.y }
+            t = findBezierParameterForPoint(local.x, local.y, start, c1, c2, end)
+            // 取三次贝塞尔点
+            const Bx = (u: number) =>
+              Math.pow(1 - u, 3) * start.x +
+              3 * Math.pow(1 - u, 2) * u * c1.x +
+              3 * (1 - u) * Math.pow(u, 2) * c2.x +
+              Math.pow(u, 3) * end.x
+            const By = (u: number) =>
+              Math.pow(1 - u, 3) * start.y +
+              3 * Math.pow(1 - u, 2) * u * c1.y +
+              3 * (1 - u) * Math.pow(u, 2) * c2.y +
+              Math.pow(u, 3) * end.y
+            px = Bx(t)
+            py = By(t)
+          } else {
+            const dx = end.x - start.x
+            const dy = end.y - start.y
+            const len2 = dx * dx + dy * dy || 1
+            t = Math.max(
+              0,
+              Math.min(1, ((local.x - start.x) * dx + (local.y - start.y) * dy) / len2)
+            )
+            px = start.x + t * dx
+            py = start.y + t * dy
+          }
+        } else {
+          const mid = calculateSegmentMidPoint(start, end, isClosing)
+          px = mid.x
+          py = mid.y
+          t = mid.t ?? 0.5
+        }
+      } catch {
+        const mid = calculateSegmentMidPoint(start, end, isClosing)
+        px = mid.x
+        py = mid.y
+        t = mid.t ?? 0.5
+      }
+
+      onSegmentHover({ pathIndex, segmentIndex, x: px, y: py, t })
+
+      if (stage) applyCursor(stage.container()!, 'pen-anchor-add')
     }
 
     segShape.on('mouseenter', onHover)
+    segShape.on('mousemove', onHover)
 
     // 按下段开始拖拽（等价为两端点一起移动）
     const onMouseDown = (e: Konva.KonvaEventObject<MouseEvent | TouchEvent>) => {
+      if (!allowSegmentClick) {
+        return // 不吞噬事件，交由舞台点击创建锚点
+      }
       e.cancelBubble = true
       const start = points[segmentIndex]
       const end = points[endIdx]
@@ -572,8 +637,10 @@ export function rebuildSegmentHitShapes(args: {
         },
       })
     }
-    segShape.on('mousedown', onMouseDown)
-    segShape.on('touchstart', onMouseDown)
+    if (allowSegmentClick) {
+      segShape.on('mousedown', onMouseDown)
+      segShape.on('touchstart', onMouseDown)
+    }
 
     shapes.segmentHitGroup.add(segShape)
   }
