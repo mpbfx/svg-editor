@@ -50,16 +50,17 @@ export default class TreeLayers extends Component<TreeLayersProps> {
   private fileInputRef: HTMLInputElement | null = null
 
   // 互斥标签
+  // 互斥标签（纯图标小卡片）
   private renderTabs() {
-    const item = (
+    const Chip = (
       key: 'ops' | 'layout' | 'list',
-      label: string, // 仅用于 aria/无障碍，不显示
+      label: string, // 无障碍用，不显示
       icon: any
     ) => {
       const active = this.activeTab === key
       return (
         <button
-          class={`tab-btn chip ${active ? 'active' : ''}`}
+          class={`lt-chip ${active ? 'is-active' : ''}`}
           title={label}
           aria-label={label}
           onClick={() => {
@@ -67,35 +68,34 @@ export default class TreeLayers extends Component<TreeLayersProps> {
             this.update()
           }}
         >
-          <span class="tab-icon">{icon}</span>
-          {/* 不显示文字，仅用于屏幕阅读器（可选） */}
-          <span class="sr-only">{label}</span>
+          <span class="lt-icon">{icon}</span>
+          <span class="lt-sr-only">{label}</span>
         </button>
       )
     }
 
     return (
-      <div class="tabs chips icon-only">
-        {item(
+      <div class="lt-tabs">
+        {Chip(
           'ops',
           '图层操作',
-          // 九宫格（操作）
+          // 九宫格
           <svg viewBox="0 0 24 24">
             <path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" />
           </svg>
         )}
-        {item(
+        {Chip(
           'layout',
           '布局操作',
-          // 对齐（布局）
+          // 对齐/布局
           <svg viewBox="0 0 24 24">
             <path d="M4 6h16M9 10h6M7 14h10M4 18h16" />
           </svg>
         )}
-        {item(
+        {Chip(
           'list',
           '图层展示',
-          // 列表（展示）
+          // 列表
           <svg viewBox="0 0 24 24">
             <path d="M6 7h12M6 12h12M6 17h12" />
           </svg>
@@ -109,16 +109,16 @@ export default class TreeLayers extends Component<TreeLayersProps> {
     return (
       <button
         onClick={onClick}
-        class="btn-basic"
+        class="btn-basic btn-hover-highlight" //统一悬停高亮
         onMouseEnter={e => {
           const el = e.currentTarget as HTMLElement
-          el.style.boxShadow = '0 0 0 3px rgba(139,92,246,.25), 0 6px 16px rgba(139,92,246,.20)'
-          el.style.borderColor = 'rgba(139,92,246,.5)'
+          el.style.boxShadow = 'none'
+          el.style.borderColor = ''
         }}
         onMouseLeave={e => {
           const el = e.currentTarget as HTMLElement
           el.style.boxShadow = 'none'
-          el.style.borderColor = '#e5e7eb'
+          el.style.borderColor = ''
         }}
         onMouseDown={e => {
           const el = e.currentTarget as HTMLElement
@@ -134,18 +134,28 @@ export default class TreeLayers extends Component<TreeLayersProps> {
       </button>
     )
   }
-  // 4) 导入图片按钮（ops 面板需要）
+
   private renderImportImageButton() {
     return (
       <>
         {this.renderBasicButton(
           '导入图片',
           () => this.fileInputRef?.click(),
-          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor">
+          <svg
+            viewBox="0 0 24 24"
+            width="14"
+            height="14"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
             <path d="M4 16l4-4 4 4 8-8" />
             <path d="M16 20H4a2 2 0 01-2-2V6a2 2 0 012-2h16a2 2 0 012 2v7" />
           </svg>
         )}
+
         <input
           type="file"
           accept="image/*"
@@ -165,6 +175,7 @@ export default class TreeLayers extends Component<TreeLayersProps> {
       </>
     )
   }
+
   // 图层操作面板
   private renderOpsPanel() {
     return (
@@ -291,7 +302,23 @@ export default class TreeLayers extends Component<TreeLayersProps> {
             onClick={e => e.stopPropagation()}
           />
 
-          {this.renderBasicButton('搜索', () => this.getFilteredLayers(), '🔍')}
+          {this.renderBasicButton(
+            '搜索',
+            () => this.getFilteredLayers(),
+            <svg
+              viewBox="0 0 24 24"
+              width="14"
+              height="14"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <circle cx="11" cy="11" r="8" />
+              <line x1="21" y1="21" x2="16.65" y2="16.65" />
+            </svg>
+          )}
 
           <select class="select blend-mode-select">
             <option value="multiply">正片叠底</option>
@@ -302,16 +329,29 @@ export default class TreeLayers extends Component<TreeLayersProps> {
             <option value="source-over">正常</option>
           </select>
 
-          <button
-            class="btn-primary"
-            onClick={e => {
-              const parent = (e.target as HTMLElement).closest('.row')
+          {this.renderBasicButton(
+            '按位置合成',
+            () => {
+              const parent = document.querySelector('.row.wrap')
               const select = parent?.querySelector('.blend-mode-select') as HTMLSelectElement
               if (select) this.fire('combineLayer', { blendMode: select.value })
-            }}
-          >
-            按位置合成
-          </button>
+            },
+            <svg
+              viewBox="0 0 24 24"
+              width="14"
+              height="14"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <rect x="4" y="4" width="6" height="6" />
+              <rect x="14" y="4" width="6" height="6" />
+              <rect x="4" y="14" width="6" height="6" />
+              <rect x="14" y="14" width="6" height="6" />
+            </svg>
+          )}
         </div>
 
         {/* 列表 */}
