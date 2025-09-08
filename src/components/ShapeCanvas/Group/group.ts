@@ -220,19 +220,19 @@ export default class Group {
     const rect = this.selectionRect.getClientRect()
     const nodesToSelect: Konva.Node[] = []
 
-    const children = this.stage.children[1].children
-    const realNodes = children
-      .filter(child => child.id() !== 'selection-rectangle')
-      .filter((_, index) => index >= 9)
+    // 在主绘制层中过滤出可参与选择的节点
+    const candidates = this.layer.getChildren((child: Konva.Node) => {
+      const id = child.id()
+      if (id === 'selection-rectangle' || id === 'hit-rect' || id === 'transformer') return false
+      if ((child as any).getAttr?.('penOverlay') === true) return false
+      if ((child as any).getAttr?.('penEditingHidden') === true) return false
+      if ((child as any).getAttr?.('locked') === true) return false
+      return child.visible() !== false
+    })
 
-    realNodes.forEach(shape => {
-      if (shape.getAttr('locked') === true) {
-        return
-      }
+    candidates.forEach(shape => {
       const shapeRect = shape.getClientRect()
-      if (Konva.Util.haveIntersection(rect, shapeRect)) {
-        nodesToSelect.push(shape)
-      }
+      if (Konva.Util.haveIntersection(rect, shapeRect)) nodesToSelect.push(shape)
     })
     console.log('endSelection nodesToSelect:', nodesToSelect)
 
