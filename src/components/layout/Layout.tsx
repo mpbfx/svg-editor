@@ -216,9 +216,9 @@ export default class Layout extends (Component as any) {
 
         {/* Kindle风格简约顶部工具栏 */}
         <header style="background:var(--color-bg-primary);border-bottom:1px solid var(--color-border-primary);padding:6px 8px;display:flex;align-items:center;height:44px;">
-          {/* 左侧品牌区 - 仅保留Logo */}
-          <div style="display: flex; align-items: center; gap: 16px;">
-            {/* 醒目Logo设计 */}
+          {/* 左侧品牌区 - Logo + 标题 */}
+          <div style="display: flex; align-items: center; gap: 12px;">
+            {/* Logo */}
             <div style="width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; border-radius: 10px; background: linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%); box-shadow: 0 4px 12px rgba(139, 92, 246, 0.25); position: relative; overflow: hidden;">
               <svg
                 style="width: 20px; height: 20px; color: #ffffff; position: relative; z-index: 1;"
@@ -226,7 +226,6 @@ export default class Layout extends (Component as any) {
                 stroke="currentColor"
                 viewBox="0 0 24 24"
               >
-                {/* 醒目SVG编辑器图标 */}
                 <path
                   strokeLinecap="round"
                   strokeLinejoin="round"
@@ -240,31 +239,29 @@ export default class Layout extends (Component as any) {
                   d="M15 9l-6 6m0-6l6 6"
                 />
               </svg>
-              {/* 装饰性背景图案 */}
               <div style="position: absolute; top: -10px; right: -10px; width: 20px; height: 20px; border-radius: 50%; background: rgba(255, 255, 255, 0.1);"></div>
             </div>
+
+            {/* 标题文字 */}
+            <span
+              style="
+    font-size: 18px;
+    font-weight: 700;
+    background: linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    letter-spacing: 0.8px;
+    user-select: none;
+    text-shadow: 0 2px 6px rgba(124, 58, 237, 0.25);
+  "
+            >
+              SVG 编辑器
+            </span>
           </div>
 
           {/* 右侧所有功能区 */}
           <div class="right-tools">
-            {/* 组1：页面 */}
-            <div class="tool" title="页面">
-              <div class="header-chip">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    stroke-width="1.5"
-                    d="M4 6h16M4 12h16M4 18h16"
-                  />
-                </svg>
-              </div>
-              <page-selector external-trigger></page-selector>
-            </div>
-
-            <div class="header-divider"></div>
-
-            {/* 组2：历史记录 */}
+            {/* 组1：历史记录 */}
             <div class="tool" title="历史记录">
               <div class="header-chip">
                 <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -284,6 +281,22 @@ export default class Layout extends (Component as any) {
               </div>
               <history-panel external-trigger></history-panel>
             </div>
+            {/* 组2：页面 */}
+            <div class="tool" title="页面">
+              <div class="header-chip">
+                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    stroke-width="1.5"
+                    d="M4 6h16M4 12h16M4 18h16"
+                  />
+                </svg>
+              </div>
+              <page-selector external-trigger></page-selector>
+            </div>
+
+            <div class="header-divider"></div>
           </div>
         </header>
 
