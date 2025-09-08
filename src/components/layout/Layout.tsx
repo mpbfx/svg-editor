@@ -255,7 +255,7 @@ export default class Layout extends (Component as any) {
     text-shadow: 0 2px 6px rgba(124, 58, 237, 0.25);
   "
             >
-              SVG 编辑器
+              SVG Editor
             </span>
           </div>
 
