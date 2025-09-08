@@ -879,7 +879,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
           : undefined,
     }
 
-    // 4) 未闭合的形状不填充（避免 Konva 对折线/开放 path 的 fill 造成视觉问题）
+    // 4) 未闭合的形状默认不填充（避免 Konva 对折线/开放 path 的 fill 造成视觉问题）
     if (node instanceof Konva.Line && (node as Konva.Line).closed?.() === false) {
       paint.fill = null
     }
@@ -888,7 +888,10 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       const penClosed = (node as any).getAttr?.('penClosed')
       const isClosed = penClosed === true || isPathClosedByGeometry(data)
       if (!isClosed) {
-        paint.fill = 'transparent'
+        // 仅当未显式提供 fill（style/attrs 均未设置）时，才将开放路径设为透明
+        if (paint.fill === undefined) {
+          paint.fill = 'transparent'
+        }
         // 设置较大的点击检测宽度，使非闭合路径更容易被点击
         ;(node as Konva.Path).hitStrokeWidth(Math.max(20, (paint.strokeWidth || 2) * 3))
       }
