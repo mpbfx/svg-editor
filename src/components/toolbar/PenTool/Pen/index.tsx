@@ -179,6 +179,7 @@ export default class PenTool extends Component<PenToolProps> {
   // Konva 实例
   private stage: Konva.Stage | null = null
   private layer: Konva.Layer | null = null
+  private overlayLayer: Konva.Layer | null = null
   private editingNode: Konva.Path | null = null
 
   // Konva 形状集合
@@ -256,7 +257,7 @@ export default class PenTool extends Component<PenToolProps> {
 
   // 统一调度绘制请求到下一帧
   private requestDraw() {
-    requestDraw(this.layer, this.renderCache)
+    requestDraw(this.overlayLayer || this.layer, this.renderCache)
   }
 
   /** 创建控制器上下文对象 */
@@ -583,6 +584,9 @@ export default class PenTool extends Component<PenToolProps> {
   handleCanvasReady = (stage: Konva.Stage, layer: Konva.Layer) => {
     this.stage = stage
     this.layer = layer
+    // 优先把钢笔覆盖物挂载到 guides-layer，保证始终在最上层
+    const maybeGuides = this.stage?.findOne<Konva.Layer>('#guides-layer') || null
+    this.overlayLayer = (maybeGuides as Konva.Layer) || this.layer
 
     // 初始化所有绘制形状
     const style: PenViewStyle = {
@@ -590,7 +594,7 @@ export default class PenTool extends Component<PenToolProps> {
       strokeWidth: this.strokeWidthState.value,
       dashArray: this.dashArray.value,
     }
-    this.shapes = initializeShapes(layer, style)
+    this.shapes = initializeShapes(this.overlayLayer, style)
     this.bindHoverPreviewPointClick()
 
     // 现在可以安全地绑定键盘事件了（shapes已初始化）
@@ -599,7 +603,7 @@ export default class PenTool extends Component<PenToolProps> {
     // 初始渲染一次
     this.updateMainPathData()
     this.rebuildSegmentHitShapes()
-    layer.draw()
+    ;(this.overlayLayer || layer).draw()
 
     // 如果钢笔工具已处于激活状态，且此时 stage 刚就绪，则立即应用光标
     if (this.state.isActive && this.stage) {
