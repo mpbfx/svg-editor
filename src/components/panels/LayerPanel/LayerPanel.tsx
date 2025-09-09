@@ -125,6 +125,14 @@ export default class TreeLayers extends Component<TreeLayersProps> {
     return (
       <div class="lt-tabs">
         {Chip(
+          'list',
+          '图层展示',
+          // 列表
+          <svg viewBox="0 0 24 24">
+            <path d="M6 7h12M6 12h12M6 17h12" />
+          </svg>
+        )}
+        {Chip(
           'ops',
           '图层操作',
           // 九宫格
@@ -140,14 +148,6 @@ export default class TreeLayers extends Component<TreeLayersProps> {
             <path d="M4 6h16M9 10h6M7 14h10M4 18h16" />
           </svg>
         )}
-        {Chip(
-          'list',
-          '图层展示',
-          // 列表
-          <svg viewBox="0 0 24 24">
-            <path d="M6 7h12M6 12h12M6 17h12" />
-          </svg>
-        )}
       </div>
     )
   }
@@ -157,24 +157,13 @@ export default class TreeLayers extends Component<TreeLayersProps> {
     return (
       <button
         onClick={onClick}
-        class="btn-basic btn-hover-highlight" //统一悬停高亮
-        onMouseEnter={e => {
-          const el = e.currentTarget as HTMLElement
-          el.style.boxShadow = 'none'
-          el.style.borderColor = ''
-        }}
-        onMouseLeave={e => {
-          const el = e.currentTarget as HTMLElement
-          el.style.boxShadow = 'none'
-          el.style.borderColor = ''
-        }}
+        class="btn-basic btn-hover-highlight"
+        // 删除 onMouseEnter / onMouseLeave 里清除 boxShadow/borderColor 的代码
         onMouseDown={e => {
-          const el = e.currentTarget as HTMLElement
-          el.style.transform = 'translateY(1px)'
+          ;(e.currentTarget as HTMLElement).style.transform = 'translateY(0.5px)'
         }}
         onMouseUp={e => {
-          const el = e.currentTarget as HTMLElement
-          el.style.transform = 'translateY(0)'
+          ;(e.currentTarget as HTMLElement).style.transform = 'translateY(0)'
         }}
       >
         {icon ? <span class="btn-icon">{icon}</span> : null}
