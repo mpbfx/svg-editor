@@ -152,9 +152,9 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
     isTransforming: false,
     selectedShapeId: null,
     // 初始化吸附和辅助线状态
-    snapEnabled: true,
-    guidesEnabled: true,
-    goldenRatioEnabled: true,
+    snapEnabled: false,
+    guidesEnabled: false,
+    goldenRatioEnabled: false,
     // 初始化性能监控数据
     isOperating: false,
     operationStartTime: null,
@@ -3454,15 +3454,17 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
 
       // 🔥 性能优化：布尔组实时更新
       if (shapeId && normalizedTransform && this.isShapeInAnyBooleanGroup(shapeId)) {
-        // 🔥 标记元素变换状态给EvaluationPipeline
-        const isTransforming = e.type.includes('transform') && !e.type.includes('transformend')
+        // 🔥 标记元素变换状态给EvaluationPipeline（包括拖拽状态）
+        const isTransforming =
+          (e.type.includes('transform') && !e.type.includes('transformend')) ||
+          (e.type.includes('drag') && !e.type.includes('dragend'))
         evaluationPipeline.markElementTransforming(shapeId, isTransforming)
 
         const elementData = this.createElementDataFromTransform(shapeId, normalizedTransform)
         if (elementData) {
-          // 🔥 性能优化：减少日志输出
+          // 🔥 性能优化：仅在变换/拖拽结束时输出日志和触发计算
           if (!isTransforming) {
-            console.log(`🔄 图形 ${shapeId} 变换完成，更新布尔组`)
+            console.log(`✅ 图形 ${shapeId} 变换/拖拽完成，开始布尔运算`)
           }
 
           // 通知评估管道（智能去抖处理）
