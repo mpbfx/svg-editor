@@ -39,6 +39,50 @@ interface TreeLayersProps {
   onLayerToggleVisibility?: (layerId: string, visible: boolean) => void
   onLayerToggleLock?: (layerId: string, locked: boolean) => void
 }
+const arrangeIcons = {
+  alignLeft: (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M4 3v18M4 7h14M4 12h10M4 17h12" />
+    </svg>
+  ),
+  alignCenterH: (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M12 3v18M6 7h12M8 12h8M6 17h12" />
+    </svg>
+  ),
+  alignRight: (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M20 3v18M6 7h14M10 12h10M8 17h12" />
+    </svg>
+  ),
+  alignTop: (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M3 4h18M7 4v14M12 4v10M17 4v12" />
+    </svg>
+  ),
+  alignCenterV: (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M3 12h18M7 6v12M12 4v16M17 6v12" />
+    </svg>
+  ),
+  alignBottom: (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M3 20h18M7 6v14M12 8v12M17 4v16" />
+    </svg>
+  ),
+  distributeH: (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M3 6v12M21 6v12" />
+      <rect x="8" y="8.5" width="8" height="7" rx="1" />
+    </svg>
+  ),
+  distributeV: (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M6 3h12M6 21h12" />
+      <rect x="8.5" y="8" width="7" height="8" rx="1" />
+    </svg>
+  ),
+}
 
 @tag('layer-panel')
 export default class TreeLayers extends Component<TreeLayersProps> {
@@ -295,29 +339,62 @@ export default class TreeLayers extends Component<TreeLayersProps> {
 
     return (
       <div class="panel-body">
-        <div class="hint" data-ok={hasGroupSelected ? '1' : '0'}>
-          {hasGroupSelected ? '已选中组，可进行对齐/分布操作。' : '未选中组：对齐/分布按钮将禁用。'}
+        {/* 顶部状态提示（保持你已有的 hint 结构） */}
+        <div
+          class={`hint ${hasGroupSelected ? 'ok' : 'warn'}`}
+          data-ok={hasGroupSelected ? '1' : '0'}
+        >
+          {hasGroupSelected ? (
+            <>
+              <svg class="hint-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                <circle cx="12" cy="12" r="10" stroke-width="2" />
+                <path
+                  d="M9 12l2 2l4-4"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+              <span class="hint-text">已选中组，可进行对齐/分布操作</span>
+            </>
+          ) : (
+            <>
+              <svg class="hint-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                <path
+                  d="M12 9v4m0 4h.01M10.29 3.86l-7.18 12.42a1 1 0 0 0 .86 1.5h14.34a1 1 0 0 0 .86-1.5l-7.18-12.42a1 1 0 0 0-1.72 0z"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+              <span class="hint-text">未选中组，对齐/分布按钮已禁用</span>
+            </>
+          )}
         </div>
 
+        {/* 行 1：水平对齐 */}
         <div class="row" style={disabledStyle}>
-          {btn('左对齐', () => this.alignGroupShapes('left'))}
-          {btn('水平居中', () => this.alignGroupShapes('center'))}
-          {btn('右对齐', () => this.alignGroupShapes('right'))}
+          {btn('左对齐', () => this.alignGroupShapes('left'), arrangeIcons.alignLeft)}
+          {btn('水平居中', () => this.alignGroupShapes('center'), arrangeIcons.alignCenterH)}
+          {btn('右对齐', () => this.alignGroupShapes('right'), arrangeIcons.alignRight)}
         </div>
 
+        {/* 行 2：垂直对齐 */}
         <div class="row" style={disabledStyle}>
-          {btn('顶对齐', () => this.alignGroupShapes('top'))}
-          {btn('垂直居中', () => this.alignGroupShapes('middle'))}
-          {btn('底对齐', () => this.alignGroupShapes('bottom'))}
+          {btn('顶对齐', () => this.alignGroupShapes('top'), arrangeIcons.alignTop)}
+          {btn('垂直居中', () => this.alignGroupShapes('middle'), arrangeIcons.alignCenterV)}
+          {btn('底对齐', () => this.alignGroupShapes('bottom'), arrangeIcons.alignBottom)}
         </div>
 
+        {/* 行 3：分布 */}
         <div class="row" style={disabledStyle}>
-          {btn('水平平均分布', () => distribute('x'))}
-          {btn('垂直平均分布', () => distribute('y'))}
+          {btn('水平平均分布', () => distribute('x'), arrangeIcons.distributeH)}
+          {btn('垂直平均分布', () => distribute('y'), arrangeIcons.distributeV)}
         </div>
       </div>
     )
   }
+
   //图层展示（原列表）
   private renderListPanel(layers: any[]) {
     return (

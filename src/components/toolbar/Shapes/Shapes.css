@@ -61,8 +61,11 @@
 }
 
 .shapes-tool:hover {
-  background: var(--tool-bg-hover);
-  color: var(--tool-fg);
+  background: var(--press-bg) !important;
+  border-color: #cab7fc !important;
+  box-shadow:
+    0 0 0 3px #d5c7fb,
+    0 1px 3px rgba(0, 0, 0, 0.12) !important; /* 底部小阴影 */
 }
 .shapes-tool:active {
   transform: translateY(0.5px);
@@ -70,12 +73,11 @@
 
 /* 选中态：提高优先级并加 fallback，确保可见 */
 :host .shapes-tool.active {
-  border-color: var(--figma-purple) !important;
-  background: var(--figma-purple-weak) !important;
-  color: var(--figma-purple) !important;
+  background: var(--press-bg) !important;
+  border-color: #cab7fc !important;
   box-shadow:
-    0 0 0 2px rgba(151, 71, 255, 0.24),
-    var(--shadow);
+    0 0 0 3px #d5c7fb,
+    0 1px 3px rgba(0, 0, 0, 0.12) !important; /* 底部小阴影 */
 }
 @supports (color: color-mix(in oklab, white, black)) {
   :host .shapes-tool.active {
@@ -150,14 +152,18 @@
     border-color 120ms ease;
 }
 .dropdown-item:hover {
-  background: var(--tool-bg-hover);
-  color: var(--tool-fg);
-  border-color: var(--tool-border);
+  background: var(--press-bg) !important;
+  border-color: #cab7fc !important;
+  box-shadow:
+    0 0 0 3px #d5c7fb,
+    0 1px 3px rgba(0, 0, 0, 0.12) !important; /* 底部小阴影 */
 }
 .dropdown-item.selected {
-  background: var(--figma-purple-weak);
-  color: var(--figma-purple);
-  border-color: var(--figma-purple);
+  background: var(--press-bg) !important;
+  border-color: #cab7fc !important;
+  box-shadow:
+    0 0 0 3px #d5c7fb,
+    0 1px 3px rgba(0, 0, 0, 0.12) !important; /* 底部小阴影 */
 }
 .dropdown-item svg {
   width: 20px;

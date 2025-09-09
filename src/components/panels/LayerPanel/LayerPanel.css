@@ -4,11 +4,6 @@
 
   --press-bg: #fff;
   --press-border: var(--figma-purple);
-
-  /* 更克制的光效 */
-  /* --glow-tight: rgba(151, 71, 255, .28); 贴边柔光（很薄） */
-  /* --glow-soft:  rgba(151, 71, 255, .16); /* 外扩柔光（更淡） */
-  /*--glow-shadow: rgba(17, 24, 39, .05);  轻投影基底 */
 }
 
 /* 非 Shadow DOM 的兜底 */
@@ -376,16 +371,9 @@ svg {
 .control-button:is(:active, .is-pressed, [aria-pressed='true'], [data-active='1']) {
   background: var(--press-bg) !important;
   border-color: #cab7fc !important;
-  /* color: var(--press-border) !important; */
-
-  /* box-shadow:
-    0 0 0 1px var(--glow-tight),   
-    0 4px 10px var(--glow-soft),  
-    0 1px 2px var(--glow-shadow) !important; 
-     */
   box-shadow:
     0 0 0 3px#d5c7fb,
-    /* 外描边 */ 0 1px 3px rgba(0, 0, 0, 0.12) !important; /* 底部小阴影 */
+    0 1px 3px rgba(0, 0, 0, 0.12) !important; /* 底部小阴影 */
 
   /* 再加一层非常低的 drop-shadow，避免被 overflow 裁剪 */
   filter: drop-shadow(0 2px 6px var(--glow-soft)) !important;
@@ -496,4 +484,136 @@ svg {
   clip-path: inset(50%);
   overflow: hidden;
   white-space: nowrap;
+}
+/* 垂直滚动：放进任何需要竖向滚动的容器 */
+.scroll-y {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  min-height: 0; /* 作为 flex 子项时防止被撑爆 */
+  -webkit-overflow-scrolling: touch;
+}
+
+/* 水平滚动：适合 tabs/工具条等横向内容 */
+.scroll-x {
+  overflow-x: auto;
+  overscroll-behavior: contain;
+  white-space: nowrap;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* 常用位点默认启用滚动（无需改 DOM） */
+.layers-list {
+  /* 图层列表本来就有，这里强调一下 */
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.panel-body {
+  /* 如果面板内容会很长，让它自己滚 */
+  max-height: 100%;
+  overflow: auto;
+  min-height: 0;
+}
+
+.tabs,
+.tabs.chips,
+.lt-tabs {
+  /* 标签项太多时可横向滚动 */
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* 可选：更细的滚动条（WebKit） */
+.scroll-y::-webkit-scrollbar,
+.scroll-x::-webkit-scrollbar,
+.panel-body::-webkit-scrollbar,
+.layers-list::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.scroll-y::-webkit-scrollbar-thumb,
+.scroll-x::-webkit-scrollbar-thumb,
+.panel-body::-webkit-scrollbar-thumb,
+.layers-list::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.15);
+  border-radius: 8px;
+}
+.scroll-y::-webkit-scrollbar-thumb:hover,
+.scroll-x::-webkit-scrollbar-thumb:hover,
+.panel-body::-webkit-scrollbar-thumb:hover,
+.layers-list::-webkit-scrollbar-thumb:hover {
+  background: rgba(0, 0, 0, 0.25);
+}
+.hint {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  margin: 10px 0 14px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+  border: 1px solid var(--color-border-primary, #e5e7eb);
+  background: #f9fafb;
+  color: #64748b;
+}
+
+.hint.ok {
+  border-color: #c7f2d4;
+  background: #f0fdf4;
+  color: #059669;
+}
+
+.hint.warn {
+  border-color: #fcd9d9;
+  background: #fef2f2;
+  color: #dc2626;
+}
+
+.hint-icon {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  color: currentColor;
+}
+
+.hint-text {
+  flex: 1;
+}
+.hint {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.hint-icon {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  color: currentColor;
+}
+
+.hint-text {
+  flex: 1;
+}
+.btn-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.btn-icon svg {
+  width: 16px;
+  height: 16px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  margin-right: 6px; /* 图标与文字间距 */
 }
