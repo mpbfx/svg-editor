@@ -110,6 +110,10 @@ export const autoSaveCurrentPage = () => {
 export const initializePageManager = async () => {
   await initializePages()
 
+  // 🔥 重置变换状态，确保页面刷新后防抖机制正常工作
+  const { evaluationPipeline } = await import('../core/EvaluationPipeline')
+  evaluationPipeline.resetTransformingState()
+
   // 如果有当前页面，恢复其状态
   const currentPageData = currentPage.value
   if (currentPageData) {

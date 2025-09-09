@@ -224,8 +224,8 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
   private guidesLayer: Konva.Layer | null = null
   private guideLines: Konva.Group | null = null
   private keyboardEventsBound = false
-  private snapEnabled = true // 是否启用吸附
-  private goldenRatioEnabled = true // 是否启用黄金比例吸附
+  private snapEnabled = false // 是否启用吸附
+  private goldenRatioEnabled = false // 是否启用黄金比例吸附
 
   state: CanvasState = {
     currentTool: 'move',
@@ -249,7 +249,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     // 辅助线和吸附
     alignmentGuides: [],
     snapTargets: [],
-    showGuides: true,
+    showGuides: false,
   }
 
   stage: Konva.Stage | null = null

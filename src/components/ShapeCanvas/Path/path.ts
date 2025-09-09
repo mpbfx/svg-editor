@@ -1061,8 +1061,8 @@ export class Path {
       }
       this.emitDataChange()
 
-      // 🔥 修复：通知Canvas系统图形发生变化，触发布尔组重新计算
-      this.notifyCanvasShapeChange()
+      // 🔥 修复：强制通知Canvas系统图形发生变化，触发布尔组重新计算（拖拽结束）
+      this.notifyCanvasShapeChange(true)
     })
 
     // 变换（缩放/旋转）
@@ -1085,16 +1085,29 @@ export class Path {
       }
       this.emitDataChange()
 
-      // 🔥 修复：通知Canvas系统图形发生变化，触发布尔组重新计算
-      this.notifyCanvasShapeChange()
+      // 🔥 修复：强制通知Canvas系统图形发生变化，触发布尔组重新计算（变换结束）
+      this.notifyCanvasShapeChange(true)
     })
   }
 
   // 🔥 修复：通知Canvas系统图形发生变化，触发布尔组重新计算（优化版）
   private static lastNotifyTime = 0
-  private static notifyCanvasShapeChange() {
+  private static notifyCanvasShapeChange(forceNotify: boolean = false) {
     // 获取所有图形信息
     if (!this.layer) return
+
+    // 🔥 检查是否有图形正在变换中，如果有则跳过通知（除非强制通知）
+    if (!forceNotify && this.transformer) {
+      const transformingNodes = this.transformer.nodes()
+      if (transformingNodes.length > 0) {
+        console.log('🔄 Path工具: 检测到图形正在变换中，跳过布尔运算通知')
+        return
+      }
+    }
+
+    if (forceNotify) {
+      console.log('✅ Path工具: 强制通知布尔运算（变换结束）')
+    }
 
     // 🔥 防抖：避免过于频繁的事件触发
     const now = Date.now()
