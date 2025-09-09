@@ -22,6 +22,7 @@ import {
   penMode,
   executeWithHistory,
 } from '@/store'
+import { brushStartEditFromNodeById } from '@/store/brushEditState'
 import { setSelectedElements, allElements, moveElements } from '@/store/shapesState'
 import { createBooleanResultTransformer } from '@/utils/boolean-ops/booleanResultTransformer'
 import { applyCursor } from '@/utils/cursor'
@@ -621,7 +622,11 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
               listening: el.locked ? false : true,
             })
 
-            const segments = (a.segments || []) as { points: number[]; width: number }[]
+            let segments: { points: number[]; width: number }[] = []
+            try {
+              const raw: any = (a as any).segments
+              segments = typeof raw === 'string' ? JSON.parse(raw) : raw || []
+            } catch {}
             segments.forEach(seg => {
               group.add(
                 new Konva.Line({
@@ -664,6 +669,11 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
               path.shadowBlur(Number(a.shadowBlur ?? 10))
               path.shadowOpacity(0.8)
             }
+
+            // 支持对笔刷（basic/marker）的贝塞尔曲线进行编辑：双击进入笔刷编辑模式
+            path.on('dblclick', () => {
+              brushStartEditFromNodeById(el.id)
+            })
 
             brushNode = path
             break
