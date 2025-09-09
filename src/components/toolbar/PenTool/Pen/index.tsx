@@ -80,9 +80,11 @@ import {
   setRightPanel,
   penSelectedAnchors,
   penSelectedHandles,
+  penDefaultStrokeWidth,
+  penDefaultDashPreset,
 } from '@/store'
 import { addHistoryItem } from '@/store/historyState'
-import { addElement } from '@/store/shapesState'
+import { addElement, deleteElement, elements } from '@/store/shapesState'
 import { recordPerf } from '@/utils/localPerf'
 
 interface PenToolState {
@@ -174,6 +176,26 @@ export default class PenTool extends Component<PenToolProps> {
       isDrawing: this.isDrawing.value,
       strokeWidth: this.strokeWidthState.value,
       dashPreset: this.dashPreset.value,
+    }
+  }
+
+  /** 仅供 store 调用：设置线宽。编辑模式下只影响当前编辑视图；创建模式下同时更新默认样式 */
+  public setStrokeWidth(width: number) {
+    const clamped = Math.max(1, Math.min(24, Math.floor(Number(width) || 1)))
+    this.strokeWidthState.value = clamped
+    if (this.mode.value !== 'edit') {
+      penDefaultStrokeWidth.value = clamped
+    }
+  }
+
+  /** 仅供 store 调用：设置虚线预设。编辑模式下仅影响当前；创建模式更新默认 */
+  public setDashPreset(preset: DashPreset) {
+    const v = preset
+    if (v === 'solid' || v === 'dashed' || v === 'dotted') {
+      this.dashPreset.value = v
+      if (this.mode.value !== 'edit') {
+        penDefaultDashPreset.value = v
+      }
     }
   }
 
@@ -1393,6 +1415,23 @@ export default class PenTool extends Component<PenToolProps> {
 
   /** 清空所有路径与状态 */
   clearPath() {
+    // 若处于编辑状态，删除正在编辑的节点，避免刷新后复活
+    try {
+      if (this.editingNode) {
+        const nodeId = this.editingNode.id()
+        if (elements.value.some(el => el.id === nodeId)) {
+          deleteElement(nodeId)
+        }
+        try {
+          this.editingNode.destroy()
+          this.layer?.draw()
+        } catch {}
+        this.editingNode = null
+        // 清除后恢复默认样式，避免影响后续新建
+        this.strokeWidthState.value = penDefaultStrokeWidth.value
+        this.dashPreset.value = penDefaultDashPreset.value
+      }
+    } catch {}
     controllerClearPath(this.createContext())
   }
 
@@ -1541,6 +1580,28 @@ export default class PenTool extends Component<PenToolProps> {
     node.visible(false)
     const layerOfNode = node.getLayer ? node.getLayer() : null
     ;(layerOfNode || this.layer)?.draw()
+
+    // 将创建模式的默认样式保存，避免编辑模式的变更影响到后续新建
+    // 并将当前节点的样式应用到编辑视图，确保“每条路径有独立样式”
+    try {
+      const nodeStrokeWidth = (node as any).strokeWidth?.() ?? undefined
+      if (typeof nodeStrokeWidth === 'number' && Number.isFinite(nodeStrokeWidth)) {
+        this.strokeWidthState.value = nodeStrokeWidth
+      } else {
+        // 若节点没有定义，则沿用默认
+        this.strokeWidthState.value = penDefaultStrokeWidth.value
+      }
+      // dash 仅依据节点的 dash 数组做简单判定
+      const ndash: number[] | undefined = (node as any).dash?.()
+      if (Array.isArray(ndash) && ndash.length > 0) {
+        this.dashPreset.value = ndash.length === 2 && ndash[0] >= 6 ? 'dashed' : 'dotted'
+      } else {
+        this.dashPreset.value = penDefaultDashPreset.value
+      }
+    } catch {
+      this.strokeWidthState.value = penDefaultStrokeWidth.value
+      this.dashPreset.value = penDefaultDashPreset.value
+    }
 
     // 使用相对图层的变换矩阵（节点→图层），避免叠加舞台缩放
     // 将节点的"绝对坐标"转换为图层局部坐标：layer^-1 * nodeAbs
@@ -1768,6 +1829,12 @@ export default class PenTool extends Component<PenToolProps> {
         this.updateMainPathData()
         this.updateVisualization()
         this.requestDraw()
+
+        // 退出编辑后，将样式恢复为默认，避免影响后续新建
+        try {
+          this.strokeWidthState.value = penDefaultStrokeWidth.value
+          this.dashPreset.value = penDefaultDashPreset.value
+        } catch {}
 
         // 添加历史记录：钢笔路径编辑完成
         addHistoryItem(`编辑钢笔路径${payload.closed ? '(闭合)' : '(开放)'}`)
