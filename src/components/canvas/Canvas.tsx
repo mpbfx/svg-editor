@@ -1406,6 +1406,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       boundBoxFunc: (oldBox, newBox) => this.constrainTransform(oldBox, newBox),
       rotateAnchorOffset: 60,
       anchorSize: 8,
+      borderDash: [3, 3],
     })
     // 将 Transformer 放到 guidesLayer，以确保永远在图形之上
     this.guidesLayer.add(this.transformer)
