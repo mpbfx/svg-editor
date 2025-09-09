@@ -34,7 +34,7 @@ export default class Layout extends (Component as any) {
   }> = [
     {
       key: 'properties',
-      label: '属性',
+      // label: '属性',
       icon: (
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor">
           <path
@@ -48,7 +48,7 @@ export default class Layout extends (Component as any) {
     },
     {
       key: 'import-export',
-      label: '导入导出',
+      //  label: '导入导出',
       icon: (
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor">
           <path
@@ -62,7 +62,7 @@ export default class Layout extends (Component as any) {
     },
     {
       key: 'boolean-ops',
-      label: '布尔运算',
+      // label: '布尔运算',
       icon: (
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor">
           <path
@@ -76,7 +76,7 @@ export default class Layout extends (Component as any) {
     },
     {
       key: 'layer',
-      label: '图层',
+      // label: '图层',
       icon: (
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor">
           <path
@@ -192,17 +192,78 @@ export default class Layout extends (Component as any) {
     return layers
   }
 
-  // 统一渲染 Tab 按钮
-  private renderTabButton = (key: LayoutState['activePanel'], label: string, icon: any) => {
+  // ====== Tab 配置（仅图标 + 无可见标签）======
+  private TABS: Array<{
+    key: LayoutState['activePanel']
+    icon: any
+    aria: string // 仅无障碍名称，不在界面显示
+  }> = [
+    {
+      key: 'properties',
+      aria: '属性',
+      icon: (
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+          <path
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="1.5"
+            d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 100 4m0-4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 100 4m0-4v2m0-6V4"
+          />
+        </svg>
+      ),
+    },
+    {
+      key: 'import-export',
+      aria: '导入导出',
+      icon: (
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+          <path
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="1.5"
+            d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"
+          />
+        </svg>
+      ),
+    },
+    {
+      key: 'boolean-ops',
+      aria: '布尔运算',
+      // 🆕 新布尔图标：方形 + 圆形相交（描边风格）
+      icon: (
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+          <rect x="4" y="7" width="8" height="8" rx="1" ry="1" stroke-width="1.5" />
+          <circle cx="15" cy="12" r="4" stroke-width="1.5" />
+        </svg>
+      ),
+    },
+    {
+      key: 'layer',
+      aria: '图层',
+      icon: (
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+          <path
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="1.5"
+            d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"
+          />
+        </svg>
+      ),
+    },
+  ]
+
+  // 统一渲染 Tab 按钮（移除可见 label 与 title）
+  private renderTabButton = (key: LayoutState['activePanel'], icon: any, aria: string) => {
     const active = this.state.activePanel === key
     return (
       <button
         class={`tab-btn ${active ? 'active' : ''}`}
         onClick={() => this.handlePanelChange(key)}
-        title={label}
+        aria-label={aria} // 仅用于无障碍，不显示文本
       >
         <span class="tab-icon">{icon}</span>
-        <span class="tab-label">{label}</span>
+        {/* 不再渲染可见标签 */}
         {active && <div class="tab-underline" />}
       </button>
     )
@@ -373,9 +434,8 @@ page-selector::part(trigger), history-panel::part(trigger){ display:none; }
 
           {/* 右侧统一面板 */}
           <aside class="right-pane" onScroll={(e: Event) => e.stopPropagation()}>
-            {/* Tabs（统一渲染） */}
             <div class="tabs">
-              {this.TABS.map(t => this.renderTabButton(t.key, t.label, t.icon))}
+              {this.TABS.map(t => this.renderTabButton(t.key, t.icon, t.aria))}
             </div>
 
             {/* 内容（统一容器，四页大小一致） */}
