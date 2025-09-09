@@ -1,0 +1,398 @@
+/* ========== Figma 紫主题 Tokens ========== */
+:host,
+.pen-props.pp-theme-figma {
+  --pp-color: #111827;
+  --pp-muted: #6b7280;
+
+  --pp-fg: #7c3aed; /* Figma purple */
+  --pp-fg-600: #6d28d9;
+  --pp-fg-50: #f5f3ff;
+
+  --pp-bg: #fbfcfe;
+  --pp-card: #ffffff;
+
+  --pp-line: #e6e8ee;
+  --pp-line-strong: #d8dbe6;
+
+  --pp-ring: color-mix(in oklab, var(--pp-fg) 28%, transparent);
+
+  --pp-radius-xl: 12px;
+  --pp-radius: 10px;
+  --pp-gap: 10px;
+  --pp-h: 32px;
+
+  /* 标题图标尺寸（需要更大直接改这里） */
+  --pp-icon-size: 22px;
+}
+
+/* ========== 根容器（不横向溢出） ========== */
+.pen-props {
+  color: var(--pp-color);
+  background: var(--pp-bg);
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: hidden;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 8px;
+}
+
+/* 可见滚动条（需要时出现） */
+.pen-props.auto-scrollbar {
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-gutter: stable both-edges;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(0, 0, 0, 0.35) transparent;
+}
+.pen-props.auto-scrollbar::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.pen-props.auto-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.35);
+  border-radius: 4px;
+  min-height: 36px;
+}
+
+/* ========== 头部 ========== */
+.pp-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  background: var(--pp-card);
+  border: 1px solid var(--pp-line);
+  border-radius: var(--pp-radius-xl);
+  box-shadow:
+    0 1px 2px rgba(16, 24, 40, 0.05),
+    0 8px 20px rgba(37, 17, 77, 0.06);
+  min-width: 0;
+}
+
+.pp-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+  white-space: nowrap;
+  min-width: 0;
+}
+.pp-title .pp-icon {
+  width: var(--pp-icon-size);
+  height: var(--pp-icon-size);
+  stroke: var(--pp-fg);
+  fill: none;
+  stroke-width: 1.8;
+  flex: 0 0 auto;
+}
+
+.pp-head-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+/* ========== 分组卡片 ========== */
+.pp-group {
+  padding: 12px;
+  background: var(--pp-card);
+  border: 1px solid var(--pp-line);
+  border-radius: var(--pp-radius-xl);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.05);
+  min-width: 0;
+}
+.pp-group + .pp-group {
+  margin-top: 2px;
+}
+
+.pp-group-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--pp-muted);
+  margin-bottom: 8px;
+}
+.pp-group-title::after {
+  content: '';
+  flex: 1 1 auto;
+  height: 1px;
+  background: var(--pp-line);
+  border-radius: 2px;
+}
+
+/* ========== 表单栅格 ========== */
+.pp-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--pp-gap);
+  min-width: 0;
+}
+.pp-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.pp-full {
+  grid-column: 1 / -1;
+}
+.pp-label {
+  font-size: 12px;
+  color: var(--pp-muted);
+  font-weight: 600;
+}
+
+/* ========== 输入控件 ========== */
+.pp-input {
+  appearance: none;
+  height: var(--pp-h);
+  line-height: var(--pp-h);
+  padding: 0 10px;
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--pp-line);
+  border-radius: var(--pp-radius);
+  background: #fff;
+  color: var(--pp-color);
+  outline: none;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s,
+    background 0.15s;
+  box-sizing: border-box;
+}
+.pp-input:hover {
+  border-color: #cbd5e1;
+}
+.pp-input:focus {
+  border-color: var(--pp-fg);
+  box-shadow: 0 0 0 3px var(--pp-ring);
+}
+
+/* 仅取消“下拉框”的紫色聚焦样式（其余输入仍保持紫色聚焦） */
+select.pp-input:focus {
+  border-color: var(--pp-line-strong);
+  box-shadow: none;
+}
+
+/* 数字输入隐藏箭头 */
+.pp-input[type='number']::-webkit-outer-spin-button,
+.pp-input[type='number']::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.pp-input[type='number'] {
+  -moz-appearance: textfield;
+}
+
+/* 选择框箭头（中性灰） */
+select.pp-input {
+  padding-right: 30px;
+  background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 20 20' fill='none'%3e%3cpath d='M6 8l4 4 4-4' stroke='%236b7280' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3e%3c/svg%3e");
+  background-repeat: no-repeat;
+  background-position: right 8px center;
+}
+
+/* ========== 行内按钮（统一高亮/按下/选中） ========== */
+.pp-row-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.pp-btn {
+  appearance: none;
+  border: 1px solid var(--pp-line);
+  background: #fff; /* 去掉发灰底，统一纯白 */
+  padding: 6px 10px;
+  border-radius: var(--pp-radius);
+  font-size: 12px;
+  color: #374151;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: var(--pp-h);
+  transition:
+    background 0.15s,
+    border-color 0.15s,
+    transform 0.06s,
+    box-shadow 0.15s;
+  max-width: 100%;
+  white-space: nowrap;
+  outline: none;
+  will-change: transform, box-shadow;
+}
+.pp-btn svg {
+  width: 14px;
+  height: 14px;
+  stroke: currentColor;
+  fill: none;
+}
+
+/* 悬停/键盘聚焦：淡紫底 + 双层光环（统一所有按钮含 pp-ghost/普通） */
+.pp-btn:is(:hover, :focus-visible) {
+  background: #f7f2ff;
+  border-color: #9747ff;
+  color: #7d30f2;
+  box-shadow:
+    0 0 0 2px rgba(151, 71, 255, 0.45),
+    0 0 6px 3px rgba(151, 71, 255, 0.25);
+}
+
+/* 按下：轻微下压 + 更紧的光晕 —— 修复“清除”按钮阴影怪感 */
+.pp-btn:active {
+  transform: translateY(1px);
+  box-shadow:
+    0 0 0 2px rgba(151, 71, 255, 0.45),
+    0 0 4px 2px rgba(151, 71, 255, 0.18);
+}
+
+/* 选中：常驻轻光环 */
+.pp-btn.active {
+  background: #f7f2ff;
+  border-color: #9747ff;
+  color: #3b2f86;
+  box-shadow:
+    0 0 0 2px rgba(151, 71, 255, 0.35),
+    0 0 5px 2px rgba(151, 71, 255, 0.18);
+}
+
+/* 主按钮（如需） */
+.pp-btn.pp-primary {
+  background: var(--pp-fg);
+  border-color: var(--pp-fg);
+  color: #fff;
+}
+.pp-btn.pp-primary:is(:hover, :focus-visible) {
+  background: var(--pp-fg-600);
+  border-color: var(--pp-fg-600);
+  box-shadow:
+    0 0 0 2px rgba(151, 71, 255, 0.35),
+    0 0 6px 3px rgba(151, 71, 255, 0.22);
+}
+
+/* “清除”等幽灵按钮保持与普通一致（只是不设实体紫底） */
+.pp-ghost {
+  background: #fff;
+}
+
+/* 危险按钮用中性底 + 红色边字，交互一致不会脏 */
+.pp-danger {
+  background: #fff;
+  border-color: #f2c6c6;
+  color: #7f1d1d;
+}
+.pp-danger:is(:hover, :focus-visible) {
+  background: #fff5f5;
+  border-color: #ef4444;
+  color: #991b1b;
+  box-shadow:
+    0 0 0 2px rgba(239, 68, 68, 0.35),
+    0 0 6px 3px rgba(239, 68, 68, 0.22);
+}
+.pp-danger:active {
+  transform: translateY(1px);
+  box-shadow:
+    0 0 0 2px rgba(239, 68, 68, 0.35),
+    0 0 4px 2px rgba(239, 68, 68, 0.18);
+}
+
+/* 禁用统一：无阴影、无下压 */
+button[disabled].pp-btn {
+  opacity: 0.5;
+  cursor: not-allowed;
+  box-shadow: none !important;
+  transform: none !important;
+}
+
+/* ========== 响应式 ========== */
+@media (max-width: 720px) {
+  .pp-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pp-head {
+    flex-wrap: wrap;
+  }
+  .pp-title {
+    flex: 1 1 auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .pp-head-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+}
+
+/* 兜底：所有卡片都不允许横向溢出 */
+.pp-head,
+.pp-group,
+.pp-row-actions,
+.pp-item {
+  max-width: 100%;
+  overflow: hidden;
+}
+/* 1) 悬停/键盘聚焦：仅在未按下时生效，避免与 :active 叠影 */
+.pp-btn:is(:hover, :focus-visible):not(:active) {
+  background: #f7f2ff;
+  border-color: #9747ff;
+  color: #7d30f2;
+  box-shadow:
+    0 0 0 2px rgba(151, 71, 255, 0.45),
+    0 0 6px 3px rgba(151, 71, 255, 0.25);
+  outline: none;
+}
+
+/* 2) 按下态：放在 hover 规则之后，且覆盖所有变体 */
+.pp-btn:active,
+.pp-btn.pp-ghost:active,
+.pp-btn.pp-danger:active,
+.pp-btn.active:active {
+  transform: translateY(1px);
+  /* 统一、纯净的按下阴影，去掉“怪阴影” */
+  box-shadow:
+    0 0 0 2px rgba(151, 71, 255, 0.45),
+    0 0 4px 2px rgba(151, 71, 255, 0.18);
+}
+
+/* 3) 选中态：常驻轻光环，与按下态不叠加（按下时由上面 :active 接管） */
+.pp-btn.active:not(:active) {
+  background: #f7f2ff;
+  border-color: #9747ff;
+  color: #3b2f86;
+  box-shadow:
+    0 0 0 2px rgba(151, 71, 255, 0.35),
+    0 0 5px 2px rgba(151, 71, 255, 0.18);
+}
+/* 仅“宽度”输入：去掉紫色 ring，只保留中性描边 */
+.pp-input.pp-input--plain {
+  /* 可选：让它看起来跟其它输入一致的默认边框 */
+  border-color: var(--pp-line);
+  background: #fff;
+}
+
+.pp-input.pp-input--plain:hover {
+  border-color: #cbd5e1; /* 悬停轻微加强 */
+}
+
+/* 关键：覆盖通用 .pp-input:focus 的紫色阴影与边色 */
+.pp-input.pp-input--plain:focus {
+  border-color: #9747ff;
+  box-shadow: none !important; /* 去掉紫色 ring */
+  outline: none;
+}

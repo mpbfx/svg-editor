@@ -3,6 +3,7 @@ import { tag, Component, effect } from 'omi'
 import BrushProperties from '../BrushProperties.tsx'
 import shapePropertyCssString from '../ShapePropertyPanel/ShapePropertyPanel.css?raw'
 
+import PenProperties from './PenProperties'
 import cssString from './PropertyPanel.css?raw'
 
 import Path, { PathData } from '@/components/ShapeCanvas/Path/path'
@@ -11,6 +12,7 @@ import {
   penCompletedPaths,
   penPathClosed,
   penMode,
+  penEditSubMode,
   penSelectedPointIndex,
   penIsDrawing,
   penStrokeWidth,
@@ -26,6 +28,7 @@ import {
   penClearPath,
   penNewPath,
   penToggleMode,
+  penSetEditSubMode,
   activeTool as globalActiveTool,
 } from '@/store'
 import { getElementDisplayName } from '@/utils/element-utils'
@@ -122,7 +125,9 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
       fill: typeof data.fill === 'string' ? data.fill : '#000000',
       stroke: typeof data.stroke === 'string' ? data.stroke : '#000000',
       strokeWidth: Number.isFinite(data.strokeWidth) ? data.strokeWidth : 1,
-      opacity: Number.isFinite(data.opacity) ? data.opacity : 1,
+
+      opacity: Number.isFinite(+(data as any).opacity) ? +(data as any).opacity : 1,
+
       pathOffset: Number.isFinite(data.pathOffset) ? data.pathOffset : 0,
     }
   }
@@ -153,20 +158,21 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
 
   private handleOpacityChange = (e: Event) => {
     const target = e.target as HTMLInputElement
+    // range/number 均传 0~100
     const percent = Number(target.value)
     const opacity = Math.max(0, Math.min(1, percent / 100))
-    if (!this.state.selectedShape) return
 
-    const oldValue = this.state.selectedShape.opacity
-    if (oldValue === opacity) return // 没有变化，不记录历史
+    if (!this.state.selectedShape) return
+    if (this.state.selectedShape.opacity === opacity) return
 
     const next = { ...this.state.selectedShape, opacity }
     this.setState({ selectedShape: next })
 
-    // 通过Canvas事件更新属性，确保状态同步
-    this.updateCanvasProperty('opacity', opacity)
+    // 写回画布/全局数据源，避免 onDataChange 把它改回 1
+    Path.updateSelectedData({ opacity } as Partial<PathData>)
 
-    // 移除重复的历史记录，Canvas会统一处理
+    //（可选）如果你还要驱动 Konva 节点：
+    this.updateCanvasProperty('opacity', opacity)
   }
 
   private handleColorChange = (key: 'fill' | 'stroke') => (e: Event) => {
@@ -537,115 +543,6 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
       })
   }
 
-  private renderPenProperties() {
-    const s = this.state.penState
-    return (
-      <div class="properties-container">
-        <div class="property-group">
-          <div class="group-title">钢笔工具</div>
-          <div class="property-row">
-            <button class="action-button" onclick={() => penNewPath()}>
-              新建路径
-            </button>
-            <button class="action-button" onclick={() => penToggleMode()}>
-              {s?.mode === 'create' ? '编辑模式' : '创建模式'}
-            </button>
-          </div>
-        </div>
-
-        <div class="property-group">
-          <div class="group-title">线条样式</div>
-          <div class="property-row">
-            <div class="property-item">
-              <label class="property-label">宽度</label>
-              <input
-                type="number"
-                class="property-input"
-                style="width: 90px;"
-                min="1"
-                max="24"
-                value={s?.strokeWidth ?? 1}
-                oninput={(e: Event) => setPenStrokeWidth((e.target as HTMLInputElement).value)}
-              />
-            </div>
-            <div class="property-item">
-              <label class="property-label">样式</label>
-              <select
-                class="property-input"
-                value={s?.dashPreset ?? 'solid'}
-                onchange={(e: Event) => setPenDashPreset((e.target as HTMLSelectElement).value)}
-              >
-                <option value="solid">实线</option>
-                <option value="dashed">虚线</option>
-                <option value="dotted">点线</option>
-              </select>
-            </div>
-          </div>
-        </div>
-
-        <div class="property-group">
-          <div class="group-title">控制柄</div>
-          <div class="property-row">
-            <div class="property-item full-width">
-              <label class="property-label">对称模式</label>
-              <select
-                class="property-input"
-                value={s?.handlesSymmetryMode ?? 'independent'}
-                onchange={(e: Event) => {
-                  const v = (e.target as HTMLSelectElement).value
-                  if (s?.selectedPointIndex != null) {
-                    penSetPointHandlesSymmetryMode(v)
-                  } else {
-                    setPenHandlesSymmetryMode(v)
-                  }
-                }}
-              >
-                <option value="full">完全对称</option>
-                <option value="angle">角度对称</option>
-                <option value="length">长度对称</option>
-                <option value="independent">完全独立</option>
-              </select>
-            </div>
-          </div>
-        </div>
-
-        <div class="property-group">
-          <div class="group-title">编辑</div>
-          <div class="property-row">
-            <button
-              class="action-button"
-              onclick={() => penDeleteSelectedNode()}
-              disabled={s?.selectedPointIndex == null}
-            >
-              删除节点
-            </button>
-            <button
-              class="action-button"
-              onclick={() => penTogglePointType()}
-              disabled={s?.selectedPointIndex == null}
-            >
-              {s?.selectedPointIndex != null && s?.points?.[s.selectedPointIndex]?.type === 'C'
-                ? '转为直线'
-                : '转为曲线'}
-            </button>
-          </div>
-          <div class="property-row">
-            <button
-              class="action-button"
-              onclick={() => penCloseOpenPath()}
-              disabled={(s?.points?.length || 0) < 3}
-            >
-              {s?.closed ? '打开路径' : '关闭路径'}
-            </button>
-            <button class="action-button" onclick={() => penClearPath()}>
-              清除
-            </button>
-          </div>
-        </div>
-      </div>
-    )
-  }
-
   override render() {
     const activeTool = globalActiveTool.value
     const isPenActive = activeTool === 'pen'
@@ -654,11 +551,26 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
     return (
       <div>
         <div class="property-panel">
-          <div class="panel-content">
+          <div class="panel-content auto-scrollbar">
             {isBrushActive ? (
               <BrushProperties />
             ) : isPenActive ? (
-              this.renderPenProperties()
+              <PenProperties
+                state={this.state.penState}
+                onNewPath={penNewPath}
+                onToggleMode={penToggleMode}
+                onSetStrokeWidth={v => setPenStrokeWidth(v)}
+                onSetDashPreset={v => setPenDashPreset(v)}
+                onSetHandlesSymmetryMode={(v, usePoint) =>
+                  usePoint ? penSetPointHandlesSymmetryMode(v) : setPenHandlesSymmetryMode(v)
+                }
+                onDeleteSelected={penDeleteSelectedNode}
+                onTogglePointType={penTogglePointType}
+                onToggleClose={penCloseOpenPath}
+                onClear={penClearPath}
+                editSubMode={penEditSubMode.value}
+                onSetEditSubMode={mode => penSetEditSubMode(mode)}
+              />
             ) : this.state.selectedShape ? (
               this.renderShapeProperties()
             ) : (
@@ -718,8 +630,9 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
     const displayName = getElementDisplayName(data)
     // console.log(data)
     return (
-      <div class="tab-panel">
-        <div class="property-group">
+      <div class="tab-panel compact">
+        {/* 图形信息 */}
+        <div class="property-group compact">
           <div class="group-title">图形信息</div>
           <div class="property-row">
             <div class="property-item">
@@ -733,19 +646,20 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
             </div>
             <div class="property-item">
               <label class="property-label">类型</label>
-              <input type="text" class="property-input" readonly value={this.getShapeType(data)} />
+              <input type="text" class="property-input" readOnly value={this.getShapeType(data)} />
             </div>
           </div>
         </div>
 
-        <div class="property-group">
+        {/* 位置 */}
+        <div class="property-group compact">
           <div class="group-title">位置</div>
-
           <div class="property-row">
             <div class="property-item">
               <label class="property-label">X</label>
               <input
                 type="number"
+                step="0.01"
                 class="property-input"
                 value={String(Number(data.x.toFixed?.(2) ?? data.x))}
                 onInput={this.handleNumberInput('x')}
@@ -755,6 +669,7 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
               <label class="property-label">Y</label>
               <input
                 type="number"
+                step="0.01"
                 class="property-input"
                 value={String(Number(Number(data.y).toFixed?.(2) ?? data.y))}
                 onInput={this.handleNumberInput('y')}
@@ -763,15 +678,16 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
           </div>
         </div>
 
-        <div class="property-group">
+        {/* 大小 */}
+        <div class="property-group compact">
           <div class="group-title">大小</div>
           <div class="property-row">
             <div class="property-item">
               <label class="property-label">宽度</label>
               <input
                 type="number"
-                class="property-input"
                 min="0"
+                class="property-input"
                 value={String(Math.max(0, Math.round(data.width)))}
                 onInput={this.handleNumberInput('width')}
               />
@@ -780,21 +696,22 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
               <label class="property-label">高度</label>
               <input
                 type="number"
-                class="property-input"
                 min="0"
+                class="property-input"
                 value={String(Math.max(0, Math.round(data.height)))}
                 onInput={this.handleNumberInput('height')}
               />
             </div>
           </div>
+
           {isLine && (
             <div class="property-row">
               <div class="property-item full-width">
                 <label class="property-label">长度</label>
                 <input
                   type="number"
-                  class="property-input"
                   min="0"
+                  class="property-input"
                   value={String(Math.round(this.getLineLength(data)))}
                   onInput={this.setLineLength}
                 />
@@ -803,7 +720,8 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
           )}
         </div>
 
-        <div class="property-group">
+        {/* 变换 */}
+        <div class="property-group compact">
           <div class="group-title">变换</div>
           <div class="property-row">
             <div class="property-item">
@@ -819,8 +737,8 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
               <label class="property-label">缩放X</label>
               <input
                 type="number"
-                class="property-input"
                 disabled
+                class="property-input"
                 value={String(Number(data.scaleX.toFixed?.(2) ?? data.scaleX))}
               />
             </div>
@@ -830,24 +748,20 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
               <label class="property-label">缩放Y</label>
               <input
                 type="number"
-                class="property-input"
                 disabled
+                class="property-input"
                 value={String(Number(data.scaleY.toFixed?.(2) ?? data.scaleY))}
               />
             </div>
           </div>
 
-          <div class="property-row">
+          {/* <div class="property-row"> */}
+          <div class="property-row button-row">
             <button
-              class="action-button"
-              style={{ background: '#facc15', color: '#333', marginBottom: 8 }}
+              class="action-button primary full-width"
               onClick={() => {
                 const closed = Path.closeOpenPath?.()
-                if (closed) {
-                  alert('已自动闭合为多边形！')
-                } else {
-                  alert('当前图形已闭合或无选中路径')
-                }
+                alert(closed ? '已自动闭合为多边形！' : '当前图形已闭合或无选中路径')
               }}
             >
               自动闭合为多边形
@@ -855,6 +769,7 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
           </div>
         </div>
       </div>
+      // </div>
     )
   }
 
@@ -875,6 +790,37 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
     const gradientCenterY = (data as any).gradientCenterY ?? 0.5
     const gradientRadius = (data as any).gradientRadius ?? 0.5
     const gradientColorStops = (data as any).gradientColorStops || null
+
+    // --- helpers: 让 <input type="color"> 始终有可用取值，同时旁边 swatch 显示“真实颜色” ---
+    const HEX_RE = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i
+    const toPickerSafe = (c: string) => (HEX_RE.test(c) ? c : '#000000') // 非 hex/transparent/rgb... 都回落
+    const checkerBg =
+      'conic-gradient(#eee 25%, transparent 0) 0 0 / 12px 12px, conic-gradient(#eee 25%, transparent 0) 6px 6px / 12px 12px'
+
+    const fillPicker = toPickerSafe(fillColor)
+    const strokePicker = toPickerSafe(strokeColor)
+    const startPicker = toPickerSafe(gradientColors[0])
+    const endPicker = toPickerSafe(gradientColors[1])
+
+    const gradientPreviewStyle =
+      gradientType === 'linear'
+        ? `
+        background-image:
+          ${checkerBg},
+          linear-gradient(${gradientAngle}deg, ${gradientColors[0]}, ${gradientColors[1]});
+      `
+        : gradientType === 'radial'
+        ? `
+        background-image:
+          ${checkerBg},
+          radial-gradient(circle at ${gradientCenterX * 100}% ${gradientCenterY * 100}%,
+            ${gradientColors[0]},
+            ${gradientColors[1]});
+      `
+        : `
+        background-image: ${checkerBg};
+        background-color: ${fillColor};
+      `
 
     return (
       <div class="tab-panel">
@@ -899,27 +845,37 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
         <div class="property-group">
           <div class="group-title">颜色</div>
           {gradientType === 'none' && (
-            <>
-              <div class="property-row">
-                <div class="property-item full-width">
-                  <label class="property-label">填充颜色</label>
-                  <div class="color-input-wrapper">
-                    <input
-                      type="color"
-                      class="color-input"
-                      value={fillColor}
-                      onInput={this.handleColorChange('fill')}
-                    />
-                    <input
-                      type="text"
-                      class="color-text"
-                      value={fillColor}
-                      onInput={this.handleColorChange('fill')}
-                    />
-                  </div>
+            <div class="property-row">
+              <div class="property-item full-width">
+                <label class="property-label">填充颜色</label>
+                <div class="color-input-wrapper">
+                  {/* 颜色选择器 */}
+                  <input
+                    type="color"
+                    class="color-input"
+                    value={fillColor}
+                    onInput={this.handleColorChange('fill')}
+                  />
+                  {/* HEX 文本输入 */}
+                  <input
+                    type="text"
+                    class="color-text"
+                    value={fillColor}
+                    onInput={this.handleColorChange('fill')}
+                  />
+                  {/* 颜色预览块 */}
+                  <div
+                    title="填充颜色预览"
+                    style={`
+            width:22px;height:22px;border-radius:4px;border:1px solid #d1d5db;
+            background-image:${checkerBg};
+            background-color:${fillColor};
+            flex:0 0 auto;
+          `}
+                  />
                 </div>
               </div>
-            </>
+            </div>
           )}
 
           {(gradientType === 'linear' || gradientType === 'radial') && (
@@ -931,7 +887,7 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
                     <input
                       type="color"
                       class="color-input"
-                      value={gradientColors[0]}
+                      value={startPicker}
                       onInput={this.handleGradientColorChange(0)}
                     />
                     <input
@@ -940,9 +896,19 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
                       value={gradientColors[0]}
                       onInput={this.handleGradientColorChange(0)}
                     />
+                    <div
+                      title="起始颜色预览"
+                      style={`
+                      width:22px;height:22px;border-radius:4px;border:1px solid #d1d5db;
+                      background-image:${checkerBg};
+                      background-color:${gradientColors[0]};
+                      flex:0 0 auto;
+                    `}
+                    />
                   </div>
                 </div>
               </div>
+
               <div class="property-row">
                 <div class="property-item full-width">
                   <label class="property-label">结束颜色</label>
@@ -950,7 +916,7 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
                     <input
                       type="color"
                       class="color-input"
-                      value={gradientColors[1]}
+                      value={endPicker}
                       onInput={this.handleGradientColorChange(1)}
                     />
                     <input
@@ -958,6 +924,15 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
                       class="color-text"
                       value={gradientColors[1]}
                       onInput={this.handleGradientColorChange(1)}
+                    />
+                    <div
+                      title="结束颜色预览"
+                      style={`
+                      width:22px;height:22px;border-radius:4px;border:1px solid #d1d5db;
+                      background-image:${checkerBg};
+                      background-color:${gradientColors[1]};
+                      flex:0 0 auto;
+                    `}
                     />
                   </div>
                 </div>
@@ -969,22 +944,14 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
                   <label class="property-label">渐变预览</label>
                   <div
                     class={`gradient-preview ${gradientType}`}
-                    style={`
-                      --start-color: ${gradientColors[0]};
-                      --end-color: ${gradientColors[1]};
-                      ${
-                        gradientType === 'linear'
-                          ? `
-                        background: linear-gradient(${gradientAngle}deg, ${gradientColors[0]}, ${gradientColors[1]});
-                      `
-                          : `
-                        background: radial-gradient(circle at ${gradientCenterX * 100}% ${
-                          gradientCenterY * 100
-                        }%, ${gradientColors[0]}, ${gradientColors[1]});
-                      `
-                      }
-                    `}
-                  ></div>
+                    style={
+                      gradientType === 'linear'
+                        ? `--gradient-bg: linear-gradient(${gradientAngle}deg, ${gradientColors[0]}, ${gradientColors[1]});`
+                        : `--gradient-bg: radial-gradient(circle at ${gradientCenterX * 100}% ${
+                            gradientCenterY * 100
+                          }%, ${gradientColors[0]}, ${gradientColors[1]});`
+                    }
+                  />
                 </div>
               </div>
             </>
@@ -997,7 +964,7 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
                 <input
                   type="color"
                   class="color-input"
-                  value={strokeColor}
+                  value={strokePicker}
                   onInput={this.handleColorChange('stroke')}
                 />
                 <input
@@ -1005,6 +972,15 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
                   class="color-text"
                   value={strokeColor}
                   onInput={this.handleColorChange('stroke')}
+                />
+                <div
+                  title="边框颜色预览"
+                  style={`
+                  width:22px;height:22px;border-radius:4px;border:1px solid #d1d5db;
+                  background-image:${checkerBg};
+                  background-color:${strokeColor};
+                  flex:0 0 auto;
+                `}
                 />
               </div>
             </div>
@@ -1130,24 +1106,32 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
           </div>
         )}
 
-        <div class="property-group">
+        {/* 透明度 */}
+        <div class="property-group compact">
           <div class="group-title">透明度</div>
-          <div class="property-row">
-            <div class="property-item full-width">
-              <label class="property-label">透明度</label>
-              <input
-                type="range"
-                class="property-slider"
-                min="0"
-                max="100"
-                value={String(opacityPercent)}
-                onInput={this.handleOpacityChange}
-              />
-              <span class="property-value">{opacityPercent}%</span>
-            </div>
+          <div class="opacity-row">
+            <input
+              type="range"
+              min="0"
+              max="100"
+              step="1"
+              class="opacity-slider"
+              value={Math.round((this.state.selectedShape?.opacity ?? 1) * 100)}
+              onInput={this.handleOpacityChange}
+            />
+            <input
+              type="number"
+              min="0"
+              max="100"
+              class="opacity-input"
+              value={String(Math.round((this.state.selectedShape?.opacity ?? 1) * 100))}
+              onInput={this.handleOpacityChange}
+            />
+            <span class="opacity-suffix">%</span>
           </div>
         </div>
 
+        {/* 阴影 */}
         <div class="property-group">
           <div class="group-title">阴影</div>
           <div class="property-row">
@@ -1225,7 +1209,7 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
                 <input
                   type="color"
                   class="color-input"
-                  value={(data as any).shadowColor ?? '#000000'}
+                  value={toPickerSafe((data as any).shadowColor ?? '#000000')}
                   onInput={this.handleShadowColorChange}
                 />
                 <input
@@ -1233,6 +1217,15 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
                   class="color-text"
                   value={(data as any).shadowColor ?? '#000000'}
                   onInput={this.handleShadowColorChange}
+                />
+                <div
+                  title="阴影颜色预览"
+                  style={`
+                  width:22px;height:22px;border-radius:4px;border:1px solid #d1d5db;
+                  background-image:${checkerBg};
+                  background-color:${(data as any).shadowColor ?? '#000000'};
+                  flex:0 0 auto;
+                `}
                 />
               </div>
             </div>
@@ -1303,8 +1296,25 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
     return (
       <div class="properties-container">
         <div class="empty-state">
-          <div class="empty-icon">📐</div>
-          <div class="empty-text">选择一个对象以编辑其属性</div>
+          <div class="empty-icon" aria-hidden="true">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={1.8}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              {/* 量角器/直尺图标 */}
+              <path d="M3 21h18v-2a9 9 0 0 0-18 0v2z" />
+              <path d="M12 12v9" />
+              <path d="M8 15v6" />
+              <path d="M16 15v6" />
+            </svg>
+          </div>
+
+          <div class="empty-title">未选择对象</div>
+          <div class="empty-text">请在画布中选中一个对象以编辑属性</div>
         </div>
       </div>
     )

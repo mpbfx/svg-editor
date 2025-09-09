@@ -403,7 +403,7 @@ export default class BooleanGroupDemo extends Component<any, DemoState> {
         {/* 右侧日志面板 */}
         <div style="flex: 1; display: flex; flex-direction: column;">
           <div style="padding: 12px; background: #1f2937; color: white; font-weight: 500; font-size: 14px;">
-            📋 操作日志
+            操作日志
           </div>
           <div
             ref={el => (this.logContainer = el)}

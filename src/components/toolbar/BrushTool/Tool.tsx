@@ -41,43 +41,40 @@ export default class BrushTool extends Component<Record<string, never>, State> {
     const { isActive } = this.state
     return (
       <div className="brush-tool-container">
-        <div
+        <button
           className={`brush-tool ${isActive ? 'active' : ''}`}
           onClick={this.handleClick}
           onContextmenu={this.openQuickPanel}
           title="笔刷"
           role="button"
           aria-pressed={isActive ? 'true' : 'false'}
+          aria-label="笔刷工具"
         >
-          {/* 图标和文案结构与 Text 按钮一致 */}
+          {/* 更醒目、实心 + 轻描的画笔图标（仅图标、无文字） */}
           <svg
             className="icon"
-            viewBox="0 0 24 24"
-            fill="none"
+            viewBox="0 0 129 129"
+            xmlns="http://www.w3.org/2000/svg"
             aria-hidden="true"
-            stroke="currentColor"
-            strokeWidth="1.7"
-            strokeLinecap="round"
-            strokeLinejoin="round"
           >
+            {/* 笔头主体（实心） */}
             <path
-              d="M14.6 3.4a2.6 2.6 0 0 1 3.7 0l2.4 2.4a2.6 2.6 0 0 1 0 3.7l-7.2 7.2c-.5.5-1.2.9-1.9 1.1l-3.1.9.9-3.1c.2-.7.6-1.4 1.1-1.9l7.2-7.2Z"
+              d="M85.5 14.5c4.6-4.6 12-4.6 16.6 0l12.4 12.4c4.6 4.6 4.6 12 0 16.6l-36 36c-2.5 2.5-5.6 4.3-9 5.2l-18.2 5.3 5.3-18.2c0.9-3.4 2.7-6.5 5.2-9l36-36Z"
               fill="currentColor"
               fillOpacity="0.95"
             />
-            {/* 轻微涂抹（描边） */}
+            {/* 轻微涂抹（描边，和主体形成对比） */}
             <path
-              d="M4 20c2.8 0 4.6-1.8 4.6-4.6"
+              d="M18 111c14.8 0 24.5-9.7 24.5-24.5"
+              fill="none"
               stroke="currentColor"
-              strokeWidth="1.8"
+              strokeWidth="10"
               strokeLinecap="round"
             />
           </svg>
-          <span>笔刷</span>
-          <span className="placeholder"></span>
-        </div>
+        </button>
 
-        {/* 无 UI 的引擎保持挂载（它自己根据 tool-changed 启停） */}
+        {/* 引擎保持挂载（内部根据 tool-changed 自行启停） */}
         <brush-engine></brush-engine>
       </div>
     )

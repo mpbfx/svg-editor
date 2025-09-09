@@ -24,6 +24,8 @@ import type {
   AlignmentSnapInfo,
 } from './types'
 
+import { applyCursor } from '@/utils/cursor'
+
 // =============== 画布事件处理 ===============
 
 // 吸附与对齐常量（以屏幕像素为单位；将根据缩放换算到舞台坐标）
@@ -252,6 +254,48 @@ export function handleCanvasMouseMove(
   if (!shouldKeepHover) {
     ctx.clearPathHover()
   }
+  // suika 风格光标：创建模式下根据 Alt 与闭合预览提示
+  try {
+    const stage = ctx.stage
+    const layer = ctx.layer
+    if (stage && layer) {
+      const container = stage.container()
+      if (ctx.mode.value === 'create') {
+        const points = ctx.pathPoints.value
+        const len = points.length
+        const isAlt = !!evt?.altKey
+        if (len > 0) {
+          // 判断是否靠近当前子路径起点以便闭合
+          let subStartIndex = 0
+          for (let i = len - 1; i >= 0; i--) {
+            if (points[i]?.type === 'M') {
+              subStartIndex = i
+              break
+            }
+          }
+          const start = points[subStartIndex]
+          if (start) {
+            const toStage = layer.getAbsoluteTransform().copy()
+            const sp = toStage.point({ x: start.x, y: start.y })
+            const mouse = stage.getPointerPosition()
+            if (mouse) {
+              const dx = mouse.x - sp.x
+              const dy = mouse.y - sp.y
+              const dist2 = dx * dx + dy * dy
+              const threshold = 10 * 10
+              if (dist2 <= threshold && len > 2) {
+                applyCursor(container, 'pen-close')
+                return
+              }
+            }
+          }
+        }
+        // Alt 表示移除锚点的预览
+        if (isAlt) applyCursor(container, 'pen-anchor-remove')
+        else applyCursor(container, 'pen')
+      }
+    }
+  } catch {}
 
   // 复用已有矩形框选：若画布上存在全局 selection-rectangle，则根据其范围命中锚点/控制柄
   if (ctx.mode.value === 'edit' && ctx.layer && ctx.stage) {
@@ -300,6 +344,132 @@ export function handleCanvasMouseMove(
       }
     } catch {
       // 忽略异常，避免影响主流程
+    }
+  }
+
+  // 在创建模式：当未按下鼠标（evt.buttons===0）时，实时更新预览锚点（与 suika 一致）
+  if (ctx.mode.value === 'create') {
+    if ((evt as MouseEvent)?.buttons === 0) {
+      try {
+        // 根据suika实现：检查最近锚点和线段投影，决定预览点位置和光标样式
+        const currentPoints = ctx.pathPoints.value
+        let snapPoint: { x: number; y: number } | null = null
+        let segmentIndex = -1
+        let pathIndex = -1
+
+        // 1. 检查是否靠近现有锚点（用于闭合检测）
+        const startPoint = currentPoints.find(p => p.type === 'M')
+        const tolerance = 8 // 像素容差，与suika保持一致
+        if (startPoint && currentPoints.length > 1) {
+          const distToStart = Math.sqrt(
+            Math.pow(pos.x - startPoint.x, 2) + Math.pow(pos.y - startPoint.y, 2)
+          )
+          if (distToStart <= tolerance) {
+            snapPoint = { x: startPoint.x, y: startPoint.y }
+            // 找到起点在当前路径中的索引
+            pathIndex = -1 // 当前编辑路径
+            segmentIndex = 0 // 起点
+          }
+        }
+
+        // 2. 如果没有锚点吸附，检查是否靠近线段（用于中点添加）
+        if (!snapPoint) {
+          // 检查当前路径的线段
+          for (let i = 0; i < currentPoints.length - 1; i++) {
+            const p1 = currentPoints[i]
+            const p2 = currentPoints[i + 1]
+            if (p2.type === 'M') continue // 跳过跨子路径的段
+
+            const closest = getClosestPointOnSegment(p1, p2, pos)
+            const distance = Math.sqrt(
+              Math.pow(pos.x - closest.x, 2) + Math.pow(pos.y - closest.y, 2)
+            )
+
+            if (distance <= tolerance) {
+              snapPoint = { x: closest.x, y: closest.y }
+              pathIndex = -1 // 当前编辑路径
+              segmentIndex = i // 线段索引
+              // 记录 t 以便曲线插点
+              ;(ctx as any)._hoverT = closest.t
+              break
+            }
+          }
+
+          // 若当前路径闭合，检查末段（最后点 -> 子路径起点）
+          if (!snapPoint && ctx.pathClosed.value && currentPoints.length > 2) {
+            const endIdx = currentPoints.length - 1
+            const startIdx = getCurrentSubpathStartIndex(currentPoints)
+            if (startIdx >= 0 && startIdx < endIdx) {
+              const p1 = currentPoints[endIdx]
+              const p2 = currentPoints[startIdx]
+              const closest = getClosestPointOnSegment(p1, p2, pos)
+              const distance = Math.hypot(pos.x - closest.x, pos.y - closest.y)
+              if (distance <= tolerance) {
+                snapPoint = { x: closest.x, y: closest.y }
+                pathIndex = -1
+                segmentIndex = endIdx
+                ;(ctx as any)._hoverT = closest.t
+              }
+            }
+          }
+
+          // 检查已完成路径的线段
+          if (!snapPoint) {
+            const completedPaths = ctx.completedPaths.value
+            for (let pIdx = 0; pIdx < completedPaths.length; pIdx++) {
+              const completedPath = completedPaths[pIdx]
+              const total = completedPath.points.length
+              for (let i = 0; i < total - 1; i++) {
+                const p1 = completedPath.points[i]
+                const p2 = completedPath.points[i + 1]
+                if (p2.type === 'M') continue
+
+                const closest = getClosestPointOnSegment(p1, p2, pos)
+                const distance = Math.sqrt(
+                  Math.pow(pos.x - closest.x, 2) + Math.pow(pos.y - closest.y, 2)
+                )
+
+                if (distance <= tolerance) {
+                  snapPoint = { x: closest.x, y: closest.y }
+                  pathIndex = pIdx
+                  segmentIndex = i
+                  ;(ctx as any)._hoverT = closest.t
+                  break
+                }
+              }
+              if (snapPoint) break
+              // 若该已完成路径闭合，补充检查闭合段（最后点到起点）
+              if (!snapPoint && completedPath.closed && total > 2) {
+                const endIdx = total - 1
+                const startIdx = 0 // 简化：此完成路径的起点
+                const p1 = completedPath.points[endIdx]
+                const p2 = completedPath.points[startIdx]
+                const closest = getClosestPointOnSegment(p1, p2, pos)
+                const distance = Math.hypot(pos.x - closest.x, pos.y - closest.y)
+                if (distance <= tolerance) {
+                  snapPoint = { x: closest.x, y: closest.y }
+                  pathIndex = pIdx
+                  segmentIndex = endIdx
+                  ;(ctx as any)._hoverT = closest.t
+                }
+              }
+            }
+          }
+        }
+
+        // 更新预览点位置
+        const previewPos = snapPoint || pos
+        ctx.hoverPreviewPoint.value = {
+          x: previewPos.x,
+          y: previewPos.y,
+          pathIndex,
+          segmentIndex,
+          t: (ctx as any)._hoverT,
+        }
+        ctx.updateHoverPreviewPoint()
+      } catch {
+        // ignore
+      }
     }
   }
 }
@@ -754,6 +924,115 @@ function handleEditModeMouseDown(
 
 function handleEditModeMouseMove(ctx: PenContext, pos: { x: number; y: number }, evt?: MouseEvent) {
   const dragState = ctx.dragState.value
+
+  // 在编辑模式下，如果没有正在拖拽，实时更新预览锚点位置
+  if (dragState.mode === 'none' && (evt as MouseEvent)?.buttons === 0) {
+    try {
+      // 与创建模式类似的逻辑：检查最近锚点和线段投影
+      const currentPoints = ctx.pathPoints.value
+      let snapPoint: { x: number; y: number } | null = null
+      let segmentIndex = -1
+      let pathIndex = -1
+
+      // 1. 检查是否靠近现有锚点（编辑模式下用于选择）
+      const tolerance = 8 // 像素容差
+      for (let i = 0; i < currentPoints.length; i++) {
+        const point = currentPoints[i]
+        const distance = Math.sqrt(Math.pow(pos.x - point.x, 2) + Math.pow(pos.y - point.y, 2))
+        if (distance <= tolerance) {
+          snapPoint = { x: point.x, y: point.y }
+          pathIndex = -1 // 当前编辑路径
+          segmentIndex = i // 锚点索引
+          break
+        }
+      }
+
+      // 2. 如果没有锚点吸附，检查是否靠近线段（用于中点添加）
+      if (!snapPoint) {
+        // 检查当前路径的线段
+        for (let i = 0; i < currentPoints.length - 1; i++) {
+          const p1 = currentPoints[i]
+          const p2 = currentPoints[i + 1]
+          if (p2.type === 'M') continue // 跳过跨子路径的段
+
+          const closest = getClosestPointOnSegment(p1, p2, pos)
+          const distance = Math.sqrt(
+            Math.pow(pos.x - closest.x, 2) + Math.pow(pos.y - closest.y, 2)
+          )
+
+          if (distance <= tolerance) {
+            snapPoint = { x: closest.x, y: closest.y }
+            pathIndex = -1 // 当前编辑路径
+            segmentIndex = i // 线段索引
+            ;(ctx as any)._hoverT = closest.t
+            break
+          }
+        }
+
+        // 若当前路径闭合，检查末段（最后点 -> 子路径起点）
+        if (!snapPoint && ctx.pathClosed.value && currentPoints.length > 2) {
+          const endIdx = currentPoints.length - 1
+          const startIdx = getCurrentSubpathStartIndex(currentPoints)
+          if (startIdx >= 0 && startIdx < endIdx) {
+            const p1 = currentPoints[endIdx]
+            const p2 = currentPoints[startIdx]
+            const closest = getClosestPointOnSegment(p1, p2, pos)
+            const distance = Math.hypot(pos.x - closest.x, pos.y - closest.y)
+            if (distance <= tolerance) {
+              snapPoint = { x: closest.x, y: closest.y }
+              pathIndex = -1
+              segmentIndex = endIdx
+              ;(ctx as any)._hoverT = closest.t
+            }
+          }
+        }
+
+        // 检查已完成路径的线段
+        if (!snapPoint) {
+          const completedPaths = ctx.completedPaths.value
+          for (let pIdx = 0; pIdx < completedPaths.length; pIdx++) {
+            const completedPath = completedPaths[pIdx]
+            for (let i = 0; i < completedPath.points.length - 1; i++) {
+              const p1 = completedPath.points[i]
+              const p2 = completedPath.points[i + 1]
+              if (p2.type === 'M') continue
+
+              const closest = getClosestPointOnSegment(p1, p2, pos)
+              const distance = Math.sqrt(
+                Math.pow(pos.x - closest.x, 2) + Math.pow(pos.y - closest.y, 2)
+              )
+
+              if (distance <= tolerance) {
+                snapPoint = { x: closest.x, y: closest.y }
+                pathIndex = pIdx
+                segmentIndex = i
+                ;(ctx as any)._hoverT = closest.t
+                break
+              }
+            }
+            if (snapPoint) break
+          }
+        }
+      }
+
+      // 更新预览点位置（编辑模式下实时跟随鼠标）
+      if (snapPoint) {
+        ctx.hoverPreviewPoint.value = {
+          x: snapPoint.x,
+          y: snapPoint.y,
+          pathIndex,
+          segmentIndex,
+          t: (ctx as any)._hoverT,
+        }
+      } else {
+        // 如果没有吸附到任何线段或锚点，清除预览点
+        ctx.hoverPreviewPoint.value = null
+      }
+      ctx.updateHoverPreviewPoint()
+    } catch {
+      // ignore
+    }
+  }
 
   if (dragState.mode === 'point' && dragState.pointIndex !== undefined) {
     // 应用shift45度约束到点拖拽
@@ -1706,6 +1985,25 @@ function finishPath(ctx: PenContext) {
     ctx.pathClosed.value = false
   }
 
+  // 重置编辑子模式，避免残留特殊光标
+  if (ctx.editSubMode) ctx.editSubMode.value = 'normal'
+  // 重置模式为 create，避免 edit 子模式 effect 继续作用
+  if (ctx.mode) ctx.mode.value = 'create'
+  // 关闭段命中监听，避免 hover 回调继续改光标
+  try {
+    ctx.shapes?.segmentHitGroup.listening(false)
+    ctx.shapes?.segmentHitGroup.visible(false)
+    ctx.shapes?.segmentHitGroup.off('mouseenter mousemove mousedown mouseleave')
+  } catch {}
+  // 立即重置容器光标为默认，清理遗留类/样式
+  try {
+    if (ctx.stage) {
+      import('@/utils/cursor')
+        .then(({ applyCursor }) => applyCursor(ctx.stage!.container(), 'default'))
+        .catch(() => void 0)
+    }
+  } catch {}
+
   ctx.requestDraw()
   ctx.emitPathUpdated()
 }
@@ -1732,11 +2030,57 @@ function finishEditPath(ctx: PenContext) {
 
     // 触发完成事件（使用当前闭合状态）
     ctx.emitPathFinished(currentClosed)
+    // 立即切换到移动工具，避免光标残留
+    try {
+      import('@/components/toolbar/ToolbarState')
+        .then(({ toolbarState }) => toolbarState.setActiveTool('move'))
+        .catch(() => void 0)
+    } catch {}
+    // 触发完成事件（使用当前闭合状态）
+    ctx.emitPathFinished(currentClosed)
+    // 立即切换到移动工具，避免光标残留
+    try {
+      import('@/components/toolbar/ToolbarState')
+        .then(({ toolbarState }) => toolbarState.setActiveTool('move'))
+        .catch(() => void 0)
+    } catch {}
 
     // 重置当前路径状态
     ctx.pathPoints.value = []
     ctx.pathClosed.value = false
+  } else {
+    // 如果没有路径点，说明是通过模式切换进入的编辑模式，直接切换到移动工具
+    try {
+      import('@/components/toolbar/ToolbarState')
+        .then(({ toolbarState }) => {
+          toolbarState.setActiveTool('move')
+        })
+        .catch(() => {
+          // ignore import error
+        })
+    } catch {
+      // ignore error
+    }
   }
+
+  // 重置编辑子模式，避免残留特殊光标
+  if (ctx.editSubMode) ctx.editSubMode.value = 'normal'
+  // 重置模式为 create，避免 edit 子模式 effect 继续作用
+  if (ctx.mode) ctx.mode.value = 'create'
+  // 关闭段命中监听，避免 hover 回调继续改光标
+  try {
+    ctx.shapes?.segmentHitGroup.listening(false)
+    ctx.shapes?.segmentHitGroup.visible(false)
+    ctx.shapes?.segmentHitGroup.off('mouseenter mousemove mousedown mouseleave')
+  } catch {}
+  // 立即重置容器光标为默认，清理遗留类/样式
+  try {
+    if (ctx.stage) {
+      import('@/utils/cursor')
+        .then(({ applyCursor }) => applyCursor(ctx.stage!.container(), 'default'))
+        .catch(() => void 0)
+    }
+  } catch {}
 
   ctx.requestDraw()
   ctx.emitPathUpdated()
@@ -2101,11 +2445,15 @@ function getPrevIndexForSegmentEnd(
 /** 绑定键盘事件监听器 */
 export function bindKeyboardEvents(ctx: PenContext) {
   const handleKeyDown = (e: KeyboardEvent) => handleKeyDown_internal(ctx, e)
+  const handleKeyUp = (e: KeyboardEvent) => handleKeyUp_internal(ctx, e)
+
   document.addEventListener('keydown', handleKeyDown)
+  document.addEventListener('keyup', handleKeyUp)
 
   // 返回清理函数
   return () => {
     document.removeEventListener('keydown', handleKeyDown)
+    document.removeEventListener('keyup', handleKeyUp)
   }
 }
 
@@ -2160,6 +2508,18 @@ function handleKeyDown_internal(ctx: PenContext, e: KeyboardEvent) {
       }
       break
 
+    case 'Alt':
+      // Alt 键：在编辑模式下切换到加点模式（仅在普通模式和加点模式之间切换）
+      if (
+        ctx.mode.value === 'edit' &&
+        (ctx.editSubMode.value === 'normal' || ctx.editSubMode.value === 'add-point')
+      ) {
+        e.preventDefault()
+        ctx.editSubMode.value = ctx.editSubMode.value === 'normal' ? 'add-point' : 'normal'
+        updateCursorForEditSubMode(ctx)
+      }
+      break
+
     case 'c':
     case 'C':
       if (e.ctrlKey || e.metaKey) {
@@ -2185,6 +2545,55 @@ function handleKeyDown_internal(ctx: PenContext, e: KeyboardEvent) {
         selectNextPoint(ctx, e.shiftKey)
       }
       break
+  }
+}
+
+/** 处理键盘释放事件 */
+function handleKeyUp_internal(ctx: PenContext, e: KeyboardEvent) {
+  // 避免在输入框中触发快捷键
+  if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
+    return
+  }
+
+  switch (e.key) {
+    case 'Alt':
+      // Alt 键释放：在编辑模式下从加点模式切换回普通模式（不影响bend模式）
+      if (ctx.mode.value === 'edit' && ctx.editSubMode.value === 'add-point') {
+        e.preventDefault()
+        ctx.editSubMode.value = 'normal'
+        updateCursorForEditSubMode(ctx)
+      }
+      break
+  }
+}
+
+/** 根据编辑子模式更新光标样式 */
+function updateCursorForEditSubMode(ctx: PenContext) {
+  if (!ctx.stage) return
+
+  try {
+    import('@/utils/cursor')
+      .then(({ applyCursor }) => {
+        const container = ctx.stage!.container()
+        if (ctx.mode.value === 'edit') {
+          switch (ctx.editSubMode.value) {
+            case 'add-point':
+              applyCursor(container, 'pen-anchor-add')
+              break
+            case 'bend':
+              applyCursor(container, 'crosshair') // 使用十字光标表示bend模式
+              break
+            default:
+              applyCursor(container, 'pen')
+              break
+          }
+        }
+      })
+      .catch(() => {
+        // ignore cursor error
+      })
+  } catch {
+    // ignore cursor error
   }
 }
 
@@ -2215,4 +2624,116 @@ function getLastSubpathStartIndex(points: PathPoint[]): number {
     if (points[i].type === 'M') return i
   }
   return 0
+}
+
+/** 计算点到段的最近点（支持直线与三次贝塞尔），返回最近点与参数 t */
+function getClosestPointOnSegment(
+  p1: PathPoint,
+  p2: PathPoint,
+  point: { x: number; y: number }
+): { x: number; y: number; t: number } {
+  // 如果该段具备曲线信息（或需要按曲线默认控制点处理），走贝塞尔逻辑
+  const isCurve = !!(p1.cp2 || p2.cp1 || p1.type === 'C' || p2.type === 'C')
+  if (isCurve) {
+    return getClosestPointOnBezier(p1, p2, point)
+  }
+
+  // 直线段：线性投影
+  const dx = p2.x - p1.x
+  const dy = p2.y - p1.y
+  const lengthSq = dx * dx + dy * dy
+  if (lengthSq === 0) {
+    return { x: p1.x, y: p1.y, t: 0 }
+  }
+  let t = ((point.x - p1.x) * dx + (point.y - p1.y) * dy) / lengthSq
+  t = Math.max(0, Math.min(1, t))
+  return { x: p1.x + t * dx, y: p1.y + t * dy, t }
+}
+
+/** 获取一段的三次贝塞尔控制点，若缺失则使用 1/3–2/3 默认控制点 */
+function getCubicBezierFromSegment(
+  p0: PathPoint,
+  p3: PathPoint
+): {
+  p0: { x: number; y: number }
+  c1: { x: number; y: number }
+  c2: { x: number; y: number }
+  p3: { x: number; y: number }
+} {
+  // 与渲染逻辑保持一致：
+  // 起点控制点使用 prev.cp2，若缺省退化为起点本身
+  // 终点控制点使用 end.cp1，若缺省退化为终点本身
+  const c1 = p0.cp2 ? { x: p0.cp2.x, y: p0.cp2.y } : { x: p0.x, y: p0.y }
+  const c2 = p3.cp1 ? { x: p3.cp1.x, y: p3.cp1.y } : { x: p3.x, y: p3.y }
+  return { p0: { x: p0.x, y: p0.y }, c1, c2, p3: { x: p3.x, y: p3.y } }
+}
+
+/** 计算三次贝塞尔曲线路径上参数 t 处的点 */
+function evaluateCubicBezier(
+  t: number,
+  p0: { x: number; y: number },
+  c1: { x: number; y: number },
+  c2: { x: number; y: number },
+  p3: { x: number; y: number }
+): { x: number; y: number } {
+  const mt = 1 - t
+  const mt2 = mt * mt
+  const t2 = t * t
+  const a = mt2 * mt // (1-t)^3
+  const b = 3 * mt2 * t
+  const c = 3 * mt * t2
+  const d = t * t2 // t^3
+  return {
+    x: a * p0.x + b * c1.x + c * c2.x + d * p3.x,
+    y: a * p0.y + b * c1.y + c * c2.y + d * p3.y,
+  }
+}
+
+/** 近似计算点到三次贝塞尔曲线的最近点（采样+细化） */
+function getClosestPointOnBezier(
+  p0: PathPoint,
+  p3: PathPoint,
+  point: { x: number; y: number }
+): { x: number; y: number; t: number } {
+  const { p0: bp0, c1, c2, p3: bp3 } = getCubicBezierFromSegment(p0, p3)
+
+  // 粗采样寻找近似最优区间
+  const samples = 60
+  let bestT = 0
+  let bestDistSq = Number.POSITIVE_INFINITY
+  for (let i = 0; i <= samples; i++) {
+    const t = i / samples
+    const pt = evaluateCubicBezier(t, bp0, c1, c2, bp3)
+    const dx = pt.x - point.x
+    const dy = pt.y - point.y
+    const d2 = dx * dx + dy * dy
+    if (d2 < bestDistSq) {
+      bestDistSq = d2
+      bestT = t
+    }
+  }
+
+  // 局部细化（在 bestT 附近二分搜索）
+  let left = Math.max(0, bestT - 1 / samples)
+  let right = Math.min(1, bestT + 1 / samples)
+  for (let k = 0; k < 8; k++) {
+    const t1 = left + (right - left) / 3
+    const t2 = right - (right - left) / 3
+    const p1 = evaluateCubicBezier(t1, bp0, c1, c2, bp3)
+    const p2 = evaluateCubicBezier(t2, bp0, c1, c2, bp3)
+    const d1 = (p1.x - point.x) * (p1.x - point.x) + (p1.y - point.y) * (p1.y - point.y)
+    const d2 = (p2.x - point.x) * (p2.x - point.x) + (p2.y - point.y) * (p2.y - point.y)
+    if (d1 < d2) {
+      right = t2
+      bestT = t1
+      bestDistSq = d1
+    } else {
+      left = t1
+      bestT = t2
+      bestDistSq = d2
+    }
+  }
+
+  const bestPoint = evaluateCubicBezier(bestT, bp0, c1, c2, bp3)
+  return { x: bestPoint.x, y: bestPoint.y, t: bestT }
 }

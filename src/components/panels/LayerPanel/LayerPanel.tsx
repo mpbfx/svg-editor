@@ -1,8 +1,11 @@
 import Konva from 'konva'
 import { tag, Component } from 'omi'
 
+import cssString from './LayerPanel.css?raw'
+
 import Path from '@/components/ShapeCanvas/Path/path'
 import { allElements } from '@/store'
+
 interface LayerAttrs {
   id?: string
   x?: number
@@ -39,370 +42,168 @@ interface TreeLayersProps {
 
 @tag('layer-panel')
 export default class TreeLayers extends Component<TreeLayersProps> {
-  static css = `
-    /* 容器样式 */
-    .layers-container {
-      width: 260px;
-      background-color: #ffffff;
-      border: 1px solid #e5e7eb;
-      border-radius: 8px;
-      box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
-    }
-
-    /* 头部样式 */
-    .layers-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 12px 16px;
-      border-bottom: 1px solid #e5e7eb;
-    }
-
-    .layers-title {
-      font-size: 14px;
-      font-weight: 500;
-      color: #111827;
-      margin: 0;
-    }
-
-    .menu-button {
-      padding: 4px;
-      background: none;
-      border: none;
-      border-radius: 4px;
-      cursor: pointer;
-      transition: background-color 0.15s ease;
-    }
-
-    .menu-button:hover {
-      background-color: #f3f4f6;
-    }
-
-    .menu-icon {
-      width: 16px;
-      height: 16px;
-      color: #4b5563;
-    }
-
-    /* 图层列表样式 */
-    .layers-list {
-      padding: 8px 0;
-    }
-
-    /* 图层项样式 */
-    .layer-item {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 8px 16px;
-      cursor: pointer;
-      transition: all 0.15s ease;
-      position: relative;
-    }
-
-    .layer-item:hover {
-      background-color: #f9fafb;
-    }
-
-    .layer-item.selected {
-      background-color: #dbeafe;
-    }
-
-    .layer-item.locked {
-      opacity: 0.6;
-    }
-
-    .layer-item.hidden {
-      opacity: 0.4;
-    }
-
-    /* 图层内容区域 */
-    .layer-content {
-      display: flex;
-      align-items: center;
-      flex: 1;
-      min-width: 0;
-    }
-
-    .layer-content > * {
-      margin-right: 8px;
-    }
-
-    .layer-content > *:last-child {
-      margin-right: 0;
-    }
-
-    /* 图层缩略图容器 */
-    .layer-thumbnail-container {
-      width: 32px;
-      height: 32px;
-      border-radius: 6px;
-      border: 1px solid #e5e7eb;
-      background-color: #f9fafb;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      flex-shrink: 0;
-      overflow: hidden;
-      position: relative;
-    }
-
-    .layer-thumbnail-container:hover {
-      border-color: #cbd5e1;
-    }
-
-    /* 图层缩略图图片 */
-    .layer-thumbnail {
-      width: 100%;
-      height: 100%;
-      object-fit: contain;
-      border-radius: 5px;
-    }
-
-    /* 图层缩略图默认图标 */
-    .layer-thumbnail-icon {
-      width: 18px;
-      height: 18px;
-      color: #9ca3af;
-      flex-shrink: 0;
-    }
-
-    /* 根据图形类型设置不同的图标颜色 */
-    .layer-thumbnail-container[data-shape-type="rectangle"] .layer-thumbnail-icon {
-      color: #3b82f6;
-    }
-
-    .layer-thumbnail-container[data-shape-type="circle"] .layer-thumbnail-icon {
-      color: #10b981;
-    }
-
-    .layer-thumbnail-container[data-shape-type="path"] .layer-thumbnail-icon {
-      color: #8b5cf6;
-    }
-
-    .layer-thumbnail-container[data-shape-type="text"] .layer-thumbnail-icon {
-      color: #f59e0b;
-    }
-
-    .layer-thumbnail-container[data-shape-type="line"] .layer-thumbnail-icon {
-      color: #ef4444;
-    }
-
-    /* 展开按钮 */
-    .expand-button {
-      padding: 2px;
-      background: none;
-      border: none;
-      border-radius: 4px;
-      cursor: pointer;
-      transition: background-color 0.15s ease;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      width: 16px;
-      height: 16px;
-    }
-
-    .expand-button:hover {
-      background-color: #f3f4f6;
-    }
-
-    .expand-icon {
-      width: 12px;
-      height: 12px;
-      color: #6b7280;
-      transition: transform 0.2s ease;
-    }
-
-    .expand-icon.expanded {
-      transform: rotate(90deg);
-    }
-
-    .expand-placeholder {
-      width: 16px;
-      height: 16px;
-    }
-
-    /* 图层图标 */
-    .layer-icon {
-      width: 16px;
-      height: 16px;
-      flex-shrink: 0;
-    }
-
-    .layer-icon.group {
-      color: #4b5563;
-    }
-
-    .layer-icon.path {
-      color: #6b7280;
-    }
-
-    .layer-icon.rect {
-      color: #6b7280;
-    }
-
-    .layer-icon.circle {
-      color: #6b7280;
-    }
-
-    .layer-icon.text {
-      color: #6b7280;
-    }
-
-    /* 图层名称 */
-    .layer-name {
-      font-size: 14px;
-      color: #374151;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      flex: 1;
-    }
-
-    .layer-name.group {
-      color: #111827;
-      font-weight: 500;
-    }
-
-    .layer-count {
-      font-size: 12px;
-      color: #9ca3af;
-      margin-left: 4px;
-    }
-
-    /* 控制按钮区域 */
-    .layer-controls {
-      display: flex;
-      align-items: center;
-      opacity: 0;
-      transition: opacity 0.15s ease;
-    }
-
-    .layer-controls > * {
-      margin-left: 4px;
-    }
-
-    .layer-controls > *:first-child {
-      margin-left: 0;
-    }
-
-    .layer-item:hover .layer-controls {
-      opacity: 1;
-    }
-
-    .control-button {
-      padding: 4px;
-      background: none;
-      border: none;
-      border-radius: 4px;
-      cursor: pointer;
-      transition: background-color 0.15s ease;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-
-    .control-button:hover {
-      background-color: #f3f4f6;
-    }
-
-    .control-icon {
-      width: 16px;
-      height: 16px;
-      color: #6b7280;
-    }
-
-    /* 子元素容器 */
-    .children-container {
-      max-height: 0;
-      overflow: hidden;
-      transition: max-height 0.3s ease;
-    }
-
-    .children-container.expanded {
-      max-height: 1000px;
-    }
-
-    /* 缩进样式 */
-    .indent-1 { margin-left: 24px; }
-    .indent-2 { margin-left: 48px; }
-    .indent-3 { margin-left: 72px; }
-    .indent-4 { margin-left: 96px; }
-    .indent-5 { margin-left: 120px; }
-    .indent-6 { margin-left: 144px; }
-  `
-
+  static css = cssString
+  private activeTab: 'ops' | 'layout' | 'list' = 'ops'
   selectedLayerId = ''
   selectedLayer: Konva.Layer | null = null
   expandedLayers: Set<string> = new Set()
   private fileInputRef: HTMLInputElement | null = null
-  private renderTextButton(layerId: string, layerName: string) {
-    const buttonStyle = {
-      padding: '8px 12px',
-      borderRadius: '8px',
-      border: 'none',
-      fontSize: '12px',
-      fontWeight: '500',
-      cursor: 'pointer',
-      transition: 'all 0.2s ease',
-      transform: 'translateY(0)',
+  // 缓存缩略图，避免重复生成
+  private thumbnailCache: Map<string, string> = new Map()
+  private thumbnailPendingKeys: Set<string> = new Set()
+  private thumbnailQueue: Array<{ key: string; shapes: Konva.Node[] }> = []
+  private isProcessingThumb = false
+  private thumbUpdateTimer: number | null = null
+
+  private enqueueThumbnail(key: string, shapes: Konva.Node[]) {
+    if (this.thumbnailCache.has(key) || this.thumbnailPendingKeys.has(key)) return
+    this.thumbnailPendingKeys.add(key)
+    this.thumbnailQueue.push({ key, shapes })
+    this.processNextThumbnail()
+  }
+
+  private processNextThumbnail() {
+    if (this.isProcessingThumb) return
+    const next = this.thumbnailQueue.shift()
+    if (!next) return
+    this.isProcessingThumb = true
+
+    const run = () => {
+      try {
+        const dataURL = this.generateLayerThumbnail(next.shapes)
+        if (dataURL) {
+          this.thumbnailCache.set(next.key, dataURL)
+          this.scheduleThumbUpdate()
+        }
+      } catch (e) {
+        // ignore
+      } finally {
+        this.thumbnailPendingKeys.delete(next.key)
+        this.isProcessingThumb = false
+        // 继续处理队列
+        this.processNextThumbnail()
+      }
     }
 
-    const createButton = (
-      text: string,
-      onClick: () => void,
-      colorConfig: {
-        bg: string
-        hoverBg: string
-        shadow: string
-        hoverShadow: string
-        icon?: string
-      }
-    ) => (
+    const ric = (window as any).requestIdleCallback as undefined | ((cb: any) => number)
+    if (typeof ric === 'function') ric(() => run())
+    else requestAnimationFrame(() => setTimeout(run, 0))
+  }
+
+  private scheduleThumbUpdate() {
+    if (this.thumbUpdateTimer != null) return
+    this.thumbUpdateTimer = window.setTimeout(() => {
+      this.thumbUpdateTimer = null
+      this.update()
+    }, 60)
+  }
+
+  // 互斥标签（纯图标小卡片）
+  private renderTabs() {
+    const Chip = (
+      key: 'ops' | 'layout' | 'list',
+      label: string, // 无障碍用，不显示
+      icon: any
+    ) => {
+      const active = this.activeTab === key
+      return (
+        <button
+          class={`lt-chip ${active ? 'is-active' : ''}`}
+          title={label}
+          aria-label={label}
+          onClick={() => {
+            this.activeTab = key
+            this.update()
+          }}
+        >
+          <span class="lt-icon">{icon}</span>
+          <span class="lt-sr-only">{label}</span>
+        </button>
+      )
+    }
+
+    return (
+      <div class="lt-tabs">
+        {Chip(
+          'ops',
+          '图层操作',
+          // 九宫格
+          <svg viewBox="0 0 24 24">
+            <path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" />
+          </svg>
+        )}
+        {Chip(
+          'layout',
+          '布局操作',
+          // 对齐/布局
+          <svg viewBox="0 0 24 24">
+            <path d="M4 6h16M9 10h6M7 14h10M4 18h16" />
+          </svg>
+        )}
+        {Chip(
+          'list',
+          '图层展示',
+          // 列表
+          <svg viewBox="0 0 24 24">
+            <path d="M6 7h12M6 12h12M6 17h12" />
+          </svg>
+        )}
+      </div>
+    )
+  }
+
+  // 小按钮工厂：供图层操作面板/其他面板调用
+  private renderBasicButton(text: string, onClick: () => void, icon?: any) {
+    return (
       <button
         onClick={onClick}
-        style={{
-          ...buttonStyle,
-          background: colorConfig.bg,
-          color: 'white',
-          boxShadow: colorConfig.shadow,
-        }}
+        class="btn-basic btn-hover-highlight" //统一悬停高亮
         onMouseEnter={e => {
-          const target = e.currentTarget as HTMLElement
-          target.style.transform = 'translateY(-1px)'
-          target.style.boxShadow = colorConfig.hoverShadow
-          target.style.background = colorConfig.hoverBg
+          const el = e.currentTarget as HTMLElement
+          el.style.boxShadow = 'none'
+          el.style.borderColor = ''
         }}
         onMouseLeave={e => {
-          const target = e.currentTarget as HTMLElement
-          target.style.transform = 'translateY(0)'
-          target.style.boxShadow = colorConfig.shadow
-          target.style.background = colorConfig.bg
+          const el = e.currentTarget as HTMLElement
+          el.style.boxShadow = 'none'
+          el.style.borderColor = ''
         }}
         onMouseDown={e => {
-          const target = e.currentTarget as HTMLElement
-          target.style.transform = 'translateY(0)'
-          target.style.boxShadow = `0 1px 4px ${colorConfig.shadow.replace(/[^,]+(?=\))/, '0.2')}`
+          const el = e.currentTarget as HTMLElement
+          el.style.transform = 'translateY(1px)'
+        }}
+        onMouseUp={e => {
+          const el = e.currentTarget as HTMLElement
+          el.style.transform = 'translateY(0)'
         }}
       >
-        {colorConfig.icon && <span style={{ marginRight: '4px' }}>{colorConfig.icon}</span>}
+        {icon ? <span class="btn-icon">{icon}</span> : null}
         {text}
       </button>
     )
+  }
 
+  private renderImportImageButton() {
     return (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-        <div class="layers-header">
-          <h3
-            class="layers-title"
-            style={{ margin: 0, fontSize: '14px', fontWeight: '600', color: '#374151' }}
+      <>
+        {this.renderBasicButton(
+          '导入图片',
+          () => this.fileInputRef?.click(),
+          <svg
+            viewBox="0 0 24 24"
+            width="14"
+            height="14"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
           >
-            图层操作
-          </h3>
-        </div>
-        <button onClick={() => this.fileInputRef?.click()}>导入图片</button>
+            <path d="M4 16l4-4 4 4 8-8" />
+            <path d="M16 20H4a2 2 0 01-2-2V6a2 2 0 012-2h16a2 2 0 012 2v7" />
+          </svg>
+        )}
+
         <input
           type="file"
           accept="image/*"
@@ -415,205 +216,199 @@ export default class TreeLayers extends Component<TreeLayersProps> {
               document.dispatchEvent(
                 new CustomEvent('import-background-image-files', { detail: { files } })
               )
-              // 清理选择（允许导入同名文件时再次触发 change）
               e.target.value = ''
             }
           }}
         />
-        <div class="layers-search">
-          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-            {createButton('组合为group', () => this.fire('group-selected'), {
-              bg: 'linear-gradient(135deg, #3b82f6, #2563eb)',
-              hoverBg: 'linear-gradient(135deg, #2563eb, #1d4ed8)',
-              shadow: '0 2px 8px rgba(59, 130, 246, 0.3)',
-              hoverShadow: '0 4px 12px rgba(59, 130, 246, 0.4)',
-              icon: '🔗',
-            })}
-            {createButton('解组', () => this.fire('ungroup'), {
-              bg: 'linear-gradient(135deg, #ef4444, #dc2626)',
-              hoverBg: 'linear-gradient(135deg, #dc2626, #b91c1c)',
-              shadow: '0 2px 8px rgba(239, 68, 68, 0.3)',
-              hoverShadow: '0 4px 12px rgba(239, 68, 68, 0.4)',
-              icon: '✂️',
-            })}
-          </div>
+      </>
+    )
+  }
 
-          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-            {createButton('上移一层', () => this.fire('moveUp'), {
-              bg: 'linear-gradient(135deg, #8b5cf6, #7c3aed)',
-              hoverBg: 'linear-gradient(135deg, #7c3aed, #6d28d9)',
-              shadow: '0 2px 8px rgba(139, 92, 246, 0.3)',
-              hoverShadow: '0 4px 12px rgba(139, 92, 246, 0.4)',
-              icon: '⬆️',
-            })}
-            {createButton('下移一层', () => this.fire('moveDown'), {
-              bg: 'linear-gradient(135deg, #8b5cf6, #7c3aed)',
-              hoverBg: 'linear-gradient(135deg, #7c3aed, #6d28d9)',
-              shadow: '0 2px 8px rgba(139, 92, 246, 0.3)',
-              hoverShadow: '0 4px 12px rgba(139, 92, 246, 0.4)',
-              icon: '⬇️',
-            })}
-            {createButton('最前', () => this.fire('moveToTop'), {
-              bg: 'linear-gradient(135deg, #f59e0b, #d97706)',
-              hoverBg: 'linear-gradient(135deg, #d97706, #b45309)',
-              shadow: '0 2px 8px rgba(245, 158, 11, 0.3)',
-              hoverShadow: '0 4px 12px rgba(245, 158, 11, 0.4)',
-              icon: '🔝',
-            })}
-            {createButton('最后', () => this.fire('moveToBottom'), {
-              bg: 'linear-gradient(135deg, #f59e0b, #d97706)',
-              hoverBg: 'linear-gradient(135deg, #d97706, #b45309)',
-              shadow: '0 2px 8px rgba(245, 158, 11, 0.3)',
-              hoverShadow: '0 4px 12px rgba(245, 158, 11, 0.4)',
-              icon: '🔚',
-            })}
-          </div>
+  // 图层操作面板
+  private renderOpsPanel() {
+    return (
+      <div class="panel-body">
+        {/* 导入 */}
+        <div class="row">{this.renderImportImageButton()}</div>
 
-          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-            {createButton('变为组件', () => this.fire('makeComponent'), {
-              bg: 'linear-gradient(135deg, #06b6d4, #0891b2)',
-              hoverBg: 'linear-gradient(135deg, #0891b2, #0e7490)',
-              shadow: '0 2px 8px rgba(6, 182, 212, 0.3)',
-              hoverShadow: '0 4px 12px rgba(6, 182, 212, 0.4)',
-              icon: '📦',
-            })}
-          </div>
+        {/* 组合/解组 */}
+        <div class="row">
+          {this.renderBasicButton('组合为Group', () => this.fire('group-selected'), '▦')}
+          {this.renderBasicButton('解组', () => this.fire('ungroup'), '⧉')}
+        </div>
 
-          <div
-            class="layers-search"
-            style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}
-          >
-            <input
-              type="text"
-              placeholder="搜索图层"
-              value={this.searchQuery}
-              style={{
-                padding: '8px 12px',
-                borderRadius: '8px',
-                border: '1px solid #d1d5db',
-                fontSize: '12px',
-                outline: 'none',
-                transition: 'border-color 0.2s',
-                minWidth: '120px',
-              }}
-              onFocus={e => {
-                const target = e.currentTarget as HTMLElement
-                target.style.borderColor = '#3b82f6'
-              }}
-              onBlur={e => {
-                const target = e.currentTarget as HTMLElement
-                target.style.borderColor = '#d1d5db'
-              }}
-              onInput={e => (this.searchQuery = e.target.value)}
-              onKeyDown={e => {
-                if (e.key === 'Enter') {
-                  console.log('this.searchQuery', this.searchQuery)
-                } else if (e.key === 'Escape') {
-                  this.searchQuery = ''
-                }
-              }}
-              onClick={e => e.stopPropagation()}
-            />
-            {createButton('搜索', () => this.getFilteredLayers(), {
-              bg: 'linear-gradient(135deg, #6366f1, #4f46e5)',
-              hoverBg: 'linear-gradient(135deg, #4f46e5, #4338ca)',
-              shadow: '0 2px 8px rgba(99, 102, 241, 0.3)',
-              hoverShadow: '0 4px 12px rgba(99, 102, 241, 0.4)',
-              icon: '🔍',
-            })}
-            <select
-              class="blend-mode-select"
-              style={{
-                padding: '8px 12px',
-                borderRadius: '8px',
-                border: '1px solid #d1d5db',
-                fontSize: '12px',
-                background: 'linear-gradient(135deg, #ffffff, #f9fafb)',
-                color: '#374151',
-                cursor: 'pointer',
-                outline: 'none',
-                transition: 'all 0.2s ease',
-                minWidth: '140px',
-              }}
-              onFocus={e => {
-                const target = e.currentTarget as HTMLElement
-                target.style.borderColor = '#3b82f6'
-                target.style.boxShadow = '0 0 0 3px rgba(59, 130, 246, 0.1)'
-              }}
-              onBlur={e => {
-                const target = e.currentTarget as HTMLElement
-                target.style.borderColor = '#d1d5db'
-                target.style.boxShadow = 'none'
-              }}
+        {/* 上移/下移 */}
+        <div class="row">
+          {this.renderBasicButton('上移一层', () => this.fire('moveUp'), '⬆')}
+          {this.renderBasicButton('下移一层', () => this.fire('moveDown'), '⬇')}
+        </div>
+
+        {/* 置顶/置底 */}
+        <div class="row">
+          {this.renderBasicButton('最前', () => this.fire('moveToTop'), '⇡')}
+          {this.renderBasicButton('最后', () => this.fire('moveToBottom'), '⇣')}
+        </div>
+
+        {/* 组件化 */}
+        <div class="row">
+          {this.renderBasicButton('变为组件', () => this.fire('makeComponent'), '◧')}
+        </div>
+      </div>
+    )
+  }
+  // 6) 布局操作面板
+  private renderLayoutPanel() {
+    const hasGroupSelected =
+      !!this.selectedLayer && this.selectedLayer?.getClassName?.() === 'Group'
+
+    const btn = (label: string, onClick: () => void, icon?: any) =>
+      this.renderBasicButton(label, onClick, icon)
+
+    const distribute = (axis: 'x' | 'y') => {
+      const group = this.selectedLayer
+      if (!group || group.getClassName() !== 'Group') {
+        alert('请先选中一个组再进行分布操作！')
+        return
+      }
+      const children = (group.children || []).filter(
+        (c: any) => !(c.className === 'Rect' && c.attrs?.id === 'hit-rect')
+      )
+      if (children.length < 3) {
+        alert('至少需要 3 个图形才能做平均分布。')
+        return
+      }
+      const items = children.map((n: any) => {
+        const b = n.getClientRect()
+        return { node: n, bbox: b, center: axis === 'x' ? b.x + b.width / 2 : b.y + b.height / 2 }
+      })
+      items.sort((a, b) => a.center - b.center)
+      const first = items[0],
+        last = items[items.length - 1]
+      const totalSpan = last.center - first.center
+      const step = totalSpan / (items.length - 1)
+      items.forEach((it, i) => {
+        if (i === 0 || i === items.length - 1) return
+        const targetCenter = first.center + step * i
+        const b = it.bbox
+        const dx = axis === 'x' ? targetCenter - (b.x + b.width / 2) : 0
+        const dy = axis === 'y' ? targetCenter - (b.y + b.height / 2) : 0
+        it.node.x(it.node.x() + dx)
+        it.node.y(it.node.y() + dy)
+      })
+      group.getLayer()?.batchDraw()
+      this.update()
+    }
+
+    const disabledStyle = {
+      opacity: hasGroupSelected ? 1 : 0.6,
+      pointerEvents: hasGroupSelected ? 'auto' : 'none',
+    }
+
+    return (
+      <div class="panel-body">
+        <div class="hint" data-ok={hasGroupSelected ? '1' : '0'}>
+          {hasGroupSelected ? '已选中组，可进行对齐/分布操作。' : '未选中组：对齐/分布按钮将禁用。'}
+        </div>
+
+        <div class="row" style={disabledStyle}>
+          {btn('左对齐', () => this.alignGroupShapes('left'))}
+          {btn('水平居中', () => this.alignGroupShapes('center'))}
+          {btn('右对齐', () => this.alignGroupShapes('right'))}
+        </div>
+
+        <div class="row" style={disabledStyle}>
+          {btn('顶对齐', () => this.alignGroupShapes('top'))}
+          {btn('垂直居中', () => this.alignGroupShapes('middle'))}
+          {btn('底对齐', () => this.alignGroupShapes('bottom'))}
+        </div>
+
+        <div class="row" style={disabledStyle}>
+          {btn('水平平均分布', () => distribute('x'))}
+          {btn('垂直平均分布', () => distribute('y'))}
+        </div>
+      </div>
+    )
+  }
+  //图层展示（原列表）
+  private renderListPanel(layers: any[]) {
+    return (
+      <div class="panel-body">
+        {/* 搜索 + 合成 */}
+        <div class="row wrap">
+          <input
+            type="text"
+            placeholder="搜索图层"
+            value={this.searchQuery}
+            class="input"
+            onFocus={e => (e.currentTarget.style.borderColor = '#8b5cf6')}
+            onBlur={e => (e.currentTarget.style.borderColor = '#e5e7eb')}
+            onInput={e => (this.searchQuery = (e.target as HTMLInputElement).value)}
+            onKeyDown={e => {
+              if (e.key === 'Enter') this.getFilteredLayers()
+              if (e.key === 'Escape') this.searchQuery = ''
+            }}
+            onClick={e => e.stopPropagation()}
+          />
+
+          {this.renderBasicButton(
+            '搜索',
+            () => this.getFilteredLayers(),
+            <svg
+              viewBox="0 0 24 24"
+              width="14"
+              height="14"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
             >
-              <option value="multiply">正片叠底 (multiply)</option>
-              <option value="screen">滤色 (screen)</option>
-              <option value="overlay">叠加 (overlay)</option>
-              <option value="lighten">变亮 (lighten)</option>
-              <option value="darken">变暗 (darken)</option>
-              <option value="color-dodge">颜色减淡</option>
-              <option value="color-burn">颜色加深</option>
-              <option value="hard-light">强光</option>
-              <option value="soft-light">柔光</option>
-              <option value="difference">差值</option>
-              <option value="exclusion">排除</option>
-              <option value="source-over">正常 (normal)</option>
-            </select>
-            <button
-              onClick={e => {
-                // 接收 event 参数
-                // 1. 找到当前按钮的父容器（div.layers-search）
-                const parentContainer = e.target.closest('.layers-search')
-                if (!parentContainer) return // 防止容器不存在
+              <circle cx="11" cy="11" r="8" />
+              <line x1="21" y1="21" x2="16.65" y2="16.65" />
+            </svg>
+          )}
 
-                // 2. 在父容器中查询 select（类名匹配）
-                const blendModeSelect = parentContainer.querySelector('.blend-mode-select')
-                if (!blendModeSelect) {
-                  console.error('未找到混合模式选择框')
-                  return
-                }
+          <select class="select blend-mode-select">
+            <option value="multiply">正片叠底</option>
+            <option value="screen">滤色</option>
+            <option value="overlay">叠加</option>
+            <option value="lighten">变亮</option>
+            <option value="darken">变暗</option>
+            <option value="source-over">正常</option>
+          </select>
 
-                // 3. 获取选中的 value（不是获取整个元素！）
-                const blendModeValue = blendModeSelect.value
-                console.log('选中的混合模式：', blendModeValue)
-
-                // 4. 传递 value 给事件
-                this.fire('combineLayer', { blendMode: blendModeValue })
-              }}
-              style={{
-                padding: '8px 12px',
-                borderRadius: '8px',
-                border: 'none',
-                background: 'linear-gradient(135deg, #10b981, #059669)',
-                color: 'white',
-                fontSize: '12px',
-                fontWeight: '500',
-                cursor: 'pointer',
-                boxShadow: '0 2px 8px rgba(16, 185, 129, 0.3)',
-                transition: 'all 0.2s ease',
-                transform: 'translateY(0)',
-              }}
-              onMouseEnter={e => {
-                const target = e.currentTarget as HTMLElement
-                target.style.transform = 'translateY(-1px)'
-                target.style.boxShadow = '0 4px 12px rgba(16, 185, 129, 0.4)'
-              }}
-              onMouseLeave={e => {
-                const target = e.currentTarget as HTMLElement
-                target.style.transform = 'translateY(0)'
-                target.style.boxShadow = '0 2px 8px rgba(16, 185, 129, 0.3)'
-              }}
-              onMouseDown={e => {
-                const target = e.currentTarget as HTMLElement
-                target.style.transform = 'translateY(0)'
-                target.style.boxShadow = '0 1px 4px rgba(16, 185, 129, 0.3)'
-              }}
+          {this.renderBasicButton(
+            '按位置合成',
+            () => {
+              const parent = document.querySelector('.row.wrap')
+              const select = parent?.querySelector('.blend-mode-select') as HTMLSelectElement
+              if (select) this.fire('combineLayer', { blendMode: select.value })
+            },
+            <svg
+              viewBox="0 0 24 24"
+              width="14"
+              height="14"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
             >
-              🔄 按位置合成
-            </button>
-            {/* 对齐按钮，仅选中Group时显示 */}
-            {this.renderAlignButtons()}
-          </div>
+              <rect x="4" y="4" width="6" height="6" />
+              <rect x="14" y="4" width="6" height="6" />
+              <rect x="4" y="14" width="6" height="6" />
+              <rect x="14" y="14" width="6" height="6" />
+            </svg>
+          )}
+        </div>
+
+        {/* 列表 */}
+        <div
+          class="layers-list scrollbar-thin"
+          onWheel={(e: any) => e.stopPropagation()}
+          onScroll={(e: any) => e.stopPropagation()}
+        >
+          {layers.flatMap((layer, index) => this.renderLayerItem(layer, 0, index))}
         </div>
       </div>
     )
@@ -635,32 +430,6 @@ export default class TreeLayers extends Component<TreeLayersProps> {
 
       return name.includes(query)
     })
-    // // 递归过滤图层（包括嵌套结构）
-    // const filterLayers = layers => {
-    //   return layers.filter(layer => {
-    //     const matches = layer.attrs.name?.toLowerCase().includes(query)
-
-    //     // 如果当前图层匹配，直接保留
-    //     if (matches) return true
-
-    //     // 否则检查是否有子图层匹配
-    //     if (layer.children) {
-    //       const filteredChildren = filterLayers(
-    //         layer.children.filter(c => c.attrs?.id !== 'hit-rect')
-    //       )
-    //       // 如果有子项匹配，则也显示该父级（用于展开上下文）
-    //       if (filteredChildren.length > 0) {
-    //         // 可选：自动展开匹配的父级
-    //         this.expandedLayers.add(layer.attrs.id || layer._id)
-    //         return true
-    //       }
-    //     }
-
-    //     return false
-    //   })
-    // }
-
-    // return filterLayers(layers)
   }
   // 获取图层显示名称
   getLayerName(layer: Konva.Layer) {
@@ -784,25 +553,50 @@ export default class TreeLayers extends Component<TreeLayersProps> {
   // 渲染对齐按钮，仅在选中Group时显示
   renderAlignButtons() {
     return (
-      <div style={{ display: 'flex', gap: '4px', padding: '8px 16px' }}>
-        <button title="左对齐" onClick={() => this.alignGroupShapes('left')}>
-          左
-        </button>
-        <button title="水平居中" onClick={() => this.alignGroupShapes('center')}>
-          水平居中
-        </button>
-        <button title="右对齐" onClick={() => this.alignGroupShapes('right')}>
-          右
-        </button>
-        <button title="顶对齐" onClick={() => this.alignGroupShapes('top')}>
-          上
-        </button>
-        <button title="垂直居中" onClick={() => this.alignGroupShapes('middle')}>
-          垂直居中
-        </button>
-        <button title="底对齐" onClick={() => this.alignGroupShapes('bottom')}>
-          下
-        </button>
+      <div class="fg-card">
+        <div class="align-actions">
+          <button title="左对齐" onClick={() => this.alignGroupShapes('left')}>
+            <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" fill="none">
+              <path d="M4 4v16M4 8h14M4 16h10" />
+            </svg>
+            <span>左</span>
+          </button>
+
+          <button title="水平居中" onClick={() => this.alignGroupShapes('center')}>
+            <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" fill="none">
+              <path d="M12 4v16M6 8h12M8 16h8" />
+            </svg>
+            <span>水平居中</span>
+          </button>
+
+          <button title="右对齐" onClick={() => this.alignGroupShapes('right')}>
+            <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" fill="none">
+              <path d="M20 4v16M6 8h14M10 16h10" />
+            </svg>
+            <span>右</span>
+          </button>
+
+          <button title="顶对齐" onClick={() => this.alignGroupShapes('top')}>
+            <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" fill="none">
+              <path d="M4 4h16M8 4v10M16 4v14" />
+            </svg>
+            <span>上</span>
+          </button>
+
+          <button title="垂直居中" onClick={() => this.alignGroupShapes('middle')}>
+            <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" fill="none">
+              <path d="M4 12h16M8 6v12M16 6v12" />
+            </svg>
+            <span>垂直居中</span>
+          </button>
+
+          <button title="底对齐" onClick={() => this.alignGroupShapes('bottom')}>
+            <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" fill="none">
+              <path d="M4 20h16M8 10v10M16 6v14" />
+            </svg>
+            <span>下</span>
+          </button>
+        </div>
       </div>
     )
   }
@@ -1053,14 +847,19 @@ export default class TreeLayers extends Component<TreeLayersProps> {
 
     // 如果有图形，尝试生成缩略图
     if (shapes.length > 0) {
-      const thumbnail = this.generateLayerThumbnail(shapes)
-      if (thumbnail) {
-        return (
-          <div class="layer-thumbnail-container" data-shape-type={this.getShapeType(shapes[0])}>
-            <img src={thumbnail} alt="图层预览" class="layer-thumbnail" />
-          </div>
-        )
-      }
+      const key = this.getLayerId(layer, 0)
+      const cached = this.thumbnailCache.get(key)
+      if (!cached) this.enqueueThumbnail(key, shapes)
+      const url = cached || ''
+      return (
+        <div class="layer-thumbnail-container" data-shape-type={this.getShapeType(shapes[0])}>
+          {url ? (
+            <img src={url} alt="图层预览" class="layer-thumbnail" />
+          ) : (
+            this.getDefaultIcon(this.getShapeType(shapes[0]))
+          )}
+        </div>
+      )
     }
 
     // 如果layer有image属性，显示它
@@ -1081,35 +880,76 @@ export default class TreeLayers extends Component<TreeLayersProps> {
     )
   }
 
-  // 获取图层中的图形元素
-  getLayerShapes(layer: Konva.Layer): Konva.Node[] {
-    if (!layer.children) return []
+  // 获取图层中的图形元素（解析为真实的 Konva.Node）
+  getLayerShapes(layer: any): Konva.Node[] {
+    const stage = (window as any).globalStage as Konva.Stage | undefined
+    if (!stage) return []
 
-    return layer.children.filter((child: Konva.Node) => {
-      const id = child.id
-      console.log(child)
+    const getNodeId = (nodeLike: any): string | undefined => {
+      if (!nodeLike) return undefined
+      if (typeof nodeLike.id === 'function') return nodeLike.id()
+      return nodeLike.attrs?.id || nodeLike.id
+    }
 
-      // 过滤掉系统元素
+    const isSystemNode = (node: Konva.Node): boolean => {
+      const nodeId = getNodeId(node)
       return (
-        id !== 'hit-rect' &&
-        id !== 'selection-rectangle' &&
-        id !== 'transformer' &&
-        !child.attrs?.penOverlay
+        nodeId === 'hit-rect' ||
+        nodeId === 'selection-rectangle' ||
+        nodeId === 'transformer' ||
+        (node as any).attrs?.penOverlay
       )
-    })
+    }
+
+    // 优先尝试用自身 id 解析出真实节点
+    const selfId = getNodeId(layer)
+    if (selfId) {
+      const selfNode = stage.findOne('#' + selfId) as Konva.Node | null
+      if (selfNode) {
+        if (selfNode.getClassName && selfNode.getClassName() === 'Group') {
+          // 如果是组，返回其子节点（过滤系统节点）
+          // @ts-ignore Konva typings allow children access
+          const children: Konva.Node[] = (selfNode as any).getChildren
+            ? (selfNode as any).getChildren((n: Konva.Node) => !isSystemNode(n))
+            : ((selfNode as any).children || []).filter((n: Konva.Node) => !isSystemNode(n))
+          return children
+        }
+        return isSystemNode(selfNode) ? [] : [selfNode]
+      }
+    }
+
+    // 其次从传入的 children 中解析
+    if (Array.isArray(layer.children) && layer.children.length > 0) {
+      const resolved: Konva.Node[] = []
+      for (const childLike of layer.children) {
+        const id = getNodeId(childLike)
+        if (!id) continue
+        const node = stage.findOne('#' + id) as Konva.Node | null
+        if (node && !isSystemNode(node)) {
+          resolved.push(node)
+        }
+      }
+      return resolved
+    }
+
+    return []
   }
 
   // 生成图层缩略图
   generateLayerThumbnail(shapes: Konva.Node[]): string | null {
     try {
       // 创建临时舞台
+      const THUMB_SIZE = 32
+      const PADDING = 2
       const tempStage = new Konva.Stage({
         container: document.createElement('div'),
-        width: 32,
-        height: 32,
+        width: THUMB_SIZE,
+        height: THUMB_SIZE,
       })
       const tempLayer = new Konva.Layer()
       tempStage.add(tempLayer)
+      const contentGroup = new Konva.Group()
+      tempLayer.add(contentGroup)
 
       // 计算所有图形的边界框
       let minX = Infinity,
@@ -1132,26 +972,96 @@ export default class TreeLayers extends Component<TreeLayersProps> {
 
       if (contentWidth <= 0 || contentHeight <= 0) return null
 
-      // 计算缩放比例
-      const scale = Math.min(28 / contentWidth, 28 / contentHeight) // 留2px边距
-
-      // 克隆并调整图形
+      // 克隆并添加到内容组，同时清理可能的非法属性
       shapes.forEach(shape => {
-        const clone = shape.clone()
+        let clone: Konva.Node
+        try {
+          const json = shape.toJSON()
+          const obj = JSON.parse(json)
+          const a = (obj && obj.attrs) || {}
+          const toNum = (v: any, d: number) => {
+            const n = Number(v)
+            return Number.isFinite(n) ? n : d
+          }
+          a.opacity = toNum(a.opacity, 1)
+          a.scaleX = toNum(a.scaleX, 1)
+          a.scaleY = toNum(a.scaleY, 1)
+          a.x = toNum(a.x, 0)
+          a.y = toNum(a.y, 0)
+          a.rotation = toNum(a.rotation, 0)
+          a.offsetX = toNum((a as any).offsetX, 0)
+          a.offsetY = toNum((a as any).offsetY, 0)
+          obj.attrs = a
+          // 使用已清理的 JSON 创建节点，避免 clone 期间的警告
+          clone = Konva.Node.create(obj) as Konva.Node
+        } catch (e) {
+          // 回退：使用 clone 并在克隆后清理
+          clone = shape.clone()
+          const coerce = (getter: () => number, setter: (n: number) => any, d: number) => {
+            const v = Number(getter())
+            setter(Number.isFinite(v) ? v : d)
+          }
+          coerce(
+            () => (clone as any).getAttr('opacity'),
+            n => clone.opacity(n),
+            1
+          )
+          coerce(
+            () => (clone as any).getAttr('scaleX'),
+            n => clone.scaleX(n),
+            1
+          )
+          coerce(
+            () => (clone as any).getAttr('scaleY'),
+            n => clone.scaleY(n),
+            1
+          )
+          coerce(
+            () => (clone as any).getAttr('x'),
+            n => clone.x(n),
+            0
+          )
+          coerce(
+            () => (clone as any).getAttr('y'),
+            n => clone.y(n),
+            0
+          )
+          coerce(
+            () => (clone as any).getAttr('rotation'),
+            n => clone.rotation(n),
+            0
+          )
+          coerce(
+            () => (clone as any).getAttr('offsetX'),
+            n => clone.offsetX(n),
+            0
+          )
+          coerce(
+            () => (clone as any).getAttr('offsetY'),
+            n => clone.offsetY(n),
+            0
+          )
+        }
 
-        // 调整位置和缩放
-        clone.setAttrs({
-          x: (clone.x() - minX) * scale + 2,
-          y: (clone.y() - minY) * scale + 2,
-          scaleX: (clone.scaleX() || 1) * scale,
-          scaleY: (clone.scaleY() || 1) * scale,
-        })
-
-        tempLayer.add(clone)
+        ;(contentGroup as any).add(clone)
       })
 
+      // 统一缩放与定位内容组
+      const groupBox = contentGroup.getClientRect()
+      const safe = (v: any, d: number) => (Number.isFinite(Number(v)) ? Number(v) : d)
+      const w = safe(groupBox.width, 1)
+      const h = safe(groupBox.height, 1)
+      const gx = safe(groupBox.x, 0)
+      const gy = safe(groupBox.y, 0)
+      const inner = THUMB_SIZE - PADDING * 2
+      const groupScale = Math.min(inner / Math.max(w, 1), inner / Math.max(h, 1)) || 1
+      contentGroup.scale({ x: groupScale, y: groupScale })
+      const posX = PADDING - gx * groupScale
+      const posY = PADDING - gy * groupScale
+      contentGroup.position({ x: safe(posX, PADDING), y: safe(posY, PADDING) })
+
       tempLayer.draw()
-      const dataURL = tempStage.toDataURL()
+      const dataURL = tempStage.toDataURL({ pixelRatio: 1 })
 
       // 清理资源
       tempStage.destroy()
@@ -1394,32 +1304,22 @@ export default class TreeLayers extends Component<TreeLayersProps> {
 
     return elements
   }
-
   render() {
     const layers = this.props.layers || []
 
     return (
-      <div class="layers-container">
-        {/* Header */}
-        {this.renderTextButton()}
-        <div class="layers-header">
-          <h2 class="layers-title">Layers</h2>
-          <button class="menu-button">
-            <svg class="menu-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                stroke-width="2"
-                d="M4 6h16M4 12h16M4 18h16"
-              />
-            </svg>
-          </button>
-        </div>
+      <div
+        class="layers-container"
+        onWheel={(e: any) => e.stopPropagation()}
+        onScroll={(e: any) => e.stopPropagation()}
+      >
+        {/* 互斥选项卡 */}
+        {this.renderTabs()}
 
-        {/* Layers List */}
-        <div class="layers-list">
-          {layers.flatMap((layer, index) => this.renderLayerItem(layer, 0, index))}
-        </div>
+        {/* 面板体 */}
+        {this.activeTab === 'ops' && this.renderOpsPanel()}
+        {this.activeTab === 'layout' && this.renderLayoutPanel()}
+        {this.activeTab === 'list' && this.renderListPanel(layers)}
       </div>
     )
   }

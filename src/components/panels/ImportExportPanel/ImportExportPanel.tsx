@@ -145,34 +145,77 @@ export default class ImportExportPanel extends Component<
   render() {
     return (
       <div class="import-export-panel">
-        <div class="panel-content">
-          <div class="properties-container">
-            {/* 导入区域 */}
-            <div class="property-group">
-              <div class="group-title">📥 导入 SVG</div>
-
-              <div class="import-section">
-                <div class="property-row">
-                  <div class="property-item full-width">
-                    <label class="property-label">选择文件</label>
-                    <input
-                      type="file"
-                      accept=".svg,image/svg+xml"
-                      class="file-input"
-                      onChange={this.handleFileSelect}
+        <div
+          class="panel-content scrollbar-thin"
+          onWheel={e => e.stopPropagation()}
+          onScroll={e => e.stopPropagation()}
+        >
+          <div class="modern-container">
+            {/* 导入卡片 */}
+            <div class="feature-card import-card">
+              <div class="card-header">
+                <div class="card-icon">
+                  <svg viewBox="0 0 24 24" fill="none">
+                    <path
+                      d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M9 19l3 3m0 0l3-3m-3 3V10"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
                     />
+                  </svg>
+                </div>
+                <h3 class="card-title">导入设计</h3>
+              </div>
+
+              <div class="card-content">
+                <div class="upload-section">
+                  <div
+                    class="upload-zone"
+                    onClick={() => this.shadowRoot?.querySelector('.file-input')?.click()}
+                  >
+                    <div class="upload-icon">
+                      <svg viewBox="0 0 24 24" fill="none">
+                        <path
+                          d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                        <polyline
+                          points="14,2 14,8 20,8"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                    </div>
+                    <div class="upload-text">
+                      <span class="upload-primary">点击选择文件</span>
+                      <span class="upload-secondary">或拖拽文件到此处</span>
+                    </div>
                   </div>
+                  <input
+                    type="file"
+                    accept=".svg,image/svg+xml"
+                    class="file-input"
+                    onChange={this.handleFileSelect}
+                  />
                 </div>
 
-                <div class="divider">
-                  <span class="divider-text">或</span>
+                <div class="divider-section">
+                  <div class="divider-line"></div>
+                  <span class="divider-label">或</span>
+                  <div class="divider-line"></div>
                 </div>
 
-                <div class="property-row">
-                  <div class="property-item full-width">
-                    <label class="property-label">粘贴 SVG 代码</label>
+                <div class="code-section">
+                  <label class="section-label">粘贴SVG代码</label>
+                  <div class="code-zone">
                     <textarea
-                      class="svg-textarea"
+                      class="code-textarea"
                       placeholder="在此粘贴 SVG 代码..."
                       value={this.state.importText}
                       onInput={e =>
@@ -182,70 +225,121 @@ export default class ImportExportPanel extends Component<
                   </div>
                 </div>
 
-                <div class="property-row">
+                <div class="action-section">
                   <button
-                    class={`action-button import-button ${this.state.isImporting ? 'loading' : ''}`}
+                    class={`primary-button compact ${this.state.isImporting ? 'loading' : ''}`}
                     onClick={this.handleImport}
                     disabled={this.state.isImporting}
                   >
-                    {this.state.isImporting ? '⏳ 导入中...' : '📥 导入 SVG'}
+                    {this.state.isImporting ? (
+                      <>
+                        <svg class="loading-icon" viewBox="0 0 24 24" fill="none">
+                          <path
+                            d="M4 12C4 16.4183 7.58172 20 12 20C16.4183 20 20 16.4183 20 12C20 7.58172 16.4183 4 12 4"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                          />
+                          <path
+                            d="M12 8V12L16 16"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                        </svg>
+                        <span>导入中...</span>
+                      </>
+                    ) : (
+                      <>
+                        <svg viewBox="0 0 24 24" fill="none">
+                          <path
+                            d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M9 19l3 3m0 0l3-3m-3 3V10"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                        </svg>
+                        <span>导入设计</span>
+                      </>
+                    )}
                   </button>
                 </div>
 
                 {this.state.importResult && (
-                  <div class="property-row">
-                    <div class="import-result">{this.state.importResult}</div>
+                  <div class="result-section">
+                    <div
+                      class={`result-message ${
+                        this.state.importResult.includes('成功') ? 'success' : 'error'
+                      }`}
+                    >
+                      {this.state.importResult}
+                    </div>
                   </div>
                 )}
               </div>
             </div>
 
-            {/* 导出区域 */}
-            <div class="property-group">
-              <div class="group-title">📤 导出 SVG</div>
-
-              <div class="export-section">
-                <div class="property-row">
-                  <div class="property-item">
-                    <label class="property-label">画布宽度</label>
-                    <input
-                      type="number"
-                      class="property-input"
-                      min="1"
-                      max="10000"
-                      value={this.state.exportOptions.width}
-                      onInput={e =>
-                        this.setState({
-                          exportOptions: {
-                            ...this.state.exportOptions,
-                            width: parseInt((e.target as HTMLInputElement).value) || 800,
-                          },
-                        })
-                      }
+            {/* 导出卡片 */}
+            <div class="feature-card export-card">
+              <div class="card-header">
+                <div class="card-icon">
+                  <svg viewBox="0 0 24 24" fill="none">
+                    <path
+                      d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
                     />
-                  </div>
-                  <div class="property-item">
-                    <label class="property-label">画布高度</label>
-                    <input
-                      type="number"
-                      class="property-input"
-                      min="1"
-                      max="10000"
-                      value={this.state.exportOptions.height}
-                      onInput={e =>
-                        this.setState({
-                          exportOptions: {
-                            ...this.state.exportOptions,
-                            height: parseInt((e.target as HTMLInputElement).value) || 600,
-                          },
-                        })
-                      }
-                    />
-                  </div>
+                  </svg>
                 </div>
+                <h3 class="card-title">导出设计</h3>
+              </div>
 
-                <div class="property-row">
-                  <div class="toggle-container">
+              <div class="card-content">
+                <div class="settings-section">
+                  <div class="settings-grid">
+                    <div class="setting-item">
+                      <label class="setting-label">画布宽度</label>
+                      <input
+                        type="number"
+                        class="setting-input"
+                        min="1"
+                        max="10000"
+                        value={this.state.exportOptions.width}
+                        onInput={e =>
+                          this.setState({
+                            exportOptions: {
+                              ...this.state.exportOptions,
+                              width: parseInt((e.target as HTMLInputElement).value) || 800,
+                            },
+                          })
+                        }
+                      />
+                    </div>
+                    <div class="setting-item">
+                      <label class="setting-label">画布高度</label>
+                      <input
+                        type="number"
+                        class="setting-input"
+                        min="1"
+                        max="10000"
+                        value={this.state.exportOptions.height}
+                        onInput={e =>
+                          this.setState({
+                            exportOptions: {
+                              ...this.state.exportOptions,
+                              height: parseInt((e.target as HTMLInputElement).value) || 600,
+                            },
+                          })
+                        }
+                      />
+                    </div>
+                  </div>
+
+                  <div class="toggle-setting">
                     <label class="toggle-label">
                       <input
                         type="checkbox"
@@ -266,43 +360,153 @@ export default class ImportExportPanel extends Component<
                   </div>
                 </div>
 
-                <div class="export-actions">
-                  <div class="button-grid">
+                <div class="action-section">
+                  <div class="action-buttons-row">
                     <button
-                      class={`action-button import-button ${
+                      class={`secondary-button mini ${
                         this.state.exporting.downloading ? 'loading' : ''
                       }`}
                       onClick={this.handleExportFile}
                       disabled={this.state.exporting.downloading}
                     >
-                      {this.state.exporting.downloading ? '⏳ 下载中...' : '💾 下载文件'}
+                      {this.state.exporting.downloading ? (
+                        <>
+                          <svg class="loading-icon" viewBox="0 0 24 24" fill="none">
+                            <path
+                              d="M4 12C4 16.4183 7.58172 20 12 20C16.4183 20 20 16.4183 20 12C20 7.58172 16.4183 4 12 4"
+                              stroke="currentColor"
+                              strokeWidth="2"
+                              strokeLinecap="round"
+                            />
+                            <path
+                              d="M12 8V12L16 16"
+                              stroke="currentColor"
+                              strokeWidth="2"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            />
+                          </svg>
+                          <span>下载中...</span>
+                        </>
+                      ) : (
+                        <svg viewBox="0 0 24 24" fill="none">
+                          <path
+                            d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                        </svg>
+                      )}
                     </button>
 
                     <button
-                      class={`action-button import-button ${
+                      class={`secondary-button mini ${
                         this.state.exporting.copying ? 'loading' : ''
                       }`}
                       onClick={this.handleCopyToClipboard}
                       disabled={this.state.exporting.copying}
                     >
-                      {this.state.exporting.copying ? '⏳ 复制中...' : '📋 复制代码'}
-                    </button>
-
-                    <button
-                      class={`action-button import-button ${
-                        this.state.exporting.previewing ? 'loading' : ''
-                      }`}
-                      onClick={this.handlePreviewSVG}
-                      disabled={this.state.exporting.previewing}
-                    >
-                      {this.state.exporting.previewing ? '⏳ 预览中...' : '👁️ 预览'}
+                      {this.state.exporting.copying ? (
+                        <>
+                          <svg class="loading-icon" viewBox="0 0 24 24" fill="none">
+                            <path
+                              d="M4 12C4 16.4183 7.58172 20 12 20C16.4183 20 20 16.4183 20 12C20 7.58172 16.4183 4 12 4"
+                              stroke="currentColor"
+                              strokeWidth="2"
+                              strokeLinecap="round"
+                            />
+                            <path
+                              d="M12 8V12L16 16"
+                              stroke="currentColor"
+                              strokeWidth="2"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            />
+                          </svg>
+                          <span>复制中...</span>
+                        </>
+                      ) : (
+                        <svg viewBox="0 0 24 24" fill="none">
+                          <path
+                            d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                        </svg>
+                      )}
                     </button>
                   </div>
+
+                  <button
+                    class={`primary-button compact  ${
+                      this.state.exporting.previewing ? 'loading' : ''
+                    }`}
+                    onClick={this.handlePreviewSVG}
+                    disabled={this.state.exporting.previewing}
+                  >
+                    {this.state.exporting.previewing ? (
+                      <>
+                        <svg
+                          class="button-icon loading-icon"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          xmlns="http://www.w3.org/2000/svg"
+                        >
+                          <path
+                            d="M4 12C4 16.4183 7.58172 20 12 20C16.4183 20 20 16.4183 20 12C20 7.58172 16.4183 4 12 4"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                          />
+                          <path
+                            d="M12 8V12L16 16"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                        </svg>
+                        <span>预览中...</span>
+                      </>
+                    ) : (
+                      <>
+                        <svg viewBox="0 0 24 24" fill="none">
+                          <path
+                            d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                          <path
+                            d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                        </svg>
+                        <span>预览SVG</span>
+                      </>
+                    )}
+                  </button>
                 </div>
 
-                <div class="export-info">
-                  <div class="info-card">
-                    <span class="info-icon">📊</span>
+                <div class="info-section">
+                  <div class="info-notice">
+                    <svg class="info-icon" viewBox="0 0 24 24" fill="none">
+                      <path
+                        d="M9 12h6M9 16h6M9 8h6"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
                     <span class="info-text">当前画布包含 {elements.value.length} 个元素</span>
                   </div>
                 </div>

@@ -12,236 +12,246 @@ interface PageSelectorState {
 @tag('page-selector')
 export default class PageSelector extends Component<any, PageSelectorState> {
   static css = `
-    .page-selector {
-      position: relative;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-      font-size: 13px;
-      color: #202124;
-    }
+  .page-selector {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    font-size: 13px;
+    color: #202124;
+  }
 
-    .page-dropdown {
-      position: relative;
-    }
+  .page-dropdown {
+    position: relative;
+  }
 
-    .page-current {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      padding: 8px 12px;
-      background-color: #ffffff;
-      border: 1px solid #dadce0;
-      border-radius: 8px;
-      cursor: pointer;
-      transition: all 0.2s ease;
-      min-width: 140px;
-      box-shadow: 0 1px 3px rgba(60, 64, 67, 0.08);
-      font-weight: 500;
-    }
+  .page-current {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 12px;
+    background-color: #ffffff;
+    border: 1px solid #dadce0;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    min-width: 140px;
+    box-shadow: 0 1px 3px rgba(60, 64, 67, 0.08);
+    font-weight: 500;
+  }
 
-    .page-current:hover {
-      background-color: #f8f9fa;
-      border-color: #bdc1c6;
-      box-shadow: 0 2px 6px rgba(60, 64, 67, 0.12);
-    }
+  .page-current:hover {
+    background-color: #f8f9fa;
+    border-color: #bdc1c6;
+    box-shadow: 0 2px 6px rgba(60, 64, 67, 0.12);
+  }
 
-    .page-current.open {
-      border-color: #6366f1;
-      box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.1);
-    }
+  .page-current.open {
+    border-color: #8b5cf6;
+    box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.2);
+  }
 
-    .page-name {
-      flex: 1;
-      font-weight: 500;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      color: #202124;
-    }
+  .page-name {
+    flex: 1;
+    font-weight: 500;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: #202124;
+  }
 
-    .dropdown-arrow {
-      transition: transform 0.2s ease;
-      color: #5f6368;
-      font-size: 12px;
-      font-weight: bold;
-    }
+  .dropdown-arrow {
+    transition: transform 0.2s ease;
+    color: #5f6368;
+    font-size: 12px;
+    font-weight: bold;
+  }
 
-    .dropdown-arrow.open {
-      transform: rotate(180deg);
-    }
+  .dropdown-arrow.open {
+    transform: rotate(180deg);
+  }
 
-    .page-dropdown-menu {
-      position: absolute;
-      top: 100%;
-      left: 0;
-      right: 0;
-      background-color: #ffffff;
-      border: 1px solid #dadce0;
-      border-radius: 8px;
-      box-shadow: 0 8px 16px rgba(0, 0, 0, 0.12);
-      z-index: 1000;
-      max-height: 240px;
-      overflow-y: auto;
-      margin-top: 4px;
-    }
+  .page-dropdown-menu {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    background-color: #ffffff;
+    border: 1px solid #dadce0;
+    border-radius: 8px;
+    box-shadow: 0 8px 16px rgba(0, 0, 0, 0.12);
+    z-index: 1000;
+    max-height: 240px;
+    overflow-y: auto;
+    margin-top: 4px;
+  }
 
-    .page-item {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      padding: 10px 14px;
-      cursor: pointer;
-      transition: all 0.15s ease;
-      border-bottom: 1px solid #f1f3f4;
-      position: relative;
-    }
+  .page-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    border-bottom: 1px solid #f1f3f4;
+    position: relative;
+  }
 
-    .page-item:hover {
-      background-color: #f8f9fa;
-    }
+  .page-item:hover {
+    background-color: #f8f9fa;
+  }
 
-    .page-item.current {
-      background-color: #f0f1ff;
-      border-left: 3px solid #6366f1;
-      padding-left: 11px;
-    }
+  /* 当前选中项 —— 紫色高亮 */
+  .page-item.current {
+    background: linear-gradient(
+      135deg,
+      rgba(139, 92, 246, 0.12) 0%,
+      rgba(124, 58, 237, 0.12) 100%
+    );
+    border-left: 3px solid #8b5cf6;
+    padding-left: 11px;
+    box-shadow: inset 0 0 6px rgba(139, 92, 246, 0.2);
+  }
 
-    .page-item.current:hover {
-      background-color: #e8eaff;
-    }
+  .page-item.current:hover {
+    background: linear-gradient(
+      135deg,
+      rgba(139, 92, 246, 0.18) 0%,
+      rgba(124, 58, 237, 0.18) 100%
+    );
+  }
 
-    .page-item:last-child {
-      border-bottom: none;
-    }
+  .page-item:last-child {
+    border-bottom: none;
+  }
 
-    .page-item-icon {
-      width: 16px;
-      height: 16px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      color: #5f6368;
-      font-size: 14px;
-      transition: color 0.15s ease;
-    }
+  .page-item-icon {
+    width: 16px;
+    height: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #5f6368;
+    font-size: 14px;
+    transition: color 0.15s ease;
+  }
 
-    .page-item:hover .page-item-icon {
-      color: #6366f1;
-    }
+  .page-item:hover .page-item-icon {
+    color: #8b5cf6;
+  }
 
-    .page-item.current .page-item-icon {
-      color: #6366f1;
-    }
+  .page-item.current .page-item-icon {
+    color: #7c3aed;
+  }
 
-    .page-item-name {
-      flex: 1;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      font-weight: 450;
-      color: #202124;
-      transition: color 0.15s ease;
-    }
+  .page-item-name {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 450;
+    color: #202124;
+    transition: color 0.15s ease;
+  }
 
-    .page-item:hover .page-item-name {
-      color: #6366f1;
-    }
+  .page-item:hover .page-item-name {
+    color: #8b5cf6;
+  }
 
-    .page-item.current .page-item-name {
-      color: #6366f1;
-    }
+  .page-item.current .page-item-name {
+    color: #7c3aed;
+    font-weight: 600;
+  }
 
-    .page-item-actions {
-      display: flex;
-      gap: 4px;
-      opacity: 0;
-      transition: opacity 0.2s ease;
-      margin-left: auto;
-    }
+  .page-item-actions {
+    display: flex;
+    gap: 4px;
+    opacity: 0;
+    transition: opacity 0.2s ease;
+    margin-left: auto;
+  }
 
-    .page-item:hover .page-item-actions {
-      opacity: 1;
-    }
+  .page-item:hover .page-item-actions {
+    opacity: 1;
+  }
 
-    .page-item-btn {
-      background: none;
-      border: none;
-      cursor: pointer;
-      padding: 4px;
-      font-size: 12px;
-      color: #5f6368;
-      border-radius: 4px;
-      transition: all 0.15s ease;
-      width: 20px;
-      height: 20px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
+  .page-item-btn {
+    background: none;
+    border: none;
+    cursor: pointer;
+    padding: 4px;
+    font-size: 12px;
+    color: #5f6368;
+    border-radius: 4px;
+    transition: all 0.15s ease;
+    width: 20px;
+    height: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
 
-    .page-item-btn:hover {
-      background-color: #e8eaed;
-      color: #6366f1;
-    }
+  .page-item-btn:hover {
+    background-color: #e5e7eb;
+    color: #8b5cf6;
+  }
 
-    .page-item-btn.delete:hover {
-      background-color: #fce8e6;
-      color: #d93025;
-    }
+  .page-item-btn.delete:hover {
+    background-color: #fce8e6;
+    color: #d93025;
+  }
 
-    .create-page-btn {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      padding: 8px 12px;
-      background-color: #6366f1;
-      border: 1px solid #6366f1;
-      border-radius: 8px;
-      cursor: pointer;
-      transition: all 0.2s ease;
-      font-size: 13px;
-      color: #ffffff;
-      font-weight: 500;
-      box-shadow: 0 1px 3px rgba(99, 102, 241, 0.3);
-    }
+  .create-page-btn {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    background: linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%);
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    font-size: 13px;
+    color: #ffffff;
+    font-weight: 500;
+    box-shadow: 0 2px 6px rgba(139, 92, 246, 0.35);
+  }
 
-    .create-page-btn:hover {
-      background-color: #5855eb;
-      border-color: #5855eb;
-      box-shadow: 0 2px 6px rgba(99, 102, 241, 0.4);
-      transform: translateY(-1px);
-    }
+  .create-page-btn:hover {
+    background: linear-gradient(135deg, #7c3aed 0%, #6d28d9 100%);
+    box-shadow: 0 3px 8px rgba(124, 58, 237, 0.45);
+    transform: translateY(-1px);
+  }
 
-    .create-page-btn:active {
-      transform: translateY(0);
-      box-shadow: 0 1px 2px rgba(99, 102, 241, 0.2);
-    }
+  .create-page-btn:active {
+    transform: translateY(0);
+    box-shadow: 0 1px 3px rgba(124, 58, 237, 0.3);
+  }
 
-    .create-page-btn svg {
-      width: 14px;
-      height: 14px;
-    }
+  .create-page-btn svg {
+    width: 14px;
+    height: 14px;
+  }
 
-    .rename-input {
-      flex: 1;
-      background: none;
-      border: none;
-      outline: none;
-      font-size: 13px;
-      font-family: inherit;
-      color: inherit;
-      font-weight: 450;
-    }
+  .rename-input {
+    flex: 1;
+    background: none;
+    border: none;
+    outline: none;
+    font-size: 13px;
+    font-family: inherit;
+    color: inherit;
+    font-weight: 450;
+  }
 
-    .page-meta {
-      font-size: 11px;
-      color: #9aa0a6;
-      margin-left: auto;
-      font-weight: 400;
-    }
-  `
+  .page-meta {
+    font-size: 11px;
+    color: #9aa0a6;
+    margin-left: auto;
+    font-weight: 400;
+  }
+`
 
   state: PageSelectorState = {
     isDropdownOpen: false,
