@@ -442,7 +442,7 @@ export default class ImportExportPanel extends Component<
                   </div>
 
                   <button
-                    class={`primary-button compact cyan ${
+                    class={`primary-button compact  ${
                       this.state.exporting.previewing ? 'loading' : ''
                     }`}
                     onClick={this.handlePreviewSVG}

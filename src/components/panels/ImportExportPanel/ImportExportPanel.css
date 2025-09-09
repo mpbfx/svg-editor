@@ -1,45 +1,22 @@
-/* 导入导出面板样式 */
-.import-export-panel {
-  width: 100%;
-  height: 100%;
-  background-color: var(--color-bg-primary);
+/* 根容器：占满，不滚 */
+:host .import-export-panel {
   display: flex;
   flex-direction: column;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  font-size: var(--font-size-base);
-  color: var(--color-text-primary);
-}
-
-/* 面板内容区域 */
-.panel-content {
-  flex: 1;
-  padding: var(--space-4);
-  overflow-y: auto;
+  flex: 1 1 auto;
+  min-width: 0;
   min-height: 0;
-  max-height: 100%;
+  overflow: hidden; /* 根也不滚 */
+}
+
+/* 只让这一层滚 */
+:host .panel-content,
+.panel-content {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto; /* 唯一滚动容器 */
   overscroll-behavior: contain;
-}
-
-.panel-content.scrollbar-thin {
-  scrollbar-width: thin;
-  scrollbar-color: var(--color-border-secondary) transparent;
-}
-
-.panel-content.scrollbar-thin::-webkit-scrollbar {
-  width: 6px;
-}
-
-.panel-content.scrollbar-thin::-webkit-scrollbar-track {
-  background: var(--color-bg-primary);
-}
-
-.panel-content.scrollbar-thin::-webkit-scrollbar-thumb {
-  background-color: var(--color-border-secondary);
-  border-radius: 3px;
-}
-
-.panel-content.scrollbar-thin::-webkit-scrollbar-thumb:hover {
-  background-color: var(--color-accent);
+  padding: var(--space-4);
 }
 
 /* 现代化容器 */
@@ -47,9 +24,8 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-6);
-  max-width: 100%;
+  width: 100%;
 }
-
 /* 功能卡片 */
 .feature-card {
   background: var(--color-bg-primary);
@@ -70,7 +46,7 @@
 }
 
 .export-card {
-  border-color: #06b6d4;
+  border-color: #8b5cf6;
 }
 
 /* 卡片头部 */
@@ -101,8 +77,8 @@
 }
 
 .export-card .card-icon {
-  background: linear-gradient(135deg, #06b6d4 0%, #0891b2 100%);
-  box-shadow: 0 4px 12px rgba(6, 182, 212, 0.15);
+  background: linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%);
+  box-shadow: 0 4px 12px rgba(139, 92, 246, 0.15);
 }
 
 .card-icon svg {
@@ -523,8 +499,8 @@
 
 .info-notice {
   padding: var(--space-4);
-  background: linear-gradient(135deg, rgba(6, 182, 212, 0.05) 0%, rgba(8, 145, 178, 0.05) 100%);
-  border: 1px solid rgba(6, 182, 212, 0.2);
+  background: linear-gradient(135deg, rgba(139, 92, 246, 0.05) 0%, rgba(124, 58, 237, 0.05) 100%);
+  border: 1px solid rgba(139, 92, 246, 0.2);
   border-radius: var(--radius-lg);
   display: flex;
   align-items: center;
@@ -943,4 +919,64 @@
   .button-grid:has(.action-button:nth-child(3)) {
     grid-template-columns: 1fr;
   }
+}
+/* 1) 统一边界计算，避免 padding 叠加造成的溢出 */
+:host,
+:host *,
+:host *::before,
+:host *::after {
+  box-sizing: border-box;
+}
+
+/* 2) 根与滚动容器绝不把外层撑爆 */
+:host,
+:host .import-export-panel,
+:host .panel-content {
+  max-width: 100%;
+  max-height: 100%;
+}
+
+/* 3) 只让纵向滚动，彻底禁止横向滚动条 */
+:host .panel-content {
+  overflow-y: auto;
+  overflow-x: hidden; /* ← 横向滚动条根治 */
+}
+
+/* 4) 防止网格/按钮行在窄宽度时硬撑，允许换行与收缩 */
+.settings-grid {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); /* ← 允许子项收缩 */
+}
+.settings-grid > * {
+  min-width: 0;
+} /* ← 避免 min-content 溢出 */
+
+.action-buttons-row {
+  flex-wrap: wrap; /* ← 不够宽就换行 */
+}
+
+/* number/input 在窄容器里可收缩，不挤出横向滚动条 */
+.setting-input {
+  width: 100%;
+  min-width: 0;
+}
+
+/* 5) SVG/IMG 等媒体别超出卡片 */
+.panel-content svg,
+.panel-content img {
+  max-width: 100%;
+  height: auto;
+}
+
+/* 6) 任何长文案拆行，避免撑出横向滚动条 */
+.result-message,
+.info-text,
+.code-textarea {
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+/* 7) 卡片与容器安全收口，避免阴影或边框造成细微溢出 */
+.feature-card {
+  overflow: hidden;
+  max-width: 100%;
 }

@@ -101,19 +101,19 @@
 
 /* 控制面板 */
 .offset-controls {
-  position: absolute;
-  top: 0;
-  left: 100%;
-  z-index: 10001;
+  position: fixed; /* 改为fixed定位，确保在最顶层 */
+  top: 100px; /* 临时固定位置，方便调试 */
+  left: 100px; /* 临时固定位置，方便调试 */
+  z-index: 999999; /* 设置更高的z-index */
   min-width: 300px;
-  background: #ffffff;
-  border: 1px solid var(--tool-border);
+  background: #ff0000; /* 临时用红色背景，确保可见 */
+  border: 3px solid #000000; /* 临时用粗黑色边框 */
   border-radius: 10px;
-  box-shadow: var(--shadow-strong);
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
   margin-left: 8px;
-  animation: slideIn 0.2s ease-out;
+  /* animation: slideIn 0.2s ease-out; */ /* 临时禁用动画 */
   padding: 12px;
-  display: flex;
+  display: flex !important; /* 强制显示 */
   flex-direction: column;
   gap: 12px;
   overscroll-behavior: contain;
