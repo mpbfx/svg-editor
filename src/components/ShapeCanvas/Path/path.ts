@@ -543,6 +543,7 @@ export class Path {
 
   private static emitSelectionChange() {
     const data = this.getSelectedData()
+    // console.log('🖼️ 选中图形变化，当前选中数据:', data)
     // 回调方式
     this.selectionListeners.forEach(cb => {
       try {
@@ -862,6 +863,7 @@ export class Path {
         this.bindEvents(previewPath)
         this.transformer?.nodes([previewPath])
         this.selectedShape = previewPath
+        console.log('✅ 完成图形绘制，生成新图形:', previewPath)
 
         this.layer!.draw()
         this.emitSelectionChange()
@@ -1247,6 +1249,7 @@ export class Path {
     if (!this.selectedShape) return null
 
     const shape = this.selectedShape
+    // console.log('📐 获取当前选中图形数据:', this.selectedShape)
     const scaleX = shape.scaleX()
     const scaleY = shape.scaleY()
 

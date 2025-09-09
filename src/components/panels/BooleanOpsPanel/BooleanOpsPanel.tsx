@@ -24,6 +24,7 @@ import { selectedShapes as booleanSelectedShapes } from '@/store/booleanState'
 import { PipelineStats, EvaluationResult } from '@/store/types'
 import { isSimplificationEnabled, simplificationTolerance } from '@/store/uiState'
 import { BooleanOpType, BooleanResult } from '@/types'
+import { getElementDisplayName } from '@/utils/element-utils'
 import { performanceMonitor } from '@/utils/performance-monitor'
 
 // 与 service/booleanOps.ts 中 ExtractedShapeInfo 对齐的轻量类型声明
@@ -2454,7 +2455,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
                   >
                     <span style="font-size: 14px; color: #6b7280;">📐</span>
                     <span style="font-family: 'Monaco', 'Menlo', monospace; color: #374151; font-size: 12px;">
-                      {elementId}
+                      {getElementDisplayName(elementId)}
                     </span>
                   </div>
                 ))}
