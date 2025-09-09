@@ -6,6 +6,8 @@ import * as brushState from '../../../store/brushState'
 
 import { toPairs, toQPath, simplifyDP } from './utils'
 
+import { applyCursor } from '@/utils/cursor'
+
 export class BrushEngine extends Component {
   private stage: Konva.Stage | null = null
   private layer: Konva.Layer | null = null
@@ -56,9 +58,15 @@ export class BrushEngine extends Component {
     this.active = next
     if (this.active) {
       this.attachEvents()
+      try {
+        if (this.stage) applyCursor(this.stage.container(), 'pencil')
+      } catch {}
     } else {
       this.stop(true) // Cancel any ongoing drawing
       this.detachEvents()
+      try {
+        if (this.stage) applyCursor(this.stage.container(), 'default')
+      } catch {}
     }
   }
 
@@ -66,12 +74,18 @@ export class BrushEngine extends Component {
     this.stage?.on('pointerdown', this.onDown)
     this.stage?.on('pointermove', this.onMove)
     this.stage?.on('pointerup pointercancel', this.onUp)
+    try {
+      if (this.stage) applyCursor(this.stage.container(), 'pencil')
+    } catch {}
   }
 
   private detachEvents() {
     this.stage?.off('pointerdown', this.onDown)
     this.stage?.off('pointermove', this.onMove)
     this.stage?.off('pointerup pointercancel', this.onUp)
+    try {
+      if (this.stage) applyCursor(this.stage.container(), 'default')
+    } catch {}
   }
 
   private onDown = (ev: Konva.KonvaEventObject<PointerEvent>) => {

@@ -56,8 +56,11 @@
 }
 
 .pen-tool:hover {
-  background: var(--tool-bg-hover);
-  color: var(--tool-fg);
+  background: var(--press-bg) !important;
+  border-color: #cab7fc !important;
+  box-shadow:
+    0 0 0 3px #d5c7fb,
+    0 1px 3px rgba(0, 0, 0, 0.12) !important; /* 底部小阴影 */
 }
 
 .pen-tool:active {
@@ -66,11 +69,11 @@
 
 /* 选中态（仿 Figma 紫） */
 .pen-tool.active {
-  border-color: var(--figma-purple);
-  background: var(--figma-purple-weak);
-  color: var(--figma-purple);
-  /* 轻微高亮圈，可去掉也行 */
-  box-shadow: 0 0 0 2px color-mix(in oklab, var(--figma-purple) 24%, transparent);
+  background: var(--press-bg) !important;
+  border-color: #cab7fc !important;
+  box-shadow:
+    0 0 0 3px #d5c7fb,
+    0 1px 3px rgba(0, 0, 0, 0.12) !important; /* 底部小阴影 */
 }
 
 /* 焦点可访问性 */

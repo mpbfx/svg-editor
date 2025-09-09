@@ -192,6 +192,22 @@ export default class PathProcessPanel extends Component {
       background: #fee2e2;
       color: #b91c1c;
     }
+      .header-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #1f2328;
+}
+
+.header-title .header-ico {
+  width: 16px;
+  height: 16px;
+  color: #9747ff; /* Figma 紫 */
+  flex: 0 0 auto;
+}
+
   `
 
   state: PathProcessPanelState = {
@@ -250,6 +266,22 @@ export default class PathProcessPanel extends Component {
       <div class="path-process-panel">
         <div class="panel-header" onClick={this.toggleExpanded}>
           <div class="header-title">
+            <svg
+              class="header-ico"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              xmlns="http://www.w3.org/2000/svg"
+            >
+              <path
+                d="M4 18c4-8 12-8 16 0"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+              <circle cx="4" cy="18" r="2" fill="currentColor" />
+              <circle cx="20" cy="18" r="2" fill="currentColor" />
+            </svg>
             <span>路径处理信息</span>
             <span class={`status-badge status-${statusInfo.type}`}>{statusInfo.text}</span>
           </div>
@@ -264,7 +296,7 @@ export default class PathProcessPanel extends Component {
               {/* 统计信息 */}
               {processInfo.hasProcessing && (
                 <div class="info-section">
-                  <div class="section-title">📊 处理统计</div>
+                  <div class="section-title"> 处理统计</div>
                   <div class="stats-grid">
                     <div class="stat-item">
                       <span class="stat-value">{processInfo.autoClosedPaths}</span>
@@ -281,7 +313,7 @@ export default class PathProcessPanel extends Component {
               {/* 警告信息 */}
               {processInfo.warnings.length > 0 && (
                 <div class="info-section">
-                  <div class="section-title">⚠️ 处理警告 ({processInfo.warnings.length})</div>
+                  <div class="section-title"> 处理警告 ({processInfo.warnings.length})</div>
                   <ul class="warning-list">
                     {processInfo.warnings.map((warning, index) => (
                       <li key={index} class="warning-item">
@@ -295,7 +327,7 @@ export default class PathProcessPanel extends Component {
               {/* 错误信息 */}
               {processInfo.errors.length > 0 && (
                 <div class="info-section">
-                  <div class="section-title">❌ 处理错误 ({processInfo.errors.length})</div>
+                  <div class="section-title"> 处理错误 ({processInfo.errors.length})</div>
                   <ul class="error-list">
                     {processInfo.errors.map((error, index) => (
                       <li key={index} class="error-item">
@@ -309,7 +341,7 @@ export default class PathProcessPanel extends Component {
               {/* 路径预览 */}
               {processInfo.processedPath && (
                 <div class="info-section">
-                  <div class="section-title">👁️ 处理后路径预览</div>
+                  <div class="section-title"> 处理后路径预览</div>
                   <div class="path-preview">
                     {processInfo.processedPath.length > 200
                       ? processInfo.processedPath.substring(0, 200) + '...'

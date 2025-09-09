@@ -4,6 +4,7 @@ import type {
   PathPoint,
   CompletedPath,
   ToolMode,
+  EditSubMode,
   DragState,
   HoverPreviewPoint,
   HoveredPathIndex,
@@ -14,6 +15,7 @@ import type {
 export const penPathPoints = signal<PathPoint[]>([])
 export const penCompletedPaths = signal<CompletedPath[]>([])
 export const penMode = signal<ToolMode>('create')
+export const penEditSubMode = signal<EditSubMode>('normal')
 export const penSelectedPointIndex = signal<number | null>(null)
 export const penDragState = signal<DragState>({ mode: 'none' })
 export const penIsDrawing = signal<boolean>(false)
@@ -80,6 +82,21 @@ export const penSetPointHandlesSymmetryMode = (
 
 export const penNewPath = () => currentPenInstance?.newPath?.()
 export const penToggleMode = () => currentPenInstance?.toggleMode?.()
+export const penToggleEditSubMode = () => {
+  if (penEditSubMode.value === 'normal') {
+    penEditSubMode.value = 'add-point'
+  } else {
+    penEditSubMode.value = 'normal'
+  }
+  // 触发光标更新
+  currentPenInstance?.updateCursorForEditSubMode?.()
+}
+
+export const penSetEditSubMode = (mode: EditSubMode) => {
+  penEditSubMode.value = mode
+  // 触发光标更新
+  currentPenInstance?.updateCursorForEditSubMode?.()
+}
 export const penDeleteSelectedNode = () => currentPenInstance?.deleteSelectedNode?.()
 export const penTogglePointType = (index?: number) =>
   currentPenInstance?.togglePointType?.(

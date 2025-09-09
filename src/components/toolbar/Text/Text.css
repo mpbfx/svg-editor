@@ -54,23 +54,22 @@
 }
 
 .text-tool:hover {
-  background: var(--tool-bg-hover);
-  color: var(--tool-fg);
+  background: var(--press-bg) !important;
+  border-color: #cab7fc !important;
+  box-shadow:
+    0 0 0 3px #d5c7fb,
+    0 1px 3px rgba(0, 0, 0, 0.12) !important; /* 底部小阴影 */
 }
 .text-tool:active {
   transform: translateY(0.5px);
 }
 
-/* ✅ 提升优先级 + 兼容不支持 color-mix 的浏览器 */
 :host .text-tool.active {
-  border-color: var(--figma-purple) !important;
-  background: var(--figma-purple-weak) !important;
-  color: var(--figma-purple) !important;
-
-  /* Fallback 阴影圈 */
+  background: var(--press-bg) !important;
+  border-color: #cab7fc !important;
   box-shadow:
-    0 0 0 2px rgba(151, 71, 255, 0.24),
-    var(--shadow);
+    0 0 0 3px #d5c7fb,
+    0 1px 3px rgba(0, 0, 0, 0.12) !important; /* 底部小阴影 */
 }
 /* 如果浏览器支持 color-mix，就用更加柔和的圈 */
 @supports (color: color-mix(in oklab, white, black)) {
