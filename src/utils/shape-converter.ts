@@ -534,14 +534,36 @@ function pathDataToClipperPaths(shape: ShapeObject, scale: number): ClipperPaths
         let transformedX = point.x * scaleX
         let transformedY = point.y * scaleY
 
-        // 2. 应用旋转（如果有）
+        // 2. 应用旋转（如果有）- 旋转角度可能是度数，需要转换为弧度
         if (rotation !== 0) {
-          const cos = Math.cos(rotation)
-          const sin = Math.sin(rotation)
-          const newX = transformedX * cos - transformedY * sin
-          const newY = transformedX * sin + transformedY * cos
-          transformedX = newX
-          transformedY = newY
+          // 检查角度是否是度数（通常大于2π的值是度数）
+          const rotationInRadians =
+            Math.abs(rotation) > 6.28 ? (rotation * Math.PI) / 180 : rotation
+          console.log(`🔧 旋转变换: 原始角度=${rotation}, 弧度=${rotationInRadians}`)
+
+          // 计算图形的几何中心作为旋转中心
+          // 注意：这里使用缩放后的坐标计算中心
+          const centerX = 0 // 对于pathData，通常以(0,0)为基准
+          const centerY = 0
+
+          // 相对于中心的坐标
+          const relativeX = transformedX - centerX
+          const relativeY = transformedY - centerY
+
+          // 应用旋转变换
+          const cos = Math.cos(rotationInRadians)
+          const sin = Math.sin(rotationInRadians)
+          const rotatedX = relativeX * cos - relativeY * sin
+          const rotatedY = relativeX * sin + relativeY * cos
+
+          // 转换回绝对坐标
+          transformedX = rotatedX + centerX
+          transformedY = rotatedY + centerY
+
+          console.log(`🔧 旋转变换详情:`)
+          console.log(`   原始点: (${point.x}, ${point.y})`)
+          console.log(`   缩放后: (${point.x * scaleX}, ${point.y * scaleY})`)
+          console.log(`   旋转后: (${transformedX.toFixed(2)}, ${transformedY.toFixed(2)})`)
         }
 
         // 3. 应用位置偏移和全局缩放
@@ -573,10 +595,15 @@ function pathDataToClipperPaths(shape: ShapeObject, scale: number): ClipperPaths
         let transformedX = point.x * scaleX
         let transformedY = point.y * scaleY
 
-        // 2. 应用旋转（如果有）
+        // 2. 应用旋转（如果有）- 旋转角度可能是度数，需要转换为弧度
         if (rotation !== 0) {
-          const cos = Math.cos(rotation)
-          const sin = Math.sin(rotation)
+          // 检查角度是否是度数（通常大于2π的值是度数）
+          const rotationInRadians =
+            Math.abs(rotation) > 6.28 ? (rotation * Math.PI) / 180 : rotation
+          console.log(`🔧 回退方案旋转变换: 原始角度=${rotation}, 弧度=${rotationInRadians}`)
+
+          const cos = Math.cos(rotationInRadians)
+          const sin = Math.sin(rotationInRadians)
           const newX = transformedX * cos - transformedY * sin
           const newY = transformedX * sin + transformedY * cos
           transformedX = newX
