@@ -705,7 +705,7 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
     return (
       <div>
         <div class="property-panel">
-          <div class="panel-content scrollbar-thin">
+          <div class="panel-content auto-scrollbar">
             {isBrushActive ? (
               <BrushProperties />
             ) : isPenActive ? (
@@ -941,6 +941,37 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
     const gradientRadius = (data as any).gradientRadius ?? 0.5
     const gradientColorStops = (data as any).gradientColorStops || null
 
+    // --- helpers: 让 <input type="color"> 始终有可用取值，同时旁边 swatch 显示“真实颜色” ---
+    const HEX_RE = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i
+    const toPickerSafe = (c: string) => (HEX_RE.test(c) ? c : '#000000') // 非 hex/transparent/rgb... 都回落
+    const checkerBg =
+      'conic-gradient(#eee 25%, transparent 0) 0 0 / 12px 12px, conic-gradient(#eee 25%, transparent 0) 6px 6px / 12px 12px'
+
+    const fillPicker = toPickerSafe(fillColor)
+    const strokePicker = toPickerSafe(strokeColor)
+    const startPicker = toPickerSafe(gradientColors[0])
+    const endPicker = toPickerSafe(gradientColors[1])
+
+    const gradientPreviewStyle =
+      gradientType === 'linear'
+        ? `
+        background-image:
+          ${checkerBg},
+          linear-gradient(${gradientAngle}deg, ${gradientColors[0]}, ${gradientColors[1]});
+      `
+        : gradientType === 'radial'
+        ? `
+        background-image:
+          ${checkerBg},
+          radial-gradient(circle at ${gradientCenterX * 100}% ${gradientCenterY * 100}%,
+            ${gradientColors[0]},
+            ${gradientColors[1]});
+      `
+        : `
+        background-image: ${checkerBg};
+        background-color: ${fillColor};
+      `
+
     return (
       <div class="tab-panel">
         <div class="property-group">
@@ -964,27 +995,37 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
         <div class="property-group">
           <div class="group-title">颜色</div>
           {gradientType === 'none' && (
-            <>
-              <div class="property-row">
-                <div class="property-item full-width">
-                  <label class="property-label">填充颜色</label>
-                  <div class="color-input-wrapper">
-                    <input
-                      type="color"
-                      class="color-input"
-                      value={fillColor}
-                      onInput={this.handleColorChange('fill')}
-                    />
-                    <input
-                      type="text"
-                      class="color-text"
-                      value={fillColor}
-                      onInput={this.handleColorChange('fill')}
-                    />
-                  </div>
+            <div class="property-row">
+              <div class="property-item full-width">
+                <label class="property-label">填充颜色</label>
+                <div class="color-input-wrapper">
+                  {/* 颜色选择器 */}
+                  <input
+                    type="color"
+                    class="color-input"
+                    value={fillColor}
+                    onInput={this.handleColorChange('fill')}
+                  />
+                  {/* HEX 文本输入 */}
+                  <input
+                    type="text"
+                    class="color-text"
+                    value={fillColor}
+                    onInput={this.handleColorChange('fill')}
+                  />
+                  {/* 颜色预览块 */}
+                  <div
+                    title="填充颜色预览"
+                    style={`
+            width:22px;height:22px;border-radius:4px;border:1px solid #d1d5db;
+            background-image:${checkerBg};
+            background-color:${fillColor};
+            flex:0 0 auto;
+          `}
+                  />
                 </div>
               </div>
-            </>
+            </div>
           )}
 
           {(gradientType === 'linear' || gradientType === 'radial') && (
@@ -996,7 +1037,7 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
                     <input
                       type="color"
                       class="color-input"
-                      value={gradientColors[0]}
+                      value={startPicker}
                       onInput={this.handleGradientColorChange(0)}
                     />
                     <input
@@ -1005,9 +1046,19 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
                       value={gradientColors[0]}
                       onInput={this.handleGradientColorChange(0)}
                     />
+                    <div
+                      title="起始颜色预览"
+                      style={`
+                      width:22px;height:22px;border-radius:4px;border:1px solid #d1d5db;
+                      background-image:${checkerBg};
+                      background-color:${gradientColors[0]};
+                      flex:0 0 auto;
+                    `}
+                    />
                   </div>
                 </div>
               </div>
+
               <div class="property-row">
                 <div class="property-item full-width">
                   <label class="property-label">结束颜色</label>
@@ -1015,7 +1066,7 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
                     <input
                       type="color"
                       class="color-input"
-                      value={gradientColors[1]}
+                      value={endPicker}
                       onInput={this.handleGradientColorChange(1)}
                     />
                     <input
@@ -1023,6 +1074,15 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
                       class="color-text"
                       value={gradientColors[1]}
                       onInput={this.handleGradientColorChange(1)}
+                    />
+                    <div
+                      title="结束颜色预览"
+                      style={`
+                      width:22px;height:22px;border-radius:4px;border:1px solid #d1d5db;
+                      background-image:${checkerBg};
+                      background-color:${gradientColors[1]};
+                      flex:0 0 auto;
+                    `}
                     />
                   </div>
                 </div>
@@ -1034,22 +1094,14 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
                   <label class="property-label">渐变预览</label>
                   <div
                     class={`gradient-preview ${gradientType}`}
-                    style={`
-                      --start-color: ${gradientColors[0]};
-                      --end-color: ${gradientColors[1]};
-                      ${
-                        gradientType === 'linear'
-                          ? `
-                        background: linear-gradient(${gradientAngle}deg, ${gradientColors[0]}, ${gradientColors[1]});
-                      `
-                          : `
-                        background: radial-gradient(circle at ${gradientCenterX * 100}% ${
-                          gradientCenterY * 100
-                        }%, ${gradientColors[0]}, ${gradientColors[1]});
-                      `
-                      }
-                    `}
-                  ></div>
+                    style={
+                      gradientType === 'linear'
+                        ? `--gradient-bg: linear-gradient(${gradientAngle}deg, ${gradientColors[0]}, ${gradientColors[1]});`
+                        : `--gradient-bg: radial-gradient(circle at ${gradientCenterX * 100}% ${
+                            gradientCenterY * 100
+                          }%, ${gradientColors[0]}, ${gradientColors[1]});`
+                    }
+                  />
                 </div>
               </div>
             </>
@@ -1062,7 +1114,7 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
                 <input
                   type="color"
                   class="color-input"
-                  value={strokeColor}
+                  value={strokePicker}
                   onInput={this.handleColorChange('stroke')}
                 />
                 <input
@@ -1070,6 +1122,15 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
                   class="color-text"
                   value={strokeColor}
                   onInput={this.handleColorChange('stroke')}
+                />
+                <div
+                  title="边框颜色预览"
+                  style={`
+                  width:22px;height:22px;border-radius:4px;border:1px solid #d1d5db;
+                  background-image:${checkerBg};
+                  background-color:${strokeColor};
+                  flex:0 0 auto;
+                `}
                 />
               </div>
             </div>
@@ -1220,6 +1281,7 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
           </div>
         </div>
 
+        {/* 阴影 */}
         <div class="property-group">
           <div class="group-title">阴影</div>
           <div class="property-row">
@@ -1297,7 +1359,7 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
                 <input
                   type="color"
                   class="color-input"
-                  value={(data as any).shadowColor ?? '#000000'}
+                  value={toPickerSafe((data as any).shadowColor ?? '#000000')}
                   onInput={this.handleShadowColorChange}
                 />
                 <input
@@ -1305,6 +1367,15 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
                   class="color-text"
                   value={(data as any).shadowColor ?? '#000000'}
                   onInput={this.handleShadowColorChange}
+                />
+                <div
+                  title="阴影颜色预览"
+                  style={`
+                  width:22px;height:22px;border-radius:4px;border:1px solid #d1d5db;
+                  background-image:${checkerBg};
+                  background-color:${(data as any).shadowColor ?? '#000000'};
+                  flex:0 0 auto;
+                `}
                 />
               </div>
             </div>

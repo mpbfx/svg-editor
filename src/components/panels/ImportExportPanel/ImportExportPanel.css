@@ -1,14 +1,3 @@
-/* 宿主：占位，不滚 */
-:host {
-  display: flex; /* ← 用 flex 而不是写死 height:100% */
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-  width: 100%;
-  box-sizing: border-box;
-  overflow: hidden; /* 关键：宿主不滚 */
-}
-
 /* 根容器：占满，不滚 */
 :host .import-export-panel {
   display: flex;
@@ -930,4 +919,64 @@
   .button-grid:has(.action-button:nth-child(3)) {
     grid-template-columns: 1fr;
   }
+}
+/* 1) 统一边界计算，避免 padding 叠加造成的溢出 */
+:host,
+:host *,
+:host *::before,
+:host *::after {
+  box-sizing: border-box;
+}
+
+/* 2) 根与滚动容器绝不把外层撑爆 */
+:host,
+:host .import-export-panel,
+:host .panel-content {
+  max-width: 100%;
+  max-height: 100%;
+}
+
+/* 3) 只让纵向滚动，彻底禁止横向滚动条 */
+:host .panel-content {
+  overflow-y: auto;
+  overflow-x: hidden; /* ← 横向滚动条根治 */
+}
+
+/* 4) 防止网格/按钮行在窄宽度时硬撑，允许换行与收缩 */
+.settings-grid {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); /* ← 允许子项收缩 */
+}
+.settings-grid > * {
+  min-width: 0;
+} /* ← 避免 min-content 溢出 */
+
+.action-buttons-row {
+  flex-wrap: wrap; /* ← 不够宽就换行 */
+}
+
+/* number/input 在窄容器里可收缩，不挤出横向滚动条 */
+.setting-input {
+  width: 100%;
+  min-width: 0;
+}
+
+/* 5) SVG/IMG 等媒体别超出卡片 */
+.panel-content svg,
+.panel-content img {
+  max-width: 100%;
+  height: auto;
+}
+
+/* 6) 任何长文案拆行，避免撑出横向滚动条 */
+.result-message,
+.info-text,
+.code-textarea {
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+/* 7) 卡片与容器安全收口，避免阴影或边框造成细微溢出 */
+.feature-card {
+  overflow: hidden;
+  max-width: 100%;
 }
