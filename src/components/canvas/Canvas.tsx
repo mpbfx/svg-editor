@@ -1516,6 +1516,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       if (!nodeId || !this.layer || !this.transformer) return
       const node = this.layer.findOne(`#${nodeId}`)
       if (node) {
+        if (node instanceof Konva.Shape) this.bindDragEvents(node)
         this.transformer.nodes([node])
         this.layer.draw()
         this.updateSelectionStatus([node])
@@ -1529,6 +1530,9 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
     // 添加鼠标事件监听器
     this.stage.on('mousedown', this.handleKonvaMouseDown)
+    // 在舞台级别监听拖拽以保障任何节点拖动时都刷新标尺
+    this.stage.on('dragmove', () => this.drawRulers())
+    this.stage.on('dragend', () => this.drawRulers())
 
     // 添加无限画布相关事件监听器
     this.setupInfiniteCanvasEvents()
@@ -1930,8 +1934,9 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
           }
           ctx.fillStyle = '#F0E8FD'
           for (const [minX, maxX] of merged) {
-            const x1 = minX
-            const x2 = maxX
+            // map from stage coordinates to viewport coordinates
+            const x1 = minX * scale + pos.x
+            const x2 = maxX * scale + pos.x
             ctx.fillRect(x1, 0, Math.max(0, x2 - x1), cssH)
           }
         }
@@ -2000,8 +2005,9 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
           }
           ctx.fillStyle = '#F0E8FD'
           for (const [minY, maxY] of merged) {
-            const y1 = minY
-            const y2 = maxY
+            // map from stage coordinates to viewport coordinates
+            const y1 = minY * scale + pos.y
+            const y2 = maxY * scale + pos.y
             ctx.fillRect(0, y1, cssW, Math.max(0, y2 - y1))
           }
         }
@@ -4171,6 +4177,9 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
    * 为图形绑定拖拽事件，支持位置变化的实时同步
    */
   private bindDragEvents(shape: Konva.Shape) {
+    // avoid duplicate bindings
+    if ((shape as any).__rulerDragBound) return
+    ;(shape as any).__rulerDragBound = true
     // 拖拽开始事件
     shape.on('dragstart', e => {
       const target = e.target as Konva.Shape
