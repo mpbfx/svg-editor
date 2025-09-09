@@ -138,7 +138,7 @@ function applyShapeTransform(points: Point2D[], shape: ShapeObject): Point2D[] {
  * 将 ShapeObject 转换为 Clipper2 格式
  */
 export function shapeToClipperPaths(shape: ShapeObject, scale: number = 1000): ClipperPaths {
-  console.log('🔄 开始转换图形:', shape, '缩放因子:', scale)
+  console.log('🔄 shapeToClipperPaths函数转换前shape:', shape)
 
   let result: ClipperPaths = { paths: [] }
 
@@ -197,6 +197,7 @@ export function shapeToClipperPaths(shape: ShapeObject, scale: number = 1000): C
     }
   }
 
+  console.log('✅ shapeToClipperPaths函数转换后result:', result)
   console.log('✅ 转换完成:', result)
   return result
 }
@@ -508,6 +509,7 @@ function lineToClipperPaths(shape: ShapeObject, scale: number): ClipperPaths {
 
 // 路径 pathData 转多边形（支持复杂SVG路径命令）
 function pathDataToClipperPaths(shape: ShapeObject, scale: number): ClipperPaths {
+  console.log('🔄 pathDataToClipperPaths函数转换前shape:', shape)
   if (!shape.pathData) return { paths: [] }
 
   console.log('🔄 转换pathData到Clipper格式:', shape.pathData)
@@ -515,38 +517,89 @@ function pathDataToClipperPaths(shape: ShapeObject, scale: number): ClipperPaths
 
   try {
     // 使用更复杂的路径解析器（得到本地坐标）
-    const localPaths = parseComplexPathData(shape.pathData, scale)
+    const localPaths = parseComplexPathData(shape.pathData, 1) // 先不缩放，保持原始精度
     console.log('✅ pathData本地转换完成:', localPaths.length, '个路径')
 
-    // 应用对象的全局位置偏移
+    // 应用图形变换：缩放 + 旋转 + 位置偏移 + 全局缩放
+    const scaleX = shape.scaleX || 1
+    const scaleY = shape.scaleY || 1
+    const rotation = shape.rotation || 0
+    console.log(
+      `🔧 应用图形变换: scaleX=${scaleX}, scaleY=${scaleY}, rotation=${rotation}, x=${shape.x}, y=${shape.y}`
+    )
+
     const globalPaths = localPaths.map(path => ({
-      points: path.points.map(point => ({
-        x: Math.round(point.x + shape.x * scale),
-        y: Math.round(point.y + shape.y * scale),
-      })),
+      points: path.points.map(point => {
+        // 1. 先应用缩放
+        let transformedX = point.x * scaleX
+        let transformedY = point.y * scaleY
+
+        // 2. 应用旋转（如果有）
+        if (rotation !== 0) {
+          const cos = Math.cos(rotation)
+          const sin = Math.sin(rotation)
+          const newX = transformedX * cos - transformedY * sin
+          const newY = transformedX * sin + transformedY * cos
+          transformedX = newX
+          transformedY = newY
+        }
+
+        // 3. 应用位置偏移和全局缩放
+        return {
+          x: Math.round((transformedX + shape.x) * scale),
+          y: Math.round((transformedY + shape.y) * scale),
+        }
+      }),
     }))
-    console.log(globalPaths)
+    console.log('🔧 应用变换后的全局坐标:', globalPaths)
 
     console.log('✅ 已应用全局位置偏移')
-    return { paths: globalPaths }
+    const result = { paths: globalPaths }
+    console.log('✅ pathDataToClipperPaths函数转换后result:', result)
+    return result
   } catch (error) {
     console.warn('⚠️ 复杂路径解析失败，回退到简单解析:', error)
 
-    // 回退方案也需要应用偏移
-    const localSimplePaths = parseSimplePathData(shape.pathData, scale)
-    const globalSimplePaths = localSimplePaths.map(path => ({
-      points: path.points.map(point => ({
-        x: Math.round(point.x + shape.x * scale),
-        y: Math.round(point.y + shape.y * scale),
-      })),
+    // 回退方案也需要应用变换
+    const localSimplePaths = parseSimplePathData(shape.pathData, 1) // 先不缩放
+    const scaleX = shape.scaleX || 1
+    const scaleY = shape.scaleY || 1
+    const rotation = shape.rotation || 0
+    console.log(`🔧 回退方案应用变换: scaleX=${scaleX}, scaleY=${scaleY}, rotation=${rotation}`)
+
+    const globalSimplePaths = localSimplePaths.paths.map(path => ({
+      points: path.points.map(point => {
+        // 1. 先应用缩放
+        let transformedX = point.x * scaleX
+        let transformedY = point.y * scaleY
+
+        // 2. 应用旋转（如果有）
+        if (rotation !== 0) {
+          const cos = Math.cos(rotation)
+          const sin = Math.sin(rotation)
+          const newX = transformedX * cos - transformedY * sin
+          const newY = transformedX * sin + transformedY * cos
+          transformedX = newX
+          transformedY = newY
+        }
+
+        // 3. 应用位置偏移和全局缩放
+        return {
+          x: Math.round((transformedX + shape.x) * scale),
+          y: Math.round((transformedY + shape.y) * scale),
+        }
+      }),
     }))
 
-    return { paths: globalSimplePaths }
+    const fallbackResult = { paths: globalSimplePaths }
+    console.log('✅ pathDataToClipperPaths函数转换后fallbackResult:', fallbackResult)
+    return fallbackResult
   }
 }
 
 // 解析复杂SVG路径数据（支持曲线命令）
 export function parseComplexPathData(pathData: string, scale: number): ClipperPath[] {
+  console.log('🔄 parseComplexPathData函数转换前pathData:', pathData)
   const paths: ClipperPath[] = []
   let currentPath: Array<{ x: number; y: number }> = []
   let x = 0,
@@ -795,6 +848,7 @@ export function parseComplexPathData(pathData: string, scale: number): ClipperPa
     paths.push({ points: currentPath })
   }
 
+  console.log('✅ parseComplexPathData函数转换后paths:', paths)
   return paths
 }
 
@@ -1080,6 +1134,7 @@ function rectangleToClipperPaths(shape: ShapeObject, scale: number): ClipperPath
  * 圆形转换为 Clipper2 路径（带缩放）
  */
 function circleToClipperPaths(shape: ShapeObject, scale: number): ClipperPaths {
+  console.log('🔄 circleToClipperPaths函数转换前shape:', shape)
   console.log('🔧 转换圆形到Clipper路径:', shape)
 
   // 检查是否有pathData，如果有，优先使用pathData解析
@@ -1133,9 +1188,11 @@ function circleToClipperPaths(shape: ShapeObject, scale: number): ClipperPaths {
 
   console.log(`🔧 最终Clipper点数: ${points.length}`)
 
-  return {
+  const result = {
     paths: [{ points }],
   }
+  console.log('✅ circleToClipperPaths函数转换后result:', result)
+  return result
 }
 
 /**
@@ -1151,6 +1208,7 @@ export function clipperPathsToShape(
   isSimplificationEnabledParam?: boolean,
   simplificationToleranceParam?: number
 ): ShapeObject {
+  console.log('🔄 clipperPathsToShape函数转换前clipperPaths:', clipperPaths)
   console.log('🔄 开始转换 Clipper2 路径回 ShapeObject:', clipperPaths, '缩放因子:', scale)
   console.log(
     '🔍 isSimplificationEnabled:',
@@ -1305,6 +1363,7 @@ export function clipperPathsToShape(
     selected: false,
   } as ShapeObject
 
+  console.log('✅ clipperPathsToShape函数转换后result:', result)
   console.log('✅ 转换完成:', result)
   console.log('📐 生成的 pathData:', pathData)
   return result
