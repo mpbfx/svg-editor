@@ -22,7 +22,7 @@ import {
   penMode,
   executeWithHistory,
 } from '@/store'
-import { setSelectedElements, allElements } from '@/store/shapesState'
+import { setSelectedElements, allElements, moveElements } from '@/store/shapesState'
 import { createBooleanResultTransformer } from '@/utils/boolean-ops/booleanResultTransformer'
 import { applyCursor } from '@/utils/cursor'
 import { isPathClosedByGeometry } from '@/utils/svg-parser/transform'
@@ -256,6 +256,8 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
   transformer: Konva.Transformer | null = null
   private backgroundImagesGroup: Konva.Group | null = null
   private importBgHandler: ((e: CustomEvent) => void) | null = null
+  // 多选拖拽：记录每个被选中节点的起始位置
+  private multiDragStartPositions: Map<string, { x: number; y: number }> | null = null
   private reconcile(next: ElementData[]) {
     if (!this.layer) return
 
@@ -4174,6 +4176,16 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       const target = e.target as Konva.Shape
       // 开始拖拽
 
+      // 若当前存在多选，则缓存所有选中节点的起始位置
+      const selectedNodes = this.transformer?.nodes() || []
+      if (selectedNodes.length > 1) {
+        const map = new Map<string, { x: number; y: number }>()
+        selectedNodes.forEach(n => map.set(n.id(), { x: n.x(), y: n.y() }))
+        this.multiDragStartPositions = map
+      } else {
+        this.multiDragStartPositions = null
+      }
+
       // 发送拖拽开始事件
       this.dispatchTransformEvent('dragstart', target, {
         x: target.x(),
@@ -4224,6 +4236,21 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         scaleX: target.scaleX(),
         scaleY: target.scaleY(),
         rotation: this.normalizeAngle(target.rotation()),
+      }
+
+      // 若为多选拖拽：将位移增量写回所有选中元素（防止 reconcile 回滚）
+      const selectedNodes = this.transformer?.nodes() || []
+      if (this.multiDragStartPositions && selectedNodes.length > 1) {
+        const start = this.multiDragStartPositions.get(target.id())
+        if (start) {
+          const dx = finalTransform.x - start.x
+          const dy = finalTransform.y - start.y
+          if (dx || dy) {
+            const ids = selectedNodes.map(n => n.id()).filter(id => id !== target.id())
+            if (ids.length) moveElements(ids, dx, dy)
+          }
+        }
+        this.multiDragStartPositions = null
       }
 
       // 发送拖拽结束事件
