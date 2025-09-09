@@ -48,8 +48,56 @@ export default class TreeLayers extends Component<TreeLayersProps> {
   selectedLayer: Konva.Layer | null = null
   expandedLayers: Set<string> = new Set()
   private fileInputRef: HTMLInputElement | null = null
+  // 缓存缩略图，避免重复生成
+  private thumbnailCache: Map<string, string> = new Map()
+  private thumbnailPendingKeys: Set<string> = new Set()
+  private thumbnailQueue: Array<{ key: string; shapes: Konva.Node[] }> = []
+  private isProcessingThumb = false
+  private thumbUpdateTimer: number | null = null
 
-  // 互斥标签
+  private enqueueThumbnail(key: string, shapes: Konva.Node[]) {
+    if (this.thumbnailCache.has(key) || this.thumbnailPendingKeys.has(key)) return
+    this.thumbnailPendingKeys.add(key)
+    this.thumbnailQueue.push({ key, shapes })
+    this.processNextThumbnail()
+  }
+
+  private processNextThumbnail() {
+    if (this.isProcessingThumb) return
+    const next = this.thumbnailQueue.shift()
+    if (!next) return
+    this.isProcessingThumb = true
+
+    const run = () => {
+      try {
+        const dataURL = this.generateLayerThumbnail(next.shapes)
+        if (dataURL) {
+          this.thumbnailCache.set(next.key, dataURL)
+          this.scheduleThumbUpdate()
+        }
+      } catch (e) {
+        // ignore
+      } finally {
+        this.thumbnailPendingKeys.delete(next.key)
+        this.isProcessingThumb = false
+        // 继续处理队列
+        this.processNextThumbnail()
+      }
+    }
+
+    const ric = (window as any).requestIdleCallback as undefined | ((cb: any) => number)
+    if (typeof ric === 'function') ric(() => run())
+    else requestAnimationFrame(() => setTimeout(run, 0))
+  }
+
+  private scheduleThumbUpdate() {
+    if (this.thumbUpdateTimer != null) return
+    this.thumbUpdateTimer = window.setTimeout(() => {
+      this.thumbUpdateTimer = null
+      this.update()
+    }, 60)
+  }
+
   // 互斥标签（纯图标小卡片）
   private renderTabs() {
     const Chip = (
@@ -799,14 +847,19 @@ export default class TreeLayers extends Component<TreeLayersProps> {
 
     // 如果有图形，尝试生成缩略图
     if (shapes.length > 0) {
-      const thumbnail = this.generateLayerThumbnail(shapes)
-      if (thumbnail) {
-        return (
-          <div class="layer-thumbnail-container" data-shape-type={this.getShapeType(shapes[0])}>
-            <img src={thumbnail} alt="图层预览" class="layer-thumbnail" />
-          </div>
-        )
-      }
+      const key = this.getLayerId(layer, 0)
+      const cached = this.thumbnailCache.get(key)
+      if (!cached) this.enqueueThumbnail(key, shapes)
+      const url = cached || ''
+      return (
+        <div class="layer-thumbnail-container" data-shape-type={this.getShapeType(shapes[0])}>
+          {url ? (
+            <img src={url} alt="图层预览" class="layer-thumbnail" />
+          ) : (
+            this.getDefaultIcon(this.getShapeType(shapes[0]))
+          )}
+        </div>
+      )
     }
 
     // 如果layer有image属性，显示它
@@ -827,35 +880,76 @@ export default class TreeLayers extends Component<TreeLayersProps> {
     )
   }
 
-  // 获取图层中的图形元素
-  getLayerShapes(layer: Konva.Layer): Konva.Node[] {
-    if (!layer.children) return []
+  // 获取图层中的图形元素（解析为真实的 Konva.Node）
+  getLayerShapes(layer: any): Konva.Node[] {
+    const stage = (window as any).globalStage as Konva.Stage | undefined
+    if (!stage) return []
 
-    return layer.children.filter((child: Konva.Node) => {
-      const id = child.id
-      console.log(child)
+    const getNodeId = (nodeLike: any): string | undefined => {
+      if (!nodeLike) return undefined
+      if (typeof nodeLike.id === 'function') return nodeLike.id()
+      return nodeLike.attrs?.id || nodeLike.id
+    }
 
-      // 过滤掉系统元素
+    const isSystemNode = (node: Konva.Node): boolean => {
+      const nodeId = getNodeId(node)
       return (
-        id !== 'hit-rect' &&
-        id !== 'selection-rectangle' &&
-        id !== 'transformer' &&
-        !child.attrs?.penOverlay
+        nodeId === 'hit-rect' ||
+        nodeId === 'selection-rectangle' ||
+        nodeId === 'transformer' ||
+        (node as any).attrs?.penOverlay
       )
-    })
+    }
+
+    // 优先尝试用自身 id 解析出真实节点
+    const selfId = getNodeId(layer)
+    if (selfId) {
+      const selfNode = stage.findOne('#' + selfId) as Konva.Node | null
+      if (selfNode) {
+        if (selfNode.getClassName && selfNode.getClassName() === 'Group') {
+          // 如果是组，返回其子节点（过滤系统节点）
+          // @ts-ignore Konva typings allow children access
+          const children: Konva.Node[] = (selfNode as any).getChildren
+            ? (selfNode as any).getChildren((n: Konva.Node) => !isSystemNode(n))
+            : ((selfNode as any).children || []).filter((n: Konva.Node) => !isSystemNode(n))
+          return children
+        }
+        return isSystemNode(selfNode) ? [] : [selfNode]
+      }
+    }
+
+    // 其次从传入的 children 中解析
+    if (Array.isArray(layer.children) && layer.children.length > 0) {
+      const resolved: Konva.Node[] = []
+      for (const childLike of layer.children) {
+        const id = getNodeId(childLike)
+        if (!id) continue
+        const node = stage.findOne('#' + id) as Konva.Node | null
+        if (node && !isSystemNode(node)) {
+          resolved.push(node)
+        }
+      }
+      return resolved
+    }
+
+    return []
   }
 
   // 生成图层缩略图
   generateLayerThumbnail(shapes: Konva.Node[]): string | null {
     try {
       // 创建临时舞台
+      const THUMB_SIZE = 32
+      const PADDING = 2
       const tempStage = new Konva.Stage({
         container: document.createElement('div'),
-        width: 32,
-        height: 32,
+        width: THUMB_SIZE,
+        height: THUMB_SIZE,
       })
       const tempLayer = new Konva.Layer()
       tempStage.add(tempLayer)
+      const contentGroup = new Konva.Group()
+      tempLayer.add(contentGroup)
 
       // 计算所有图形的边界框
       let minX = Infinity,
@@ -878,26 +972,96 @@ export default class TreeLayers extends Component<TreeLayersProps> {
 
       if (contentWidth <= 0 || contentHeight <= 0) return null
 
-      // 计算缩放比例
-      const scale = Math.min(28 / contentWidth, 28 / contentHeight) // 留2px边距
-
-      // 克隆并调整图形
+      // 克隆并添加到内容组，同时清理可能的非法属性
       shapes.forEach(shape => {
-        const clone = shape.clone()
+        let clone: Konva.Node
+        try {
+          const json = shape.toJSON()
+          const obj = JSON.parse(json)
+          const a = (obj && obj.attrs) || {}
+          const toNum = (v: any, d: number) => {
+            const n = Number(v)
+            return Number.isFinite(n) ? n : d
+          }
+          a.opacity = toNum(a.opacity, 1)
+          a.scaleX = toNum(a.scaleX, 1)
+          a.scaleY = toNum(a.scaleY, 1)
+          a.x = toNum(a.x, 0)
+          a.y = toNum(a.y, 0)
+          a.rotation = toNum(a.rotation, 0)
+          a.offsetX = toNum((a as any).offsetX, 0)
+          a.offsetY = toNum((a as any).offsetY, 0)
+          obj.attrs = a
+          // 使用已清理的 JSON 创建节点，避免 clone 期间的警告
+          clone = Konva.Node.create(obj) as Konva.Node
+        } catch (e) {
+          // 回退：使用 clone 并在克隆后清理
+          clone = shape.clone()
+          const coerce = (getter: () => number, setter: (n: number) => any, d: number) => {
+            const v = Number(getter())
+            setter(Number.isFinite(v) ? v : d)
+          }
+          coerce(
+            () => (clone as any).getAttr('opacity'),
+            n => clone.opacity(n),
+            1
+          )
+          coerce(
+            () => (clone as any).getAttr('scaleX'),
+            n => clone.scaleX(n),
+            1
+          )
+          coerce(
+            () => (clone as any).getAttr('scaleY'),
+            n => clone.scaleY(n),
+            1
+          )
+          coerce(
+            () => (clone as any).getAttr('x'),
+            n => clone.x(n),
+            0
+          )
+          coerce(
+            () => (clone as any).getAttr('y'),
+            n => clone.y(n),
+            0
+          )
+          coerce(
+            () => (clone as any).getAttr('rotation'),
+            n => clone.rotation(n),
+            0
+          )
+          coerce(
+            () => (clone as any).getAttr('offsetX'),
+            n => clone.offsetX(n),
+            0
+          )
+          coerce(
+            () => (clone as any).getAttr('offsetY'),
+            n => clone.offsetY(n),
+            0
+          )
+        }
 
-        // 调整位置和缩放
-        clone.setAttrs({
-          x: (clone.x() - minX) * scale + 2,
-          y: (clone.y() - minY) * scale + 2,
-          scaleX: (clone.scaleX() || 1) * scale,
-          scaleY: (clone.scaleY() || 1) * scale,
-        })
-
-        tempLayer.add(clone)
+        ;(contentGroup as any).add(clone)
       })
 
+      // 统一缩放与定位内容组
+      const groupBox = contentGroup.getClientRect()
+      const safe = (v: any, d: number) => (Number.isFinite(Number(v)) ? Number(v) : d)
+      const w = safe(groupBox.width, 1)
+      const h = safe(groupBox.height, 1)
+      const gx = safe(groupBox.x, 0)
+      const gy = safe(groupBox.y, 0)
+      const inner = THUMB_SIZE - PADDING * 2
+      const groupScale = Math.min(inner / Math.max(w, 1), inner / Math.max(h, 1)) || 1
+      contentGroup.scale({ x: groupScale, y: groupScale })
+      const posX = PADDING - gx * groupScale
+      const posY = PADDING - gy * groupScale
+      contentGroup.position({ x: safe(posX, PADDING), y: safe(posY, PADDING) })
+
       tempLayer.draw()
-      const dataURL = tempStage.toDataURL()
+      const dataURL = tempStage.toDataURL({ pixelRatio: 1 })
 
       // 清理资源
       tempStage.destroy()

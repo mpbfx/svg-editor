@@ -27,11 +27,8 @@ export default class Layout extends (Component as any) {
   private layerPanelUpdateHandler?: (event: any) => void
 
   // ====== Tab 配置（统一渲染 Tab 与内容）======
-  private TABS: Array<{
-    key: LayoutState['activePanel']
-    label: string
-    icon: any
-  }> = [
+  // Legacy tabs (pre-aria). Kept only for reference; not used.
+  private OLD_TABS_DO_NOT_USE: any[] = [
     {
       key: 'properties',
       // label: '属性',
