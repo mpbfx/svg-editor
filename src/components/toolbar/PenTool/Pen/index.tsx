@@ -7,6 +7,7 @@
 import Konva from 'konva'
 import { tag, Component, effect, computed } from 'omi'
 
+import { convertPathDataToPenModel } from './path-import'
 import {
   handleCanvasMouseDown,
   handleCanvasMouseMove,
@@ -1518,7 +1519,19 @@ export default class PenTool extends Component<PenToolProps> {
     const hasCompound = Array.isArray(compound) && compound.length > 0
     const hasSingle = Array.isArray(rawPoints) && rawPoints.length > 0
 
-    if (!hasCompound && !hasSingle) {
+    // 优先：从当前节点 data() 解析，保证与渲染一致；失败再回退到元数据
+    let parsed: CompletedPath[] | null = null
+    try {
+      const d = String((node as any).data?.() || '')
+      if (d && d.trim()) {
+        const cps = convertPathDataToPenModel(d)
+        if (Array.isArray(cps) && cps.length > 0) parsed = cps
+      }
+    } catch {
+      // ignore parse failures and fallback to metadata
+    }
+
+    if (!parsed && !hasCompound && !hasSingle) {
       return
     }
 

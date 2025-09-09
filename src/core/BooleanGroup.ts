@@ -174,6 +174,13 @@ export class BooleanGroup {
     }
   }
 
+  // 🔥 新增：仅更新元素数据，不标记为脏状态（用于变换过程中）
+  updateSourceElementSilently(elementId: string, elementData: ElementData) {
+    if (this.data.sourceElementIds.includes(elementId)) {
+      this.sourceElements.set(elementId, { ...elementData })
+    }
+  }
+
   addSourceElement(elementId: string, elementData: ElementData) {
     if (!this.data.sourceElementIds.includes(elementId)) {
       this.data.sourceElementIds.push(elementId)
