@@ -60,8 +60,11 @@
 }
 
 .offset-tool:hover {
-  background: var(--tool-bg-hover);
-  color: var(--tool-fg);
+  background: var(--press-bg) !important;
+  border-color: #cab7fc !important;
+  box-shadow:
+    0 0 0 3px #d5c7fb,
+    0 1px 3px rgba(0, 0, 0, 0.12) !important; /* 底部小阴影 */
 }
 
 .offset-tool:active {
@@ -70,10 +73,11 @@
 
 /* 选中态：Figma 紫 */
 .offset-tool.active {
-  border-color: var(--figma-purple);
-  background: var(--figma-purple-weak);
-  color: var(--figma-purple);
-  box-shadow: 0 0 0 2px color-mix(in oklab, var(--figma-purple) 24%, transparent);
+  background: var(--press-bg) !important;
+  border-color: #cab7fc !important;
+  box-shadow:
+    0 0 0 3px #d5c7fb,
+    0 1px 3px rgba(0, 0, 0, 0.12) !important; /* 底部小阴影 */
 }
 
 /* 禁用态 */
