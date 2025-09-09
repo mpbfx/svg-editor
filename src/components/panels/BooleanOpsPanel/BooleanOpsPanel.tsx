@@ -2449,14 +2449,17 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
               </div>
               <div style="max-height: 120px; overflow-y: auto; border: 1px solid #e5e7eb; border-radius: 4px; background: white;">
                 {group.sourceElementIds.map(elementId => (
-                  <div
-                    key={elementId}
-                    style="display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid #f3f4f6; font-size: 13px;"
-                  >
-                    <span style="font-size: 14px; color: #6b7280;">📐</span>
-                    <span style="font-family: 'Monaco', 'Menlo', monospace; color: #374151; font-size: 12px;">
-                      {getElementDisplayName(elementId)}
-                    </span>
+                  <div key={elementId} class="source-item">
+                    <svg
+                      width="12"
+                      height="12"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                      fill="none"
+                    >
+                      <path d="M4 4h16v16H4z" strokeWidth="2" />
+                    </svg>
+                    <span class="source-id">{getElementDisplayName(elementId)}</span>
                   </div>
                 ))}
               </div>

@@ -738,7 +738,7 @@ export class Path {
         // ✅ 重新设计：Shift键绘制真正的正图形，尺寸与实际拖拽匹配
         if (this.isShiftPressed) {
           const shapeName = shape.name || shape.id
-          // const size = Math.max(Math.abs(dx), Math.abs(dy))
+          const _size = Math.max(Math.abs(dx), Math.abs(dy))
 
           // 计算实际尺寸，不使用固定比例
           const actualWidth = Math.abs(dx)
