@@ -1916,6 +1916,7 @@ class BooleanOpsWorking extends Component {
   }
 
   private konvaShapeToShapeObject(shape: Konva.Shape): ShapeObject {
+    console.log('🔄 konvaShapeToShapeObject函数转换前shape:', shape)
     // 🔧 获取完整的变换属性
     const transform = shape.getTransform()
     const absolutePos = shape.getAbsolutePosition()
@@ -2244,6 +2245,7 @@ class BooleanOpsWorking extends Component {
       }
     }
 
+    console.log('✅ konvaShapeToShapeObject函数转换失败，不支持的图形类型:', shape.getClassName())
     throw new Error(`❌ 不支持的图形类型: ${shape.getClassName()}`)
   }
 

@@ -1133,12 +1133,13 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
    * 从Konva节点提取图形信息
    */
   private extractShapeInfo(node: Konva.Node) {
+    console.log('🔄 extractShapeInfo函数转换前node:', node)
     const className = node.getClassName()
     const id = node.id()
 
     // 提取图形信息
 
-    // console.log(node) // 移除干扰日志
+    console.log('node', node) // 移除干扰日志
 
     if (id.includes('diamond')) {
       console.log('� 菱形节点详细调试:', {
@@ -1246,10 +1247,14 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
         // 识别的图形类型
 
-        return { ...originalInfo, type: shapeType, pathData }
+        const result = { ...originalInfo, type: shapeType, pathData }
+        console.log('✅ extractShapeInfo函数转换后result(path类型):', result)
+        return result
       } else {
         // 其他Path类型
-        return { ...baseInfo, type: shapeType, pathData }
+        const otherPathResult = { ...baseInfo, type: shapeType, pathData }
+        console.log('✅ extractShapeInfo函数转换后result(其他path类型):', otherPathResult)
+        return otherPathResult
       }
     }
 
@@ -1326,7 +1331,9 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       pathData = ''
     }
 
-    return { ...baseInfo, type: shapeType, pathData }
+    const finalResult = { ...baseInfo, type: shapeType, pathData }
+    console.log('✅ extractShapeInfo函数转换后result(最终):', finalResult)
+    return finalResult
   }
 
   backgroundLayer: Konva.Layer | null = null

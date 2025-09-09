@@ -18,6 +18,7 @@ export class ShapeToPathConverter {
    * 将Konva图形转换为SVG路径数据
    */
   static convertShapeToPath(shape: Konva.Shape): ShapePathData | null {
+    console.log('🔄 convertShapeToPath函数转换前shape:', shape)
     if (!shape) return null
 
     try {
@@ -42,6 +43,7 @@ export class ShapeToPathConverter {
       console.warn('图形转换为路径失败:', error)
     }
 
+    console.log('✅ convertShapeToPath函数转换后result: null')
     return null
   }
 
@@ -58,7 +60,7 @@ export class ShapeToPathConverter {
 
     let pathData: string
 
-    if (cornerRadius > 0) {
+    if (typeof cornerRadius === 'number' && cornerRadius > 0) {
       // 带圆角的矩形
       const r = Math.min(cornerRadius, width / 2, height / 2)
       pathData = [
@@ -80,13 +82,15 @@ export class ShapeToPathConverter {
       } Z`
     }
 
-    return {
+    const result = {
       pathData,
       centerX: rect.x() + width / 2,
       centerY: rect.y() + height / 2,
       width,
       height,
     }
+    console.log('✅ convertShapeToPath函数转换后result(矩形):', result)
+    return result
   }
 
   /**
