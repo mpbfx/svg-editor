@@ -50,6 +50,7 @@ import type {
   CompletedPath,
   PenToolProps,
   ToolMode,
+  EditSubMode,
   ModifierKeys,
   DashPreset,
   HandlesSymmetryMode,
@@ -87,6 +88,18 @@ import { recordPerf } from '@/utils/localPerf'
 
 interface PenToolState {
   isActive: boolean
+}
+
+interface PenSnapshot {
+  points: PathPoint[]
+  completedPaths: CompletedPath[]
+  closed: boolean
+  mode: ToolMode
+  editSubMode: EditSubMode
+  selectedPointIndex: number | null
+  selectedAnchors: number[]
+  selectedHandles: { index: number; controlType: 'cp1' | 'cp2' }[]
+  isDrawing: boolean
 }
 
 @tag('pen-tool')
@@ -206,6 +219,137 @@ export default class PenTool extends Component<PenToolProps> {
   // 防抖标记：避免右侧面板切换时的重复清理导致的响应式循环
   private rightPanelResetScheduled: boolean = false
 
+  // ======== Pen 局部历史（撤销/重做，仅在钢笔模式下生效） ========
+  private penHistoryPast: PenSnapshot[] = []
+  private penHistoryFuture: PenSnapshot[] = []
+  private penHistoryLastHash: string | null = null
+
+  private resetPenHistory() {
+    this.penHistoryPast = []
+    this.penHistoryFuture = []
+    this.penHistoryLastHash = null
+    // 建立基线快照（若为空编辑状态也建立一次）
+    const base = this.capturePenSnapshot()
+    this.penHistoryPast.push(base)
+    this.penHistoryLastHash = this.hashPenSnapshot(base)
+  }
+
+  private capturePenSnapshot(): PenSnapshot {
+    const snapshot: PenSnapshot = {
+      points: this.pathPoints.value.map(p => ({
+        ...p,
+        cp1: p.cp1 ? { ...p.cp1 } : undefined,
+        cp2: p.cp2 ? { ...p.cp2 } : undefined,
+      })),
+      completedPaths: this.completedPaths.value.map(cp => ({
+        closed: !!cp.closed,
+        points: cp.points.map(p => ({
+          ...p,
+          cp1: p.cp1 ? { ...p.cp1 } : undefined,
+          cp2: p.cp2 ? { ...p.cp2 } : undefined,
+        })),
+      })),
+      closed: !!this.pathClosed.value,
+      mode: this.mode.value as ToolMode,
+      editSubMode: this.editSubMode.value,
+      selectedPointIndex: this.selectedPointIndex.value,
+      selectedAnchors: this.selectedAnchors.value.slice(),
+      selectedHandles: this.selectedHandles.value.map(h => ({
+        index: h.index,
+        controlType: h.controlType,
+      })),
+      isDrawing: !!this.isDrawing.value,
+    }
+    return snapshot
+  }
+
+  private applyPenSnapshot(s: PenSnapshot) {
+    this.pathPoints.value = s.points.map(p => ({
+      ...p,
+      cp1: p.cp1 ? { ...p.cp1 } : undefined,
+      cp2: p.cp2 ? { ...p.cp2 } : undefined,
+    }))
+    this.completedPaths.value = s.completedPaths.map(cp => ({
+      closed: !!cp.closed,
+      points: cp.points.map(p => ({
+        ...p,
+        cp1: p.cp1 ? { ...p.cp1 } : undefined,
+        cp2: p.cp2 ? { ...p.cp2 } : undefined,
+      })),
+    }))
+    this.pathClosed.value = !!s.closed
+    this.mode.value = s.mode
+    this.editSubMode.value = s.editSubMode
+    this.selectedPointIndex.value = s.selectedPointIndex
+    this.selectedAnchors.value = s.selectedAnchors.slice()
+    this.selectedHandles.value = s.selectedHandles.map(h => ({
+      index: h.index,
+      controlType: h.controlType,
+    }))
+    this.isDrawing.value = !!s.isDrawing
+    this.updateVisualization()
+  }
+
+  private hashPenSnapshot(s: PenSnapshot) {
+    // 轻量哈希：只关心点与闭合/模式等关键字段
+    try {
+      const key = {
+        closed: s.closed,
+        mode: s.mode,
+        edit: s.editSubMode,
+        sel: [
+          s.selectedPointIndex,
+          s.selectedAnchors,
+          s.selectedHandles.map(h => [h.index, h.controlType]),
+        ],
+        draw: s.isDrawing,
+        cps: s.completedPaths.length,
+        pts: s.points.map(p => [
+          p.type,
+          p.x,
+          p.y,
+          p.cp1 ? [p.cp1.x, p.cp1.y] : null,
+          p.cp2 ? [p.cp2.x, p.cp2.y] : null,
+        ]),
+      }
+      return JSON.stringify(key)
+    } catch {
+      return String(Date.now())
+    }
+  }
+
+  private historyCommit = (_label?: string) => {
+    // 仅需舞台存在即可记录，避免激活状态误判导致历史不记录
+    if (!this.stage) return
+    const snap = this.capturePenSnapshot()
+    const h = this.hashPenSnapshot(snap)
+    if (h === this.penHistoryLastHash) return
+    this.penHistoryPast.push(snap)
+    this.penHistoryFuture = []
+    this.penHistoryLastHash = h
+    // 可选：调试输出
+    // console.debug('[pen-history] commit', label)
+  }
+
+  private undoPen = (): boolean => {
+    if (this.penHistoryPast.length <= 1) return false
+    const current = this.penHistoryPast.pop()!
+    this.penHistoryFuture.push(current)
+    const target = this.penHistoryPast[this.penHistoryPast.length - 1]
+    this.applyPenSnapshot(target)
+    this.penHistoryLastHash = this.hashPenSnapshot(target)
+    return true
+  }
+
+  private redoPen = (): boolean => {
+    if (this.penHistoryFuture.length === 0) return false
+    const target = this.penHistoryFuture.pop()!
+    this.penHistoryPast.push(target)
+    this.applyPenSnapshot(target)
+    this.penHistoryLastHash = this.hashPenSnapshot(target)
+    return true
+  }
+
   // 舞台事件绑定
   private stageEventsBound: boolean = false
   private handleStageMouseDown?: (e: Konva.KonvaEventObject<MouseEvent | TouchEvent>) => void
@@ -314,6 +458,18 @@ export default class PenTool extends Component<PenToolProps> {
       clearGuideLines: () => {
         if (this.shapes) viewClearGuideLines(this.shapes)
       },
+
+      // Pen 局部历史
+      historyStart: (_label?: string) => {
+        // 采用基线+commit策略，start 仅确保已建立基线
+        if (!this.penHistoryPast.length) this.resetPenHistory()
+      },
+      historyCommit: (label?: string) => this.historyCommit(label),
+      undoPen: () => this.undoPen(),
+      redoPen: () => this.redoPen(),
+
+      // 激活状态
+      isPenActive: this.state.isActive,
     }
   }
 
@@ -448,6 +604,8 @@ export default class PenTool extends Component<PenToolProps> {
           // 更新主路径数据和可视化
           this.updateMainPathData()
           this.updateVisualization()
+          // 重置局部历史基线
+          this.resetPenHistory()
 
           // 触发一次可视化同步，按当前状态决定是否展示高亮
           this.updateHighlightPath()
@@ -516,6 +674,10 @@ export default class PenTool extends Component<PenToolProps> {
             this.shapes.segmentHitGroup.listening(false)
           }
           if (this.layer) this.layer.draw()
+          // 清空局部历史
+          this.penHistoryPast = []
+          this.penHistoryFuture = []
+          this.penHistoryLastHash = null
         }
       }
     })
@@ -1316,6 +1478,7 @@ export default class PenTool extends Component<PenToolProps> {
       },
       () => {
         this.dragState.value = { mode: 'none' }
+        this.historyCommit('pen-point-drag-end')
       },
       (index: number) => {
         this.selectPoint(index)
@@ -1354,6 +1517,7 @@ export default class PenTool extends Component<PenToolProps> {
   /** 新建路径（保存当前、重置状态、进入创建） */
   newPath() {
     controllerNewPath(this.createContext())
+    this.historyCommit('pen-new-path')
   }
 
   /** 切换创建/编辑模式 */
@@ -1394,6 +1558,7 @@ export default class PenTool extends Component<PenToolProps> {
   /** 清空所有路径与状态 */
   clearPath() {
     controllerClearPath(this.createContext())
+    this.historyCommit('pen-clear-path')
   }
 
   /** 设置选中点或指定点的控制柄对称模式；无选中则更新全局默认 */
@@ -1426,6 +1591,7 @@ export default class PenTool extends Component<PenToolProps> {
   /** 开启/关闭当前路径闭合状态 */
   closeOpenPath() {
     controllerCloseOpenPath(this.createContext())
+    this.historyCommit('pen-toggle-close')
   }
 
   // SVG 路径生成
@@ -1459,6 +1625,9 @@ export default class PenTool extends Component<PenToolProps> {
     this.updateMainPathData()
     this.updateHighlightPath()
     this.updateVisualization()
+
+    // 载入后以当前状态作为历史基线，避免第一次撤销清空并导致原节点仍隐藏
+    this.resetPenHistory()
   }
 
   /** 载入复合路径（多子路径）进入编辑模式 */
@@ -1494,6 +1663,9 @@ export default class PenTool extends Component<PenToolProps> {
     this.updateMainPathData()
     this.updateHighlightPath()
     this.updateVisualization()
+
+    // 载入后以当前状态作为历史基线
+    this.resetPenHistory()
   }
 
   /** 对外：通过节点ID进入现有路径的编辑模式 */

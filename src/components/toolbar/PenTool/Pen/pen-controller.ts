@@ -203,6 +203,8 @@ export function handleCanvasMouseDown(
   evt: MouseEvent
 ) {
   evt.preventDefault()
+  // 开始一次可撤销的交互（以 MouseDown 为起点）
+  ctx.historyStart?.('pen-mousedown')
   const stagePos = ctx.stage?.getPointerPosition()
   if (!stagePos) return
 
@@ -494,6 +496,9 @@ export function handleCanvasMouseUp(
     // 不复用内部框选逻辑
     handleEditModeMouseUp(ctx, pos, evt)
   }
+
+  // 鼠标释放：提交一次历史快照（避免在 move 过程中刷屏）
+  ctx.historyCommit?.('pen-mouseup')
 }
 
 /** 处理来自画布的右键菜单事件 */
@@ -505,6 +510,7 @@ export function handleCanvasContextMenu(
   if (ctx.isDrawing.value) {
     evt.preventDefault()
     finishPath(ctx)
+    ctx.historyCommit?.('pen-contextmenu-finish')
   }
 }
 
@@ -801,6 +807,7 @@ function handleCreateModeMouseMove(
     ctx.pathPoints.value = updated
     if (ctx.shapes?.previewLine) ctx.shapes.previewLine.visible(false)
     ctx.updateVisualization()
+    // 拖拽闭合时不高频提交历史，等 mouseup
   } else if (ctx.isDrawing.value) {
     // 应用shift45度约束到预览
     const modifierKeys: ModifierKeys = {
@@ -1350,6 +1357,8 @@ function handleEditModeMouseUp(ctx: PenContext, _pos: { x: number; y: number }, 
   ctx.dragState.value = { mode: 'none' }
   ctx.scheduleRebuildSegmentHitShapes()
   ctx.clearGuideLines()
+  // 编辑拖拽结束：提交一次历史
+  ctx.historyCommit?.('pen-edit-mouseup')
 }
 
 // =============== 辅助检测函数 ===============
@@ -1728,6 +1737,7 @@ function updatePointPosition(ctx: PenContext, pointIndex: number, pos: { x: numb
 
   ctx.pathPoints.value = updatedPoints
   ctx.updateVisualization()
+  // 在拖拽过程中不提交历史，待 mouseup 统一提交；这里作为微分支可选
 }
 
 function updateControlPosition(
@@ -1864,6 +1874,7 @@ function updateControlPosition(
   updatedPoints[pointIndex] = nextPointState
   ctx.pathPoints.value = updatedPoints
   ctx.updateVisualization()
+  // 控制柄拖拽也仅在鼠标释放时统一提交历史
 }
 
 /** 在指定位置添加新的点 */
@@ -1927,6 +1938,7 @@ function addPointAtPosition(ctx: PenContext, previewPoint: HoverPreviewPoint) {
   ctx.updateHighlightPath()
   ctx.updateHoverHighlightPath()
   ctx.updateHoverPreviewPoint()
+  ctx.historyCommit?.('pen-add-point')
 }
 
 // =============== 路径操作 ===============
@@ -2320,6 +2332,7 @@ export function togglePointType(ctx: PenContext, pointIndex: number) {
 
   ctx.pathPoints.value = updatedPoints
   ctx.updateVisualization()
+  ctx.historyCommit?.('pen-toggle-point-type')
 }
 
 /**
@@ -2470,6 +2483,7 @@ function handleKeyDown_internal(ctx: PenContext, e: KeyboardEvent) {
       if (ctx.mode.value === 'edit' && ctx.selectedPointIndex.value !== null) {
         e.preventDefault()
         deleteSelectedNode(ctx)
+        ctx.historyCommit?.('pen-delete-node')
       }
       break
 
@@ -2489,10 +2503,12 @@ function handleKeyDown_internal(ctx: PenContext, e: KeyboardEvent) {
           if (ctx.subpathBreakPending) ctx.subpathBreakPending.value = true
           ctx.requestDraw()
           ctx.emitPathUpdated()
+          ctx.historyCommit?.('pen-escape-soft-end')
         }
       } else if (ctx.mode.value === 'edit') {
         e.preventDefault()
         clearSelection(ctx)
+        ctx.historyCommit?.('pen-clear-selection')
       }
       break
 
@@ -2501,10 +2517,12 @@ function handleKeyDown_internal(ctx: PenContext, e: KeyboardEvent) {
       if (ctx.mode.value === 'create' && ctx.pathPoints.value.length > 0) {
         e.preventDefault()
         finishPath(ctx)
+        ctx.historyCommit?.('pen-finish-path')
       } else if (ctx.mode.value === 'edit') {
         // 编辑模式按回车：完成编辑并切换到移动工具（保持闭合状态）
         e.preventDefault()
         finishEditPath(ctx)
+        ctx.historyCommit?.('pen-finish-edit')
       }
       break
 
@@ -2528,6 +2546,7 @@ function handleKeyDown_internal(ctx: PenContext, e: KeyboardEvent) {
         // C键: 关闭/打开路径
         e.preventDefault()
         closeOpenPath(ctx)
+        ctx.historyCommit?.('pen-toggle-close')
       }
       break
 
@@ -2536,6 +2555,7 @@ function handleKeyDown_internal(ctx: PenContext, e: KeyboardEvent) {
       if (e.ctrlKey || e.metaKey) {
         e.preventDefault()
         newPath(ctx)
+        ctx.historyCommit?.('pen-new-path')
       }
       break
 
@@ -2543,8 +2563,34 @@ function handleKeyDown_internal(ctx: PenContext, e: KeyboardEvent) {
       if (ctx.mode.value === 'edit') {
         e.preventDefault()
         selectNextPoint(ctx, e.shiftKey)
+        ctx.historyCommit?.('pen-select-next')
       }
       break
+    case 'z':
+    case 'Z': {
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault()
+        if (e.shiftKey) {
+          // Redo: Cmd/Ctrl + Shift + Z
+          const ok = ctx.redoPen ? ctx.redoPen() : false
+          if (!ok) {
+            try {
+              import('@/store/historyState').then(m => m.redo()).catch(() => void 0)
+            } catch {}
+          }
+        } else {
+          // Undo: Cmd/Ctrl + Z
+          const ok = ctx.undoPen ? ctx.undoPen() : false
+          if (!ok) {
+            try {
+              import('@/store/historyState').then(m => m.undo()).catch(() => void 0)
+            } catch {}
+          }
+        }
+      }
+      break
+    }
+    // Cmd/Ctrl + Y 取消映射，统一使用 Cmd/Ctrl + Shift + Z 作为重做
   }
 }
 
