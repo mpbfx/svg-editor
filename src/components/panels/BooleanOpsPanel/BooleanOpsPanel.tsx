@@ -1444,7 +1444,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
                 d="M11 4a2 2 0 114 0v1a1 1 0 001 1h3a1 1 0 011 1v3a1 1 0 01-1 1h-1a2 2 0 100 4h1a1 1 0 011-1V7.414l-5.707 5.707a1 1 0 01-1.414 0L3 7.414V9a1 1 0 01-1 1H1a2 2 0 110-4h1a1 1 0 001-1V4a2 2 0 114 0z"
               />
             </svg>
-            布尔运算
+            {/* 布尔运算 */}
           </button>
           <button
             style={`flex: 1; padding: 12px 16px; border: none; background: ${
@@ -1476,7 +1476,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
                 d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"
               />
             </svg>
-            布尔组
+            {/* 布尔组 */}
           </button>
           {/* <button
             style={`flex: 1; padding: 12px 16px; border: none; background: ${
@@ -1818,22 +1818,22 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
 
         {/* 变换数据展示区域 */}
         {this.state.currentTransformData && (
-          <div
-            class={`transform-data-card ${this.state.isTransforming ? 'transform-active' : ''}`}
-            style="background: #f0f9ff; border: 1px solid #0ea5e9; border-radius: 8px; margin-bottom: 16px; padding: 12px;"
-          >
-            <div style="display: flex; align-items: center; margin-bottom: 8px;">
-              <h3 style="font-size: 16px; font-weight: 600; color: #0c4a6e; margin: 0; flex-grow: 1;">
-                📊 变换数据
+          <div class={`transform-data-card ${this.state.isTransforming ? 'transform-active' : ''}`}>
+            <div class="card-head">
+              <h3 class="card-title">
+                <svg class="card-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M4 4h16v16H4z"
+                  />
+                </svg>
+                变换数据
               </h3>
               {this.state.isTransforming && (
-                <span class="transform-indicator" style="font-size: 12px; color: #0ea5e9;">
-                  <svg
-                    style="width: 12px; height: 12px; margin-right: 4px; animation: spin 1s linear infinite;"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                  >
+                <span class="transform-indicator">
+                  <svg class="spin-ico" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path
                       strokeLinecap="round"
                       strokeLinejoin="round"
@@ -1846,65 +1846,57 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
               )}
             </div>
 
-            {/* 位置信息 */}
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px;">
-              <div style="background: white; padding: 6px 8px; border-radius: 4px; border: 1px solid #bae6fd;">
-                <div style="font-size: 11px; color: #0284c7; font-weight: 600;">位置 X</div>
-                <div class="transform-value" style="font-size: 12px; color: #0c4a6e;">
+            <div class="card-grid">
+              <div class="card-field">
+                <div class="field-label">位置 X</div>
+                <div class="field-value">
                   {this.state.currentTransformData.position.x.toFixed(1)}px
                 </div>
               </div>
-              <div style="background: white; padding: 6px 8px; border-radius: 4px; border: 1px solid #bae6fd;">
-                <div style="font-size: 11px; color: #0284c7; font-weight: 600;">位置 Y</div>
-                <div class="transform-value" style="font-size: 14px; color: #0c4a6e;">
+              <div class="card-field">
+                <div class="field-label">位置 Y</div>
+                <div class="field-value">
                   {this.state.currentTransformData.position.y.toFixed(1)}px
                 </div>
               </div>
             </div>
 
-            {/* 缩放信息 */}
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px;">
-              <div style="background: white; padding: 6px 8px; border-radius: 4px; border: 1px solid #bae6fd;">
-                <div style="font-size: 11px; color: #0284c7; font-weight: 600;">缩放 X</div>
-                <div class="transform-value" style="font-size: 12px; color: #0c4a6e;">
-                  {this.state.currentTransformData.scale.x.toFixed(3)}
-                </div>
+            <div class="card-grid">
+              <div class="card-field">
+                <div class="field-label">缩放 X</div>
+                <div class="field-value">{this.state.currentTransformData.scale.x.toFixed(3)}</div>
               </div>
-              <div style="background: white; padding: 6px 8px; border-radius: 4px; border: 1px solid #bae6fd;">
-                <div style="font-size: 11px; color: #0284c7; font-weight: 600;">缩放 Y</div>
-                <div class="transform-value" style="font-size: 12px; color: #0c4a6e;">
-                  {this.state.currentTransformData.scale.y.toFixed(3)}
-                </div>
+              <div class="card-field">
+                <div class="field-label">缩放 Y</div>
+                <div class="field-value">{this.state.currentTransformData.scale.y.toFixed(3)}</div>
               </div>
             </div>
 
-            {/* 旋转角度 */}
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px;">
-              <div style="background: white; padding: 6px 8px; border-radius: 4px; border: 1px solid #bae6fd;">
-                <div style="font-size: 11px; color: #0284c7; font-weight: 600;">角度 (度)</div>
-                <div class="transform-value" style="font-size: 12px; color: #0c4a6e;">
+            <div class="card-grid">
+              <div class="card-field">
+                <div class="field-label">角度 (度)</div>
+                <div class="field-value">
                   {this.state.currentTransformData.rotation.toFixed(3)}°
                 </div>
               </div>
-              <div style="background: white; padding: 6px 8px; border-radius: 4px; border: 1px solid #bae6fd;">
-                <div style="font-size: 11px; color: #0284c7; font-weight: 600;">角度 (弧度)</div>
-                <div class="transform-value" style="font-size: 12px; color: #0c4a6e;">
+              <div class="card-field">
+                <div class="field-label">角度 (弧度)</div>
+                <div class="field-value">
                   {((this.state.currentTransformData.rotation * 180) / Math.PI).toFixed(1)}
                 </div>
               </div>
             </div>
 
-            {/* 边界框信息 */}
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px;">
-              <div style="background: white; padding: 6px 8px; border-radius: 4px; border: 1px solid #bae6fd;">
-                <div style="font-size: 11px; color: #0284c7; font-weight: 600;">边界宽度</div>
-                <div class="transform-value" style="font-size: 12px; color: #0c4a6e;">
+            <div class="card-grid">
+              <div class="card-field">
+                <div class="field-label">边界宽度</div>
+                <div class="field-value">
                   {this.state.currentTransformData.bounds.width.toFixed(1)}px
                 </div>
               </div>
-              <div style="background: white; padding: 6px 8px; border-radius: 4px; border: 1px solid #bae6fd;">
-                <div style="font-size: 11px; color: #0284c7; font-weight: 600;">边界高度</div>
-                <div class="transform-value" style="font-size: 12px; color: #0c4a6e;">
+              <div class="card-field">
+                <div class="field-label">边界高度</div>
+                <div class="field-value">
                   {this.state.currentTransformData.bounds.height.toFixed(1)}px
                 </div>
               </div>
@@ -2332,17 +2324,19 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
             <div class="hint-item">
               <span class="dot dot-green"></span>
               <span class="hint-key">移动吸附</span>
-              拖拽时吸附到边界与中心点
+              <span class="hint-desc">拖拽时吸附到边界与中心点</span>
             </div>
+
             <div class="hint-item">
               <span class="dot dot-blue"></span>
               <span class="hint-key">辅助线</span>
-              显示对齐辅助线与吸附指示
+              <span class="hint-desc">显示对齐辅助线与吸附指示</span>
             </div>
+
             <div class="hint-item">
               <span class="dot dot-amber"></span>
               <span class="hint-key">黄金比例</span>
-              使用 38.2% / 61.8% 智能吸附
+              <span class="hint-desc">使用 38.2% / 61.8% 智能吸附</span>
             </div>
           </div>
         </div>
@@ -2670,17 +2664,17 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
             <span class="ico">
               {/* folder-line icon */}
               <svg
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
+                style="width: 16px; height: 16px; margin-right: 6px;"
                 fill="none"
                 stroke="currentColor"
-                stroke-width="1.75"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
+                viewBox="0 0 24 24"
               >
-                <path d="M3 7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z" />
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"
+                />
               </svg>
             </span>
             布尔组管理
