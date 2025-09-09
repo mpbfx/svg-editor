@@ -174,6 +174,13 @@ export class BooleanGroup {
     }
   }
 
+  // 🔥 新增：仅更新元素数据，不标记为脏状态（用于变换过程中）
+  updateSourceElementSilently(elementId: string, elementData: ElementData) {
+    if (this.data.sourceElementIds.includes(elementId)) {
+      this.sourceElements.set(elementId, { ...elementData })
+    }
+  }
+
   addSourceElement(elementId: string, elementData: ElementData) {
     if (!this.data.sourceElementIds.includes(elementId)) {
       this.data.sourceElementIds.push(elementId)
@@ -617,6 +624,7 @@ export class BooleanGroup {
   // 🔥 关键方法：将 ElementData 转换为 ExtractedShapeInfo 格式
   // 这样就能复用与传统布尔运算完全相同的服务层
   private elementToExtractedShapeInfo(element: ElementData): any {
+    console.log('🔄 elementToExtractedShapeInfo函数转换前element:', element)
     try {
       const { type, attrs, transform, metadata } = element
 
@@ -795,6 +803,7 @@ export class BooleanGroup {
         dimensions: { width: extractedInfo.width, height: extractedInfo.height },
       })
 
+      console.log('✅ elementToExtractedShapeInfo函数转换后extractedInfo:', extractedInfo)
       return extractedInfo
     } catch (error) {
       console.error(`转换元素失败: ${element.id}`, error)

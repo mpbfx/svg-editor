@@ -23,9 +23,19 @@ export default class MoveTool extends Component<Record<string, never>, MoveToolS
 
   override install() {
     const currentTool = toolbarState.getActiveTool()
-    this.setState({ isActive: currentTool === 'move' })
+    const isMoveToolActive = ['move', 'hand', 'canvas-pan'].includes(currentTool || '')
+    this.setState({
+      isActive: isMoveToolActive,
+      selectedTool: isMoveToolActive ? (currentTool as 'move' | 'hand' | 'canvas-pan') : 'move',
+    })
     this.unsubscribe = toolbarState.subscribe((activeTool: LocalToolType) => {
-      this.setState({ isActive: activeTool === 'move' })
+      const isMoveToolActive = ['move', 'hand', 'canvas-pan'].includes(activeTool || '')
+      this.setState({
+        isActive: isMoveToolActive,
+        selectedTool: isMoveToolActive
+          ? (activeTool as 'move' | 'hand' | 'canvas-pan')
+          : this.state.selectedTool,
+      })
     })
     document.addEventListener('click', this.handleDocumentClick)
   }
@@ -36,7 +46,7 @@ export default class MoveTool extends Component<Record<string, never>, MoveToolS
   }
 
   handleClick = () => {
-    const newTool = this.state.isActive ? null : 'move'
+    const newTool = this.state.isActive ? null : this.state.selectedTool
     toolbarState.setActiveTool(newTool)
     const startTime = performance.now()
     const event = new CustomEvent('tool-changed', {
@@ -47,8 +57,8 @@ export default class MoveTool extends Component<Record<string, never>, MoveToolS
     requestAnimationFrame(() => {
       const duration = performance.now() - startTime
       recordPerf('interaction.tool.switch', duration, {
-        from: this.state.isActive ? 'move' : 'other',
-        to: this.state.isActive ? 'other' : 'move',
+        from: this.state.isActive ? this.state.selectedTool : 'other',
+        to: this.state.isActive ? 'other' : this.state.selectedTool,
       })
     })
   }
@@ -58,14 +68,14 @@ export default class MoveTool extends Component<Record<string, never>, MoveToolS
     this.setState({ showDropdown: !this.state.showDropdown })
   }
 
-  handleToolSelect = (tool: 'move' | 'hand') => {
+  handleToolSelect = (tool: 'move' | 'hand' | 'canvas-pan') => {
     toolbarState.setActiveTool(tool as LocalToolType)
     const event = new CustomEvent('tool-changed', {
       detail: { tool },
       bubbles: true,
     })
     document.dispatchEvent(event)
-    this.setState({ showDropdown: false, selectedTool: tool, isActive: tool === 'move' })
+    this.setState({ showDropdown: false, selectedTool: tool, isActive: true })
   }
 
   handleDocumentClick = (_e: Event) => {
@@ -74,7 +84,7 @@ export default class MoveTool extends Component<Record<string, never>, MoveToolS
     }
   }
 
-  getToolIcon = (toolType: 'move' | 'hand') => {
+  getToolIcon = (toolType: 'move' | 'hand' | 'canvas-pan') => {
     switch (toolType) {
       case 'hand':
         return (
@@ -176,7 +186,6 @@ export default class MoveTool extends Component<Record<string, never>, MoveToolS
                   fillOpacity="0.9"
                 />
               </svg>
-              <span>移动画布</span>
             </div>
           </div>
         )}
