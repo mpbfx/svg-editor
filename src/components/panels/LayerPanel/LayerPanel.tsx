@@ -87,7 +87,7 @@ const arrangeIcons = {
 @tag('layer-panel')
 export default class TreeLayers extends Component<TreeLayersProps> {
   static css = cssString
-  private activeTab: 'ops' | 'layout' | 'list' = 'ops'
+  private activeTab: 'ops' | 'layout' | 'list' = 'list'
   selectedLayerId = ''
   selectedLayer: Konva.Layer | null = null
   expandedLayers: Set<string> = new Set()
