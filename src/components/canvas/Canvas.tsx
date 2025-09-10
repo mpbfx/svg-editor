@@ -22,7 +22,7 @@ import {
   penMode,
   executeWithHistory,
 } from '@/store'
-import { setSelectedElements, allElements } from '@/store/shapesState'
+import { setSelectedElements, allElements, moveElements } from '@/store/shapesState'
 import { createBooleanResultTransformer } from '@/utils/boolean-ops/booleanResultTransformer'
 import { applyCursor } from '@/utils/cursor'
 import { isPathClosedByGeometry } from '@/utils/svg-parser/transform'
@@ -227,8 +227,8 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
   // 记录在手形工具下临时禁用可拖拽的节点
   private handDisabledDraggableIds: Set<string> = new Set()
   private keyboardEventsBound = false
-  private snapEnabled = true // 是否启用吸附
-  private goldenRatioEnabled = true // 是否启用黄金比例吸附
+  private snapEnabled = false // 是否启用吸附
+  private goldenRatioEnabled = false // 是否启用黄金比例吸附
 
   state: CanvasState = {
     currentTool: 'move',
@@ -250,7 +250,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     // 辅助线和吸附
     alignmentGuides: [],
     snapTargets: [],
-    showGuides: true,
+    showGuides: false,
   }
 
   stage: Konva.Stage | null = null
@@ -258,10 +258,13 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
   transformer: Konva.Transformer | null = null
   private backgroundImagesGroup: Konva.Group | null = null
   private importBgHandler: ((e: CustomEvent) => void) | null = null
+  // 多选拖拽：记录每个被选中节点的起始位置
+  private multiDragStartPositions: Map<string, { x: number; y: number }> | null = null
   private reconcile(next: ElementData[]) {
     if (!this.layer) return
 
-    if (next.length > 0) {
+    const DEBUG_RECONCILE = false
+    if (DEBUG_RECONCILE && next.length > 0) {
       console.log('🎨 Canvas reconcile 第一个元素:', next[0])
     }
 
@@ -270,7 +273,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     // 1) 删除：Konva 上有但 store 里没有的
     for (const [id, node] of this.nodeMap) {
       if (!nextIds.has(id)) {
-        console.log('🎨 Canvas reconcile 删除节点:', id)
+        DEBUG_RECONCILE && console.log('🎨 Canvas reconcile 删除节点:', id)
         node.destroy()
         this.nodeMap.delete(id)
       }
@@ -278,11 +281,12 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
     // 2) 新增 / 更新
     for (const el of next) {
-      console.log('🎨 Canvas reconcile 处理元素:', el.id, el.type, 'attrs:', el.attrs)
+      DEBUG_RECONCILE &&
+        console.log('🎨 Canvas reconcile 处理元素:', el.id, el.type, 'attrs:', el.attrs)
 
       const node = this.nodeMap.get(el.id)
       if (!node) {
-        console.log('🎨 Canvas reconcile 创建新节点:', el.id, el.type)
+        DEBUG_RECONCILE && console.log('🎨 Canvas reconcile 创建新节点:', el.id, el.type)
         const created = this.createNode(el)
         applyPaintToKonva(created, {
           fill: el.style?.fill ?? (el.attrs as any)?.fill,
@@ -291,12 +295,12 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
           opacity: el.style?.opacity ?? (el.attrs as any)?.opacity,
         })
         if (created) {
-          console.log('🎨 Canvas reconcile 节点创建成功，添加到layer:', el.id)
+          DEBUG_RECONCILE && console.log('🎨 Canvas reconcile 节点创建成功，添加到layer:', el.id)
 
           // 如果是图片类型且标记为背景图，添加到背景图片组
           if (el.type === 'image' && el.metadata?.isBackground) {
             this.backgroundImagesGroup?.add(created)
-            console.log('🎨 Canvas reconcile 图片节点添加到背景组:', el.id)
+            DEBUG_RECONCILE && console.log('🎨 Canvas reconcile 图片节点添加到背景组:', el.id)
           } else {
             this.layer!.add(created)
           }
@@ -308,15 +312,16 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
           console.error('🎨 Canvas reconcile 节点创建失败:', el.id, el.type)
         }
       } else {
-        console.log('🎨 Canvas reconcile 更新现有节点:', el.id, '类型:', el.type)
+        DEBUG_RECONCILE && console.log('🎨 Canvas reconcile 更新现有节点:', el.id, '类型:', el.type)
         if (el.type === 'path') {
-          console.log('🎨 Canvas reconcile Path节点更新详情:', {
-            id: el.id,
-            attrs: el.attrs,
-            transform: el.transform,
-            visible: el.visible,
-            style: el.style,
-          })
+          DEBUG_RECONCILE &&
+            console.log('🎨 Canvas reconcile Path节点更新详情:', {
+              id: el.id,
+              attrs: el.attrs,
+              transform: el.transform,
+              visible: el.visible,
+              style: el.style,
+            })
           applyPaintToKonva(node, {
             fill: el.style?.fill ?? (el.attrs as any)?.fill,
             stroke: el.style?.stroke ?? (el.attrs as any)?.stroke,
@@ -325,7 +330,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
           })
           // 验证path数据的有效性
           const pathData = el.attrs?.d || el.attrs?.data
-          if (pathData) {
+          if (DEBUG_RECONCILE && pathData) {
             console.log('🎨 Canvas reconcile Path数据验证:', {
               data: pathData,
               length: pathData.length,
@@ -334,17 +339,18 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
             })
           }
         } else if (el.type === 'rectangle') {
-          console.log('🎨 Canvas reconcile Rectangle节点详情:', {
-            id: el.id,
-            attrs: el.attrs,
-            transform: el.transform,
-            visible: el.visible,
-            style: el.style,
-            width: el.attrs?.width,
-            height: el.attrs?.height,
-            x: el.attrs?.x,
-            y: el.attrs?.y,
-          })
+          DEBUG_RECONCILE &&
+            console.log('🎨 Canvas reconcile Rectangle节点详情:', {
+              id: el.id,
+              attrs: el.attrs,
+              transform: el.transform,
+              visible: el.visible,
+              style: el.style,
+              width: el.attrs?.width,
+              height: el.attrs?.height,
+              x: el.attrs?.x,
+              y: el.attrs?.y,
+            })
         }
         this.applyElementToNode(node, el) // 属性/样式/变换的更新
       }
@@ -353,20 +359,22 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     // 验证实际渲染的节点
     if (this.layer) {
       const renderedNodes = this.layer.getChildren(node => node.hasName('shape'))
-      console.log('🎨 Canvas reconcile 实际渲染的节点数量:', renderedNodes.length)
+      DEBUG_RECONCILE &&
+        console.log('🎨 Canvas reconcile 实际渲染的节点数量:', renderedNodes.length)
       renderedNodes.forEach(node => {
-        console.log('🎨 Canvas reconcile 渲染节点:', {
-          id: node.id(),
-          type: node.getClassName(),
-          visible: node.visible(),
-          position: { x: node.x(), y: node.y() },
-          scale: { x: node.scaleX(), y: node.scaleY() },
-          rotation: node.rotation(),
-          opacity: node.opacity(),
-        })
+        DEBUG_RECONCILE &&
+          console.log('🎨 Canvas reconcile 渲染节点:', {
+            id: node.id(),
+            type: node.getClassName(),
+            visible: node.visible(),
+            position: { x: node.x(), y: node.y() },
+            scale: { x: node.scaleX(), y: node.scaleY() },
+            rotation: node.rotation(),
+            opacity: node.opacity(),
+          })
 
         // 对于Path节点，添加额外的验证
-        if (node instanceof Konva.Path) {
+        if (DEBUG_RECONCILE && node instanceof Konva.Path) {
           console.log('🎨 Canvas reconcile Path节点渲染详情:', {
             id: node.id(),
             data: node.data(),
@@ -379,7 +387,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         }
 
         // 对于Rectangle节点，添加额外的验证
-        if (node instanceof Konva.Rect) {
+        if (DEBUG_RECONCILE && node instanceof Konva.Rect) {
           console.log('🎨 Canvas reconcile Rectangle节点渲染详情:', {
             id: node.id(),
             width: node.width(),
@@ -412,7 +420,8 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
   private createNode(el: ElementData): Konva.Shape | null {
     let node: Konva.Shape | null = null
     this.undateLayer()
-    switch (el.type) {
+    const elementType = String(el.type).toLowerCase()
+    switch (elementType) {
       case 'rectangle': {
         const a = el.attrs ?? {}
         const t = el.transform ?? {}
@@ -667,18 +676,21 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         return brushNode
       }
       case 'text': {
+        const t = el.transform ?? {}
+        const a = el.attrs ?? {}
+
         node = new Konva.Text({
           id: el.id,
           name: 'shape',
-          x: el.transform.x,
-          y: el.transform.y,
-          rotation: el.transform.rotation,
-          scaleX: el.transform.scaleX,
-          scaleY: el.transform.scaleY,
-          text: String(el.attrs.text ?? ''),
-          fontSize: Number(el.attrs.fontSize ?? 16),
-          fontFamily: String(el.attrs.fontFamily ?? 'Arial'),
-          fontStyle: String(el.attrs.fontWeight ?? 'normal'),
+          x: Number((t as any).x ?? 0),
+          y: Number((t as any).y ?? 0),
+          rotation: Number((t as any).rotation ?? 0),
+          scaleX: Number((t as any).scaleX ?? 1),
+          scaleY: Number((t as any).scaleY ?? 1),
+          text: String((a as any).text ?? ''),
+          fontSize: Number((a as any).fontSize ?? 16),
+          fontFamily: String((a as any).fontFamily ?? 'Arial'),
+          fontStyle: String((a as any).fontWeight ?? 'normal'),
           ...this.styleToKonva(el.style),
           draggable: true,
           visible: el.visible !== false,
@@ -704,14 +716,15 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         placeholderCtx?.clearRect(0, 0, 1, 1) // 透明像素
 
         // 创建Konva.Image节点，先使用占位符图片
+        const t = el.transform ?? {}
         const imageNode = new Konva.Image({
           id: el.id,
           name: 'shape',
-          x: el.transform.x,
-          y: el.transform.y,
-          rotation: el.transform.rotation,
-          scaleX: el.transform.scaleX,
-          scaleY: el.transform.scaleY,
+          x: Number((t as any).x ?? 0),
+          y: Number((t as any).y ?? 0),
+          rotation: Number((t as any).rotation ?? 0),
+          scaleX: Number((t as any).scaleX ?? 1),
+          scaleY: Number((t as any).scaleY ?? 1),
           width: Number(el.attrs.width ?? 0),
           height: Number(el.attrs.height ?? 0),
           image: placeholderCanvas, // 使用占位符避免broken状态
@@ -803,9 +816,19 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     if (!node || !(node instanceof Konva.Shape)) return
 
     // 1) 变换 / 可见 / 交互
-    node.position({ x: el.transform.x, y: el.transform.y })
-    node.rotation(el.transform.rotation)
-    node.scale({ x: el.transform.scaleX, y: el.transform.scaleY })
+    const t: any = el.transform || {}
+    const toFinite = (v: any, d: number) => {
+      const n = Number(v)
+      return Number.isFinite(n) ? n : d
+    }
+    const posX = toFinite(t.x, 0)
+    const posY = toFinite(t.y, 0)
+    const rot = toFinite(t.rotation, 0)
+    const sx = toFinite(t.scaleX, 1)
+    const sy = toFinite(t.scaleY, 1)
+    node.position({ x: posX, y: posY })
+    node.rotation(rot)
+    node.scale({ x: sx, y: sy })
     node.visible(el.visible !== false)
     node.listening(!el.locked)
     if ((node as any).draggable) (node as any).draggable(!el.locked)
@@ -881,7 +904,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
           : undefined,
     }
 
-    // 4) 未闭合的形状不填充（避免 Konva 对折线/开放 path 的 fill 造成视觉问题）
+    // 4) 未闭合的形状默认不填充（避免 Konva 对折线/开放 path 的 fill 造成视觉问题）
     if (node instanceof Konva.Line && (node as Konva.Line).closed?.() === false) {
       paint.fill = null
     }
@@ -890,7 +913,10 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       const penClosed = (node as any).getAttr?.('penClosed')
       const isClosed = penClosed === true || isPathClosedByGeometry(data)
       if (!isClosed) {
-        paint.fill = 'transparent'
+        // 仅当未显式提供 fill（style/attrs 均未设置）时，才将开放路径设为透明
+        if (paint.fill === undefined) {
+          paint.fill = 'transparent'
+        }
         // 设置较大的点击检测宽度，使非闭合路径更容易被点击
         ;(node as Konva.Path).hitStrokeWidth(Math.max(20, (paint.strokeWidth || 2) * 3))
       }
@@ -1109,12 +1135,13 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
    * 从Konva节点提取图形信息
    */
   private extractShapeInfo(node: Konva.Node) {
+    console.log('🔄 extractShapeInfo函数转换前node:', node)
     const className = node.getClassName()
     const id = node.id()
 
     // 提取图形信息
 
-    // console.log(node) // 移除干扰日志
+    console.log('node', node) // 移除干扰日志
 
     if (id.includes('diamond')) {
       console.log('� 菱形节点详细调试:', {
@@ -1222,10 +1249,14 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
         // 识别的图形类型
 
-        return { ...originalInfo, type: shapeType, pathData }
+        const result = { ...originalInfo, type: shapeType, pathData }
+        console.log('✅ extractShapeInfo函数转换后result(path类型):', result)
+        return result
       } else {
         // 其他Path类型
-        return { ...baseInfo, type: shapeType, pathData }
+        const otherPathResult = { ...baseInfo, type: shapeType, pathData }
+        console.log('✅ extractShapeInfo函数转换后result(其他path类型):', otherPathResult)
+        return otherPathResult
       }
     }
 
@@ -1302,7 +1333,9 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       pathData = ''
     }
 
-    return { ...baseInfo, type: shapeType, pathData }
+    const finalResult = { ...baseInfo, type: shapeType, pathData }
+    console.log('✅ extractShapeInfo函数转换后result(最终):', finalResult)
+    return finalResult
   }
 
   backgroundLayer: Konva.Layer | null = null
@@ -1359,7 +1392,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     this.stage.add(this.layer)
 
     // 创建辅助线图层（在主图层之上）
-    this.guidesLayer = new Konva.Layer()
+    this.guidesLayer = new Konva.Layer({ id: 'guides-layer' })
     this.stage.add(this.guidesLayer)
 
     // 创建辅助线组
@@ -1383,7 +1416,9 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       rotateAnchorOffset: 60,
       anchorSize: 8,
     })
-    this.layer.add(this.transformer)
+    // 将 Transformer 放到 guidesLayer，以确保永远在图形之上
+    this.guidesLayer.add(this.transformer)
+    this.transformer.moveToTop()
 
     // 绑定Transformer事件监听
     this.bindTransformerEvents()
@@ -1495,6 +1530,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       if (!nodeId || !this.layer || !this.transformer) return
       const node = this.layer.findOne(`#${nodeId}`)
       if (node) {
+        if (node instanceof Konva.Shape) this.bindDragEvents(node)
         this.transformer.nodes([node])
         this.layer.draw()
         this.updateSelectionStatus([node])
@@ -1508,6 +1544,9 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
     // 添加鼠标事件监听器
     this.stage.on('mousedown', this.handleKonvaMouseDown)
+    // 在舞台级别监听拖拽以保障任何节点拖动时都刷新标尺
+    this.stage.on('dragmove', () => this.drawRulers())
+    this.stage.on('dragend', () => this.drawRulers())
 
     // 添加无限画布相关事件监听器
     this.setupInfiniteCanvasEvents()
@@ -1934,8 +1973,9 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
           }
           ctx.fillStyle = '#F0E8FD'
           for (const [minX, maxX] of merged) {
-            const x1 = minX
-            const x2 = maxX
+            // map from stage coordinates to viewport coordinates
+            const x1 = minX * scale + pos.x
+            const x2 = maxX * scale + pos.x
             ctx.fillRect(x1, 0, Math.max(0, x2 - x1), cssH)
           }
         }
@@ -2004,8 +2044,9 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
           }
           ctx.fillStyle = '#F0E8FD'
           for (const [minY, maxY] of merged) {
-            const y1 = minY
-            const y2 = maxY
+            // map from stage coordinates to viewport coordinates
+            const y1 = minY * scale + pos.y
+            const y2 = maxY * scale + pos.y
             ctx.fillRect(0, y1, cssW, Math.max(0, y2 - y1))
           }
         }
@@ -3946,10 +3987,18 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       this.throttle(`transform-${shapeId}`, () => {
         document.dispatchEvent(event)
         this.onTransformChange?.(eventType, shape, extendedTransformData)
+        // 实时通知 Path 系统，以便属性面板更新 x/y/宽高
+        try {
+          Path.notifyDataChange?.()
+        } catch {}
       })
     } else {
       document.dispatchEvent(event)
       this.onTransformChange?.(eventType, shape, extendedTransformData)
+      // 结束事件也触发一次，确保最终数值同步
+      try {
+        Path.notifyDataChange?.()
+      } catch {}
     }
 
     this.throttle(`log-${eventType}-${shapeId}`, () => {
@@ -4180,10 +4229,23 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
    * 为图形绑定拖拽事件，支持位置变化的实时同步
    */
   private bindDragEvents(shape: Konva.Shape) {
+    // avoid duplicate bindings
+    if ((shape as any).__rulerDragBound) return
+    ;(shape as any).__rulerDragBound = true
     // 拖拽开始事件
     shape.on('dragstart', e => {
       const target = e.target as Konva.Shape
       // 开始拖拽
+
+      // 若当前存在多选，则缓存所有选中节点的起始位置
+      const selectedNodes = this.transformer?.nodes() || []
+      if (selectedNodes.length > 1) {
+        const map = new Map<string, { x: number; y: number }>()
+        selectedNodes.forEach(n => map.set(n.id(), { x: n.x(), y: n.y() }))
+        this.multiDragStartPositions = map
+      } else {
+        this.multiDragStartPositions = null
+      }
 
       // 发送拖拽开始事件
       this.dispatchTransformEvent('dragstart', target, {
@@ -4235,6 +4297,21 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         scaleX: target.scaleX(),
         scaleY: target.scaleY(),
         rotation: this.normalizeAngle(target.rotation()),
+      }
+
+      // 若为多选拖拽：将位移增量写回所有选中元素（防止 reconcile 回滚）
+      const selectedNodes = this.transformer?.nodes() || []
+      if (this.multiDragStartPositions && selectedNodes.length > 1) {
+        const start = this.multiDragStartPositions.get(target.id())
+        if (start) {
+          const dx = finalTransform.x - start.x
+          const dy = finalTransform.y - start.y
+          if (dx || dy) {
+            const ids = selectedNodes.map(n => n.id()).filter(id => id !== target.id())
+            if (ids.length) moveElements(ids, dx, dy)
+          }
+        }
+        this.multiDragStartPositions = null
       }
 
       // 发送拖拽结束事件
@@ -4374,7 +4451,8 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     const viewport = this.getViewportBounds()
     if (!viewport) return true
 
-    const nodeBox = node.getClientRect()
+    // 使用与 viewport 一致的坐标系（layer 局部坐标）计算可见性
+    const nodeBox = node.getClientRect({ relativeTo: this.layer! })
 
     // 添加一些边距以提前加载即将进入视口的元素
     const margin = 100

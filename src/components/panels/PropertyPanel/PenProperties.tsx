@@ -43,30 +43,7 @@ export default class PenProperties extends Component<Props> {
     const canClose = (s?.points?.length || 0) >= 3
 
     return (
-      <div class="pen-props">
-        <div class="pp-head">
-          <div class="pp-title">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M4 20l6-2 9-9-4-4-9 9-2 6zM14 6l4 4" />
-            </svg>
-            <span>钢笔工具</span>
-          </div>
-          <div class="pp-head-actions">
-            <button class="pp-btn pp-ghost" onclick={props.onNewPath}>
-              <svg viewBox="0 0 24 24">
-                <path d="M12 5v14M5 12h14" />
-              </svg>
-              <span>新建路径</span>
-            </button>
-            <button class="pp-btn" onclick={props.onToggleMode}>
-              <svg viewBox="0 0 24 24">
-                <path d="M4 8h16M4 16h10" />
-              </svg>
-              <span>{s?.mode === 'create' ? '编辑模式' : '创建模式'}</span>
-            </button>
-          </div>
-        </div>
-
+      <div class="pen-props pp-theme-figma auto-scrollbar">
         <div class="pp-group">
           <div class="pp-group-title">线条样式</div>
           <div class="pp-grid">
@@ -74,7 +51,7 @@ export default class PenProperties extends Component<Props> {
               <label class="pp-label">宽度</label>
               <input
                 type="number"
-                class="pp-input"
+                class="pp-input pp-input--plain"
                 min="1"
                 max="24"
                 value={s?.strokeWidth ?? 1}

@@ -98,6 +98,20 @@ export class EvaluationPipeline {
         triggerType,
       })
 
+      // 🔥 特殊处理：对于变换结束事件，强制清除变换状态并触发计算
+      const isTransformEndEvent = triggerType === 'shape-drag' || triggerType === 'shape-transform'
+      if (isTransformEndEvent) {
+        console.log('✅ 检测到变换结束事件，强制清除变换状态')
+        // 清除所有相关图形的变换状态
+        if (shapes && Array.isArray(shapes)) {
+          shapes.forEach((shape: any) => {
+            if (shape.id) {
+              this.markElementTransforming(shape.id, false)
+            }
+          })
+        }
+      }
+
       if (!shapes || !Array.isArray(shapes)) {
         EvaluationPipeline.isProcessingShapeChange = false
         return
@@ -144,8 +158,9 @@ export class EvaluationPipeline {
           scale: { x: elementData.transform.scaleX, y: elementData.transform.scaleY },
         })
 
-        // 处理元素变化，更新相关布尔组的源元素数据
-        this.processElementChange(shapeId, elementData)
+        // 🔥 修复：使用 notifyElementChange 而不是直接调用 processElementChange
+        // 这样可以利用变换状态检查和防抖机制
+        this.notifyElementChange(shapeId, elementData)
       }
 
       // 找出包含这些图形的布尔组，并检查是否真的需要重新计算
@@ -302,22 +317,41 @@ export class EvaluationPipeline {
   // ===== 元素更新处理 =====
 
   notifyElementChange(elementId: string, elementData: ElementData) {
-    // 🔥 性能优化：智能去抖处理
+    // 🔥 性能优化：变换过程中跳过布尔运算，仅在变换结束时计算
+    const isTransformActive = this.isElementTransforming(elementId)
+
+    // 🔥 调试信息：显示当前变换状态
+    console.log(
+      `📊 notifyElementChange: ${elementId}, 变换状态: ${
+        isTransformActive ? '进行中' : '已结束'
+      }, 当前变换中的元素: [${Array.from(this.transformingElements).join(', ')}]`
+    )
+
+    if (isTransformActive) {
+      // 变换过程中，仅更新元素数据但不触发布尔运算
+      console.log(`🔄 变换中，跳过布尔运算: ${elementId}`)
+      this.updateElementDataOnly(elementId, elementData)
+      return
+    }
+
+    // 🔥 智能去抖处理 - 仅在变换结束后生效
     const existingTimer = this.debounceTimers.get(elementId)
     if (existingTimer) {
       clearTimeout(existingTimer)
+      console.log(`🔄 清除已有的去抖定时器: ${elementId}`)
     }
 
-    // 🔥 对变换频繁的元素使用更短的去抖时间
-    const isTransformActive = this.isElementTransforming(elementId)
-    const debounceTime = isTransformActive ? 20 : this.config.debounceTime // 变换中用20ms，静止时用50ms
+    // 变换结束后使用较长的去抖时间确保稳定
+    const debounceTime = this.config.debounceTime // 使用默认的50ms
 
     const timer = window.setTimeout(() => {
+      console.log(`✅ 变换结束，开始布尔运算: ${elementId}`)
       this.processElementChange(elementId, elementData)
       this.debounceTimers.delete(elementId)
     }, debounceTime)
 
     this.debounceTimers.set(elementId, timer)
+    console.log(`⏰ 设置去抖定时器: ${elementId}, 延迟: ${debounceTime}ms`)
   }
 
   // 🔥 新增：检查元素是否正在变换中
@@ -330,9 +364,89 @@ export class EvaluationPipeline {
   public markElementTransforming(elementId: string, isTransforming: boolean) {
     if (isTransforming) {
       this.transformingElements.add(elementId)
+      console.log(
+        `🔄 标记元素开始变换: ${elementId}, 当前变换中的元素: [${Array.from(
+          this.transformingElements
+        ).join(', ')}]`
+      )
     } else {
       this.transformingElements.delete(elementId)
+      console.log(
+        `✅ 标记元素结束变换: ${elementId}, 当前变换中的元素: [${Array.from(
+          this.transformingElements
+        ).join(', ')}]`
+      )
     }
+  }
+
+  // 🔥 新增：重置变换状态（用于页面刷新或状态重置时）
+  public resetTransformingState() {
+    console.log(`🔄 重置变换状态，清理 ${this.transformingElements.size} 个变换中的元素`)
+    this.transformingElements.clear()
+  }
+
+  // 🔥 新增：获取当前变换状态（用于调试）
+  public getTransformingElements(): string[] {
+    return Array.from(this.transformingElements)
+  }
+
+  // 🔥 新增：测试方法 - 验证防抖机制是否正常工作
+  public testDebouncePerformance(elementId: string, testCount: number = 10) {
+    console.log(`🧪 开始测试防抖性能，元素: ${elementId}, 测试次数: ${testCount}`)
+
+    let actualProcessCount = 0
+    const originalProcessElementChange = this.processElementChange.bind(this)
+
+    // 临时替换 processElementChange 来计数
+    this.processElementChange = (id: string, data: ElementData) => {
+      actualProcessCount++
+      console.log(`📊 实际处理次数: ${actualProcessCount}`)
+      return originalProcessElementChange(id, data)
+    }
+
+    // 创建测试元素数据
+    const testElementData: ElementData = {
+      id: elementId,
+      type: 'rectangle',
+      name: '测试元素',
+      attrs: { width: 100, height: 100 },
+      style: { fill: '#ff0000' },
+      transform: { x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1 },
+      layerId: 'test-layer',
+      visible: true,
+      locked: false,
+      metadata: {},
+    }
+
+    // 模拟快速连续的变换事件
+    for (let i = 0; i < testCount; i++) {
+      const updatedData = {
+        ...testElementData,
+        transform: {
+          ...testElementData.transform,
+          x: i * 10,
+          y: i * 5,
+        },
+      }
+      this.notifyElementChange(elementId, updatedData)
+    }
+
+    // 等待去抖完成后恢复原方法并报告结果
+    setTimeout(() => {
+      this.processElementChange = originalProcessElementChange
+      console.log(`🧪 测试完成！期望处理次数: 1, 实际处理次数: ${actualProcessCount}`)
+      console.log(`🧪 防抖效果: ${actualProcessCount === 1 ? '✅ 正常' : '❌ 异常'}`)
+    }, this.config.debounceTime + 100)
+  }
+
+  // 🔥 新增：仅更新元素数据，不触发布尔运算
+  private updateElementDataOnly(elementId: string, elementData: ElementData) {
+    // 更新相关布尔组的源元素数据，但不触发重新计算
+    this.booleanGroups.forEach(group => {
+      if (group.sourceElementIds.includes(elementId)) {
+        group.updateSourceElementSilently(elementId, elementData)
+      }
+    })
   }
 
   private processElementChange(elementId: string, elementData: ElementData) {

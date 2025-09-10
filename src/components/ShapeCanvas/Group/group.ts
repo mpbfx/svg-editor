@@ -237,12 +237,19 @@ export default class Group {
     const rect = this.selectionRect.getClientRect()
     const nodesToSelect: Konva.Node[] = []
 
-    const children = this.stage.children[1].children
-    const realNodes = children
-      .filter(child => child.id() !== 'selection-rectangle')
-      .filter((_, index) => index >= 9)
+    // 使用主绘制层的真实子节点，过滤掉系统/覆盖节点
+    const realNodes = (this.layer.getChildren?.() || (this.layer as any).children || []).filter(
+      (child: Konva.Node) => {
+        const id = typeof (child as any).id === 'function' ? (child as any).id() : ''
+        if (id === 'selection-rectangle' || id === 'hit-rect' || id === 'transformer') return false
+        if ((child as any).getAttr && (child as any).getAttr('penOverlay') === true) return false
+        if ((child as any).getAttr && (child as any).getAttr('penEditingHidden') === true)
+          return false
+        return true
+      }
+    )
 
-    realNodes.forEach(shape => {
+    realNodes.forEach((shape: Konva.Node) => {
       if (shape.getAttr('locked') === true) {
         return
       }

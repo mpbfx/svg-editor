@@ -68,10 +68,17 @@ offset-tool {
 }
 
 .tool-item:hover {
-  background-color: var(--color-bg-secondary);
+  background: var(--press-bg) !important;
+  border-color: #cab7fc !important;
+  box-shadow:
+    0 0 0 3px #d5c7fb,
+    0 1px 3px rgba(0, 0, 0, 0.12) !important; /* 底部小阴影 */
 }
 
 .tool-item.active {
-  background-color: var(--color-bg-tertiary);
-  box-shadow: inset 0 0 0 1px var(--color-border-primary);
+  background: var(--press-bg) !important;
+  border-color: #cab7fc !important;
+  box-shadow:
+    0 0 0 3px #d5c7fb,
+    0 1px 3px rgba(0, 0, 0, 0.12) !important; /* 底部小阴影 */
 }

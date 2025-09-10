@@ -2,7 +2,7 @@
  * Convert SVG path data (d) to PenTool editing model.
  * - Outputs subpaths as CompletedPath[] (points + closed flag)
  * - Supports commands: M/m, L/l, H/h, V/v, C/c, S/s, Q/q, T/t, Z/z
- * - Arcs (A/a) are currently approximated as straight lines to end point
+ * - Arcs (A/a) are converted to one or more cubic Bezier segments preserving geometry
  *
  * Note on Pen model:
  * - Each anchor is a PathPoint. For cubic segments, the previous point holds cp2 (outgoing),
@@ -12,6 +12,125 @@
 import { generatePointId } from './pen-path'
 
 import type { CompletedPath, PathPoint } from './types'
+
+/**
+ * Convert a single SVG elliptical arc command to one or more cubic Bezier segments.
+ * Implementation adapted from SVG spec (F.6.5) and common a2c algorithms.
+ */
+function arcToCubicCurves(
+  x0: number,
+  y0: number,
+  rx: number,
+  ry: number,
+  xAxisRotation: number,
+  largeArcFlag: boolean,
+  sweepFlag: boolean,
+  x1: number,
+  y1: number
+): Array<{ x1: number; y1: number; x2: number; y2: number; x: number; y: number }> {
+  // Handle degenerate cases
+  if (x0 === x1 && y0 === y1) return []
+  rx = Math.abs(rx)
+  ry = Math.abs(ry)
+  if (rx === 0 || ry === 0) return []
+
+  // Convert rotation to radians and normalize
+  const phi = (xAxisRotation * Math.PI) / 180
+  const cosPhi = Math.cos(phi)
+  const sinPhi = Math.sin(phi)
+
+  // Step 1: Compute (x1', y1')
+  const dx2 = (x0 - x1) / 2
+  const dy2 = (y0 - y1) / 2
+  const xPrime = cosPhi * dx2 + sinPhi * dy2
+  const yPrime = -sinPhi * dx2 + cosPhi * dy2
+
+  // Ensure radii are large enough
+  let rxSq = rx * rx
+  let rySq = ry * ry
+  const xPrimeSq = xPrime * xPrime
+  const yPrimeSq = yPrime * yPrime
+
+  // Correct radii if necessary
+  const radiiCheck = xPrimeSq / rxSq + yPrimeSq / rySq
+  if (radiiCheck > 1) {
+    const scale = Math.sqrt(radiiCheck)
+    rx *= scale
+    ry *= scale
+    rxSq = rx * rx
+    rySq = ry * ry
+  }
+
+  // Step 2: Compute (cx', cy')
+  const sign = largeArcFlag === sweepFlag ? -1 : 1
+  const sq = Math.max(
+    0,
+    (rxSq * rySq - rxSq * yPrimeSq - rySq * xPrimeSq) / (rxSq * yPrimeSq + rySq * xPrimeSq)
+  )
+  const coef = sign * Math.sqrt(sq)
+  const cxPrime = (coef * (rx * yPrime)) / ry
+  const cyPrime = (coef * -(ry * xPrime)) / rx
+
+  // Step 3: Compute (cx, cy)
+  const cx = cosPhi * cxPrime - sinPhi * cyPrime + (x0 + x1) / 2
+  const cy = sinPhi * cxPrime + cosPhi * cyPrime + (y0 + y1) / 2
+
+  // Step 4: Compute start and end angles
+  const vectorU = { x: (xPrime - cxPrime) / rx, y: (yPrime - cyPrime) / ry }
+  const vectorV = { x: (-xPrime - cxPrime) / rx, y: (-yPrime - cyPrime) / ry }
+
+  function angle(u: { x: number; y: number }, v: { x: number; y: number }) {
+    const dot = u.x * v.x + u.y * v.y
+    const len = Math.sqrt(u.x * u.x + u.y * u.y) * Math.sqrt(v.x * v.x + v.y * v.y)
+    let ang = Math.acos(Math.min(Math.max(dot / len, -1), 1))
+    if (u.x * v.y - u.y * v.x < 0) ang = -ang
+    return ang
+  }
+
+  const theta1 = angle({ x: 1, y: 0 }, vectorU)
+  let deltaTheta = angle(vectorU, vectorV)
+  if (!sweepFlag && deltaTheta > 0) deltaTheta -= 2 * Math.PI
+  if (sweepFlag && deltaTheta < 0) deltaTheta += 2 * Math.PI
+
+  // Split into segments of <= 90 degrees
+  const segments = Math.ceil(Math.abs(deltaTheta) / (Math.PI / 2))
+  const delta = deltaTheta / segments
+
+  const result: Array<{ x1: number; y1: number; x2: number; y2: number; x: number; y: number }> = []
+
+  for (let s = 0; s < segments; s++) {
+    const th0 = theta1 + s * delta
+    const th1 = th0 + delta
+    // Approximate arc segment with cubic Bezier
+    // Formula from: https://www.w3.org/TR/SVG/implnote.html#ArcConversionEndpointToCenter
+    const t = (4 / 3) * Math.tan((th1 - th0) / 4)
+
+    const x1u = Math.cos(th0)
+    const y1u = Math.sin(th0)
+    const x2u = Math.cos(th1)
+    const y2u = Math.sin(th1)
+
+    const e1x = rx * (x1u - t * y1u)
+    const e1y = ry * (y1u + t * x1u)
+    const e2x = rx * (x2u + t * y2u)
+    const e2y = ry * (y2u - t * x2u)
+
+    const p2x = rx * x2u
+    const p2y = ry * y2u
+
+    // Rotate back by phi and translate by center
+    const cp1x = cosPhi * e1x - sinPhi * e1y + cx
+    const cp1y = sinPhi * e1x + cosPhi * e1y + cy
+    const cp2x = cosPhi * e2x - sinPhi * e2y + cx
+    const cp2y = sinPhi * e2x + cosPhi * e2y + cy
+    const p2absx = cosPhi * p2x - sinPhi * p2y + cx
+    const p2absy = sinPhi * p2x + cosPhi * p2y + cy
+
+    result.push({ x1: cp1x, y1: cp1y, x2: cp2x, y2: cp2y, x: p2absx, y: p2absy })
+  }
+
+  return result
+}
 
 interface ParseState {
   x: number
@@ -119,12 +238,16 @@ function closeSubpath(state: ParseState) {
 
 function toNumbers(params: string): number[] {
   if (!params) return []
-  return params
-    .trim()
-    .split(/[\s,]+/)
-    .filter(s => s.length > 0)
-    .map(n => Number(n))
-    .filter(n => Number.isFinite(n))
+  // Robust SVG number tokenizer: supports no-separator negatives and exponents
+  const re = /[-+]?\d*\.?\d+(?:[eE][-+]?\d+)?/g
+  const matches = params.match(re)
+  if (!matches) return []
+  const nums: number[] = []
+  for (const m of matches) {
+    const v = Number(m)
+    if (Number.isFinite(v)) nums.push(v)
+  }
+  return nums
 }
 
 function parseCommands(d: string): Array<{ cmd: string; nums: number[] }> {
@@ -280,16 +403,12 @@ export function convertPathDataToPenModel(d: string): CompletedPath[] {
       }
 
       case 'A': {
-        // Approximate arcs as straight lines for now
+        // Convert elliptical arc(s) to cubic Bezier segment(s)
         while (i + 6 < nums.length) {
           const rx = nums[i++]
-
           const ry = nums[i++]
-
           const xAxisRotation = nums[i++]
-
           const largeArc = nums[i++]
-
           const sweep = nums[i++]
           let x = nums[i++]
           let y = nums[i++]
@@ -297,7 +416,26 @@ export function convertPathDataToPenModel(d: string): CompletedPath[] {
             x += state.x
             y += state.y
           }
-          addLineTo(state, x, y)
+
+          const segments = arcToCubicCurves(
+            state.x,
+            state.y,
+            rx,
+            ry,
+            xAxisRotation,
+            !!largeArc,
+            !!sweep,
+            x,
+            y
+          )
+          if (!segments || segments.length === 0) {
+            // Fallback to line if arc is degenerate
+            addLineTo(state, x, y)
+          } else {
+            for (const seg of segments) {
+              addCubicTo(state, seg.x1, seg.y1, seg.x2, seg.y2, seg.x, seg.y)
+            }
+          }
         }
         break
       }

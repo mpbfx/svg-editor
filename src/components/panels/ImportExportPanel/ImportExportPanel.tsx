@@ -5,7 +5,7 @@ import cssString from './ImportExportPanel.css?raw'
 import { exportCanvasToSVG, downloadSVG, copySVGToClipboard } from '@/interop/export-svg'
 import { importSVGTextIntoStore } from '@/interop/import-svg'
 import { elements } from '@/store'
-
+type ExportFormat = 'svg' | 'png' | 'jpeg' | 'webp'
 interface ImportExportPanelState {
   importText: string
   isImporting: boolean
@@ -14,15 +14,16 @@ interface ImportExportPanelState {
     width: number
     height: number
     includeInvisible: boolean
+    format: ExportFormat // NEW
+    quality: number // NEW (0 ~ 1，用于 jpeg/webp)
+    background: string | null // NEW (仅非透明格式时可用；null 代表透明)
   }
-
   exporting: {
     downloading: boolean
     copying: boolean
     previewing: boolean
   }
 }
-
 @tag('import-export-panel')
 export default class ImportExportPanel extends Component<
   Record<string, never>,
@@ -37,8 +38,11 @@ export default class ImportExportPanel extends Component<
       width: 800,
       height: 600,
       includeInvisible: false,
+      format: 'svg',
+      quality: 0.92,
+      background: null,
     },
-    exporting: { downloading: false, copying: false, previewing: false }, // NEW
+    exporting: { downloading: false, copying: false, previewing: false },
   }
 
   // 处理文件选择
@@ -56,7 +60,68 @@ export default class ImportExportPanel extends Component<
       this.setState({ importResult: '请选择有效的SVG文件' })
     }
   }
+  private rasterizeAndDownload = async (
+    svgText: string,
+    {
+      width,
+      height,
+      format,
+      quality,
+      background,
+    }: {
+      width: number
+      height: number
+      format: ExportFormat
+      quality: number
+      background: string | null
+    },
+    filenameBase = 'canvas'
+  ) => {
+    // 1) 用 Blob URL 装载 SVG
+    const blob = new Blob([svgText], { type: 'image/svg+xml;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
 
+    try {
+      // 2) 用 <img> 载入
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const image = new Image()
+        image.onload = () => resolve(image)
+        image.onerror = reject
+        image.src = url
+      })
+
+      // 3) 画到离屏 canvas
+      const canvas = document.createElement('canvas')
+      canvas.width = width
+      canvas.height = height
+      const ctx = canvas.getContext('2d')!
+
+      // 非透明格式或指定了背景色时，先铺底
+      const needsOpaque = format === 'jpeg'
+      if (needsOpaque || background) {
+        ctx.save()
+        ctx.fillStyle = background || '#ffffff'
+        ctx.fillRect(0, 0, width, height)
+        ctx.restore()
+      }
+
+      // 将 SVG 图像绘制进去
+      ctx.drawImage(img, 0, 0, width, height)
+
+      // 4) toDataURL 并下载
+      const mime = format === 'png' ? 'image/png' : format === 'jpeg' ? 'image/jpeg' : 'image/webp'
+
+      const dataURL = canvas.toDataURL(mime, quality ?? 0.92)
+      const a = document.createElement('a')
+      a.href = dataURL
+      a.download = `${filenameBase}.${format === 'jpeg' ? 'jpg' : format}`
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+    } finally {
+      URL.revokeObjectURL(url)
+    }
+  }
   // 导入SVG
   handleImport = async () => {
     if (!this.state.importText.trim()) {
@@ -92,24 +157,44 @@ export default class ImportExportPanel extends Component<
   }
 
   // 导出为SVG文件
-  handleExportFile = () => {
-    this.setState({ exporting: { ...this.state.exporting, downloading: true } }) // NEW
+  handleExportFile = async () => {
+    this.setState({ exporting: { ...this.state.exporting, downloading: true } })
     try {
-      const filename = `canvas-${new Date().toISOString().slice(0, 19).replace(/:/g, '-')}.svg`
-      downloadSVG(filename, this.state.exportOptions)
+      const { width, height, includeInvisible, format, quality, background } =
+        this.state.exportOptions
+
+      if (format === 'svg') {
+        const filename = `canvas-${new Date().toISOString().slice(0, 19).replace(/:/g, '-')}.svg`
+        downloadSVG(filename, { width, height, includeInvisible })
+        return
+      }
+
+      // 其它位图格式：先拿 SVG 文本 -> 栅格化 -> 下载
+      const svgContent = exportCanvasToSVG({ width, height, includeInvisible })
+      const filenameBase = `canvas-${new Date().toISOString().slice(0, 19).replace(/:/g, '-')}`
+      await this.rasterizeAndDownload(
+        svgContent,
+        { width, height, format, quality, background },
+        filenameBase
+      )
     } finally {
-      this.setState({ exporting: { ...this.state.exporting, downloading: false } }) // NEW
+      this.setState({ exporting: { ...this.state.exporting, downloading: false } })
     }
   }
 
   // 复制SVG到剪贴板
   handleCopyToClipboard = async () => {
-    this.setState({ exporting: { ...this.state.exporting, copying: true } }) // NEW
+    // 若当前选择的是非 SVG 格式，给出提示（也可选择自动切到 SVG）
+    if (this.state.exportOptions.format !== 'svg') {
+      alert('复制到剪贴板目前仅支持 SVG，请将导出格式切换为 SVG。')
+      return
+    }
+    this.setState({ exporting: { ...this.state.exporting, copying: true } })
     try {
       const success = await copySVGToClipboard(this.state.exportOptions)
       alert(success ? 'SVG已复制到剪贴板' : '复制失败，请重试')
     } finally {
-      this.setState({ exporting: { ...this.state.exporting, copying: false } }) // NEW
+      this.setState({ exporting: { ...this.state.exporting, copying: false } })
     }
   }
 
@@ -358,6 +443,98 @@ export default class ImportExportPanel extends Component<
                       <span class="toggle-text">包含隐藏元素</span>
                     </label>
                   </div>
+                  {/* 导出格式 */}
+                  <div class="property-row">
+                    <div class="property-item">
+                      <label class="setting-label">导出格式</label>
+                      <select
+                        class="setting-input"
+                        value={this.state.exportOptions.format}
+                        onInput={e =>
+                          this.setState({
+                            exportOptions: {
+                              ...this.state.exportOptions,
+                              format: (e.target as HTMLSelectElement).value as ExportFormat,
+                            },
+                          })
+                        }
+                      >
+                        <option value="svg">SVG（矢量）</option>
+                        <option value="png">PNG（透明）</option>
+                        <option value="jpeg">JPEG（不透明）</option>
+                        <option value="webp">WebP</option>
+                      </select>
+                    </div>
+
+                    {/* 质量，仅在 jpeg/webp 时可用 */}
+                    {(this.state.exportOptions.format === 'jpeg' ||
+                      this.state.exportOptions.format === 'webp') && (
+                      <div class="property-item">
+                        <label class="setting-label">
+                          质量（{Math.round(this.state.exportOptions.quality * 100)}%）
+                        </label>
+                        <input
+                          type="range"
+                          min="0.5"
+                          max="1"
+                          step="0.01"
+                          class="setting-input"
+                          value={this.state.exportOptions.quality}
+                          onInput={e =>
+                            this.setState({
+                              exportOptions: {
+                                ...this.state.exportOptions,
+                                quality: parseFloat((e.target as HTMLInputElement).value) || 0.92,
+                              },
+                            })
+                          }
+                        />
+                      </div>
+                    )}
+                  </div>
+
+                  {/* 背景色（当格式为 jpeg 或者需要不透明底时可选） */}
+                  {(this.state.exportOptions.format === 'jpeg' ||
+                    this.state.exportOptions.format === 'png' ||
+                    this.state.exportOptions.format === 'webp') && (
+                    <div class="property-row">
+                      <div class="property-item">
+                        <label class="setting-label">
+                          背景色
+                          <div class="hint-text">（为空=透明；JPEG 无透明会自动用白底或此色）</div>
+                        </label>
+                        <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                          <input
+                            type="color"
+                            class="setting-input"
+                            value={this.state.exportOptions.background ?? '#ffffff'}
+                            onInput={e =>
+                              this.setState({
+                                exportOptions: {
+                                  ...this.state.exportOptions,
+                                  background: (e.target as HTMLInputElement).value,
+                                },
+                              })
+                            }
+                            disabled={this.state.exportOptions.format === 'svg'}
+                            style={{ width: '56px', padding: 0 }}
+                            title="选择背景色"
+                          />
+                          <button
+                            class="secondary-button mini"
+                            onClick={() =>
+                              this.setState({
+                                exportOptions: { ...this.state.exportOptions, background: null },
+                              })
+                            }
+                            title="设为透明/默认"
+                          >
+                            设为透明/默认
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 <div class="action-section">
@@ -442,7 +619,7 @@ export default class ImportExportPanel extends Component<
                   </div>
 
                   <button
-                    class={`primary-button compact cyan ${
+                    class={`primary-button compact  ${
                       this.state.exporting.previewing ? 'loading' : ''
                     }`}
                     onClick={this.handlePreviewSVG}
