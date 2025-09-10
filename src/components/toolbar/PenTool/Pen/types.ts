@@ -155,6 +155,9 @@ export interface PenContext {
   layer: Konva.Layer | null
   shapes: PenViewShapes
 
+  // 工具激活状态（用于键盘行为与撤销策略）
+  isPenActive?: boolean
+
   // 常量
   CLICK_TOLERANCE: number
 
@@ -176,6 +179,12 @@ export interface PenContext {
   // 对齐辅助线
   showGuideLines: (info: AlignmentSnapInfo) => void
   clearGuideLines: () => void
+
+  // 本地撤销/重做（钢笔专用）
+  historyStart?: (label?: string) => void
+  historyCommit?: (label?: string) => void
+  undoPen?: () => boolean
+  redoPen?: () => boolean
 }
 
 /** 对齐吸附信息（舞台坐标系） */
