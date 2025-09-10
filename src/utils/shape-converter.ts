@@ -86,9 +86,10 @@ function applyShapeTransform(points: Point2D[], shape: ShapeObject): Point2D[] {
   let centerX = 0,
     centerY = 0
   if (shape.type === 'circle' || shape.type === 'ellipse') {
-    // 对于圆形和椭圆，中心点就是shape.x + width/2, shape.y + height/2
-    centerX = (shape.width || 0) / 2
-    centerY = (shape.height || 0) / 2
+    // 对于圆形和椭圆，旋转中心就是几何中心(0, 0)
+    // 因为椭圆的点是相对于原点生成的：x = rx * cos(angle), y = ry * sin(angle)
+    centerX = 0
+    centerY = 0
     console.log(`🔧 圆形/椭圆中心点: (${centerX}, ${centerY})`)
   } else {
     // 其他图形，计算边界框中心
