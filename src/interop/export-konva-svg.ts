@@ -495,20 +495,18 @@ export function exportStageToSVG(
 <svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" preserveAspectRatio="xMidYMid meet"></svg>`
   }
 
-  // 3) 统一把内容平移到原点（避免 viewBox 出现负值）
+  // 3) 保留原始坐标系（允许负 viewBox 起点）
   const vbW = Math.max(1, maxX - minX)
   const vbH = Math.max(1, maxY - minY)
-  const translate = `matrix(1 0 0 1 ${f6(-minX)} ${f6(-minY)})`
 
   const svg = [
     `<?xml version="1.0" encoding="UTF-8"?>`,
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${f6(
-      vbW
-    )} ${f6(vbH)}" preserveAspectRatio="xMidYMid meet">`,
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${f6(
+      minX
+    )} ${f6(minY)} ${f6(vbW)} ${f6(vbH)}" preserveAspectRatio="xMidYMid meet">`,
+    ,
     ...(gradDefs.length ? [`  <defs>`, ...gradDefs.map(s => `    ${s}`), `  </defs>`] : []),
-    `  <g transform="${translate}">`,
-    ...pieces.map(s => `    ${s}`),
-    `  </g>`,
+    ...pieces.map(s => `  ${s}`),
     `</svg>`,
   ].join('\n')
 

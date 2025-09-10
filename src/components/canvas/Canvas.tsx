@@ -1198,18 +1198,67 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       } else if (id.includes('circle') && !id.includes('test')) {
         const rx = 30 * Math.abs(node.scaleX())
         const ry = 26 * Math.abs(node.scaleY())
-        pathData = `M${rx} 0 A${rx} ${ry} 0 1,0 ${rx - 0.01} 0 Z`
+
+        // 默认：未旋转的椭圆（中心在 node.x()+rx, node.y()+ry）
         shapeType = 'ellipse'
-        baseInfo.radius = {
-          x: rx,
-          y: ry,
-        }
+        pathData = `M${rx} 0 A${rx} ${ry} 0 1,0 ${rx - 0.01} 0 Z`
+        baseInfo.radius = { x: rx, y: ry }
         baseInfo.radiusX = rx
         baseInfo.radiusY = ry
         baseInfo.x = node.x() + rx
         baseInfo.y = node.y() + ry
         baseInfo.scaleX = 1
         baseInfo.scaleY = 1
+
+        // 处理旋转：将旋转烘焙到 pathData，避免后续再次旋转
+        let rotation = node.attrs.rotation || 0
+        if (isNaN(rotation)) rotation = 0
+        // 归一化到 [0,360)
+        if (rotation < 0) rotation = 360 + (rotation % 360)
+
+        if (Math.abs(rotation % 360) >= 0.01) {
+          // 将类型改为 path，并把旋转角度烘焙到坐标
+          shapeType = 'path'
+          baseInfo.rotation = 0
+          baseInfo.scaleX = 1
+          baseInfo.scaleY = 1
+
+          const theta = (rotation * Math.PI) / 180
+          const cos = Math.cos(theta)
+          const sin = Math.sin(theta)
+
+          // 以左上角(0,0)为原点，未旋转的圆心为 (rx, ry)
+          const cx = rx
+          const cy = ry
+
+          // 旋转后的圆心，用于视觉核验（最终 x/y 保持为节点的平移量）
+          const cxRot = cx * cos - cy * sin
+          const cyRot = cx * sin + cy * cos
+
+          // 采样多边形近似旋转后的椭圆（相对左上角坐标系）
+          const n = 24
+          let d = ''
+          for (let i = 0; i <= n; i++) {
+            const t = (2 * Math.PI * i) / n + (3 * Math.PI) / 2
+            const ex = cx + rx * Math.cos(t - Math.PI / 2) // 从 (rx,0) 起点等价写法
+            const ey = cy + ry * Math.sin(t - Math.PI / 2)
+            const exRot = ex * cos - ey * sin
+            const eyRot = ex * sin + ey * cos
+            // 将路径坐标平移，使旋转后的圆心成为局部原点(0,0)
+            const lx = exRot - cxRot
+            const ly = eyRot - cyRot
+            if (i === 0) d = `M${lx.toFixed(6)} ${ly.toFixed(6)}`
+            else d += ` L${lx.toFixed(6)} ${ly.toFixed(6)}`
+          }
+          d += ' Z'
+          pathData = d
+
+          // 重要：此时 pathData 已包含旋转后的绝对局部坐标
+          // x/y 只承担平移，不再进行旋转
+          // 将全局平移设置为“左上角 + 旋转后圆心偏移”，从而把局部(0,0)对齐到真实圆心
+          baseInfo.x = node.x() + cxRot
+          baseInfo.y = node.y() + cyRot
+        }
       } else if (id.includes('triangle') && !id.includes('test')) {
         shapeType = 'triangle'
         const width = 60 * Math.abs(node.scaleX())

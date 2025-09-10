@@ -248,32 +248,85 @@ export function accumulateToMatrix(parent: string, self: string, ctx: LengthCtx 
   return multiply(Ms, Mp) // M = Ms ∘ Mp
 }
 
-/** 矩阵分解为 x/y/rotation/scaleX/scaleY（处理 shear 与反射） */
-export function decomposeMatrix(m: Matrix): {
+// /** 矩阵分解为 x/y/rotation/scaleX/scaleY（处理 shear 与反射） */
+// export function decomposeMatrix(m: Matrix): {
+//   x: number
+//   y: number
+//   rotation: number
+//   scaleX: number
+//   scaleY: number
+//   shear: number
+// } {
+//   const [a, b, c, d, e, f] = m
+//   const x = e
+//   const y = f
+//   const scaleX = Math.hypot(a, b) || 1
+//   const rotation = (Math.atan2(b, a) * 180) / Math.PI
+//   const r = Math.atan2(b, a)
+//   const cos = Math.cos(r)
+//   const sin = Math.sin(r)
+//   const a1 = cos * a + sin * b
+//   const b1 = -sin * a + cos * b
+//   const c1 = cos * c + sin * d
+//   const d1 = -sin * c + cos * d
+//   const shear = c1 / (a1 || 1)
+//   const scaleY = d1 - shear * b1
+//   const det = a * d - b * c
+//   const finalScaleY = det < 0 ? -scaleY : scaleY
+//   return { x, y, rotation, scaleX, scaleY: finalScaleY || 0, shear }
+// }
+
+// 用 Konva 来解矩阵，拿到与 Konva 组合顺序一致的 TRS+Skew
+export function decomposeForKonva(M: {
+  a: number
+  b: number
+  c: number
+  d: number
+  e: number
+  f: number
+}) {
+  const t = new Konva.Transform([M.a, M.b, M.c, M.d, M.e, M.f])
+  // Konva 这里返回 { x,y, rotation, scaleX, scaleY, skewX, skewY }
+  const d = t.decompose()
+  return d
+}
+// 归一化“镜像反射”（避免负 scale 导致的首次翻转）
+export function normalizeReflection(d: {
   x: number
   y: number
   rotation: number
   scaleX: number
   scaleY: number
-  shear: number
-} {
-  const [a, b, c, d, e, f] = m
-  const x = e
-  const y = f
-  const scaleX = Math.hypot(a, b) || 1
-  const rotation = (Math.atan2(b, a) * 180) / Math.PI
-  const r = Math.atan2(b, a)
-  const cos = Math.cos(r)
-  const sin = Math.sin(r)
-  const a1 = cos * a + sin * b
-  const b1 = -sin * a + cos * b
-  const c1 = cos * c + sin * d
-  const d1 = -sin * c + cos * d
-  const shear = c1 / (a1 || 1)
-  const scaleY = d1 - shear * b1
-  const det = a * d - b * c
-  const finalScaleY = det < 0 ? -scaleY : scaleY
-  return { x, y, rotation, scaleX, scaleY: finalScaleY || 0, shear }
+  skewX: number
+  skewY: number
+}) {
+  const { x, y, skewX, skewY } = d
+
+  // 用 let 接可变值，避免对 const 重新赋值
+  let rot = d.rotation
+  let sx = d.scaleX
+  let sy = d.scaleY
+
+  // 若存在反射（行列式<0），把负号吸收进旋转（±180°），令 scale 非负
+  if (sx * sy < 0) {
+    if (sx < 0) {
+      sx = -sx
+      rot += 180
+    } else {
+      sy = -sy
+      rot += 180
+    }
+  }
+
+  // 角度归一：映射到 (-180, 180]，一次取模更稳
+  const normalizeDeg = (a: number) => {
+    const x = ((((a + 180) % 360) + 360) % 360) - 180
+    // 如需 (-180,180] 区间，把 -180 改成 180
+    return x === -180 ? 180 : x
+  }
+  rot = normalizeDeg(rot)
+
+  return { x, y, rotation: rot, scaleX: sx, scaleY: sy, skewX, skewY }
 }
 
 /** 将矩阵作用到一个点 */
@@ -570,10 +623,17 @@ function normalizePath(d: string): PathToken[] {
 
 /** 判断是否为“相似变换”（旋转 + 均匀缩放 + 平移），可安全烘焙 A 弧 */
 function isSimilarTransform(m: Matrix): { ok: boolean; scale: number; rotation: number } {
-  const { rotation, scaleX, scaleY, shear } = decomposeMatrix(m)
-  const noShear = nearlyEqual(shear, 0, 1e-9)
-  const uniform = nearlyEqual(scaleX, scaleY, 1e-9)
-  if (noShear && uniform) return { ok: true, scale: scaleX, rotation }
+  // 先把 m 转成 {a,b,c,d,e,f}
+  const M = Array.isArray(m) ? { a: m[0], b: m[1], c: m[2], d: m[3], e: m[4], f: m[5] } : (m as any)
+
+  const raw = decomposeForKonva(M)
+  const d = normalizeReflection(raw)
+
+  // Konva 的 skewX/ skewY 单位是“度”
+  const noSkew = nearlyEqual(d.skewX, 0, 1e-9) && nearlyEqual(d.skewY, 0, 1e-9)
+  const uniform = nearlyEqual(d.scaleX, d.scaleY, 1e-9)
+
+  if (noSkew && uniform) return { ok: true, scale: d.scaleX, rotation: d.rotation }
   return { ok: false, scale: 1, rotation: 0 }
 }
 
