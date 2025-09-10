@@ -527,7 +527,6 @@ export class Path {
 
   private static emitSelectionChange() {
     const data = this.getSelectedData()
-    // console.log('🖼️ 选中图形变化，当前选中数据:', data)
     // 回调方式
     this.selectionListeners.forEach(cb => {
       try {
@@ -561,11 +560,6 @@ export class Path {
         detail: data,
       })
     )
-  }
-
-  // 通知数据变化（供Canvas等外部模块实时驱动属性面板刷新）
-  static notifyDataChange() {
-    this.emitDataChange()
   }
   // 初始化方法
   static setup(layer: Konva.Layer, transformer: Konva.Transformer, stage: Konva.Stage) {
@@ -620,11 +614,6 @@ export class Path {
           e.preventDefault()
           Path.redo()
         } else if (key === 'delete' || key === 'backspace') {
-          // 当钢笔工具处于激活/编辑状态或选中节点被钢笔编辑隐藏时，禁止全局删除图形
-          if (this.isPenMode) return
-          const sel = this.selectedShape
-          const isEditingHidden = !!(sel as any)?.getAttr?.('penEditingHidden')
-          if (isEditingHidden) return
           if (Path.deleteSelected()) {
             e.preventDefault()
           }
@@ -672,22 +661,16 @@ export class Path {
     // ✅ 2. 定义事件处理器
     const handleMouseDown = (e: Konva.KonvaEventObject<MouseEvent>) => {
       if (e.evt.button !== 0 || this.currentTool !== 'draw') return // ✅ 确保仅在绘制模式下触发
-      const x = this.stage.x()
-      const y = this.stage.y()
+
       const pos = this.stage!.getPointerPosition()!
-      const scale = this.stage!.scaleX()
-      const startX = (pos.x - x) / scale
-      const startY = (pos.y - y) / scale
-      // const startX = pos.x
-      // const startY = pos.y
+      const startX = pos.x
+      const startY = pos.y
 
       const actualShapeId = shape.id + '-' + Date.now()
       const previewPath = new Konva.Path({
         id: actualShapeId,
         x: startX,
         y: startY,
-        width: 0,
-        height: 0,
         data: shape.attrs.d || '',
         fill: shape.attrs.fill || 'lightblue',
         stroke: shape.attrs.stroke || 'blue',
@@ -714,15 +697,8 @@ export class Path {
 
       const handleMouseMove = () => {
         const currentPos = this.stage!.getPointerPosition()!
-        const scale = this.stage!.scaleX()
-        const x = (currentPos.x - this.stage.x()) / scale
-        const y = (currentPos.y - this.stage.y()) / scale
-        // previewPath.x(Math.min(previewPath.x(), x))
-        // previewPath.y(Math.min(previewPath.y(), y))
-        previewPath.width(Math.abs(x - previewPath.x()))
-        previewPath.height(Math.abs(y - previewPath.y()))
-        const dx = x - previewPath.x()
-        const dy = y - previewPath.y()
+        const dx = currentPos.x - startX
+        const dy = currentPos.y - startY
 
         const scaleX = Math.abs(dx) < 1 ? 0.1 : dx / 60
         const scaleY = Math.abs(dy) < 1 ? 0.1 : dy / 52
@@ -786,7 +762,7 @@ export class Path {
           duration: 0.0,
           easing: Konva.Easings.EaseOut,
         })
-        this.layer!.draw()
+
         this.layer!.batchDraw()
       }
 
@@ -855,7 +831,6 @@ export class Path {
         this.bindEvents(previewPath)
         this.transformer?.nodes([previewPath])
         this.selectedShape = previewPath
-        console.log('✅ 完成图形绘制，生成新图形:', previewPath)
 
         this.layer!.draw()
         this.emitSelectionChange()
@@ -1251,7 +1226,6 @@ export class Path {
     if (!this.selectedShape) return null
 
     const shape = this.selectedShape
-    // console.log('📐 获取当前选中图形数据:', this.selectedShape)
     const scaleX = shape.scaleX()
     const scaleY = shape.scaleY()
 
@@ -1269,27 +1243,10 @@ export class Path {
       }
     }
 
-    // 尝试从节点本身读取 x/y，如果为 0 且路径数据包含正偏移，则使用 clientRect 左上角作为位置
-    const rawX = shape.x()
-    const rawY = shape.y()
-    let finalX = rawX
-    let finalY = rawY
-
-    try {
-      const isPath = this.isKonvaPath(shape)
-      const dataStr = isPath ? (shape as Konva.Path).data() : ''
-      // 若外部未按本次规范化（或历史数据），则 fallback 使用 clientRect 顶点
-      if ((rawX === 0 || rawY === 0) && dataStr && /[MLCQAZmlcqaz]/.test(dataStr)) {
-        const rect = shape.getClientRect({ skipStroke: false })
-        if (rawX === 0) finalX = rect.x
-        if (rawY === 0) finalY = rect.y
-      }
-    } catch {}
-
     return {
       id: shape.id() || shape._id.toString(), // 防止无id
-      x: finalX,
-      y: finalY,
+      x: shape.x(),
+      y: shape.y(),
       width: actualWidth,
       height: actualHeight,
       rotation: shape.rotation(),

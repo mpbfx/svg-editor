@@ -8,8 +8,6 @@ export type { ToolType } from '@/store/types'
 // 工具栏本地工具类型（兼容旧版本）
 export type LocalToolType =
   | 'move'
-  | 'hand'
-  | 'canvas-pan'
   | 'pen'
   | 'shapes'
   | 'rectangle'
@@ -26,10 +24,6 @@ const mapLocalToGlobal = (tool: LocalToolType): ToolType => {
   switch (tool) {
     case 'move':
       return 'select'
-    case 'hand':
-      return 'select' // 手动工具映射为选择工具
-    case 'canvas-pan':
-      return 'select' // 移动画布工具映射为选择工具
     case 'shapes':
     case 'rectangle':
       return 'rectangle'

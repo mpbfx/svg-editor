@@ -31,7 +31,6 @@ import {
   penSetEditSubMode,
   activeTool as globalActiveTool,
 } from '@/store'
-import { getElementDisplayName } from '@/utils/element-utils'
 
 interface Shape {
   id: string | number
@@ -584,8 +583,6 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
 
   private renderShapeProperties() {
     const data = this.state.selectedShape!
-    // console.log("看看数据从哪里来：", this.state.selectedShape)
-    // console.log("输出state：", this.state)
     const isLine = this.isLineShape(data)
     const opacityPercent = Math.round((data.opacity ?? 1) * 100)
     const fillColor = typeof data.fill === 'string' ? data.fill : '#000000'
@@ -627,8 +624,6 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
   }
 
   private renderBasicTab(data: PathData, isLine: boolean) {
-    const displayName = getElementDisplayName(data)
-    // console.log(data)
     return (
       <div class="tab-panel compact">
         {/* 图形信息 */}
@@ -640,7 +635,7 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
               <input
                 type="text"
                 class="property-input"
-                value={displayName || ''}
+                value={data.id || ''}
                 onInput={this.handleTextInput('id')}
               />
             </div>

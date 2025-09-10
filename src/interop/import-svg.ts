@@ -163,38 +163,6 @@ export function importSVGTextIntoStore(
 ) {
   const { shapes, warnings, meta } = parseSVGString(svgText, parserOpts)
 
-  // 处理viewBox
-  const viewBoxTransform = { x: 0, y: 0, scaleX: 1, scaleY: 1 }
-
-  if (meta && meta.viewBox) {
-    try {
-      // viewBox格式: "x y width height"
-      const viewBox = meta.viewBox.split(/\s+/).map(Number)
-      if (viewBox.length === 4) {
-        const [minX, minY, vbWidth, vbHeight] = viewBox
-
-        // 如果viewBox不是从(0,0)开始，需要调整所有元素的坐标
-        if (minX !== 0 || minY !== 0) {
-          viewBoxTransform.x = -minX
-          viewBoxTransform.y = -minY
-        }
-
-        // 如果有width/height属性，可能需要应用缩放
-        if (meta.width && meta.height) {
-          const svgWidth = parseFloat(meta.width)
-          const svgHeight = parseFloat(meta.height)
-
-          if (svgWidth && svgHeight && vbWidth && vbHeight) {
-            viewBoxTransform.scaleX = svgWidth / vbWidth
-            viewBoxTransform.scaleY = svgHeight / vbHeight
-          }
-        }
-      }
-    } catch (e) {
-      console.warn('解析viewBox出错:', e)
-    }
-  }
-
   let imported = 0
   executeWithHistory('导入 SVG', () => {
     for (const s of shapes) {

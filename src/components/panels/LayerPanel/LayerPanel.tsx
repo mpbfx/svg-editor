@@ -434,7 +434,7 @@ export default class TreeLayers extends Component<TreeLayersProps> {
             </svg>
           )}
 
-          <select class="select blend-mode-select" ref={el => (this.selectRef = el)}>
+          <select class="select blend-mode-select">
             <option value="multiply">正片叠底</option>
             <option value="screen">滤色</option>
             <option value="overlay">叠加</option>
@@ -446,12 +446,9 @@ export default class TreeLayers extends Component<TreeLayersProps> {
           {this.renderBasicButton(
             '按位置合成',
             () => {
-              if (this.selectRef) {
-                // 确保元素已存在
-                this.fire('combineLayer', { blendMode: this.selectRef.value })
-              } else {
-                console.error('select元素未找到，请检查ref绑定是否正确')
-              }
+              const parent = document.querySelector('.row.wrap')
+              const select = parent?.querySelector('.blend-mode-select') as HTMLSelectElement
+              if (select) this.fire('combineLayer', { blendMode: select.value })
             },
             <svg
               viewBox="0 0 24 24"

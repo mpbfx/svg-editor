@@ -7,7 +7,7 @@ import { recordPerf } from '@/utils/localPerf'
 interface MoveToolState {
   isActive: boolean
   showDropdown: boolean
-  selectedTool: 'move' | 'hand' | 'canvas-pan' | 'grid'
+  selectedTool: 'move' | 'hand' | 'grid'
 }
 
 @tag('move-tool')
@@ -31,21 +31,9 @@ export default class MoveTool extends Component<Record<string, never>, MoveToolS
 
   override install() {
     const currentTool = toolbarState.getActiveTool()
-    const isMoveToolActive = ['move', 'hand', 'canvas-pan', 'grid'].includes(currentTool || '')
-    this.setState({
-      isActive: isMoveToolActive,
-      selectedTool: isMoveToolActive
-        ? (currentTool as 'move' | 'hand' | 'canvas-pan' | 'grid')
-        : 'move',
-    })
+    this.setState({ isActive: currentTool === 'move' })
     this.unsubscribe = toolbarState.subscribe((activeTool: LocalToolType) => {
-      const isMoveToolActive = ['move', 'hand', 'canvas-pan', 'grid'].includes(activeTool || '')
-      this.setState({
-        isActive: isMoveToolActive,
-        selectedTool: isMoveToolActive
-          ? (activeTool as 'move' | 'hand' | 'canvas-pan' | 'grid')
-          : this.state.selectedTool,
-      })
+      this.setState({ isActive: activeTool === 'move' })
     })
     document.addEventListener('click', this.handleDocumentClick)
   }
@@ -56,7 +44,7 @@ export default class MoveTool extends Component<Record<string, never>, MoveToolS
   }
 
   handleClick = () => {
-    const newTool = this.state.isActive ? null : this.state.selectedTool
+    const newTool = this.state.isActive ? null : 'move'
     toolbarState.setActiveTool(newTool)
     const startTime = performance.now()
     const event = new CustomEvent('tool-changed', {
@@ -67,8 +55,8 @@ export default class MoveTool extends Component<Record<string, never>, MoveToolS
     requestAnimationFrame(() => {
       const duration = performance.now() - startTime
       recordPerf('interaction.tool.switch', duration, {
-        from: this.state.isActive ? this.state.selectedTool : 'other',
-        to: this.state.isActive ? 'other' : this.state.selectedTool,
+        from: this.state.isActive ? 'move' : 'other',
+        to: this.state.isActive ? 'other' : 'move',
       })
     })
   }
@@ -78,7 +66,7 @@ export default class MoveTool extends Component<Record<string, never>, MoveToolS
     this.setState({ showDropdown: !this.state.showDropdown })
   }
 
-  handleToolSelect = (tool: 'move' | 'hand' | 'canvas-pan' | 'grid') => {
+  handleToolSelect = (tool: 'move' | 'hand' | 'grid') => {
     toolbarState.setActiveTool(tool as LocalToolType)
     const event = new CustomEvent('tool-changed', {
       detail: { tool },
@@ -88,7 +76,7 @@ export default class MoveTool extends Component<Record<string, never>, MoveToolS
     if (tool === 'grid') {
       this.toggleGrid()
     }
-    this.setState({ showDropdown: false, selectedTool: tool, isActive: true })
+    this.setState({ showDropdown: false, selectedTool: tool, isActive: tool === 'move' })
   }
 
   handleDocumentClick = (_e: Event) => {
@@ -97,7 +85,7 @@ export default class MoveTool extends Component<Record<string, never>, MoveToolS
     }
   }
 
-  getToolIcon = (toolType: 'move' | 'hand' | 'canvas-pan' | 'grid') => {
+  getToolIcon = (toolType: 'move' | 'hand' | 'grid') => {
     switch (toolType) {
       case 'hand':
         return (
@@ -105,14 +93,6 @@ export default class MoveTool extends Component<Record<string, never>, MoveToolS
             d="M15.1667 34.125C15.1667 17.3724 28.7474 3.79166 45.5 3.79166C62.2526 3.79166 75.8333 17.375 75.8333 34.125V56.875C75.8333 73.6276 62.2526 87.2083 45.5 87.2083C28.7474 87.2083 15.1667 73.6276 15.1667 56.875V34.125ZM41.7083 11.6895C30.9487 13.4947 22.75 22.8524 22.75 34.125H41.7083V11.6895ZM49.2917 11.6895V34.125H68.25C68.25 22.8524 60.0513 13.4947 49.2917 11.6895ZM68.25 41.7083H22.75V56.875C22.75 69.4395 32.9355 79.625 45.5 79.625C58.0645 79.625 68.25 69.4395 68.25 56.875V41.7083Z"
             fill="currentColor"
             fillOpacity="0.95"
-          />
-        )
-      case 'canvas-pan':
-        return (
-          <path
-            d="M12 2L2 7L12 12L22 7L12 2ZM2 17L12 22L22 17L12 12L2 17ZM2 27L12 32L22 27L12 22L2 27Z"
-            fill="currentColor"
-            fillOpacity="0.9"
           />
         )
       case 'move':
@@ -143,7 +123,6 @@ export default class MoveTool extends Component<Record<string, never>, MoveToolS
           className={`move-tool ${isActive ? 'active' : ''}`}
           onClick={() => {
             if (selectedTool === 'grid') {
-              this.handleClick()
               this.handleToolSelect('grid') // 切换网格显示
             } else {
               this.handleClick() // 保持原有移动工具逻辑
@@ -160,8 +139,6 @@ export default class MoveTool extends Component<Record<string, never>, MoveToolS
                 ? '0 0 91 91'
                 : selectedTool === 'grid'
                 ? '0 0 1024 1024'
-                : selectedTool === 'canvas-pan'
-                ? '0 0 24 34'
                 : '0 0 117 117'
             }
             xmlns="http://www.w3.org/2000/svg"
@@ -219,15 +196,6 @@ export default class MoveTool extends Component<Record<string, never>, MoveToolS
                 {this.getToolIcon('grid')}
               </svg>
             </button>
-            <div className="dropdown-item" onClick={() => this.handleToolSelect('canvas-pan')}>
-              <svg viewBox="0 0 24 34" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <path
-                  d="M12 2L2 7L12 12L22 7L12 2ZM2 17L12 22L22 17L12 12L2 17ZM2 27L12 32L22 27L12 22L2 27Z"
-                  fill="currentColor"
-                  fillOpacity="0.9"
-                />
-              </svg>
-            </div>
           </div>
         )}
       </div>
