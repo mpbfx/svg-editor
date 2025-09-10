@@ -248,7 +248,8 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     // 辅助线和吸附
     alignmentGuides: [],
     snapTargets: [],
-    showGuides: false,
+    showGuides: true,
+    showGrid: true,
   }
 
   stage: Konva.Stage | null = null
@@ -1354,7 +1355,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     // 获取容器尺寸，支持自适应
     const containerRect = container.getBoundingClientRect()
     const width = containerRect.width || window.innerWidth - 100
-    const height = containerRect.height || window.innerHeight - 200
+    const height = containerRect.height || window.innerHeight
 
     this.stage = new Konva.Stage({
       container: container as HTMLDivElement,
@@ -4280,6 +4281,10 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
   installed() {
     // 延迟初始化，确保DOM完全渲染
+    document.addEventListener('toggle-grid', (e: any) => {
+      this.setState({ showGrid: e.detail.showGrid })
+      setTimeout(() => this.createGridBackground(), 0)
+    })
     setTimeout(() => {
       this.initCanvas()
       // 获取容器元素
@@ -4652,7 +4657,25 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     if (!this.backgroundLayer || !this.stage) return
 
     this.backgroundLayer.destroyChildren()
-
+    if (!this.state.showGrid) {
+      // 只绘制原点标记
+      const originX = new Konva.Line({
+        points: [-10, 0, 10, 0],
+        stroke: '#ff0000',
+        strokeWidth: 2,
+        listening: false,
+      })
+      const originY = new Konva.Line({
+        points: [0, -10, 0, 10],
+        stroke: '#ff0000',
+        strokeWidth: 2,
+        listening: false,
+      })
+      this.backgroundLayer.add(originX)
+      this.backgroundLayer.add(originY)
+      this.backgroundLayer.draw()
+      return
+    }
     const gridSize = 20
     const viewport = this.getViewportBounds()
     if (!viewport) return
@@ -6914,7 +6937,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
             position: 'relative',
             overflow: 'hidden',
             width: '100%',
-            height: 'calc(100vh - 200px)', // 自适应高度，减去工具栏等空间
+            height: 'calc(100vh) ', // 自适应高度，减去工具栏等空间
             minHeight: '400px',
           }}
         ></div>

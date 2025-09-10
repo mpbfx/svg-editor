@@ -7,7 +7,7 @@ import { recordPerf } from '@/utils/localPerf'
 interface MoveToolState {
   isActive: boolean
   showDropdown: boolean
-  selectedTool: 'move' | 'hand'
+  selectedTool: 'move' | 'hand' | 'grid'
 }
 
 @tag('move-tool')
@@ -19,6 +19,14 @@ export default class MoveTool extends Component<Record<string, never>, MoveToolS
     isActive: false,
     showDropdown: false,
     selectedTool: 'move',
+    showGrid: true,
+  }
+
+  toggleGrid = () => {
+    const next = !this.state.showGrid
+    this.setState({ showGrid: next })
+    // 通知 Canvas 切换网格
+    document.dispatchEvent(new CustomEvent('toggle-grid', { detail: { showGrid: next } }))
   }
 
   override install() {
@@ -58,13 +66,16 @@ export default class MoveTool extends Component<Record<string, never>, MoveToolS
     this.setState({ showDropdown: !this.state.showDropdown })
   }
 
-  handleToolSelect = (tool: 'move' | 'hand') => {
+  handleToolSelect = (tool: 'move' | 'hand' | 'grid') => {
     toolbarState.setActiveTool(tool as LocalToolType)
     const event = new CustomEvent('tool-changed', {
       detail: { tool },
       bubbles: true,
     })
     document.dispatchEvent(event)
+    if (tool === 'grid') {
+      this.toggleGrid()
+    }
     this.setState({ showDropdown: false, selectedTool: tool, isActive: tool === 'move' })
   }
 
@@ -74,7 +85,7 @@ export default class MoveTool extends Component<Record<string, never>, MoveToolS
     }
   }
 
-  getToolIcon = (toolType: 'move' | 'hand') => {
+  getToolIcon = (toolType: 'move' | 'hand' | 'grid') => {
     switch (toolType) {
       case 'hand':
         return (
@@ -93,6 +104,14 @@ export default class MoveTool extends Component<Record<string, never>, MoveToolS
             fillOpacity="0.95"
           />
         )
+      case 'grid':
+        return (
+          <path
+            d="M131.84 698.221714h189.44v186.002286c0 20.992 12.434286 33.846857 32.585143 33.846857 19.712 0 32.128-12.854857 32.128-33.865143V698.221714H635.428571v186.002286c0 20.992 12.434286 33.846857 32.566858 33.846857 19.712 0 32.146286-12.854857 32.146285-33.865143V698.221714h192.420572c21.010286 0 33.865143-12.434286 33.865143-32.585143 0-20.132571-12.854857-32.146286-33.865143-32.146285H700.16V392.228571h192.420571c21.010286 0 33.865143-12.434286 33.865143-32.146285 0-20.132571-12.854857-32.548571-33.865143-32.548572H700.16V140.196571c0-21.010286-12.434286-34.285714-32.146286-34.285714-20.132571 0-32.566857 13.275429-32.566857 34.285714V327.497143H386.011429V140.214857c0-21.010286-12.434286-34.285714-32.146286-34.285714-20.150857 0-32.585143 13.275429-32.585143 34.285714V327.497143H131.84c-21.412571 0-34.267429 12.434286-34.267429 32.566857 0 19.730286 12.854857 32.146286 34.285715 32.146286h189.44v241.28H131.84c-21.430857 0-34.285714 12.013714-34.285714 32.146285 0 20.150857 12.854857 32.585143 34.285714 32.585143z m254.171429-64.731428V392.228571h249.417142v241.28z"
+            fill="currentColor"
+            fillOpacity="0.95"
+          />
+        )
     }
   }
 
@@ -102,14 +121,26 @@ export default class MoveTool extends Component<Record<string, never>, MoveToolS
       <div className="move-tool-container">
         <div
           className={`move-tool ${isActive ? 'active' : ''}`}
-          onClick={this.handleClick}
+          onClick={() => {
+            if (selectedTool === 'grid') {
+              this.handleToolSelect('grid') // 切换网格显示
+            } else {
+              this.handleClick() // 保持原有移动工具逻辑
+            }
+          }}
           role="button"
-          aria-label="移动工具"
-          title="移动工具 (Move)"
+          aria-label={selectedTool === 'grid' ? '网格工具' : '移动工具'}
+          title={selectedTool === 'grid' ? '网格工具 (Grid)' : '移动工具 (Move)'}
         >
           <svg
             className="icon"
-            viewBox={selectedTool === 'hand' ? '0 0 91 91' : '0 0 117 117'}
+            viewBox={
+              selectedTool === 'hand'
+                ? '0 0 91 91'
+                : selectedTool === 'grid'
+                ? '0 0 1024 1024'
+                : '0 0 117 117'
+            }
             xmlns="http://www.w3.org/2000/svg"
           >
             {this.getToolIcon(selectedTool)}
@@ -152,6 +183,17 @@ export default class MoveTool extends Component<Record<string, never>, MoveToolS
             >
               <svg viewBox="0 0 91 91" xmlns="http://www.w3.org/2000/svg">
                 {this.getToolIcon('hand')}
+              </svg>
+            </button>
+            <button
+              className={`dropdown-item ${selectedTool === 'grid' ? 'selected' : ''}`}
+              title={this.state.showGrid ? '隐藏网格' : '显示网格'}
+              aria-label={this.state.showGrid ? '隐藏网格' : '显示网格'}
+              onClick={() => this.handleToolSelect('grid')}
+              // onClick={this.toggleGrid}
+            >
+              <svg viewBox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg">
+                {this.getToolIcon('grid')}
               </svg>
             </button>
           </div>
