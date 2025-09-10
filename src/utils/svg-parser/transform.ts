@@ -300,25 +300,35 @@ export function normalizeReflection(d: {
   skewX: number
   skewY: number
 }) {
-  const { x, y, rotation, scaleX, scaleY, skewX, skewY } = d
+  const { x, y, skewX, skewY } = d
+
+  // 用 let 接可变值，避免对 const 重新赋值
+  let rot = d.rotation
+  let sx = d.scaleX
+  let sy = d.scaleY
 
   // 若存在反射（行列式<0），把负号吸收进旋转（±180°），令 scale 非负
-  if (scaleX * scaleY < 0) {
-    if (scaleX < 0) {
-      scaleX = -scaleX
-      rotation += 180
-      // 也可以把 180° 分摊到 skewX/skewY；一般不必
+  if (sx * sy < 0) {
+    if (sx < 0) {
+      sx = -sx
+      rot += 180
     } else {
-      scaleY = -scaleY
-      rotation += 180
+      sy = -sy
+      rot += 180
     }
   }
-  // 角度归一（可选）
-  while (rotation <= -180) rotation += 360
-  while (rotation > 180) rotation -= 360
 
-  return { x, y, rotation, scaleX, scaleY, skewX, skewY }
+  // 角度归一：映射到 (-180, 180]，一次取模更稳
+  const normalizeDeg = (a: number) => {
+    const x = ((((a + 180) % 360) + 360) % 360) - 180
+    // 如需 (-180,180] 区间，把 -180 改成 180
+    return x === -180 ? 180 : x
+  }
+  rot = normalizeDeg(rot)
+
+  return { x, y, rotation: rot, scaleX: sx, scaleY: sy, skewX, skewY }
 }
+
 /** 将矩阵作用到一个点 */
 export function applyToPoint(m: Matrix, x: number, y: number) {
   const [a, b, c, d, e, f] = m
