@@ -81,9 +81,11 @@ import {
   setRightPanel,
   penSelectedAnchors,
   penSelectedHandles,
+  penDefaultStrokeWidth,
+  penDefaultDashPreset,
 } from '@/store'
 import { addHistoryItem } from '@/store/historyState'
-import { addElement } from '@/store/shapesState'
+import { addElement, deleteElement, elements } from '@/store/shapesState'
 import { recordPerf } from '@/utils/localPerf'
 
 interface PenToolState {
@@ -187,6 +189,26 @@ export default class PenTool extends Component<PenToolProps> {
       isDrawing: this.isDrawing.value,
       strokeWidth: this.strokeWidthState.value,
       dashPreset: this.dashPreset.value,
+    }
+  }
+
+  /** 仅供 store 调用：设置线宽。编辑模式下只影响当前编辑视图；创建模式下同时更新默认样式 */
+  public setStrokeWidth(width: number) {
+    const clamped = Math.max(1, Math.min(24, Math.floor(Number(width) || 1)))
+    this.strokeWidthState.value = clamped
+    if (this.mode.value !== 'edit') {
+      penDefaultStrokeWidth.value = clamped
+    }
+  }
+
+  /** 仅供 store 调用：设置虚线预设。编辑模式下仅影响当前；创建模式更新默认 */
+  public setDashPreset(preset: DashPreset) {
+    const v = preset
+    if (v === 'solid' || v === 'dashed' || v === 'dotted') {
+      this.dashPreset.value = v
+      if (this.mode.value !== 'edit') {
+        penDefaultDashPreset.value = v
+      }
     }
   }
 
@@ -1557,6 +1579,23 @@ export default class PenTool extends Component<PenToolProps> {
 
   /** 清空所有路径与状态 */
   clearPath() {
+    // 若处于编辑状态，删除正在编辑的节点，避免刷新后复活
+    try {
+      if (this.editingNode) {
+        const nodeId = this.editingNode.id()
+        if (elements.value.some(el => el.id === nodeId)) {
+          deleteElement(nodeId)
+        }
+        try {
+          this.editingNode.destroy()
+          this.layer?.draw()
+        } catch {}
+        this.editingNode = null
+        // 清除后恢复默认样式，避免影响后续新建
+        this.strokeWidthState.value = penDefaultStrokeWidth.value
+        this.dashPreset.value = penDefaultDashPreset.value
+      }
+    } catch {}
     controllerClearPath(this.createContext())
     this.historyCommit('pen-clear-path')
   }
@@ -1713,6 +1752,28 @@ export default class PenTool extends Component<PenToolProps> {
     node.visible(false)
     const layerOfNode = node.getLayer ? node.getLayer() : null
     ;(layerOfNode || this.layer)?.draw()
+
+    // 将创建模式的默认样式保存，避免编辑模式的变更影响到后续新建
+    // 并将当前节点的样式应用到编辑视图，确保“每条路径有独立样式”
+    try {
+      const nodeStrokeWidth = (node as any).strokeWidth?.() ?? undefined
+      if (typeof nodeStrokeWidth === 'number' && Number.isFinite(nodeStrokeWidth)) {
+        this.strokeWidthState.value = nodeStrokeWidth
+      } else {
+        // 若节点没有定义，则沿用默认
+        this.strokeWidthState.value = penDefaultStrokeWidth.value
+      }
+      // dash 仅依据节点的 dash 数组做简单判定
+      const ndash: number[] | undefined = (node as any).dash?.()
+      if (Array.isArray(ndash) && ndash.length > 0) {
+        this.dashPreset.value = ndash.length === 2 && ndash[0] >= 6 ? 'dashed' : 'dotted'
+      } else {
+        this.dashPreset.value = penDefaultDashPreset.value
+      }
+    } catch {
+      this.strokeWidthState.value = penDefaultStrokeWidth.value
+      this.dashPreset.value = penDefaultDashPreset.value
+    }
 
     // 使用相对图层的变换矩阵（节点→图层），避免叠加舞台缩放
     // 将节点的"绝对坐标"转换为图层局部坐标：layer^-1 * nodeAbs
@@ -1941,6 +2002,12 @@ export default class PenTool extends Component<PenToolProps> {
         this.updateVisualization()
         this.requestDraw()
 
+        // 退出编辑后，将样式恢复为默认，避免影响后续新建
+        try {
+          this.strokeWidthState.value = penDefaultStrokeWidth.value
+          this.dashPreset.value = penDefaultDashPreset.value
+        } catch {}
+
         // 添加历史记录：钢笔路径编辑完成
         addHistoryItem(`编辑钢笔路径${payload.closed ? '(闭合)' : '(开放)'}`)
         this.editingNode = null
@@ -1953,7 +2020,25 @@ export default class PenTool extends Component<PenToolProps> {
           ? this.completedPaths.value.map(cp => ({ points: cp.points, closed: cp.closed }))
           : [{ points: this.pathPoints.value, closed: payload.closed }]
 
-      const lastPathData = lastCompleted
+      // --- 规范化坐标：将路径平移到自身包围盒左上角，使 transform.x/y 表示实际位置 ---
+      const allPoints = lastCompleted.flatMap(cp => cp.points)
+      const getMinOfPoint = (p: any, axis: 'x' | 'y') =>
+        Math.min(p[axis], p.cp1 ? p.cp1[axis] : p[axis], p.cp2 ? p.cp2[axis] : p[axis])
+      const minX = allPoints.length ? Math.min(...allPoints.map(p => getMinOfPoint(p, 'x'))) : 0
+      const minY = allPoints.length ? Math.min(...allPoints.map(p => getMinOfPoint(p, 'y'))) : 0
+
+      const normalizedCompleted = lastCompleted.map(cp => ({
+        closed: cp.closed,
+        points: cp.points.map(p => ({
+          ...p,
+          x: p.x - minX,
+          y: p.y - minY,
+          cp1: p.cp1 ? { x: p.cp1.x - minX, y: p.cp1.y - minY } : undefined,
+          cp2: p.cp2 ? { x: p.cp2.x - minX, y: p.cp2.y - minY } : undefined,
+        })),
+      }))
+
+      const lastPathData = normalizedCompleted
         .map(cp => generateSVGPathFromPoints(cp.points, cp.closed))
         .filter(Boolean)
         .join(' ')
@@ -1982,8 +2067,8 @@ export default class PenTool extends Component<PenToolProps> {
           attrs: {
             id: pathId,
             name: pathId,
-            x: 0,
-            y: 0,
+            x: minX,
+            y: minY,
             width: 60,
             height: 52,
             // 不覆盖填充/渐变；让 Canvas 根据 attrs.gradient* 决定
@@ -1996,8 +2081,8 @@ export default class PenTool extends Component<PenToolProps> {
             opacity: 1,
           },
           transform: {
-            x: 0,
-            y: 0,
+            x: minX,
+            y: minY,
             rotation: 0,
             scaleX: 1,
             scaleY: 1,
@@ -2009,11 +2094,11 @@ export default class PenTool extends Component<PenToolProps> {
           metadata: (isCompound
             ? {
                 penCompletedPaths: JSON.stringify(
-                  lastCompleted.map(cp => ({ points: cp.points, closed: cp.closed }))
+                  normalizedCompleted.map(cp => ({ points: cp.points, closed: cp.closed }))
                 ),
               }
             : {
-                penPoints: JSON.stringify(payload.points),
+                penPoints: JSON.stringify(normalizedCompleted[0]?.points ?? this.pathPoints.value),
                 penClosed: payload.closed.toString(),
               }) as Record<string, string>,
         }

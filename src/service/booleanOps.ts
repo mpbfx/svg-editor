@@ -80,8 +80,11 @@ interface ExtractedShapeInfo {
 
 // 将 ShapeObject 转换为 JSON 格式
 function shapeToJSON(shape: ShapeObject, scale: number): string {
+  console.log('🔄 shapeToJSON函数转换前shape:', shape)
   const clipperPaths = shapeToClipperPaths(shape, scale)
-  return JSON.stringify(clipperPaths)
+  const result = JSON.stringify(clipperPaths)
+  console.log('✅ shapeToJSON函数转换后result:', result)
+  return result
 }
 
 // 路径预处理：网格量化和清理

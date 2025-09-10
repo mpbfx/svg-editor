@@ -30,6 +30,8 @@ import { applyCursor } from '@/utils/cursor'
 
 // 吸附与对齐常量（以屏幕像素为单位；将根据缩放换算到舞台坐标）
 const SNAP_THRESHOLD_SCREEN = 8
+// 拖拽识别阈值（屏幕像素）：用于区分点击与拖拽创建曲线
+const DRAG_START_THRESHOLD_SCREEN = 5
 
 function getStageScale(ctx: PenContext): number {
   const stage = ctx.stage
@@ -47,6 +49,11 @@ function getStageScale(ctx: PenContext): number {
 function getSnapThresholdInStage(ctx: PenContext): number {
   const stageScale = getStageScale(ctx)
   return SNAP_THRESHOLD_SCREEN / (stageScale || 1)
+}
+
+function getDragStartThresholdInStage(ctx: PenContext): number {
+  const stageScale = getStageScale(ctx)
+  return DRAG_START_THRESHOLD_SCREEN / (stageScale || 1)
 }
 
 /**
@@ -1435,7 +1442,9 @@ function handleCurveCreation(
   const dy = constrainedPos.y - dragStart.y
 
   const dragDistance = Math.hypot(dx, dy)
-  if (dragDistance < 5) {
+  // 使用屏幕像素一致的阈值（按缩放换算到舞台坐标），避免放大后需要更大位移才识别为拖拽
+  const dragThreshold = getDragStartThresholdInStage(ctx)
+  if (dragDistance < dragThreshold) {
     return
   }
 
@@ -2484,6 +2493,11 @@ function handleKeyDown_internal(ctx: PenContext, e: KeyboardEvent) {
         e.preventDefault()
         deleteSelectedNode(ctx)
         ctx.historyCommit?.('pen-delete-node')
+        // 标记当前正在 pen 编辑，避免外层全局 delete 误删整个节点
+        try {
+          const sel = ctx.stage?.findOne(`#${(ctx as any).editingNode?.id?.()}`)
+          if (sel && (sel as any).setAttr) (sel as any).setAttr('penEditingHidden', true)
+        } catch {}
       }
       break
 
