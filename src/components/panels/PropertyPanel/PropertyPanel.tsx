@@ -344,49 +344,92 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
     // 移除重复的历史记录，Canvas会统一处理
   }
 
-  private getShapeType(data: PathData): string {
-    // 先依据 id/name 线索
-    const id = (data.id || '').toLowerCase()
+  //把签名放宽
+  private getShapeType = (data: any): string => {
+    if (!data) return '未知'
+
+    // 1) 先看“明确类型”字段（来自你的 store / Konva）
+    const rawType = (data.type ?? data.konvaClass ?? data.className ?? data?.attrs?.tagName ?? '')
+      .toString()
+      .toLowerCase()
+
+    // 统一映射（大小写 & Konva 类名）
+    const map: Record<string, string> = {
+      text: '文本',
+      'konva.text': '文本',
+
+      rectangle: '矩形',
+      rect: '矩形',
+      'konva.rect': '矩形',
+
+      circle: '圆形',
+      'konva.circle': '圆形',
+
+      ellipse: '椭圆',
+      'konva.ellipse': '椭圆',
+
+      line: '直线',
+      'konva.line': '直线',
+
+      path: '路径',
+      'konva.path': '路径',
+
+      image: '图片',
+      'konva.image': '图片',
+
+      group: '分组',
+      'konva.group': '分组',
+    }
+    if (rawType && map[rawType]) return map[rawType]
+
+    // 2) 再用 id/name 的线索兜底一次（老逻辑保留）
+    const id = (data.id || data.name || '').toString().toLowerCase()
+    if (id.includes('text')) return '文本'
     if (id.includes('rectangle') || id.includes('rect')) return '矩形'
     if (id.includes('circle')) return '圆形'
     if (id.includes('ellipse')) return '椭圆'
     if (id.includes('triangle')) return '三角形'
     if (id.includes('line')) return '直线'
     if (id.includes('polygon')) return '多边形'
-    if (!data.data) return '未知'
-    const d = data.data.trim().toUpperCase()
-    // 再基于 path 命令判断
-    // 矩形（常见为只包含 M/H/V/Z 的闭合路径）
-    const noCurves = !d.match(/[CQAST]/)
-    const hasHV = /H|V/.test(d)
+    if (id.includes('image') || id.includes('img')) return '图片'
+
+    // 3) 仅当它是 path 时，再按 d/data 做几何推断
+    const pathData = (data.data ?? data.attrs?.d ?? data.attrs?.data ?? '').toString().trim()
+    if (!pathData) return '未知'
+
+    const d = pathData.toUpperCase()
     const isClosed = d.includes('Z')
+    const noCurves = !/[CQAST]/.test(d)
+    const hasHV = /H|V/.test(d)
+
+    // 矩形（只含直线 + HV + 闭合）
     if (noCurves && hasHV && isClosed) return '矩形'
-    // 矩形（使用 L 的闭合四边形，且仅两种 X 与两种 Y）
-    if (!/[CQAST]/.test(d) && /L/.test(d) && isClosed) {
+
+    // 矩形（四边形两种 X/两种 Y）
+    if (noCurves && /L/.test(d) && isClosed) {
       try {
         const nums = d
           .replace(/[MLZHVCSQTA]/g, ' ')
           .trim()
           .split(/[ ,]+/)
-          .map(v => Number(v))
-          .filter(v => Number.isFinite(v))
-        const points: Array<{ x: number; y: number }> = []
-        for (let i = 0; i + 1 < nums.length; i += 2) {
-          points.push({ x: nums[i], y: nums[i + 1] })
-        }
-        if (points.length >= 4) {
-          const xs = Array.from(new Set(points.map(p => p.x)))
-          const ys = Array.from(new Set(points.map(p => p.y)))
+          .map(Number)
+          .filter(Number.isFinite)
+        const pts: Array<{ x: number; y: number }> = []
+        for (let i = 0; i + 1 < nums.length; i += 2) pts.push({ x: nums[i], y: nums[i + 1] })
+        if (pts.length >= 4) {
+          const xs = Array.from(new Set(pts.map(p => p.x)))
+          const ys = Array.from(new Set(pts.map(p => p.y)))
           if (xs.length === 2 && ys.length === 2) return '矩形'
         }
-      } catch (_) {
-        // ignore parse error fallback below
+      } catch {
+        /* ignore */
       }
     }
-    if (d.includes('A') && d.includes('Z')) return '圆形/椭圆'
-    if (d.includes('C') || d.includes('Q')) return '曲线'
-    if (d.match(/^M[\d .-]+L[\d .-]+$/) && !isClosed) return '直线'
-    if (d.includes('L') && isClosed) return '多边形'
+
+    if (d.includes('A') && isClosed) return '圆形/椭圆'
+    if (/[CQ]/.test(d)) return '曲线'
+    if (/^M[\d .-]+L[\d .-]+$/.test(d) && !isClosed) return '直线'
+    if (/L/.test(d) && isClosed) return '多边形'
     return '路径'
   }
 

@@ -258,6 +258,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
   private importBgHandler: ((e: CustomEvent) => void) | null = null
   // 多选拖拽：记录每个被选中节点的起始位置
   private multiDragStartPositions: Map<string, { x: number; y: number }> | null = null
+  private suppressNextPlacement = false //结束编辑时默认退出文本工具
   private reconcile(next: ElementData[]) {
     if (!this.layer) return
 
@@ -416,8 +417,8 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     return undefined
   }
   private createNode(el: ElementData): Konva.Shape | null {
-    let node: Konva.Shape | null = null
-    this.undateLayer()
+    let node: Konva.Node | null = null
+    //this.undateLayer()
     const elementType = String(el.type).toLowerCase()
     switch (elementType) {
       case 'rectangle': {
@@ -677,6 +678,26 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         const t = el.transform ?? {}
         const a = el.attrs ?? {}
 
+        // 规范化 fontStyle：把 weight/style 合并成 Konva 认可的字符串
+        const fw = String((a as any).fontWeight ?? 'normal').toLowerCase() // normal | bold | 100..900
+        const fs = String((a as any).fontStyle ?? 'normal').toLowerCase() // normal | italic
+        const weightToken = fw === 'bold' || Number(fw) >= 600 ? 'bold' : 'normal'
+        const styleToken = fs === 'italic' || fs === 'oblique' ? 'italic' : 'normal'
+        const fontStyle: Konva.FontStyle =
+          weightToken === 'bold' && styleToken === 'italic'
+            ? 'bold italic'
+            : weightToken === 'bold'
+            ? 'bold'
+            : styleToken === 'italic'
+            ? 'italic'
+            : 'normal'
+
+        // 文本可视化兜底（空串→给占位，确保看得见/点得到）
+        const textContent = String((a as any).text ?? '').trim()
+        const textFallback = textContent.length ? textContent : '双击编辑文字'
+        const width = (a as any).width != null ? Number((a as any).width) : 160
+        const height = (a as any).height != null ? Number((a as any).height) : 40
+        const fillColor = (el.style?.fill ?? (a as any).fill ?? '#111') as string
         node = new Konva.Text({
           id: el.id,
           name: 'shape',
@@ -685,11 +706,21 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
           rotation: Number((t as any).rotation ?? 0),
           scaleX: Number((t as any).scaleX ?? 1),
           scaleY: Number((t as any).scaleY ?? 1),
-          text: String((a as any).text ?? ''),
+          text: textFallback,
           fontSize: Number((a as any).fontSize ?? 16),
           fontFamily: String((a as any).fontFamily ?? 'Arial'),
-          fontStyle: String((a as any).fontWeight ?? 'normal'),
-          ...this.styleToKonva(el.style),
+          fontStyle,
+          width,
+          height,
+          // 先应用公共样式（不让它把 fill 设成 transparent）
+          ...(this.styleToKonva ? this.styleToKonva(el.style) : {}),
+          // 显式把 fill 设回文本颜色，避免被 styleToKonva 覆盖
+          fill: fillColor,
+          // 可选：让文本更容易点中/换行表现更友好
+          wrap: (a as any).wrap ?? 'word',
+          align: (a as any).align ?? 'left',
+          verticalAlign: (a as any).verticalAlign ?? 'top',
+          padding: Number((a as any).padding ?? 2),
           draggable: true,
           visible: el.visible !== false,
           listening: el.locked ? false : true,
@@ -873,10 +904,39 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         /* ignore */
       }
     } else if (node instanceof Konva.Text) {
-      node.text(String(el.attrs.text ?? (node as Konva.Text).text()))
-      node.fontSize(Number((el.attrs as any).fontSize ?? (node as Konva.Text).fontSize()))
-      node.fontFamily(String((el.attrs as any).fontFamily ?? (node as Konva.Text).fontFamily()))
-      node.fontStyle(String((el.attrs as any).fontWeight ?? (node as Konva.Text).fontStyle()))
+      const a: any = el.attrs ?? {}
+
+      // 文字内容
+      if (a.text !== undefined) node.text(String(a.text))
+
+      // 字体族 / 字号
+      if (a.fontFamily) node.fontFamily(String(a.fontFamily))
+      if (a.fontSize != null) node.fontSize(Number(a.fontSize))
+
+      // 规范化 fontStyle：把 fontWeight + fontStyle 合成 Konva 认可的字符串
+      const fwRaw = String(a.fontWeight ?? '').toLowerCase() // "normal" | "bold" | "100..900"
+      const fsRaw = String(a.fontStyle ?? '').toLowerCase() // "normal" | "italic" | "oblique"
+      const weightToken = fwRaw === 'bold' || Number(fwRaw) >= 600 ? 'bold' : 'normal'
+      const styleToken = fsRaw === 'italic' || fsRaw === 'oblique' ? 'italic' : 'normal'
+      const fontStyle: Konva.FontStyle =
+        weightToken === 'bold' && styleToken === 'italic'
+          ? 'bold italic'
+          : weightToken === 'bold'
+          ? 'bold'
+          : styleToken === 'italic'
+          ? 'italic'
+          : 'normal'
+      node.fontStyle(fontStyle)
+
+      // 文本布局与命中区域（非常关键：没有宽高时很难点到）
+      if (a.width != null) node.width(Number(a.width))
+      if (a.height != null) node.height(Number(a.height))
+      if (a.align) node.align(String(a.align)) // 'left' | 'center' | 'right'
+      if (a.verticalAlign) node.verticalAlign(String(a.verticalAlign)) // 'top' | 'middle' | 'bottom'
+      if (a.wrap) node.wrap(String(a.wrap)) // 'word' | 'char' | 'none'
+      if (a.padding != null) node.padding(Number(a.padding))
+      if (a.lineHeight != null) node.lineHeight(Number(a.lineHeight))
+      if (a.ellipsis != null) node.ellipsis(Boolean(a.ellipsis))
     }
 
     // 3) 统一构造「涂装」对象（优先 style，回退 attrs；'none' → null）
@@ -2089,57 +2149,189 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     }
   }
 
-  // 将Konva图形同步到全局状态
+  // 将Konva图形同步到全局状态（完整版）
   private syncKonvaToGlobalState(konvaNode: Konva.Node) {
-    const attrs = konvaNode.attrs
-    const elementId = attrs.id || `konva-${Date.now()}`
-
-    /// 检查元素是否已存在于全局状态中
-    const existingElement = elements.value.find(el => el.id === elementId)
-
-    if (!existingElement) {
-      // 如果元素不存在，创建新元素并添加到全局状态
-      const elementData: ElementData = {
-        id: elementId,
-        type: konvaNode.className,
-        name: attrs.name || konvaNode.className,
-        attrs: {
-          fill: attrs.fill || '#3b82f6',
-          stroke: attrs.stroke || '#000000',
-          strokeWidth: attrs.strokeWidth || 2,
-          width: attrs.width || 60,
-          height: attrs.height || 52,
-        },
-        style: {
-          opacity: (attrs.opacity || 1).toString(),
-        },
-        transform: {
-          x: attrs.x || 0,
-          y: attrs.y || 0,
-          scaleX: attrs.scaleX || 1,
-          scaleY: attrs.scaleY || 1,
-          rotation: attrs.rotation || 0,
-          skewX: 0,
-          skewY: 0,
-        },
-        children: [],
-        parentId: null,
-        layerId: 'default-layer',
-        locked: false,
-        visible: true,
-        metadata: {},
-      }
-
-      // 确保Konva节点有正确的ID
-      konvaNode.id(elementId)
-
-      // 添加到全局状态（addElement会自动选中新元素）
-      addElement(elementData)
-    } else {
-      // 如果元素已存在，只需要选中它
-      setSelectedElements([elementId])
+    // ========= helpers =========
+    const num = (v: any, d = 0) => {
+      const n = Number(v)
+      return Number.isFinite(n) ? n : d
     }
-    this.undateLayer()
+    const mapKonvaType = (cls: string): ElementData['type'] => {
+      const k = String(cls || '').toLowerCase()
+      switch (k) {
+        case 'text':
+          return 'text'
+        case 'rect':
+          return 'rectangle'
+        case 'circle':
+          return 'circle'
+        case 'ellipse':
+          return 'ellipse'
+        case 'line':
+          return 'line'
+        case 'path':
+          return 'path'
+        case 'image':
+          return 'image'
+        case 'group':
+          return 'group'
+        default:
+          return 'group'
+      }
+    }
+
+    // ========= 1) 统一 ID =========
+    let elementId = konvaNode.id()
+    if (!elementId) {
+      elementId = `node_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
+      konvaNode.id(elementId)
+    }
+
+    // ========= 2) 类型映射 =========
+    const className = (konvaNode as any).getClassName?.() ?? (konvaNode as any).className ?? ''
+    const type = mapKonvaType(className)
+
+    // ========= 3) 变换（走 API）=========
+    const tx = num((konvaNode as any).x?.())
+    const ty = num((konvaNode as any).y?.())
+    const sx = num((konvaNode as any).scaleX?.(), 1)
+    const sy = num((konvaNode as any).scaleY?.(), 1)
+    const rot = num((konvaNode as any).rotation?.())
+
+    // ========= 4) 分类型抽取 attrs/style =========
+    let attrs: Record<string, any> = {}
+    let style: Record<string, any> = {}
+
+    if (type === 'text' && konvaNode instanceof Konva.Text) {
+      const node = konvaNode as Konva.Text
+      attrs = {
+        text: node.text(),
+        fontSize: num(node.fontSize(), 16),
+        fontFamily: String(node.fontFamily() || 'Arial'),
+        // 拆分 fontStyle 方便面板使用
+        fontWeight: /bold/i.test(node.fontStyle()) ? 'bold' : 'normal',
+        fontStyle: /italic/i.test(node.fontStyle()) ? 'italic' : 'normal',
+        width: num(node.width(), 160),
+        height: num(node.height(), 40),
+        align: (node.align?.() as any) ?? 'left',
+        verticalAlign: (node.verticalAlign?.() as any) ?? 'top',
+        wrap: (node.wrap?.() as any) ?? 'word',
+        padding: num(node.padding?.(), 2),
+        lineHeight: num(node.lineHeight?.(), 1.2),
+      }
+      style = {
+        fill: String(node.fill() || '#111'),
+        opacity: num(node.opacity(), 1),
+        ...(node.stroke?.() ? { stroke: String(node.stroke()) } : {}),
+        ...(Number(node.strokeWidth?.()) ? { strokeWidth: num(node.strokeWidth()) } : {}),
+      }
+    } else if (type === 'rectangle' && konvaNode instanceof Konva.Rect) {
+      const node = konvaNode as Konva.Rect
+      attrs = {
+        width: num(node.width(), 0),
+        height: num(node.height(), 0),
+        rx: (node as any).cornerRadius?.() ?? 0,
+      }
+      style = {
+        fill: node.fill?.() ?? null,
+        stroke: node.stroke?.() ?? null,
+        strokeWidth: num(node.strokeWidth?.(), 1),
+        opacity: num(node.opacity?.(), 1),
+      }
+    } else if (type === 'circle' && konvaNode instanceof Konva.Circle) {
+      const node = konvaNode as Konva.Circle
+      attrs = { radius: num(node.radius(), 0) }
+      style = {
+        fill: node.fill?.() ?? null,
+        stroke: node.stroke?.() ?? null,
+        strokeWidth: num(node.strokeWidth?.(), 1),
+        opacity: num(node.opacity?.(), 1),
+      }
+    } else if (type === 'ellipse' && konvaNode instanceof Konva.Ellipse) {
+      const node = konvaNode as Konva.Ellipse
+      attrs = {
+        radiusX: num(node.radiusX?.(), 0),
+        radiusY: num(node.radiusY?.(), 0),
+      }
+      style = {
+        fill: node.fill?.() ?? null,
+        stroke: node.stroke?.() ?? null,
+        strokeWidth: num(node.strokeWidth?.(), 1),
+        opacity: num(node.opacity?.(), 1),
+      }
+    } else if (type === 'line' && konvaNode instanceof Konva.Line) {
+      const node = konvaNode as Konva.Line
+      const closed = typeof node.closed === 'function' ? !!node.closed() : false
+      attrs = {
+        points: node.points(),
+        closed,
+        lineCap: (node as any).lineCap?.(),
+        lineJoin: (node as any).lineJoin?.(),
+        dash: (node as any).dash?.(),
+        miterLimit: num((node as any).miterLimit?.(), undefined as any),
+      }
+      style = {
+        stroke: node.stroke?.() ?? '#000',
+        strokeWidth: num(node.strokeWidth?.(), 1),
+        opacity: num(node.opacity?.(), 1),
+        fill: closed ? node.fill?.() ?? null : null, // 开放折线默认不填充
+      }
+    } else if (type === 'path' && konvaNode instanceof Konva.Path) {
+      const node = konvaNode as Konva.Path
+      attrs = {
+        d: String(node.data?.() || ''),
+        // 如有自定义笔信息，同步
+        penClosed: (node as any).getAttr?.('penClosed'),
+        penPoints: (node as any).getAttr?.('penPoints'),
+        penCompletedPaths: (node as any).getAttr?.('penCompletedPaths'),
+      }
+      style = {
+        fill: node.fill?.() ?? null,
+        stroke: node.stroke?.() ?? '#000',
+        strokeWidth: num(node.strokeWidth?.(), 1),
+        opacity: num(node.opacity?.(), 1),
+      }
+    } else if (type === 'image' && konvaNode instanceof Konva.Image) {
+      const node = konvaNode as Konva.Image
+      attrs = {
+        width: num(node.width(), 0),
+        height: num(node.height(), 0),
+        src: (node as any).getAttr?.('src') ?? '',
+      }
+      style = { opacity: num(node.opacity?.(), 1) }
+    } else {
+      // group 或其它兜底
+      style = { opacity: num((konvaNode as any).opacity?.(), 1) }
+    }
+
+    // ========= 5) 组装 ElementData =========
+    const elementData: ElementData = {
+      id: elementId,
+      type,
+      name: (konvaNode as any).name?.() || type,
+      attrs,
+      style,
+      transform: { x: tx, y: ty, scaleX: sx, scaleY: sy, rotation: rot, skewX: 0, skewY: 0 },
+      children: [],
+      parentId: null,
+      layerId: this.layer?.id?.() || 'default-layer',
+      locked: !!(konvaNode as any).listening?.() === false, // 简易推断
+      visible: (konvaNode as any).visible?.() ?? true,
+      metadata: {},
+    }
+
+    // ========= 6) upsert =========
+    const idx = elements.value.findIndex(el => el.id === elementId)
+    if (idx === -1) {
+      addElement(elementData) // 新增（通常会自动选中）
+      setSelectedElements?.([elementId]) // 若不自动选中，手动选中
+    } else {
+      updateElement(elementId, elementData) // 更新
+      setSelectedElements?.([elementId])
+    }
+
+    // ========= 7) 重绘 =========
+    this.layer?.batchDraw()
   }
 
   handleKonvaMouseDown = (e: Konva.KonvaEventObject<MouseEvent>) => {
@@ -2261,37 +2453,37 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       // ---- Text 专用：带回文本与字体信息 ----
       if (className === 'Text') {
         const t = node as Konva.Text
+        const styleStr = t.fontStyle()
         return {
           id: node.id(),
           type: 'text',
-          name: node.id(),
+          className,
           attrs: {
-            id: node.id(),
-            name: node.id(),
             x: node.x(),
             y: node.y(),
-            // Konva.Text 的宽高依赖内容与字号，保留给属性面板展示
             width,
             height,
             text: t.text(),
             fontSize: t.fontSize(),
             fontFamily: t.fontFamily(),
-            fontWeight: t.fontStyle(), // Konva 用 fontStyle 表示 normal/bold/italic…
-            fill: (t as any).fill?.() || '#000000',
-            stroke: (t as any).stroke?.() || 'transparent',
-            strokeWidth: (t as any).strokeWidth?.() || 0,
+            fontWeight: /bold/i.test(styleStr) ? 'bold' : 'normal',
+            fontStyle: /italic/i.test(styleStr) ? 'italic' : 'normal',
+            fill: t.fill() || '#000000',
+            stroke: t.stroke() || 'transparent',
+            strokeWidth: t.strokeWidth() ?? 0,
             locked: node.getAttr('locked') || false,
             visible: node.visible() !== false,
-            opacity: node.opacity() || 1,
+            opacity: t.opacity() ?? 1,
           },
-          className: 'text',
-          style: { opacity: node.opacity() || 1 },
+          style: { opacity: t.opacity() ?? 1 },
           transform: {
             x: node.x(),
             y: node.y(),
             rotation: node.rotation(),
             scaleX,
             scaleY,
+            skewX: (node as any).skewX?.() ?? 0,
+            skewY: (node as any).skewY?.() ?? 0,
           },
           layerId: 'default-layer',
           locked: node.getAttr('locked') || false,
@@ -6539,8 +6731,58 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     this.undateLayer()
   }
 
+  // 只在没有输入框/不在编辑时才允许新建
   createTextAtPosition = (x: number, y: number) => {
-    this.createTextInput(x, y)
+    if (this.state.isEditingText) return
+    if (this.suppressNextPlacement) {
+      this.suppressNextPlacement = false
+      return
+    }
+    if (document.getElementById('omi-text-editor')) return
+
+    const text = new Konva.Text({
+      x,
+      y,
+      text: '编辑文字',
+      fontSize: 16,
+      fontFamily: 'Arial',
+      fill: 'black',
+      name: 'text-element',
+      draggable: true,
+      width: 160,
+      height: 40,
+    })
+
+    //  必须先添加到图层
+    this.layer.add(text)
+    text.moveToTop()
+    this.layer?.batchDraw()
+
+    // ✅ 立刻同步到全局（避免后续事件把“未入库”的节点清掉）
+    this.syncKonvaToGlobalState?.(text)
+
+    // 进入编辑
+    this.editTextNode(text)
+
+    // 只给这个节点绑定一次
+    text.off('dblclick')
+    text.on('dblclick', () => this.editTextNode(text))
+
+    // 选中
+    this.transformer?.nodes([text])
+    this.layer?.batchDraw()
+  }
+
+  private exitTextTool = () => {
+    toolbarState.setActiveTool(null as any)
+    document.dispatchEvent(
+      new CustomEvent('tool-changed', { detail: { tool: null }, bubbles: true })
+    )
+  }
+
+  private eatNextPlacement = () => {
+    this.suppressNextPlacement = true
+    setTimeout(() => (this.suppressNextPlacement = false), 0)
   }
 
   createTextInput = (x: number, y: number) => {
@@ -6559,105 +6801,184 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         fontFamily: 'Arial',
       },
     })
-    // 状态已更新
-    this.undateLayer()
+    // 立刻在画布上放一个输入框
+    //this.undateLayer()
   }
 
   finishTextInput = () => {
-    if (!this.state.textInput || !this.state.textInput.text.trim()) {
-      Object.assign(this.state, { isEditingText: false, textInput: null })
-      this.undateLayer()
-      // 状态已更新
-      return
-    }
-
-    // 创建文本形状并添加到shapes数组
-    const newTextShape = {
-      type: 'text',
-      startX: this.state.textInput.x,
-      startY: this.state.textInput.y,
-      endX: this.state.textInput.x,
-      endY: this.state.textInput.y,
-      text: this.state.textInput.text,
-      fontSize: this.state.textInput.fontSize,
-      fontFamily: this.state.textInput.fontFamily,
-      id: Date.now(),
-    }
-
-    Object.assign(this.state, {
-      shapes: [...this.state.shapes, newTextShape],
-      isEditingText: false,
-      textInput: null,
-    })
-
-    // 创建Konva文本对象
-    const text = new Konva.Text({
-      x: newTextShape.startX,
-      y: newTextShape.startY,
-      text: newTextShape.text,
-      fontSize: newTextShape.fontSize,
-      fontFamily: newTextShape.fontFamily,
-      fill: 'black',
-      id: newTextShape.id.toString(),
-      name: 'text-element',
-      draggable: true,
-    })
-
-    // 添加到图层
-    this.layer.add(text)
-    this.layer.draw()
-
-    // 立即进入编辑模式
-    this.editTextNode(text)
-
-    // 添加双击编辑事件
-    text.on('dblclick', () => {
-      this.editTextNode(text)
-    })
-
-    // 同步到全局状态
-    this.syncKonvaToGlobalState(text)
-
-    // 选中文本
-    if (this.transformer) {
-      this.transformer.nodes([text])
-      this.layer.draw()
-    }
+    // 同时收尾 DOM 输入框
+    const el = document.getElementById('omi-text-editor')
+    if (el) el.remove()
+    Object.assign(this.state, { isEditingText: false, textInput: null })
+    this.layer?.batchDraw()
   }
 
   editTextNode = (textNode: Konva.Text) => {
     if (!this.stage) return
+    if (this.state.isEditingText) return
+    this.state.isEditingText = true
 
-    // 获取文本节点的绝对位置
-    const textPosition = textNode.absolutePosition()
+    // 清理旧的输入框
+    document.getElementById('omi-text-editor')?.remove()
+
+    // 记录并暂时禁用拖拽，隐藏节点避免“重影”
+    const prevNodeDraggable = textNode.draggable()
+    const prevStageDraggable = (this.stage as any).draggable?.() ?? false
+    textNode.draggable(false)
+    ;(this.stage as any).draggable?.(false)
+    textNode.visible(false)
+    this.layer?.batchDraw()
+
+    // 计算位置 / 变换
     const stageBox = this.stage.container().getBoundingClientRect()
-    const scale = this.stage.scaleX()
+    const absPos = textNode.getAbsolutePosition()
+    const absScale = textNode.getAbsoluteScale?.() ?? {
+      x: this.stage.scaleX(),
+      y: this.stage.scaleY(),
+    }
+    const rotation = textNode.getAbsoluteRotation?.() ?? textNode.rotation()
 
-    // 创建输入框
-    const input = document.createElement('input')
-    input.type = 'text'
+    // 创建 textarea
+    const pad = 4
+    const input = document.createElement('textarea')
+    input.id = 'omi-text-editor'
     input.value = textNode.text()
 
-    // 设置输入框样式
+    // 尺寸（给个合理的命中区域）
+    const baseW = Math.max(120, textNode.width() || textNode.getClientRect().width)
+    const baseH = Math.max(32, textNode.height() || textNode.getClientRect().height)
+
     Object.assign(input.style, {
       position: 'absolute',
-      top: `${stageBox.top + textPosition.y * scale}px`,
-      left: `${stageBox.left + textPosition.x * scale}px`,
-      fontSize: `${textNode.fontSize() * scale}px`,
+      top: `${stageBox.top + absPos.y}px`,
+      left: `${stageBox.left + absPos.x}px`,
+      transformOrigin: 'top left',
+      transform: `scale(${absScale.x}, ${absScale.y}) rotate(${rotation}deg)`,
+      width: `${baseW + pad * 2}px`,
+      height: `${baseH + pad * 2}px`,
+      fontSize: `${textNode.fontSize()}px`,
       fontFamily: textNode.fontFamily(),
-      color: textNode.fill(),
+      fontWeight: /bold/i.test(textNode.fontStyle()) ? 'bold' : 'normal',
+      fontStyle: /italic/i.test(textNode.fontStyle()) ? 'italic' : 'normal',
+      lineHeight: String(textNode.lineHeight?.() ?? 1.2),
+      color: String(textNode.fill() || '#111'),
+      padding: `${pad}px`,
+      margin: '0',
       border: '2px solid #007bff',
       borderRadius: '4px',
-      padding: '4px 8px',
       background: 'white',
       outline: 'none',
-      zIndex: '1000',
-      minWidth: '100px',
-    })
-    // 状态已更新
+      zIndex: '9999',
+      minWidth: '120px',
+      resize: 'none',
+      whiteSpace: 'pre-wrap',
+      overflow: 'hidden',
+    } as CSSStyleDeclaration)
 
-    this.redrawCanvas()
+    // 事件与清理
+    const place = () => {
+      const box = this.stage!.container().getBoundingClientRect()
+      input.style.top = `${box.top + absPos.y}px`
+      input.style.left = `${box.left + absPos.x}px`
+      // 缩放/旋转变化时，一般重新进入编辑或在外部触发即可
+    }
+
+    const cleanup = () => {
+      window.removeEventListener('scroll', place, true)
+      window.removeEventListener('resize', place)
+      this.stage?.off('dragend.scaleend', place)
+    }
+
+    const endEditState = () => {
+      this.state.isEditingText = false
+    }
+    // 阻止事件穿透到舞台，避免提交瞬间又触发一次放置
+    // 阻止穿透保持
+    ;['mousedown', 'mouseup', 'click', 'dblclick', 'pointerdown', 'pointerup', 'wheel'].forEach(
+      evt => {
+        input.addEventListener(evt, ev => ev.stopPropagation(), { capture: true })
+      }
+    )
+
+    const finish = () => {
+      // 吃掉下一次点击，避免又建一个文本
+      this.suppressNextPlacement = true
+      setTimeout(() => (this.suppressNextPlacement = false), 0)
+      // 退出文字工具（如果你希望回到 move）
+      this.exitTextTool()
+    }
+
+    const commit = () => {
+      try {
+        const val = input.value
+        textNode.text(val || ' ')
+        textNode.visible(true)
+        textNode.draggable(prevNodeDraggable)
+        ;(this.stage as any).draggable?.(prevStageDraggable)
+        this.layer?.batchDraw()
+      } finally {
+        input.remove()
+        cleanup()
+        this.state.isEditingText = false
+      }
+
+      // ✅ 先同步到全局，避免退出工具后被 reconcile 清掉
+      this.syncKonvaToGlobalState?.(textNode)
+
+      // 再退出工具 / 防抖
+      finish()
+
+      this.transformer?.nodes([textNode])
+      this.layer?.batchDraw()
+    }
+
+    const cancel = () => {
+      try {
+        textNode.visible(true)
+        textNode.draggable(prevNodeDraggable)
+        ;(this.stage as any).draggable?.(prevStageDraggable)
+        this.layer?.batchDraw()
+      } finally {
+        input.remove()
+        cleanup()
+        this.state.isEditingText = false
+      }
+      // 取消不需要同步文本内容，但依然退出工具并防抖
+      finish()
+    }
+
+    // 自适应高度
+    const autoGrow = () => {
+      input.style.height = 'auto'
+      input.style.height = `${Math.max(baseH + pad * 2, input.scrollHeight)}px`
+    }
+
+    input.addEventListener('input', autoGrow)
+    input.addEventListener('keydown', (e: KeyboardEvent) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault()
+        commit()
+      } else if (e.key === 'Escape') {
+        e.preventDefault()
+        cancel()
+      }
+    })
+    input.addEventListener('blur', commit)
+
+    // 附加到 DOM、聚焦
+    document.body.appendChild(input)
+    requestAnimationFrame(() => {
+      input.focus()
+      input.select()
+      autoGrow()
+    })
+
+    // 位置刷新（窗口滚动/尺寸变化/舞台操作结束）
+    window.addEventListener('scroll', place, true)
+    window.addEventListener('resize', place)
+    this.stage.on('dragend.scaleend', place)
   }
+
   handleTextInputChange = (e: Event) => {
     const target = e.target as HTMLInputElement
     if (this.state.textInput) {
