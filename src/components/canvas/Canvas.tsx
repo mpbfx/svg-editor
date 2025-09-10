@@ -1,4 +1,4 @@
-import Konva from 'konva'
+﻿import Konva from 'konva'
 import { tag, Component, effect } from 'omi'
 
 import Group from '../ShapeCanvas/Group/group'
@@ -1930,7 +1930,9 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       // selection highlight bands (draw before ticks so ticks stay on top)
       try {
         if (this.transformer && this.transformer.nodes().length) {
-          const rects = this.transformer.nodes().map(n => n.getClientRect({ skipTransform: false }))
+          const rects = this.transformer
+            .nodes()
+            .map(n => n.getClientRect({ skipTransform: false, relativeTo: this.layer! }))
           const intervals: Array<[number, number]> = rects.map(bb => [bb.x, bb.x + bb.width])
           intervals.sort((a, b) => a[0] - b[0])
           const merged: Array<[number, number]> = []
@@ -2001,7 +2003,9 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       // selection highlight bands (draw before ticks so ticks stay on top)
       try {
         if (this.transformer && this.transformer.nodes().length) {
-          const rects = this.transformer.nodes().map(n => n.getClientRect({ skipTransform: false }))
+          const rects = this.transformer
+            .nodes()
+            .map(n => n.getClientRect({ skipTransform: false, relativeTo: this.layer! }))
           const intervals: Array<[number, number]> = rects.map(bb => [bb.y, bb.y + bb.height])
           intervals.sort((a, b) => a[0] - b[0])
           const merged: Array<[number, number]> = []
