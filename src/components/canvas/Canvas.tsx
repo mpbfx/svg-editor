@@ -1,4 +1,4 @@
-import Konva from 'konva'
+﻿import Konva from 'konva'
 import { tag, Component, effect } from 'omi'
 
 import Group from '../ShapeCanvas/Group/group'
@@ -11,17 +11,16 @@ import cssString from '@/components/canvas/Canvas.css?raw'
 import { applyPaintToKonva } from '@/components/canvas/paint'
 import { registerKonva } from '@/interop/export-context'
 import {
-  elements,
   updateElement,
   setSelectedShapes as setBooleanSelectedShapes,
   clearBooleanSelection,
-  addElement,
   penStartEditFromNodeById,
   deleteElements,
   activeTool,
   penMode,
   executeWithHistory,
 } from '@/store'
+import { undo, redo } from '@/store/historyState'
 import { setSelectedElements, allElements, moveElements } from '@/store/shapesState'
 import { createBooleanResultTransformer } from '@/utils/boolean-ops/booleanResultTransformer'
 import { applyCursor } from '@/utils/cursor'
@@ -255,6 +254,10 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
   stage: Konva.Stage | null = null
   layer: Konva.Layer | null = null
   transformer: Konva.Transformer | null = null
+  private containerEl: HTMLDivElement | null = null
+  private editingTextNodeId: string | null = null
+  private uniqueIdSeq: number = 0
+  private _undateLayerRetryCount: number = 0
   private backgroundImagesGroup: Konva.Group | null = null
   private importBgHandler: ((e: CustomEvent) => void) | null = null
   // 多选拖拽：记录每个被选中节点的起始位置
@@ -264,7 +267,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
     const DEBUG_RECONCILE = false
     if (DEBUG_RECONCILE && next.length > 0) {
-      console.log('🎨 Canvas reconcile 第一个元素:', next[0])
+      // 开始处理元素
     }
 
     const nextIds = new Set(next.map(e => e.id))
@@ -306,9 +309,6 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
           this.backgroundImagesGroup?.moveToBottom()
           this.nodeMap.set(el.id, created)
-          this.undateLayer() // 更新图层
-        } else {
-          console.error('🎨 Canvas reconcile 节点创建失败:', el.id, el.type)
         }
       } else {
         DEBUG_RECONCILE && console.log('🎨 Canvas reconcile 更新现有节点:', el.id, '类型:', el.type)
@@ -330,12 +330,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
           // 验证path数据的有效性
           const pathData = el.attrs?.d || el.attrs?.data
           if (DEBUG_RECONCILE && pathData) {
-            console.log('🎨 Canvas reconcile Path数据验证:', {
-              data: pathData,
-              length: pathData.length,
-              isEmpty: !pathData.trim(),
-              hasValidCommands: /^[MLHVCSQTAZ\s\d.-]+$/i.test(pathData),
-            })
+            // 验证path数据
           }
         } else if (el.type === 'rectangle') {
           DEBUG_RECONCILE &&
@@ -405,17 +400,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     this.layer.draw()
     this.undateLayer() // 确保图层同步更新
   }
-  private num(v: unknown, fallback = 0): number {
-    const n = typeof v === 'string' ? Number(v) : (v as number)
-    return Number.isFinite(n) ? (n as number) : fallback
-  }
-  private firstNum(...vals: Array<unknown>): number | undefined {
-    for (const v of vals) {
-      const n = typeof v === 'string' ? Number(v) : (v as number)
-      if (Number.isFinite(n)) return n as number
-    }
-    return undefined
-  }
+
   private createNode(el: ElementData): Konva.Shape | null {
     let node: Konva.Shape | null = null
     this.undateLayer()
@@ -874,10 +859,11 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         /* ignore */
       }
     } else if (node instanceof Konva.Text) {
-      node.text(String(el.attrs.text ?? (node as Konva.Text).text()))
-      node.fontSize(Number((el.attrs as any).fontSize ?? (node as Konva.Text).fontSize()))
-      node.fontFamily(String((el.attrs as any).fontFamily ?? (node as Konva.Text).fontFamily()))
-      node.fontStyle(String((el.attrs as any).fontWeight ?? (node as Konva.Text).fontStyle()))
+      if (el.attrs.text !== undefined) node.text(String(el.attrs.text))
+      if (el.attrs.fontSize !== undefined) node.fontSize(Number((el.attrs as any).fontSize))
+      if (el.attrs.fontFamily !== undefined) node.fontFamily(String((el.attrs as any).fontFamily))
+      if (el.attrs.fontWeight !== undefined) node.fontStyle(String((el.attrs as any).fontWeight))
+      if (el.attrs.fill !== undefined) node.fill(String(el.attrs.fill))
     }
 
     // 3) 统一构造「涂装」对象（优先 style，回退 attrs；'none' → null）
@@ -995,6 +981,21 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     if (a.lineJoin) (node as any).lineJoin(a.lineJoin)
     if (a.miterLimit != null) (node as any).miterLimit(Number(a.miterLimit))
     if (a.strokeScaleEnabled === false) (node as any).strokeScaleEnabled(false)
+    // 样式 - 对于path节点，避免覆盖已经设置的样式
+    if (!(node instanceof Konva.Path)) {
+      const s = this.styleToKonva(el.style)
+      if (s.fill !== undefined) node.fill(s.fill as any)
+      if (s.stroke !== undefined) node.stroke(s.stroke as any)
+      if (s.strokeWidth !== undefined) node.strokeWidth(Number(s.strokeWidth))
+      if (s.opacity !== undefined) node.opacity(Number(s.opacity))
+    } else {
+      // Path节点只更新opacity，保持stroke和fill不变
+      const s = this.styleToKonva(el.style)
+      if (s.opacity !== undefined) {
+        node.opacity(Number(s.opacity))
+      }
+      console.log('🎨 Canvas applyElementToNode Path节点跳过通用样式更新，保持stroke和fill')
+    }
   }
 
   private handleStageResize = () => {
@@ -1414,6 +1415,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       boundBoxFunc: (oldBox, newBox) => this.constrainTransform(oldBox, newBox),
       rotateAnchorOffset: 60,
       anchorSize: 8,
+      borderDash: [3, 3],
     })
     // 将 Transformer 放到 guidesLayer，以确保永远在图形之上
     this.guidesLayer.add(this.transformer)
@@ -1832,9 +1834,9 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       }
     })
 
-    // 鼠标拖拽平移（当按住空格键时）
+    // 鼠标拖拽平移（当按住空格键时或使用移动画布工具时）
     this.stage.on('mousedown', _e => {
-      if (spacePressed) {
+      if (spacePressed || this.state.currentTool === 'canvas-pan') {
         this.updateState({
           isPanning: true,
           lastPanPoint: this.stage!.getPointerPosition(),
@@ -1873,7 +1875,28 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     this.stage.on('mouseup', () => {
       if (this.state.isPanning) {
         this.updateState({ isPanning: false, lastPanPoint: null })
-        applyCursor(this.stage!.container(), spacePressed ? ('grab' as any) : 'default')
+        // 根据当前工具和空格键状态设置正确的光标
+        if (spacePressed) {
+          applyCursor(this.stage!.container(), 'grab')
+        } else if (this.state.currentTool === 'canvas-pan') {
+          applyCursor(this.stage!.container(), 'grab')
+        } else {
+          applyCursor(this.stage!.container(), 'default')
+        }
+        this.drawRulers()
+      }
+    })
+
+    // 当鼠标离开画布区域时停止平移
+    this.stage.on('mouseleave', () => {
+      if (this.state.isPanning) {
+        this.updateState({ isPanning: false, lastPanPoint: null })
+        // 根据当前工具设置正确的光标
+        if (this.state.currentTool === 'canvas-pan') {
+          applyCursor(this.stage!.container(), 'grab')
+        } else {
+          applyCursor(this.stage!.container(), 'default')
+        }
         this.drawRulers()
       }
     })
@@ -2088,60 +2111,116 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
   // 将Konva图形同步到全局状态
   private syncKonvaToGlobalState(konvaNode: Konva.Node) {
-    const attrs = konvaNode.attrs
-    const elementId = attrs.id || `konva-${Date.now()}`
+    const node: any = konvaNode as any
+    const elementId =
+      (typeof node.id === 'function' && node.id()) || `konva-${Date.now()}-${++this.uniqueIdSeq}`
 
-    /// 检查元素是否已存在于全局状态中
-    const existingElement = elements.value.find(el => el.id === elementId)
+    // 规范化类型映射
+    const className: string =
+      (typeof node.getClassName === 'function' && node.getClassName()) || node.className || ''
+
+    const typeMap: Record<string, string> = {
+      Rect: 'rectangle',
+      Circle: 'circle',
+      Line: 'line',
+      Path: 'path',
+      Text: 'text',
+    }
+    const normalizedType = typeMap[className] || className.toLowerCase()
+
+    // 通用几何/样式/变换
+    const base = {
+      id: elementId,
+      type: normalizedType as any,
+      name: (typeof node.name === 'function' && node.name()) || className,
+      attrs: {} as Record<string, unknown>,
+      style: {
+        opacity: String(
+          typeof node.opacity === 'function' ? node.opacity() : node.attrs?.opacity || 1
+        ),
+        fill: typeof node.fill === 'function' ? node.fill() : node.attrs?.fill,
+        stroke: typeof node.stroke === 'function' ? node.stroke() : node.attrs?.stroke,
+        strokeWidth: String(
+          typeof node.strokeWidth === 'function' ? node.strokeWidth() : node.attrs?.strokeWidth || 1
+        ),
+      },
+      transform: {
+        x: typeof node.x === 'function' ? node.x() : node.attrs?.x || 0,
+        y: typeof node.y === 'function' ? node.y() : node.attrs?.y || 0,
+        scaleX: typeof node.scaleX === 'function' ? node.scaleX() : node.attrs?.scaleX || 1,
+        scaleY: typeof node.scaleY === 'function' ? node.scaleY() : node.attrs?.scaleY || 1,
+        rotation: typeof node.rotation === 'function' ? node.rotation() : node.attrs?.rotation || 0,
+        skewX: 0,
+        skewY: 0,
+      },
+      children: [] as any[],
+      parentId: null as string | null,
+      layerId: 'default-layer',
+      locked: false,
+      visible: true,
+      metadata: {},
+    }
+
+    // 按类型补充 attrs
+    if (normalizedType === 'rectangle') {
+      base.attrs.width = typeof node.width === 'function' ? node.width() : node.attrs?.width || 0
+      base.attrs.height =
+        typeof node.height === 'function' ? node.height() : node.attrs?.height || 0
+      base.attrs.rx = node.attrs?.cornerRadius || 0
+      base.attrs.ry = node.attrs?.cornerRadius || 0
+    } else if (normalizedType === 'circle') {
+      base.attrs.radius =
+        typeof node.radius === 'function' ? node.radius() : node.attrs?.radius || 0
+    } else if (normalizedType === 'line') {
+      base.attrs.points =
+        typeof node.points === 'function' ? node.points() : node.attrs?.points || []
+    } else if (normalizedType === 'path') {
+      base.attrs.d = typeof node.data === 'function' ? node.data() : node.attrs?.data || ''
+    } else if (normalizedType === 'text') {
+      base.attrs.text = typeof node.text === 'function' ? node.text() : node.attrs?.text || ''
+      base.attrs.fontSize =
+        typeof node.fontSize === 'function' ? node.fontSize() : node.attrs?.fontSize || 16
+      base.attrs.fontFamily =
+        typeof node.fontFamily === 'function'
+          ? node.fontFamily()
+          : node.attrs?.fontFamily || 'Arial'
+    }
+
+    // 确保节点ID
+    if (typeof node.id === 'function' && !node.id()) node.id(elementId)
+
+    const existingElement = allElements.value.find(el => el.id === elementId)
 
     if (!existingElement) {
-      // 如果元素不存在，创建新元素并添加到全局状态
-      const elementData: ElementData = {
-        id: elementId,
-        type: konvaNode.className,
-        name: attrs.name || konvaNode.className,
-        attrs: {
-          fill: attrs.fill || '#3b82f6',
-          stroke: attrs.stroke || '#000000',
-          strokeWidth: attrs.strokeWidth || 2,
-          width: attrs.width || 60,
-          height: attrs.height || 52,
-        },
-        style: {
-          opacity: (attrs.opacity || 1).toString(),
-        },
-        transform: {
-          x: attrs.x || 0,
-          y: attrs.y || 0,
-          scaleX: attrs.scaleX || 1,
-          scaleY: attrs.scaleY || 1,
-          rotation: attrs.rotation || 0,
-          skewX: 0,
-          skewY: 0,
-        },
-        children: [],
-        parentId: null,
-        layerId: 'default-layer',
-        locked: false,
-        visible: true,
-        metadata: {},
-      }
-
-      // 确保Konva节点有正确的ID
-      konvaNode.id(elementId)
-
-      // 添加到全局状态（addElement会自动选中新元素）
-      addElement(elementData)
+      // 直接更新 allElements，避免重复更新
+      allElements.value = [...allElements.value, base as unknown as ElementData]
+      // 维护 nodeMap，避免重复创建
+      this.nodeMap.set(elementId, konvaNode as Konva.Shape)
     } else {
-      // 如果元素已存在，只需要选中它
       setSelectedElements([elementId])
     }
-    this.undateLayer()
   }
 
   handleKonvaMouseDown = (e: Konva.KonvaEventObject<MouseEvent>) => {
     this.drawRulers()
     if (!this.stage) return
+
+    // 如果正在编辑文本，点击任何地方都应该完成文本编辑
+    if (this.state.isEditingText && this.state.textInput) {
+      this.finishTextInput()
+      return
+    }
+
+    // 如果是移动画布工具，开始拖拽画布
+    if (this.state.currentTool === 'canvas-pan') {
+      this.updateState({
+        isPanning: true,
+        lastPanPoint: this.stage.getPointerPosition(),
+      })
+      this.stage.container().style.cursor = 'grabbing'
+      return
+    }
+
     // 如果是文本工具，创建文本
     if (this.state.currentTool === 'text') {
       const pos = this.stage.getPointerPosition()
@@ -2202,7 +2281,8 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       const scaleY = node.scaleY()
       const isShape = 'fill' in node && 'stroke' in node && 'strokeWidth' in node
 
-      // ---- 递归处理 Group 子节点 ----
+      // 是否为 shape：Image 没有 fill/stroke，也要被当作普通图层项
+      // ---- 递归处理 Group 子节点（保持不变）----
       let children: any[] = []
       if (className === 'Group' && (node as any).children) {
         const realChildren = (node as any).children.filter((c: Konva.Node) => {
@@ -2480,6 +2560,13 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
           visible: node.visible() !== false,
           opacity: node.opacity() || 1,
           ...(className === 'Path' ? { d: (node as Konva.Path).data() } : {}),
+          ...(className === 'Text'
+            ? {
+                text: (node as Konva.Text).text(),
+                fontSize: (node as Konva.Text).fontSize(),
+                fontFamily: (node as Konva.Text).fontFamily(),
+              }
+            : {}),
         },
         className: mappedType,
         style: { opacity: node.opacity() || 1 },
@@ -2675,7 +2762,14 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
 
     // ⚠️ 关键：这一帧可能还没挂到节点树，别清空面板；下一帧再试，避免空快照覆盖
     if (konvaNodes.length === 0) {
-      requestAnimationFrame(() => this.undateLayer())
+      // 避免无限循环：只在特定条件下重试
+      if (!this._undateLayerRetryCount) {
+        this._undateLayerRetryCount = 1
+        requestAnimationFrame(() => {
+          this._undateLayerRetryCount = 0
+          this.undateLayer()
+        })
+      }
       return
     }
 
@@ -2756,6 +2850,30 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         updates.isAltPressed = true
       }
 
+      // 处理撤销/重做快捷键
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
+        if (e.key === 'z' || e.key === 'Z') {
+          e.preventDefault()
+          const success = undo()
+          if (success) {
+            console.log('🔄 撤销操作成功')
+          } else {
+            console.log('⚠️ 没有可撤销的操作')
+          }
+          return
+        }
+        if (e.key === 'y' || e.key === 'Y') {
+          e.preventDefault()
+          const success = redo()
+          if (success) {
+            console.log('🔄 重做操作成功')
+          } else {
+            console.log('⚠️ 没有可重做的操作')
+          }
+          return
+        }
+      }
+
       if (Object.keys(updates).length > 0) {
         // console: reduce noise
         this.setState(updates)
@@ -2815,17 +2933,12 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     this.transformer.on('transformstart', () => {
       const nodes = this.transformer!.nodes()
       if (nodes.length > 0) {
-        // console.log(`🔄 Transformer: 开始变换 (${nodes.length}个图形)`)
-
         // 🔥 为每个图形触发变换开始事件
         nodes.forEach((node, index) => {
           const shape = node as Konva.Shape
 
           if (process.env.NODE_ENV === 'development') {
-            // console.log(`🔄 处理图形变换开始 [${index + 1}/${nodes.length}]:`, {
-            //   id: shape.id(),
-            //   type: shape.getClassName(),
-            // })
+            // 开发环境下的调试信息
           }
 
           // 触发自定义事件
@@ -2935,7 +3048,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
               }
 
               if (process.env.NODE_ENV === 'development' && index === 0) {
-                // console.log(`🔄 处理${nodes.length}个图形的变换事件`)
+                // 开发环境下的调试信息
               }
 
               // 为每个图形触发实时变换事件
@@ -2951,8 +3064,6 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     this.transformer.on('transformend', () => {
       const nodes = this.transformer!.nodes()
       if (nodes.length > 0) {
-        // console.log(`✅ Transformer: 变换结束 (${nodes.length}个图形)`)
-
         // 🔥 修复：处理所有图形的最终变换结果
         nodes.forEach((node, index) => {
           const shape = node as Konva.Shape
@@ -3951,10 +4062,18 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       this.throttle(`transform-${shapeId}`, () => {
         document.dispatchEvent(event)
         this.onTransformChange?.(eventType, shape, extendedTransformData)
+        // 实时通知 Path 系统，以便属性面板更新 x/y/宽高
+        try {
+          Path.notifyDataChange?.()
+        } catch {}
       })
     } else {
       document.dispatchEvent(event)
       this.onTransformChange?.(eventType, shape, extendedTransformData)
+      // 结束事件也触发一次，确保最终数值同步
+      try {
+        Path.notifyDataChange?.()
+      } catch {}
     }
 
     this.throttle(`log-${eventType}-${shapeId}`, () => {
@@ -3985,7 +4104,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     const shapeId = shape.id()
 
     // 查找对应的元素数据
-    const element = elements.value.find(el => el.id === shapeId)
+    const element = allElements.value.find(el => el.id === shapeId)
     if (!element) {
       console.warn('🎨 Canvas: 未找到要更新的元素:', shapeId)
       return
@@ -4034,7 +4153,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     newValue: any
   ) {
     // 查找对应的元素数据
-    const element = elements.value.find(el => el.id === elementId)
+    const element = allElements.value.find(el => el.id === elementId)
     if (!element) {
       console.warn('🎨 Canvas: 未找到要更新的元素:', elementId)
       return
@@ -4299,8 +4418,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       this.setupResizeListener()
 
       effect(() => {
-        console.log('🎨 Canvas effect 触发，elements变化:', elements.value.length, '个元素')
-        this.reconcile(elements.value) // 核心：把 store 与 Konva 同步
+        this.reconcile(allElements.value) // 核心：把 store 与 Konva 同步
       })
     }, 100)
   }
@@ -4963,6 +5081,15 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         Path.stopDrawing()
       }
       this.state.currentTool = e.detail.tool
+
+      // 更新鼠标光标
+      if (this.stage) {
+        if (e.detail.tool === 'canvas-pan') {
+          this.stage.container().style.cursor = 'grab'
+        } else {
+          this.stage.container().style.cursor = 'default'
+        }
+      }
     }
     document.addEventListener('tool-changed', this.toolChangeHandler as EventListener)
 
@@ -6498,6 +6625,19 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       return
     }
 
+    // 如果正在平移画布，结束平移
+    if (this.state.isPanning) {
+      this.updateState({ isPanning: false, lastPanPoint: null })
+      // 根据当前工具设置正确的光标
+      if (this.state.currentTool === 'canvas-pan') {
+        applyCursor(this.stage!.container(), 'grab')
+      } else {
+        applyCursor(this.stage!.container(), 'default')
+      }
+      this.drawRulers()
+      return
+    }
+
     if (!this.state.isDrawing || !this.canvasRef || !this.ctx || !this.stage) return
 
     // 使用Konva的getPointerPosition获取考虑缩放和平移的正确坐标
@@ -6572,68 +6712,71 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     })
     // 状态已更新
     this.undateLayer()
+    this.update()
   }
 
   finishTextInput = () => {
-    if (!this.state.textInput || !this.state.textInput.text.trim()) {
-      Object.assign(this.state, { isEditingText: false, textInput: null })
-      this.undateLayer()
-      // 状态已更新
+    const ti = this.state.textInput
+    const isEmpty = !ti || !ti.text.trim()
+
+    // 结束编辑：隐藏输入框
+    Object.assign(this.state, { isEditingText: false, textInput: null })
+    this.undateLayer()
+
+    if (!ti) return
+
+    // 编辑已有文本节点
+    if (this.editingTextNodeId) {
+      const node = this.layer?.findOne(`#${this.editingTextNodeId}`) as Konva.Text | null
+      if (node && !isEmpty) {
+        node.text(ti.text)
+        this.layer?.draw()
+        // 同步到全局状态
+        this.syncKonvaToGlobalState(node)
+      }
+      this.editingTextNodeId = null
       return
     }
 
-    // 创建文本形状并添加到shapes数组
-    const newTextShape = {
-      type: 'text',
-      startX: this.state.textInput.x,
-      startY: this.state.textInput.y,
-      endX: this.state.textInput.x,
-      endY: this.state.textInput.y,
-      text: this.state.textInput.text,
-      fontSize: this.state.textInput.fontSize,
-      fontFamily: this.state.textInput.fontFamily,
-      id: Date.now(),
-    }
+    // 空内容，不创建新文本
+    if (isEmpty) return
 
-    Object.assign(this.state, {
-      shapes: [...this.state.shapes, newTextShape],
-      isEditingText: false,
-      textInput: null,
-    })
+    // 创建新文本节点（严格唯一ID）
+    const id = `text-${Date.now()}-${++this.uniqueIdSeq}`
 
-    // 创建Konva文本对象
     const text = new Konva.Text({
-      x: newTextShape.startX,
-      y: newTextShape.startY,
-      text: newTextShape.text,
-      fontSize: newTextShape.fontSize,
-      fontFamily: newTextShape.fontFamily,
-      fill: 'black',
-      id: newTextShape.id.toString(),
+      id,
       name: 'text-element',
+      x: ti.x,
+      y: ti.y,
+      text: ti.text,
+      fontSize: ti.fontSize,
+      fontFamily: ti.fontFamily,
+      fill: 'black',
       draggable: true,
     })
 
-    // 添加到图层
-    this.layer.add(text)
-    this.layer.draw()
-
-    // 立即进入编辑模式
-    this.editTextNode(text)
-
-    // 添加双击编辑事件
-    text.on('dblclick', () => {
-      this.editTextNode(text)
-    })
-
-    // 同步到全局状态
-    this.syncKonvaToGlobalState(text)
-
-    // 选中文本
-    if (this.transformer) {
-      this.transformer.nodes([text])
+    if (this.layer) {
+      this.layer.add(text)
+      text.moveToTop()
       this.layer.draw()
     }
+
+    // 维护本地 nodeMap，避免后续重复创建
+    this.nodeMap.set(id, text as unknown as Konva.Shape)
+
+    // 双击进入编辑
+    text.on('dblclick', () => this.startEditExistingText(text))
+
+    // 同步到全局状态，并选中
+    this.syncKonvaToGlobalState(text)
+
+    // 选中新创建的文本
+    if (this.transformer) {
+      this.transformer.nodes([text])
+      this.layer?.draw()
+    }
+    this.update()
   }
 
   editTextNode = (textNode: Konva.Text) => {
@@ -6673,17 +6816,30 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
     const target = e.target as HTMLInputElement
     if (this.state.textInput) {
       this.state.textInput!.text = target.value
-      // 状态已更新
+      this.undateLayer()
+    }
+  }
+
+  handleTextInputInput = (e: Event) => {
+    const target = e.target as HTMLInputElement
+    if (this.state.textInput) {
+      this.state.textInput!.text = target.value
+      this.undateLayer()
     }
   }
 
   handleTextInputKeyDown = (e: KeyboardEvent) => {
-    if (e.key === 'Enter') {
+    if (e.key === 'Enter' && !this.isComposing) {
       this.finishTextInput()
     } else if (e.key === 'Escape') {
       Object.assign(this.state, { isEditingText: false, textInput: null })
       // 状态已更新
     }
+  }
+
+  handleTextBlur = () => {
+    if (this.isComposing) return
+    this.finishTextInput()
   }
 
   getShapeAtPoint = (x: number, y: number) => {
@@ -6927,6 +7083,7 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         <div
           id="container"
           ref={el => {
+            this.containerEl = el
             if (el && !this.stage) {
               this.initKonva(el)
             }
@@ -6961,8 +7118,14 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
             className="text-input"
             style={{
               position: 'absolute',
-              left: `${this.state.textInput.x + 30}px`, // 考虑左侧刻度尺的宽度
-              top: `${this.state.textInput.y - this.state.textInput.fontSize + 30}px`, // 考虑顶部刻度尺的高度
+              left: `${
+                (this.containerEl?.getBoundingClientRect().left || 0) + this.state.textInput.x
+              }px`,
+              top: `${
+                (this.containerEl?.getBoundingClientRect().top || 0) +
+                this.state.textInput.y -
+                this.state.textInput.fontSize
+              }px`,
               fontSize: `${this.state.textInput.fontSize}px`,
               fontFamily: this.state.textInput.fontFamily,
               border: '1px solid #007bff',
@@ -6971,10 +7134,13 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
               minWidth: '100px',
               zIndex: 1000,
             }}
-            value={this.state.textInput.text}
+            defaultValue={this.state.textInput.text}
+            onInput={this.handleTextInputInput}
             onChange={this.handleTextInputChange}
             onKeyDown={this.handleTextInputKeyDown}
-            onBlur={this.finishTextInput}
+            onBlur={this.handleTextBlur}
+            onCompositionStart={this.handleTextCompositionStart}
+            onCompositionEnd={this.handleTextCompositionEnd}
             autoFocus
           />
         )}
