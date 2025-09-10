@@ -106,6 +106,8 @@ export const addElement = (element: ElementData) => {
   }
 
   elements.value = [...elements.value, element]
+  // 同时更新 allElements，保持状态一致性
+  allElements.value = [...allElements.value, element]
 
   // 自动选中新添加的元素
   setSelectedElements([element.id])
@@ -114,6 +116,8 @@ export const addElement = (element: ElementData) => {
 // 删除元素
 export const deleteElement = (elementId: string) => {
   elements.value = elements.value.filter(el => el.id !== elementId)
+  // 同时更新 allElements，保持状态一致性
+  allElements.value = allElements.value.filter(el => el.id !== elementId)
 
   // 从选择中移除
   setSelectedElements(selectedElementIds.value.filter(id => id !== elementId))
@@ -123,6 +127,8 @@ export const deleteElement = (elementId: string) => {
 export const deleteElements = (elementIds: string[]) => {
   const idsSet = new Set(elementIds)
   elements.value = elements.value.filter(el => !idsSet.has(el.id))
+  // 同时更新 allElements，保持状态一致性
+  allElements.value = allElements.value.filter(el => !idsSet.has(el.id))
 
   // 清空选择
   clearSelection()
@@ -131,6 +137,10 @@ export const deleteElements = (elementIds: string[]) => {
 // 更新元素
 export const updateElement = (elementId: string, updates: Partial<ElementData>) => {
   elements.value = elements.value.map(el => (el.id === elementId ? { ...el, ...updates } : el))
+  // 同时更新 allElements，保持状态一致性
+  allElements.value = allElements.value.map(el =>
+    el.id === elementId ? { ...el, ...updates } : el
+  )
 }
 
 // 批量更新元素
@@ -138,6 +148,11 @@ export const updateElements = (updates: Array<{ id: string; data: Partial<Elemen
   const updateMap = new Map(updates.map(u => [u.id, u.data]))
 
   elements.value = elements.value.map(el => {
+    const update = updateMap.get(el.id)
+    return update ? { ...el, ...update } : el
+  })
+  // 同时更新 allElements，保持状态一致性
+  allElements.value = allElements.value.map(el => {
     const update = updateMap.get(el.id)
     return update ? { ...el, ...update } : el
   })

@@ -1912,7 +1912,7 @@ export default class PenTool extends Component<PenToolProps> {
 
         // 更新 elements 状态中的路径数据，确保历史记录能正确恢复
         const { updateElement, elements } = await import('@/store/shapesState')
-        const existingElement = elements.value.find(el => el.id === this.editingNode!.id())
+        const existingElement = allElements.value.find(el => el.id === this.editingNode!.id())
         if (existingElement) {
           // 判断是否为复合路径（根据节点上是否存有 penCompletedPaths）
           const originalCompound = (this.editingNode as any).attrs?.penCompletedPaths as

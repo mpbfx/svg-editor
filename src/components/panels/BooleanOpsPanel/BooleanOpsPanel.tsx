@@ -19,7 +19,6 @@ import {
   undo as storeUndo,
   redo as storeRedo,
   historyInfo,
-  elements,
   applyCleanToSelectedShapes,
 } from '@/store'
 import { selectedShapes as booleanSelectedShapes } from '@/store/booleanState'
@@ -3235,7 +3234,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
       }
 
       // 如果布尔组中没有，尝试从全局状态获取
-      const allElements = elements.value
+      const allElements = allElements.value
       const element = allElements.find(el => el.id === shapeId)
       if (element) {
         return element
