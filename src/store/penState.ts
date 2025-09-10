@@ -29,6 +29,10 @@ export const penHoverPreviewPoint = signal<HoverPreviewPoint | null>(null)
 export const penStrokeWidth = signal<number>(1)
 export const penDashPreset = signal<DashPreset>('solid')
 
+// 默认样式（用于创建模式作为全局默认，不应被编辑模式改写）
+export const penDefaultStrokeWidth = signal<number>(1)
+export const penDefaultDashPreset = signal<DashPreset>('solid')
+
 export const penDashArray = computed<number[]>(() => {
   switch (penDashPreset.value) {
     case 'dashed':
@@ -52,13 +56,25 @@ export const setPenToolInstance = (inst: any | null) => {
 export const setPenStrokeWidth = (width: number | string) => {
   const numeric = typeof width === 'string' ? Number(width) : width
   const clamped = Math.max(1, Math.min(24, Math.floor(Number(numeric) || 1)))
-  penStrokeWidth.value = clamped
+  // 优先让当前 Pen 实例处理（根据模式决定是否写默认值）
+  if (currentPenInstance?.setStrokeWidth) {
+    currentPenInstance.setStrokeWidth(clamped)
+  } else {
+    // 没有实例时，直接更新当前值与默认值
+    penStrokeWidth.value = clamped
+    penDefaultStrokeWidth.value = clamped
+  }
 }
 
 export const setPenDashPreset = (preset: DashPreset | string) => {
   const v = preset as DashPreset
   if (v === 'solid' || v === 'dashed' || v === 'dotted') {
-    penDashPreset.value = v
+    if (currentPenInstance?.setDashPreset) {
+      currentPenInstance.setDashPreset(v)
+    } else {
+      penDashPreset.value = v
+      penDefaultDashPreset.value = v
+    }
   }
 }
 
