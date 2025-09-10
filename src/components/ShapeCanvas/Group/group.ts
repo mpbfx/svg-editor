@@ -19,6 +19,8 @@ export default class Group {
   private isSelecting = false
   private selectionRect: Konva.Rect | null = null
   private selectionStart: { x: number; y: number } | null = null
+  private currentTool: string | null = null
+  private toolChangeHandler: ((e: CustomEvent<{ tool: string | null }>) => void) | null = null
 
   constructor(stage: Konva.Stage, layer: Konva.Layer, transformer: Konva.Transformer) {
     this.stage = stage
@@ -27,11 +29,24 @@ export default class Group {
 
     this.initEvents()
     this.initComponentEvents() // 初始化组件拖拽事件
+
+    // 监听工具切换，记录当前工具
+    this.toolChangeHandler = (e: CustomEvent<{ tool: string | null }>) => {
+      this.currentTool = e.detail?.tool ?? null
+      // 切到手形时，如有框选进行中则立即取消
+      if (this.currentTool === 'hand') {
+        this.cancelSelection()
+      }
+    }
+    document.addEventListener('tool-changed', this.toolChangeHandler as EventListener)
   }
 
   private initEvents() {
     this.stage.on('mousedown', e => {
       if (e.target !== this.stage) return
+
+      // 手形工具下禁用矩形框选
+      if (this.currentTool === 'hand' || activeTool.value === 'hand') return
 
       const pos = this.stage.getPointerPosition()
       if (!pos) return
@@ -44,6 +59,8 @@ export default class Group {
     })
 
     this.stage.on('mousemove', () => {
+      // 手形工具下禁用矩形框选
+      if (this.currentTool === 'hand' || activeTool.value === 'hand') return
       if (!this.isSelecting) return
 
       const pos = this.stage.getPointerPosition()

@@ -102,7 +102,12 @@ function dfs(
     ...(opts.keepTransform && curXf ? { transform: curXf } : {}),
   }
   const commonStyle: Record<string, any> = {}
-
+  // 读取 vector-effect（关键：把 non-scaling-stroke 映射为 Konva 语义）
+  const veRaw = (curStyle['vector-effect'] ?? el.getAttribute('vector-effect'))?.trim()
+  if (veRaw === 'non-scaling-stroke') {
+    // 这里放在 style 里，后面 shapeToElement 会并过去；渲染 Konva 时据此还原
+    commonStyle.strokeScaleEnabled = false
+  }
   if (fillResolved !== undefined) {
     if (fillResolved && typeof fillResolved === 'object' && 'type' in fillResolved) {
       commonStyle.fill = fillResolved // 渐变对象
@@ -117,7 +122,13 @@ function dfs(
       commonAttrs.stroke = strokeResolved
     }
   }
+  const hasStroke =
+    (commonAttrs.stroke != null && commonAttrs.stroke !== 'none') ||
+    (commonStyle.stroke != null && commonStyle.stroke !== 'none')
 
+  if (hasStroke && commonAttrs.strokeWidth == null) {
+    commonAttrs.strokeWidth = 1
+  }
   // normalizeToPath：把能转的图元都转 path（不写 x/y；平移依然通过 transform）
   if (opts.normalizeToPath) {
     if (
