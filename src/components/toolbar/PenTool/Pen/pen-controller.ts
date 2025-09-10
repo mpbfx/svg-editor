@@ -2470,6 +2470,11 @@ function handleKeyDown_internal(ctx: PenContext, e: KeyboardEvent) {
       if (ctx.mode.value === 'edit' && ctx.selectedPointIndex.value !== null) {
         e.preventDefault()
         deleteSelectedNode(ctx)
+        // 标记当前正在 pen 编辑，避免外层全局 delete 误删整个节点
+        try {
+          const sel = ctx.stage?.findOne(`#${(ctx as any).editingNode?.id?.()}`)
+          if (sel && (sel as any).setAttr) (sel as any).setAttr('penEditingHidden', true)
+        } catch {}
       }
       break
 

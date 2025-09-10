@@ -562,7 +562,7 @@ export class Path {
     )
   }
 
-  // 🔓 对外公开：通知数据变化（供Canvas等外部模块实时驱动属性面板刷新）
+  // 通知数据变化（供Canvas等外部模块实时驱动属性面板刷新）
   static notifyDataChange() {
     this.emitDataChange()
   }
@@ -619,6 +619,11 @@ export class Path {
           e.preventDefault()
           Path.redo()
         } else if (key === 'delete' || key === 'backspace') {
+          // 当钢笔工具处于激活/编辑状态或选中节点被钢笔编辑隐藏时，禁止全局删除图形
+          if (this.isPenMode) return
+          const sel = this.selectedShape
+          const isEditingHidden = !!(sel as any)?.getAttr?.('penEditingHidden')
+          if (isEditingHidden) return
           if (Path.deleteSelected()) {
             e.preventDefault()
           }
