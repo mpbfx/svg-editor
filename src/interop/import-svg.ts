@@ -5,7 +5,11 @@ import type { Shape, ParseOptions } from '@/utils/svg-parser/types'
 import { convertPathDataToPenModel } from '@/components/toolbar/PenTool/Pen/path-import'
 import { executeWithHistory, addElement } from '@/store'
 import { parseSVGString } from '@/utils/svg-parser'
-import { parseTransformToMatrix, decomposeMatrix } from '@/utils/svg-parser/transform'
+import {
+  parseTransformToMatrix,
+  decomposeForKonva,
+  normalizeReflection,
+} from '@/utils/svg-parser/transform'
 
 // ---------- 辅助 ----------
 type AttrsMap = Record<string, unknown>
@@ -41,13 +45,13 @@ function parseTransformAttrDetailed(a: AttrsMap): {
   const raw = typeof a.transform === 'string' ? a.transform : ''
   if (!raw.trim()) {
     return {
-      trs: { x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1 },
+      trs: { x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1 }, // 如有 skew 字段就补 0
       mat: { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 },
     }
   }
   try {
     const M = parseTransformToMatrix(raw) as any
-    // 允许 parseTransformToMatrix 返回 object（常见）或数组（兜底）
+    // 允许 object / array 两种返回
     const a11 = Number.isFinite(M?.a) ? M.a : Array.isArray(M) ? M[0] : 1
     const a21 = Number.isFinite(M?.b) ? M.b : Array.isArray(M) ? M[1] : 0
     const a12 = Number.isFinite(M?.c) ? M.c : Array.isArray(M) ? M[2] : 0
@@ -55,13 +59,16 @@ function parseTransformAttrDetailed(a: AttrsMap): {
     const tx = Number.isFinite(M?.e) ? M.e : Array.isArray(M) ? M[4] : 0
     const ty = Number.isFinite(M?.f) ? M.f : Array.isArray(M) ? M[5] : 0
 
-    const { x, y, rotation, scaleX, scaleY } = decomposeMatrix(M)
+    const decomposed = normalizeReflection(
+      decomposeForKonva({ a: a11, b: a21, c: a12, d: a22, e: tx, f: ty })
+    )
+    const { x, y, rotation, scaleX, scaleY, skewX, skewY } = decomposed
+
     return {
-      trs: { x, y, rotation, scaleX, scaleY },
+      trs: { x, y, rotation, scaleX, scaleY /* skewX, skewY */ } as Transform,
       mat: { a: a11, b: a21, c: a12, d: a22, e: tx, f: ty },
     }
   } catch {
-    // 解析失败兜底为单位阵，避免 “m is not iterable”/ NaN 污染
     return {
       trs: { x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1 },
       mat: { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 },
