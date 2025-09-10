@@ -3999,10 +3999,18 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       this.throttle(`transform-${shapeId}`, () => {
         document.dispatchEvent(event)
         this.onTransformChange?.(eventType, shape, extendedTransformData)
+        // 实时通知 Path 系统，以便属性面板更新 x/y/宽高
+        try {
+          Path.notifyDataChange?.()
+        } catch {}
       })
     } else {
       document.dispatchEvent(event)
       this.onTransformChange?.(eventType, shape, extendedTransformData)
+      // 结束事件也触发一次，确保最终数值同步
+      try {
+        Path.notifyDataChange?.()
+      } catch {}
     }
 
     this.throttle(`log-${eventType}-${shapeId}`, () => {
