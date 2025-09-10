@@ -19,6 +19,8 @@ export default class Group {
   private isSelecting = false
   private selectionRect: Konva.Rect | null = null
   private selectionStart: { x: number; y: number } | null = null
+  private currentTool: string | null = null
+  private toolChangeHandler: ((e: CustomEvent<{ tool: string | null }>) => void) | null = null
 
   constructor(stage: Konva.Stage, layer: Konva.Layer, transformer: Konva.Transformer) {
     this.stage = stage
@@ -27,11 +29,24 @@ export default class Group {
 
     this.initEvents()
     this.initComponentEvents() // 初始化组件拖拽事件
+
+    // 监听工具切换，记录当前工具
+    this.toolChangeHandler = (e: CustomEvent<{ tool: string | null }>) => {
+      this.currentTool = e.detail?.tool ?? null
+      // 切到手形时，如有框选进行中则立即取消
+      if (this.currentTool === 'hand') {
+        this.cancelSelection()
+      }
+    }
+    document.addEventListener('tool-changed', this.toolChangeHandler as EventListener)
   }
 
   private initEvents() {
     this.stage.on('mousedown', e => {
       if (e.target !== this.stage) return
+
+      // 手形工具下禁用矩形框选
+      if (this.currentTool === 'hand' || activeTool.value === 'hand') return
 
       const pos = this.stage.getPointerPosition()
       if (!pos) return
@@ -44,15 +59,21 @@ export default class Group {
     })
 
     this.stage.on('mousemove', () => {
+      // 手形工具下禁用矩形框选
+      if (this.currentTool === 'hand' || activeTool.value === 'hand') return
       if (!this.isSelecting) return
 
       const pos = this.stage.getPointerPosition()
+      const scale = this.stage.scaleX()
+      const x = (pos.x - this.stage.x()) / scale
+      const y = (pos.y - this.stage.y()) / scale
+
       if (!pos || !this.selectionRect || !this.selectionStart) return
 
-      this.selectionRect.x(Math.min(this.selectionStart.x, pos.x))
-      this.selectionRect.y(Math.min(this.selectionStart.y, pos.y))
-      this.selectionRect.width(Math.abs(pos.x - this.selectionStart.x))
-      this.selectionRect.height(Math.abs(pos.y - this.selectionStart.y))
+      this.selectionRect.x(Math.min(this.selectionStart.x, x))
+      this.selectionRect.y(Math.min(this.selectionStart.y, y))
+      this.selectionRect.width(Math.abs(x - this.selectionStart.x))
+      this.selectionRect.height(Math.abs(y - this.selectionStart.y))
 
       this.layer.batchDraw()
     })
@@ -197,6 +218,11 @@ export default class Group {
   private startSelection(pos: { x: number; y: number }) {
     if (this.isSelecting) return
     this.isSelecting = true
+    // this.selectionStart = pos
+    const scale = this.stage.scaleX()
+    pos.x = (pos.x - this.stage.x()) / scale
+    pos.y = (pos.y - this.stage.y()) / scale
+    // const pos1 = this.stage.getPointerPosition()
     this.selectionStart = pos
     this.selectionRect = new Konva.Rect({
       x: pos.x,
@@ -299,24 +325,33 @@ export default class Group {
       maxY = -Infinity
 
     console.log('📐 [边界计算] 开始计算组的边界框...')
-
     validShapes.forEach((shape, index) => {
       const rect = shape.getClientRect()
-      console.log(`  节点 ${index} (${shape.id()}) 边界:`, {
-        x: rect.x,
-        y: rect.y,
-        width: rect.width,
-        height: rect.height,
-        right: rect.x + rect.width,
-        bottom: rect.y + rect.height,
-      })
+      const scale = this.stage.scaleX()
 
-      minX = Math.min(minX, rect.x)
-      minY = Math.min(minY, rect.y)
-      maxX = Math.max(maxX, rect.x + rect.width)
-      maxY = Math.max(maxY, rect.y + rect.height)
+      // console.log(`  节点 ${index} (${shape.id()}) 边界:`, {
+      //   x: (rect.x- this.stage.x())/scale,
+      //   y: (rect.y- this.stage.y())/scale,
+      //   width: (rect.x- this.stage.x())/scale-rect.attrs.x,
+      //   height: (rect.y- this.stage.y())/scale-rect.attrs.y,
+      //   right: rect.x + rect.width,
+      //   bottom: rect.y + rect.height,
+      // })
+      const x = (rect.x - this.stage.x()) / scale
+      const y = (rect.y - this.stage.y()) / scale
+      const width = x - rect.x
+      const height = y - rect.y
+      minX = Math.min(minX, x)
+      minY = Math.min(minY, y)
+      maxX = Math.max(maxX, x + rect.width / scale)
+      maxY = Math.max(maxY, y + rect.height / scale)
+      // minX = Math.min(minX, rect.x)
+      // minY = Math.min(minY, rect.y)
+      // maxX = Math.max(maxX, rect.x + rect.width)
+      // maxY = Math.max(maxY, rect.y + rect.height)
+      console.log(x, y, width, height, minX, minY, maxX, maxY)
     })
-
+    //     const scale = this.stage.scaleX();
     const groupWidth = maxX - minX
     const groupHeight = maxY - minY
 

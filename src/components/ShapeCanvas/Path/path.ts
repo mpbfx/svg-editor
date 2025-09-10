@@ -527,6 +527,7 @@ export class Path {
 
   private static emitSelectionChange() {
     const data = this.getSelectedData()
+    // console.log('🖼️ 选中图形变化，当前选中数据:', data)
     // 回调方式
     this.selectionListeners.forEach(cb => {
       try {
@@ -671,16 +672,22 @@ export class Path {
     // ✅ 2. 定义事件处理器
     const handleMouseDown = (e: Konva.KonvaEventObject<MouseEvent>) => {
       if (e.evt.button !== 0 || this.currentTool !== 'draw') return // ✅ 确保仅在绘制模式下触发
-
+      const x = this.stage.x()
+      const y = this.stage.y()
       const pos = this.stage!.getPointerPosition()!
-      const startX = pos.x
-      const startY = pos.y
+      const scale = this.stage!.scaleX()
+      const startX = (pos.x - x) / scale
+      const startY = (pos.y - y) / scale
+      // const startX = pos.x
+      // const startY = pos.y
 
       const actualShapeId = shape.id + '-' + Date.now()
       const previewPath = new Konva.Path({
         id: actualShapeId,
         x: startX,
         y: startY,
+        width: 0,
+        height: 0,
         data: shape.attrs.d || '',
         fill: shape.attrs.fill || 'lightblue',
         stroke: shape.attrs.stroke || 'blue',
@@ -707,8 +714,15 @@ export class Path {
 
       const handleMouseMove = () => {
         const currentPos = this.stage!.getPointerPosition()!
-        const dx = currentPos.x - startX
-        const dy = currentPos.y - startY
+        const scale = this.stage!.scaleX()
+        const x = (currentPos.x - this.stage.x()) / scale
+        const y = (currentPos.y - this.stage.y()) / scale
+        // previewPath.x(Math.min(previewPath.x(), x))
+        // previewPath.y(Math.min(previewPath.y(), y))
+        previewPath.width(Math.abs(x - previewPath.x()))
+        previewPath.height(Math.abs(y - previewPath.y()))
+        const dx = x - previewPath.x()
+        const dy = y - previewPath.y()
 
         const scaleX = Math.abs(dx) < 1 ? 0.1 : dx / 60
         const scaleY = Math.abs(dy) < 1 ? 0.1 : dy / 52
@@ -772,7 +786,7 @@ export class Path {
           duration: 0.0,
           easing: Konva.Easings.EaseOut,
         })
-
+        this.layer!.draw()
         this.layer!.batchDraw()
       }
 
@@ -841,6 +855,7 @@ export class Path {
         this.bindEvents(previewPath)
         this.transformer?.nodes([previewPath])
         this.selectedShape = previewPath
+        console.log('✅ 完成图形绘制，生成新图形:', previewPath)
 
         this.layer!.draw()
         this.emitSelectionChange()
@@ -1236,6 +1251,7 @@ export class Path {
     if (!this.selectedShape) return null
 
     const shape = this.selectedShape
+    // console.log('📐 获取当前选中图形数据:', this.selectedShape)
     const scaleX = shape.scaleX()
     const scaleY = shape.scaleY()
 

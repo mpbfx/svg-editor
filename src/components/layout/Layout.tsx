@@ -7,6 +7,7 @@ import '@/components/panels/PageSelector/PageSelector'
 import { Path } from '@/components/ShapeCanvas/Path/path'
 import { setRightPanel } from '@/store'
 import { allElements } from '@/store/shapesState'
+// import { convertElementsToLayers } from '@/utils/element-utils'
 
 interface LayoutState {
   activePanel: 'properties' | 'import-export' | 'boolean-ops' | 'layer'
