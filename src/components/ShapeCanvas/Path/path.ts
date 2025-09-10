@@ -561,6 +561,11 @@ export class Path {
       })
     )
   }
+
+  // 🔓 对外公开：通知数据变化（供Canvas等外部模块实时驱动属性面板刷新）
+  static notifyDataChange() {
+    this.emitDataChange()
+  }
   // 初始化方法
   static setup(layer: Konva.Layer, transformer: Konva.Transformer, stage: Konva.Stage) {
     this.layer = layer
@@ -1243,10 +1248,27 @@ export class Path {
       }
     }
 
+    // 尝试从节点本身读取 x/y，如果为 0 且路径数据包含正偏移，则使用 clientRect 左上角作为位置
+    const rawX = shape.x()
+    const rawY = shape.y()
+    let finalX = rawX
+    let finalY = rawY
+
+    try {
+      const isPath = this.isKonvaPath(shape)
+      const dataStr = isPath ? (shape as Konva.Path).data() : ''
+      // 若外部未按本次规范化（或历史数据），则 fallback 使用 clientRect 顶点
+      if ((rawX === 0 || rawY === 0) && dataStr && /[MLCQAZmlcqaz]/.test(dataStr)) {
+        const rect = shape.getClientRect({ skipStroke: false })
+        if (rawX === 0) finalX = rect.x
+        if (rawY === 0) finalY = rect.y
+      }
+    } catch {}
+
     return {
       id: shape.id() || shape._id.toString(), // 防止无id
-      x: shape.x(),
-      y: shape.y(),
+      x: finalX,
+      y: finalY,
       width: actualWidth,
       height: actualHeight,
       rotation: shape.rotation(),

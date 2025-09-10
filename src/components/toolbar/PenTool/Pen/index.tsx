@@ -1848,7 +1848,25 @@ export default class PenTool extends Component<PenToolProps> {
           ? this.completedPaths.value.map(cp => ({ points: cp.points, closed: cp.closed }))
           : [{ points: this.pathPoints.value, closed: payload.closed }]
 
-      const lastPathData = lastCompleted
+      // --- 规范化坐标：将路径平移到自身包围盒左上角，使 transform.x/y 表示实际位置 ---
+      const allPoints = lastCompleted.flatMap(cp => cp.points)
+      const getMinOfPoint = (p: any, axis: 'x' | 'y') =>
+        Math.min(p[axis], p.cp1 ? p.cp1[axis] : p[axis], p.cp2 ? p.cp2[axis] : p[axis])
+      const minX = allPoints.length ? Math.min(...allPoints.map(p => getMinOfPoint(p, 'x'))) : 0
+      const minY = allPoints.length ? Math.min(...allPoints.map(p => getMinOfPoint(p, 'y'))) : 0
+
+      const normalizedCompleted = lastCompleted.map(cp => ({
+        closed: cp.closed,
+        points: cp.points.map(p => ({
+          ...p,
+          x: p.x - minX,
+          y: p.y - minY,
+          cp1: p.cp1 ? { x: p.cp1.x - minX, y: p.cp1.y - minY } : undefined,
+          cp2: p.cp2 ? { x: p.cp2.x - minX, y: p.cp2.y - minY } : undefined,
+        })),
+      }))
+
+      const lastPathData = normalizedCompleted
         .map(cp => generateSVGPathFromPoints(cp.points, cp.closed))
         .filter(Boolean)
         .join(' ')
@@ -1877,8 +1895,8 @@ export default class PenTool extends Component<PenToolProps> {
           attrs: {
             id: pathId,
             name: pathId,
-            x: 0,
-            y: 0,
+            x: minX,
+            y: minY,
             width: 60,
             height: 52,
             // 不覆盖填充/渐变；让 Canvas 根据 attrs.gradient* 决定
@@ -1891,8 +1909,8 @@ export default class PenTool extends Component<PenToolProps> {
             opacity: 1,
           },
           transform: {
-            x: 0,
-            y: 0,
+            x: minX,
+            y: minY,
             rotation: 0,
             scaleX: 1,
             scaleY: 1,
@@ -1904,11 +1922,11 @@ export default class PenTool extends Component<PenToolProps> {
           metadata: (isCompound
             ? {
                 penCompletedPaths: JSON.stringify(
-                  lastCompleted.map(cp => ({ points: cp.points, closed: cp.closed }))
+                  normalizedCompleted.map(cp => ({ points: cp.points, closed: cp.closed }))
                 ),
               }
             : {
-                penPoints: JSON.stringify(payload.points),
+                penPoints: JSON.stringify(normalizedCompleted[0]?.points ?? this.pathPoints.value),
                 penClosed: payload.closed.toString(),
               }) as Record<string, string>,
         }
