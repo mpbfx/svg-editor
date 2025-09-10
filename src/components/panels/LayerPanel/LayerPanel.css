@@ -554,54 +554,28 @@ svg {
   font-size: 13px;
   font-weight: 500;
   line-height: 1.4;
-  border: 1px solid var(--color-border-primary, #e5e7eb);
-  background: #f9fafb;
-  color: #64748b;
+  border: 1px solid #e5e7eb; /* 统一浅灰边框 */
+  background: #fff; /* 白底 */
+  color: #5a5959; /* 中性文字 */
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06); /* 轻微阴影 */
 }
 
-.hint.ok {
-  border-color: #c7f2d4;
-  background: #f0fdf4;
-  color: #059669;
-}
-
-.hint.warn {
-  border-color: #fcd9d9;
-  background: #fef2f2;
-  color: #dc2626;
+.hint + .hint {
+  border-top: 1px solid #f0f0f0; /* 多个提示之间加分隔线 */
+  margin-top: 8px;
 }
 
 .hint-icon {
   width: 16px;
   height: 16px;
   flex-shrink: 0;
-  color: currentColor;
+  color: currentColor; /* 跟随文字 */
 }
 
 .hint-text {
   flex: 1;
 }
-.hint {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 12px;
-  border-radius: 8px;
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 1.4;
-}
 
-.hint-icon {
-  width: 18px;
-  height: 18px;
-  flex-shrink: 0;
-  color: currentColor;
-}
-
-.hint-text {
-  flex: 1;
-}
 .btn-icon {
   display: inline-flex;
   align-items: center;

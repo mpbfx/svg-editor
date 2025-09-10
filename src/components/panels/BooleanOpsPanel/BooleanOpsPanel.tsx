@@ -658,6 +658,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
 
   // 🔥 新增：转换图形为 PathSegment 格式
   private convertShapeToPathSegments(shape: any): any[] {
+    console.log('🔄 convertShapeToPathSegments函数转换前shape:', shape)
     console.log('🔄 转换图形为 PathSegment 格式:', shape)
 
     // 根据图形类型生成正确的 PathSegment 数组
