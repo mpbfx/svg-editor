@@ -537,7 +537,7 @@ export default class TreeLayers extends Component<TreeLayersProps> {
       // 递归搜索所有带 Shadow DOM 的子元素
       // 使用 querySelectorAll 替代 getElementsByTagName，兼容 ShadowRoot
       const allElements = root.querySelectorAll('*')
-      for (let elem of allElements) {
+      for (const elem of allElements) {
         if (elem.shadowRoot) {
           el = findInShadowDom(selector, elem.shadowRoot)
           if (el) return el
@@ -547,7 +547,7 @@ export default class TreeLayers extends Component<TreeLayersProps> {
     }
 
     // 执行搜索
-    let panelBody = findInShadowDom('.panel-body')
+    const panelBody = findInShadowDom('.panel-body')
     this.scrollTop = panelBody.scrollTop
     this.selectedLayerId = layerId
     // 只要 className === 'Group' 就赋值
