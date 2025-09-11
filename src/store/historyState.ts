@@ -95,9 +95,18 @@ const createSnapshot = () => {
   // 添加快照创建时的详细日志
   console.log('🔄 创建快照，元素详情:')
   snapshot.elements.forEach((el, index) => {
+    console.log(`🔄 快照元素 ${index}:`, {
+      id: el.id,
+      type: el.type,
+      attrs: el.attrs,
+      style: el.style,
+      transform: el.transform,
+      visible: el.visible,
+    })
     if (el.type === 'path') {
-      console.log(`🔄 快照元素 ${index} (path):`, {
+      console.log(`🔄 快照Path元素 ${index} 路径数据:`, {
         id: el.id,
+        pathData: el.attrs?.d || el.attrs?.data,
         hasStroke: el.attrs?.stroke !== undefined,
         hasFill: el.attrs?.fill !== undefined,
         stroke: el.attrs?.stroke,
@@ -131,7 +140,17 @@ const applySnapshot = (snapshot: HistoryItem['snapshot']) => {
 
   isUndoRedoing.value = true
 
-  elements.value = snapshot.elements.map(el => ({ ...el }))
+  // 强制触发响应式更新 - 先清空再赋值
+  console.log('🔄 开始应用快照，原elements数量:', elements.value.length)
+  elements.value = []
+  console.log('🔄 清空elements后数量:', elements.value.length)
+
+  // 延迟赋值确保响应式系统能正确检测变化
+  setTimeout(() => {
+    elements.value = snapshot.elements.map(el => ({ ...el }))
+    console.log('🔄 重新赋值elements后数量:', elements.value.length)
+  }, 0)
+
   selectedElementIds.value = [...snapshot.selectedElementIds]
   layers.value = snapshot.layers.map(layer => ({ ...layer }))
 
@@ -267,10 +286,8 @@ export const undo = (): boolean => {
     return false
   }
 
-  currentHistoryIndex.value--
-
-  // 如果索引为-1，恢复到初始状态
-  if (currentHistoryIndex.value === -1) {
+  // 如果索引为0，恢复到初始状态（索引会变成-1）
+  if (newIndex === -1) {
     console.log('🔄 恢复到初始状态')
     applySnapshot({
       elements: [],
@@ -286,6 +303,7 @@ export const undo = (): boolean => {
           children: [],
         },
       ],
+      booleanResults: [],
     })
   } else {
     const historyItem = currentPageData.historyItems[newIndex]
