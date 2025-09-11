@@ -540,6 +540,33 @@ function handleCreateModeMouseDown(
   const clickedPointIndex = findClickedPoint(ctx, pos)
 
   if (clickedPointIndex !== -1) {
+    // Shift+Esc 续写场景：未处于绘制流程时，点击当前子路径的起点也应允许进入闭合拖拽
+    if (!ctx.isDrawing.value && ctx.resumeFromLastPointPending?.value) {
+      const lastIndex = points.length - 1
+      const subStartIndex = getCurrentSubpathStartIndex(points)
+      const subpathLength = lastIndex - subStartIndex + 1
+      if (clickedPointIndex === subStartIndex && subpathLength >= 2) {
+        if (ctx.shapes?.previewLine) ctx.shapes.previewLine.visible(false)
+        ctx.dragState.value = {
+          mode: 'closing',
+          startPos: pos,
+          pointIndex: subStartIndex,
+        }
+        // 开始闭合时重置首点入射手柄
+        const fp = points[subStartIndex]
+        const resetFirst = { ...fp, cp1: undefined }
+        const updated = [...points]
+        updated[subStartIndex] = resetFirst
+        ctx.pathPoints.value = updated
+        // 临时闭合以显示闭合段形状
+        ctx.pathClosed.value = true
+        // 消费续写标记
+        if (ctx.resumeFromLastPointPending) ctx.resumeFromLastPointPending.value = false
+        ctx.updateVisualization()
+        ctx.requestDraw()
+        return
+      }
+    }
     if (ctx.isDrawing.value) {
       const lastIndex = points.length - 1
       const subStartIndex = getCurrentSubpathStartIndex(points)
@@ -649,13 +676,18 @@ function handleCreateModeMouseDown(
       const wasClosed = ctx.pathClosed.value
       // 新起子路径：取消全局闭合，以避免跨子路径错误闭合
       ctx.pathClosed.value = false
-      // 若上一次是软闭合（闭合状态），此次空白点击视为提交当前路径
+      // 若上一次为闭合：
+      // - 正常 Esc：提交到完成集合（保持旧行为）
+      // - Shift+Esc（resumeFromLastPointPending=true）：不提交，保留点列以在同一路径中新起子路径
       if (wasClosed && ctx.pathPoints.value.length > 1) {
-        const toSave = [...ctx.pathPoints.value]
-        ctx.completedPaths.value = [...ctx.completedPaths.value, { points: toSave, closed: true }]
-        // 清空当前编辑路径，准备新路径
-        ctx.pathPoints.value = []
-        ctx.selectedPointIndex.value = null
+        const shouldKeepInSamePath = !!ctx.resumeFromLastPointPending?.value
+        if (!shouldKeepInSamePath) {
+          const toSave = [...ctx.pathPoints.value]
+          ctx.completedPaths.value = [...ctx.completedPaths.value, { points: toSave, closed: true }]
+          // 清空当前编辑路径，准备新路径
+          ctx.pathPoints.value = []
+          ctx.selectedPointIndex.value = null
+        }
       }
     } else if (ctx.pathClosed.value || ctx.pathPoints.value.length > 1) {
       // 保存当前路径到已完成路径集合
@@ -690,7 +722,41 @@ function handleCreateModeMouseDown(
   let newPoint: PathPoint
 
   if (startingNewSubpath) {
-    // 即使已有历史路径点，只要当前不在绘制流程，就以 M 开启新的子路径
+    // 若启用“从上一点继续绘制”，则不新起子路径（不插入 M），
+    // 而是直接在同一子路径追加下一点，保持为“一段路径”。
+    const resume = !!ctx.resumeFromLastPointPending?.value && updatedPoints.length > 0
+    if (resume) {
+      // 消费恢复标记
+      ctx.resumeFromLastPointPending!.value = false
+
+      const last = updatedPoints[updatedPoints.length - 1]
+
+      // 目标位置（吸附后）
+      const snapA = calculateSnapForLayerPos(ctx, pos)
+      const usePosA = snapA.pos
+      if (snapA.snapped && snapA.info) ctx.showGuideLines(snapA.info)
+
+      // 需求：Shift+Esc 后以直线开始
+      // 为确保直线，需清除上一点的出射控制柄 cp2，避免被视为贝塞尔段
+      const newPoints = [...updatedPoints]
+      newPoints[newPoints.length - 1] = { ...last, cp2: undefined }
+      const nextPoint: PathPoint = { x: usePosA.x, y: usePosA.y, type: 'L', id: generatePointId() }
+
+      // 设置点列与拖拽状态：从 last 到 usePosA 预览/拖拽
+      ctx.pathPoints.value = [...newPoints, nextPoint]
+      ctx.pathClosed.value = false
+      ctx.dragState.value = {
+        mode: 'creating_curve',
+        isCreatingNewPoint: true,
+        startPos: { x: last.x, y: last.y },
+        currentPos: usePosA,
+      }
+      ctx.isDrawing.value = true
+      ctx.updateVisualization()
+      return
+    }
+
+    // 正常：以点击位置为新子路径起点 M
     const snap1 = calculateSnapForLayerPos(ctx, pos)
     const usePos = snap1.pos
     if (snap1.snapped && snap1.info) ctx.showGuideLines(snap1.info)
@@ -2515,9 +2581,25 @@ function handleKeyDown_internal(ctx: PenContext, e: KeyboardEvent) {
           ctx.selectedPointIndex.value = null
           // 标记下一次点击开始新子路径
           if (ctx.subpathBreakPending) ctx.subpathBreakPending.value = true
+          // Shift+Esc：下次点击从“上一点”作为起点继续（插入同坐标的 M）
+          if (ctx.resumeFromLastPointPending) ctx.resumeFromLastPointPending.value = !!e.shiftKey
           ctx.requestDraw()
           ctx.emitPathUpdated()
           ctx.historyCommit?.('pen-escape-soft-end')
+        } else {
+          // 未处于绘制流程：也允许 Esc/Shift+Esc 设置“下一次点击开启子路径/从上一点续写”
+          // 隐藏预览线（若有）
+          if (ctx.shapes?.previewLine) ctx.shapes.previewLine.visible(false)
+          // 清理悬浮/选择
+          ctx.clearPathHover()
+          ctx.selectedPointIndex.value = null
+          // 标记下一次点击开始新子路径
+          if (ctx.subpathBreakPending) ctx.subpathBreakPending.value = true
+          // Shift+Esc：标记从上一点续写
+          if (ctx.resumeFromLastPointPending) ctx.resumeFromLastPointPending.value = !!e.shiftKey
+          ctx.requestDraw()
+          ctx.emitPathUpdated()
+          ctx.historyCommit?.('pen-escape-idle')
         }
       } else if (ctx.mode.value === 'edit') {
         e.preventDefault()
