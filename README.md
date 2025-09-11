@@ -100,10 +100,14 @@ https://github.com/user-attachments/assets/d681f970-3311-4d03-8b09-3b2daaa0bbd1
 - **图层创建与命名**：每个元素自动生成图层条目，支持自定义命名，便于快速定位。
 - **显示 / 隐藏与锁定**：点击图层旁「眼睛」图标控制显示 / 隐藏，「锁」图标控制锁定，避免误操作。
 - **图层折叠与排序**：支持折叠 / 展开组或组件图层，拖拽图层即可调整元素层级，操作流畅度对标专业设计工具。
+
+- 
   ![图层演示图](docs/images/图层.png)
+  
   
 
 https://github.com/user-attachments/assets/b4411055-a2d0-4891-aa92-4d820cc7b289
+
 
 
 ### 4. 布尔运算：企业级图形组合引擎，赋能复杂设计创作
@@ -132,7 +136,10 @@ https://github.com/user-attachments/assets/b4411055-a2d0-4891-aa92-4d820cc7b289
   - 一键解散布尔组，恢复独立图形状态，保护创作灵活性
     
 
+
+
 https://github.com/user-attachments/assets/89906e2f-2c54-478d-b5fe-51b3144f4fb3
+
 
 
 
@@ -162,7 +169,9 @@ https://github.com/user-attachments/assets/89906e2f-2c54-478d-b5fe-51b3144f4fb3
   - 异常恢复：运算失败时保护原始数据完整性，提供友好错误提示
     
 
+
 https://github.com/user-attachments/assets/7002d58f-d13f-40cb-be58-78f0edbe132e
+
 
 
 
