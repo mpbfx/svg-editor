@@ -34,7 +34,7 @@ https://github.com/user-attachments/assets/d681f970-3311-4d03-8b09-3b2daaa0bbd1
 
 
 ### 2. 钢笔工具：精准绘制复杂路径
-
+https://github.com/user-attachments/assets/4178fbd8-3a5d-4a58-b35f-fd56b1756b8f
 - **贝塞尔曲线绘制**：支持通过钢笔工具创建直线、曲线路径，实时显示锚点与控制手柄。
 - **锚点灵活编辑**：可添加、删除、移动锚点，支持将角点转换为平滑点，精准调整曲线弧度，满足图标、插画等复杂图形的绘制需求。
 
