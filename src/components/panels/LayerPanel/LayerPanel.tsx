@@ -525,9 +525,37 @@ export default class TreeLayers extends Component<TreeLayersProps> {
     }
     this.update()
   }
-
+  public scrollTop = 0
   // 选择图层
   selectLayer = (layerId: string, layer: any) => {
+    // 修复版：递归搜索所有 Shadow DOM 寻找目标元素
+    function findInShadowDom(selector, root = document) {
+      // 先在当前根节点查询
+      let el = root.querySelector(selector)
+      if (el) return el
+
+      // 递归搜索所有带 Shadow DOM 的子元素
+      // 使用 querySelectorAll 替代 getElementsByTagName，兼容 ShadowRoot
+      const allElements = root.querySelectorAll('*')
+      for (let elem of allElements) {
+        if (elem.shadowRoot) {
+          el = findInShadowDom(selector, elem.shadowRoot)
+          if (el) return el
+        }
+      }
+      return null
+    }
+
+    // 执行搜索
+    let panelBody = findInShadowDom('.panel-body')
+    if (panelBody) {
+      console.log('找到元素:', panelBody)
+      console.log('滚动高度:', panelBody.scrollHeight)
+      console.log('当前滚动位置:', panelBody.scrollTop)
+    } else {
+      console.log('未找到 .panel-body 元素')
+    }
+    this.scrollTop = panelBody.scrollTop
     this.selectedLayerId = layerId
     // 只要 className === 'Group' 就赋值
     if (layer.className === 'Group') {
@@ -562,6 +590,14 @@ export default class TreeLayers extends Component<TreeLayersProps> {
       })
     )
     this.update()
+    requestAnimationFrame(() => {
+      // 重新获取更新后的元素
+      const updatedPanelBody = findInShadowDom('.panel-body')
+      if (updatedPanelBody) {
+        updatedPanelBody.scrollTop = this.scrollTop // 恢复滚动位置
+        console.log('已恢复滚动位置:', this.scrollTop)
+      }
+    })
   }
   // 对齐操作
   alignGroupShapes = (type: 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom') => {
