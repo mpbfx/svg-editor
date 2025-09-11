@@ -548,13 +548,6 @@ export default class TreeLayers extends Component<TreeLayersProps> {
 
     // 执行搜索
     let panelBody = findInShadowDom('.panel-body')
-    if (panelBody) {
-      console.log('找到元素:', panelBody)
-      console.log('滚动高度:', panelBody.scrollHeight)
-      console.log('当前滚动位置:', panelBody.scrollTop)
-    } else {
-      console.log('未找到 .panel-body 元素')
-    }
     this.scrollTop = panelBody.scrollTop
     this.selectedLayerId = layerId
     // 只要 className === 'Group' 就赋值
@@ -595,7 +588,6 @@ export default class TreeLayers extends Component<TreeLayersProps> {
       const updatedPanelBody = findInShadowDom('.panel-body')
       if (updatedPanelBody) {
         updatedPanelBody.scrollTop = this.scrollTop // 恢复滚动位置
-        console.log('已恢复滚动位置:', this.scrollTop)
       }
     })
   }
