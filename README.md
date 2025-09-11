@@ -254,10 +254,19 @@ https://github.com/user-attachments/assets/7002d58f-d13f-40cb-be58-78f0edbe132e
   * 提供 **预览功能**，在导出前即可直观查看 SVG 代码与最终渲染效果。
   * 便捷操作：支持 **下载文件** 与 **复制到剪贴板** 两种方式，快速融入工作流。
 ![ 导出预览](docs/images/导出预览.png)
+
+
+https://github.com/user-attachments/assets/e833bcfa-40f8-4728-8bdd-159034d5978d
+
+
 - **多格式导入**
   * 支持 **SVG 文件** 一键导入，完整保留图层层级、样式与属性。
   * 同时支持 **粘贴 SVG 代码**，快速将外部图形直接带入编辑器。
   * 导入过程提供结果提示与警告信息，确保跨工具创作的兼容性与可控性。
+
+
+https://github.com/user-attachments/assets/9226a019-0bc4-4dbc-a5a8-9b2465f19601
+
 
 - **智能命名与管理**
   * 自动生成基于时间戳的文件名，避免覆盖与冲突。
