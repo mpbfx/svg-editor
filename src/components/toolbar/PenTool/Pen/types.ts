@@ -149,6 +149,8 @@ export interface PenContext {
   selectedHandles: { value: { index: number; controlType: 'cp1' | 'cp2' }[] }
   // ESC 结束当前子路径后，下一次点击以 M 开启新子路径
   subpathBreakPending?: { value: boolean }
+  // ESC 后支持“从上一点继续绘制”：下一次点击以“上一点”为起点（插入同坐标的 M）
+  resumeFromLastPointPending?: { value: boolean }
 
   // Konva 实例
   stage: Konva.Stage | null

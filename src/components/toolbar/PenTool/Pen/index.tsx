@@ -163,6 +163,8 @@ export default class PenTool extends Component<PenToolProps> {
 
   // ESC 后开启新子路径的等待标记（局部信号）
   private subpathBreakPending = { value: false }
+  // ESC 后“从上一点继续绘制”为起点的等待标记
+  private resumeFromLastPointPending = { value: false }
 
   // 线条样式状态
   strokeWidthState = penStrokeWidth
@@ -447,6 +449,7 @@ export default class PenTool extends Component<PenToolProps> {
       selectedAnchors: this.selectedAnchors,
       selectedHandles: this.selectedHandles,
       subpathBreakPending: this.subpathBreakPending,
+      resumeFromLastPointPending: this.resumeFromLastPointPending,
 
       // Konva 实例
       stage: this.stage,
