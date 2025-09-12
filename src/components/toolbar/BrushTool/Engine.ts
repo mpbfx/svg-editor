@@ -1,7 +1,7 @@
 import Konva from 'konva'
 import { Component } from 'omi'
 
-import { addElement, setSelectedElements } from '../../../store'
+import { addElement, setSelectedElements, executeWithHistory } from '../../../store'
 import * as brushState from '../../../store/brushState'
 
 import { toPairs, toQPath, simplifyDP } from './utils'
@@ -36,19 +36,19 @@ export class BrushEngine extends Component {
     return t.point(pos)
   }
 
-  installed() {
+  override installed() {
     document.addEventListener('canvas-ready', this.onCanvasReady as EventListener)
     document.addEventListener('tool-changed', this.onToolChanged as EventListener)
     // No longer listen to brush-config-changed, using signals now
   }
 
-  uninstall() {
+  override uninstall() {
     document.removeEventListener('canvas-ready', this.onCanvasReady as EventListener)
     document.removeEventListener('tool-changed', this.onToolChanged as EventListener)
     this.detachEvents()
   }
 
-  render() {
+  override render() {
     return null // No UI
   }
 
@@ -253,7 +253,8 @@ export class BrushEngine extends Component {
       elementData = {
         attrs: {
           ...commonAttrs,
-          segments,
+          // 将复杂的segments对象序列化为字符串以适配AttrValue类型
+          segments: JSON.stringify(segments),
         },
       }
     } else {
@@ -261,7 +262,16 @@ export class BrushEngine extends Component {
       const simplified = simplifyDP(raw, 0.5)
       const d = toQPath(simplified)
 
-      let specificAttrs = { strokeWidth: brushState.brushWidth.value }
+      // 确保路径数据不为空
+      if (!d || d.trim() === '' || this.points.length < 4) {
+        console.warn('笔刷路径数据为空或点数据不足，取消绘制')
+        this.currentDrawingObject.destroy()
+        this.reset()
+        this.drawRoot.getLayer()?.batchDraw()
+        return
+      }
+
+      let specificAttrs: Record<string, any> = { strokeWidth: brushState.brushWidth.value }
       if (type === 'marker') {
         specificAttrs = {
           ...specificAttrs,
@@ -281,19 +291,24 @@ export class BrushEngine extends Component {
       }
     }
 
-    addElement({
-      id,
-      type: 'brush',
-      name: `${type}-brush`,
-      ...elementData,
-      style: { opacity: String(commonAttrs.opacity) },
-      transform: { x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0 },
-      layerId: this.layer?.id() || 'default-layer',
-      locked: false,
-      visible: true,
-    })
+    // 使用executeWithHistory包装笔刷绘制，添加到历史记录
+    executeWithHistory(`绘制${type}笔刷`, () => {
+      addElement({
+        id,
+        type: 'brush',
+        name: `${type}-brush`,
+        ...elementData,
+        style: {
+          opacity: commonAttrs.opacity, // 直接使用数字，不转换为字符串
+        },
+        transform: { x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0 },
+        layerId: this.layer?.id() || 'default-layer',
+        locked: false,
+        visible: true,
+      })
 
-    setSelectedElements([id])
+      setSelectedElements([id])
+    })
 
     this.currentDrawingObject.destroy()
     this.reset()
