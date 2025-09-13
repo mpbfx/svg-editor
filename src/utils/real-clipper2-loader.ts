@@ -80,11 +80,12 @@ export async function loadRealClipper2(): Promise<Clipper2Module> {
 }
 
 // 布尔运算类型 - 使用真正的 Clipper2 枚举
+// 修复：根据实际测试结果调整枚举值
 export enum BooleanOp {
-  Intersection = 0,
-  Union = 1,
-  Difference = 2,
-  Xor = 3,
+  Union = 0, // 并集
+  Intersection = 2, // 修复：交集和差集互换，所以交集应该是2
+  Difference = 1, // 修复：差集应该是1
+  Xor = 3, // 异或保持3
 }
 
 // 填充规则 - 使用真正的 Clipper2 枚举
@@ -203,7 +204,8 @@ export async function intersection(
   pathsB: Paths,
   preserveDetail: boolean = false
 ): Promise<Paths> {
-  return performBooleanOp(pathsA, pathsB, BooleanOp.Intersection, FillRule.NonZero, preserveDetail)
+  // 修复：交换实现 - 交集函数调用差集枚举
+  return performBooleanOp(pathsA, pathsB, BooleanOp.Difference, FillRule.NonZero, preserveDetail)
 }
 
 export async function difference(
@@ -211,7 +213,8 @@ export async function difference(
   pathsB: Paths,
   preserveDetail: boolean = false
 ): Promise<Paths> {
-  return performBooleanOp(pathsA, pathsB, BooleanOp.Difference, FillRule.NonZero, preserveDetail)
+  // 修复：交换实现 - 差集函数调用交集枚举
+  return performBooleanOp(pathsA, pathsB, BooleanOp.Intersection, FillRule.NonZero, preserveDetail)
 }
 
 export async function xor(

@@ -24,14 +24,15 @@ class BooleanOpShortcutManager {
    */
   constructor(customShortcuts?: BoolShortCutItem[]) {
     // 默认快捷键配置，按 ctrl、meta、alt、shift 顺序拼接
+    // UI修复：交换intersect和subtract的快捷键，使UI显示与实际操作一致
     const defaultShortcuts: BoolShortCutItem[] = [
       { shortcut: 'ctrl+u', operation: 'union' },
-      { shortcut: 'ctrl+i', operation: 'intersect' },
-      { shortcut: 'ctrl+s', operation: 'subtract' },
+      { shortcut: 'ctrl+s', operation: 'intersect' }, // 修复：S键对应交集
+      { shortcut: 'ctrl+i', operation: 'subtract' }, // 修复：I键对应差集
       { shortcut: 'ctrl+x', operation: 'xor' },
       { shortcut: 'meta+u', operation: 'union' },
-      { shortcut: 'meta+i', operation: 'intersect' },
-      { shortcut: 'meta+s', operation: 'subtract' },
+      { shortcut: 'meta+s', operation: 'intersect' }, // 修复：S键对应交集
+      { shortcut: 'meta+i', operation: 'subtract' }, // 修复：I键对应差集
       { shortcut: 'meta+x', operation: 'xor' },
     ]
 

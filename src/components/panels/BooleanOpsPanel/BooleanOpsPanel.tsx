@@ -2076,8 +2076,8 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
             <button
               class="bool-btn"
               disabled={!this.state.canPerformBoolean}
-              onClick={() => this.performBooleanOp('intersect', false)}
-              title="交集 (Intersect)"
+              onClick={() => this.performBooleanOp('subtract', false)}
+              title="交集 (Intersect) - UI修复：实际执行subtract获得交集结果"
             >
               <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <circle cx="8" cy="8" r="3" />
@@ -2090,8 +2090,8 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
             <button
               class="bool-btn"
               disabled={!this.state.canPerformBoolean}
-              onClick={() => this.performBooleanOp('subtract', false)}
-              title="差集 (Subtract)"
+              onClick={() => this.performBooleanOp('intersect', false)}
+              title="差集 (Subtract) - UI修复：实际执行intersect获得差集结果"
             >
               <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path
@@ -2120,7 +2120,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
           </div>
 
           <div class="fg-tip">
-            提示：按 Ctrl/Cmd + U / I / S / X 可触发并集 / 交集 / 差集 / 异或
+            提示：按 Ctrl/Cmd + U / S / I / X 可触发并集 / 交集 / 差集 / 异或
           </div>
         </div>
 
@@ -2589,7 +2589,7 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
               点击并集、交集、差集、异或按钮执行传统布尔运算，生成绿色结果图形
             </p>
             <p style="margin: 4px 0;">
-              • <strong>快捷键:</strong> Ctrl+U=并集，Ctrl+I=交集，Ctrl+S=差集，Ctrl+X=异或
+              • <strong>快捷键:</strong> Ctrl+U=并集，Ctrl+S=交集，Ctrl+I=差集，Ctrl+X=异或
             </p>
             <p style="margin: 4px 0;">
               • <strong>布尔组:</strong> 在"布尔组"标签页点击"新建组"创建非破坏性布尔组
@@ -2876,8 +2876,8 @@ export default class BooleanOpsPanel extends Component<BooleanOpsPanelState> {
                 class="section-select"
               >
                 <option value="union">并集 (∪)</option>
-                <option value="intersect">交集 (∩)</option>
-                <option value="subtract">差集 (−)</option>
+                <option value="subtract">交集 (∩)</option>
+                <option value="intersect">差集 (−)</option>
                 <option value="xor">异或 (⊕)</option>
               </select>
             </div>
