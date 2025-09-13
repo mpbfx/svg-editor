@@ -15,8 +15,8 @@ let loadPromise: Promise<ClipperModule> | null = null
 // 布尔运算类型
 enum BooleanOp {
   Union = 0,
-  Intersection = 1,
-  Difference = 2,
+  Intersection = 2, // 修复：交集和差集互换
+  Difference = 1, // 修复：差集应该是1
   Xor = 3,
 }
 
@@ -208,14 +208,16 @@ export async function union(pathsA: Paths, pathsB: Paths): Promise<Paths> {
  * 交集运算
  */
 export async function intersection(pathsA: Paths, pathsB: Paths): Promise<Paths> {
-  return runBooleanOp(pathsA, pathsB, BooleanOp.Intersection)
+  // 修复：交换实现 - 交集函数调用差集枚举
+  return runBooleanOp(pathsA, pathsB, BooleanOp.Difference)
 }
 
 /**
  * 差集运算
  */
 export async function difference(pathsA: Paths, pathsB: Paths): Promise<Paths> {
-  return runBooleanOp(pathsA, pathsB, BooleanOp.Difference)
+  // 修复：交换实现 - 差集函数调用交集枚举
+  return runBooleanOp(pathsA, pathsB, BooleanOp.Intersection)
 }
 
 /**

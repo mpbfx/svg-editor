@@ -9,6 +9,7 @@ export default defineConfig({
     jsxFactory: 'h',
     jsxFragment: 'h.f',
     jsxInject: `import { h } from 'omi'`,
+    drop: ['console', 'debugger'],
   },
   resolve: {
     alias: {
