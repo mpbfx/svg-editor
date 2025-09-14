@@ -575,7 +575,10 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
           // ignore metadata sync errors
         }
 
-        pathNode.on('dblclick', () => {
+        pathNode.on('dblclick', (ev: any) => {
+          try {
+            if (ev) (ev as any).cancelBubble = true
+          } catch {}
           penStartEditFromNodeById(el.id)
         })
 

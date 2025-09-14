@@ -853,7 +853,7 @@ export default class PropertyPanel extends Component<Record<string, never>, Prop
                   <input
                     type="color"
                     class="color-input"
-                    value={fillColor}
+                    value={fillPicker}
                     onInput={this.handleColorChange('fill')}
                   />
                   {/* HEX 文本输入 */}
