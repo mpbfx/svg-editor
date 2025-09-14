@@ -1627,10 +1627,49 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
       }
       // console.log(`🎯 Stage点击事件触发，目标:`, e.target.getClassName(), e.target.id())
 
-      // 如果点击的是舞台本身，取消选择
+      // 如果点击的是舞台本身，优先尝试基于包围盒的命中（仅限钢笔路径，便于开放/细路径命中）
       if (e.target === this.stage) {
-        // console.log(`🎯 点击了舞台背景，清除选择`)
+        try {
+          if (this.layer && this.stage) {
+            const pos = this.stage.getPointerPosition()
+            if (pos) {
+              const scale = this.stage.scaleX() || 1
+              const stageOffsetX = this.stage.x() || 0
+              const stageOffsetY = this.stage.y() || 0
+              const px = (pos.x - stageOffsetX) / scale
+              const py = (pos.y - stageOffsetY) / scale
 
+              // 递归查找所有 Path[name=shape]（包含 Group 内）并按绘制顺序从上到下检查
+              const allPaths = this.layer.find('Path') as Konva.Path[]
+              for (let i = allPaths.length - 1; i >= 0; i--) {
+                const shp = allPaths[i]
+                if (!shp?.visible() || shp.listening?.() === false) continue
+                if (!shp.hasName || !shp.hasName('shape')) continue
+                // 仅匹配钢笔路径：存在任一钢笔元数据
+                const isPen =
+                  (shp as any).getAttr?.('penPoints') != null ||
+                  (shp as any).getAttr?.('penCompletedPaths') != null ||
+                  (shp as any).getAttr?.('penClosed') != null
+                if (!isPen) continue
+                const rect = shp.getClientRect({ skipTransform: false, relativeTo: this.layer! })
+                const within =
+                  px >= rect.x &&
+                  px <= rect.x + rect.width &&
+                  py >= rect.y &&
+                  py <= rect.y + rect.height
+                if (within) {
+                  this.transformer!.nodes([shp])
+                  this.updateSelectionStatus([shp])
+                  this.layer!.draw()
+                  ;(e as any).cancelBubble = true
+                  return
+                }
+              }
+            }
+          }
+        } catch {}
+
+        // 未命中任何图形则清除选择
         this.transformer!.nodes([])
         this.layer!.draw()
         // 通知布尔运算面板更新选择状态
@@ -1695,7 +1734,86 @@ export default class Canvas extends Component<Record<string, never>, CanvasState
         }
 
         this.layer!.draw()
+      } else {
+        // 不是直接命中 Path/shape（例如点击 Transformer 或导引层），尝试基于包围盒的命中（仅钢笔路径）
+        try {
+          if (this.layer && this.stage) {
+            const pos = this.stage.getPointerPosition()
+            if (pos) {
+              const scale = this.stage.scaleX() || 1
+              const stageOffsetX = this.stage.x() || 0
+              const stageOffsetY = this.stage.y() || 0
+              const px = (pos.x - stageOffsetX) / scale
+              const py = (pos.y - stageOffsetY) / scale
+
+              const allPaths = this.layer.find('Path') as Konva.Path[]
+              for (let i = allPaths.length - 1; i >= 0; i--) {
+                const shp = allPaths[i]
+                if (!shp?.visible() || shp.listening?.() === false) continue
+                if (!shp.hasName || !shp.hasName('shape')) continue
+                const isPen =
+                  (shp as any).getAttr?.('penPoints') != null ||
+                  (shp as any).getAttr?.('penCompletedPaths') != null ||
+                  (shp as any).getAttr?.('penClosed') != null
+                if (!isPen) continue
+                const rect = shp.getClientRect({ skipTransform: false, relativeTo: this.layer! })
+                const within =
+                  px >= rect.x &&
+                  px <= rect.x + rect.width &&
+                  py >= rect.y &&
+                  py <= rect.y + rect.height
+                if (within) {
+                  this.transformer!.nodes([shp])
+                  this.updateSelectionStatus([shp])
+                  this.layer!.draw()
+                  ;(e as any).cancelBubble = true
+                  return
+                }
+              }
+            }
+          }
+        } catch {}
       }
+    })
+
+    // 双击：矩形选中框内（但未命中笔画）也可进入钢笔编辑模式
+    this.stage.on('dblclick', e => {
+      try {
+        if (!this.layer || !this.stage) return
+        const pos = this.stage.getPointerPosition()
+        if (!pos) return
+        const scale = this.stage.scaleX() || 1
+        const stageOffsetX = this.stage.x() || 0
+        const stageOffsetY = this.stage.y() || 0
+        const px = (pos.x - stageOffsetX) / scale
+        const py = (pos.y - stageOffsetY) / scale
+
+        // 仅检查钢笔路径
+        const allPaths = this.layer.find('Path') as Konva.Path[]
+        for (let i = allPaths.length - 1; i >= 0; i--) {
+          const shp = allPaths[i]
+          if (!shp?.visible() || shp.listening?.() == false) continue
+          if (!shp.hasName || !shp.hasName('shape')) continue
+          const isPen =
+            (shp as any).getAttr?.('penPoints') != null ||
+            (shp as any).getAttr?.('penCompletedPaths') != null ||
+            (shp as any).getAttr?.('penClosed') != null
+          if (!isPen) continue
+          const rect = shp.getClientRect({ skipTransform: false, relativeTo: this.layer! })
+          const within =
+            px >= rect.x && px <= rect.x + rect.width && py >= rect.y && py <= rect.y + rect.height
+          if (within) {
+            this.transformer!.nodes([shp])
+            this.updateSelectionStatus([shp])
+            try {
+              penStartEditFromNodeById(shp.id())
+            } catch {}
+            this.layer!.draw()
+            ;(e as any).cancelBubble = true
+            return
+          }
+        }
+      } catch {}
     })
 
     // 支持外部请求选择某个节点
