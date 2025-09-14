@@ -1,7 +1,7 @@
 import { tag, Component } from 'omi'
 
-import { switchToPage } from '@/store/pageManager'
-import { pageList, createPage, deletePage, renamePage } from '@/store/pageState'
+import { switchToPage, deletePageAndSwitch } from '@/store/pageManager'
+import { pageList, createPage, renamePage } from '@/store/pageState'
 
 interface PageSelectorState {
   isDropdownOpen: boolean
@@ -347,7 +347,7 @@ export default class PageSelector extends Component<any, PageSelectorState> {
       return
     }
     if (confirm('确定要删除这个页面吗？删除后无法恢复。')) {
-      deletePage(pageId)
+      deletePageAndSwitch(pageId)
     }
   }
 

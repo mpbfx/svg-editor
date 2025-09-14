@@ -9,6 +9,9 @@ import {
   switchToPage as switchToPageState,
   updateCurrentPageSnapshot,
   initializePages,
+  pages,
+  currentPageId,
+  deletePage as deletePageStore,
 } from './pageState'
 import { elements, selectedElementIds, layers } from './shapesState'
 
@@ -99,6 +102,25 @@ export const switchToPage = (pageId: string): boolean => {
   }
 
   return success
+}
+
+// 删除页面（若删除当前页面，则先切换到相邻页面再删除，避免覆盖状态）
+export const deletePageAndSwitch = (pageId: string): boolean => {
+  const pageArray = pages.value
+  if (!Array.isArray(pageArray) || pageArray.length <= 1) return false
+
+  const indexToDelete = pageArray.findIndex(p => p.id === pageId)
+  if (indexToDelete === -1) return false
+
+  // 如果删除的是当前页面，先切换到相邻页面并恢复其状态
+  if (currentPageId.value === pageId) {
+    const neighbor = pageArray[indexToDelete + 1] || pageArray[indexToDelete - 1]
+    if (neighbor) {
+      switchToPage(neighbor.id)
+    }
+  }
+
+  return deletePageStore(pageId)
 }
 
 // 自动保存当前页面状态（用于实时保存）
