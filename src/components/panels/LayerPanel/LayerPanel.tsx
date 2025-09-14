@@ -701,6 +701,26 @@ export default class TreeLayers extends Component<TreeLayersProps> {
   // 切换可见性
 
   toggleVisibility = (layerId: string, layer: Layer) => {
+    function findInShadowDom(selector, root = document) {
+      // 先在当前根节点查询
+      let el = root.querySelector(selector)
+      if (el) return el
+
+      // 递归搜索所有带 Shadow DOM 的子元素
+      // 使用 querySelectorAll 替代 getElementsByTagName，兼容 ShadowRoot
+      const allElements = root.querySelectorAll('*')
+      for (const elem of allElements) {
+        if (elem.shadowRoot) {
+          el = findInShadowDom(selector, elem.shadowRoot)
+          if (el) return el
+        }
+      }
+      return null
+    }
+
+    // 执行搜索
+    const panelBody = findInShadowDom('.panel-body')
+    this.scrollTop = panelBody.scrollTop
     const newVisible = !layer.attrs.visible
     console.log('切换可见性:', layerId, '从', layer.attrs.visible, '到', newVisible)
 
@@ -733,11 +753,38 @@ export default class TreeLayers extends Component<TreeLayersProps> {
     this.props.onLayerToggleVisibility?.(layerId, newVisible)
 
     this.update()
+    requestAnimationFrame(() => {
+      // 重新获取更新后的元素
+      const updatedPanelBody = findInShadowDom('.panel-body')
+      if (updatedPanelBody) {
+        updatedPanelBody.scrollTop = this.scrollTop // 恢复滚动位置
+      }
+    })
   }
 
   // 切换锁定状态
 
   private toggleLock = (layerId: string, data: Layer) => {
+    function findInShadowDom(selector, root = document) {
+      // 先在当前根节点查询
+      let el = root.querySelector(selector)
+      if (el) return el
+
+      // 递归搜索所有带 Shadow DOM 的子元素
+      // 使用 querySelectorAll 替代 getElementsByTagName，兼容 ShadowRoot
+      const allElements = root.querySelectorAll('*')
+      for (const elem of allElements) {
+        if (elem.shadowRoot) {
+          el = findInShadowDom(selector, elem.shadowRoot)
+          if (el) return el
+        }
+      }
+      return null
+    }
+
+    // 执行搜索
+    const panelBody = findInShadowDom('.panel-body')
+    this.scrollTop = panelBody.scrollTop
     const stage = (window as any).globalStage as Konva.Stage | undefined
     const node =
       (stage?.findOne('#' + layerId) as Konva.Node) || (data as unknown as Konva.Node) || null
@@ -768,6 +815,13 @@ export default class TreeLayers extends Component<TreeLayersProps> {
 
     this.props.onLayerToggleLock?.(layerId, newLocked)
     this.update()
+    requestAnimationFrame(() => {
+      // 重新获取更新后的元素
+      const updatedPanelBody = findInShadowDom('.panel-body')
+      if (updatedPanelBody) {
+        updatedPanelBody.scrollTop = this.scrollTop // 恢复滚动位置
+      }
+    })
   }
   // 清除拖拽样式
   clearDragOverStyles() {
