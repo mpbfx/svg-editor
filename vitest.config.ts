@@ -8,6 +8,7 @@ export default defineConfig({
       '@': resolve('./src/'),
       '@/components': resolve('./src/components'),
       '@/styles': resolve('./src/styles'),
+      konva: 'konva/lib/index.js',
     },
   },
   test: {

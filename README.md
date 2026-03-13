@@ -35,6 +35,9 @@ https://github.com/user-attachments/assets/d681f970-3311-4d03-8b09-3b2daaa0bbd1
 
 ### 2. 钢笔工具：精准绘制复杂路径
 https://github.com/user-attachments/assets/4178fbd8-3a5d-4a58-b35f-fd56b1756b8f
+
+
+https://github.com/user-attachments/assets/4ce67181-496b-4d2e-aeb8-76692a92b92d
 - **贝塞尔曲线绘制**：支持通过钢笔工具创建直线、曲线路径，实时显示锚点与控制手柄。
 - **锚点灵活编辑**：可添加、删除、移动锚点，支持将角点转换为平滑点，精准调整曲线弧度，满足图标、插画等复杂图形的绘制需求。
 
@@ -57,7 +60,6 @@ https://github.com/user-attachments/assets/4178fbd8-3a5d-4a58-b35f-fd56b1756b8f
   - **选择与多选**：点击选择；Shift 叠加选择多个锚点或控制柄。与画布框选联动，框选区域内的锚点/控制柄自动加入选择集。
   - **控制柄对称模式**：支持四种对称关系：`full / angle / length / independent`。可设为全局默认或单点覆盖；拖柄时按 Alt 临时切换为独立模式，按 Shift 锁定 45° 方向。
   - **节点类型切换**：将当前段在直线与曲线间转换，保留另一侧段的原状以避免全局扰动。
-https://github.com/user-attachments/assets/4ce67181-496b-4d2e-aeb8-76692a92b92d
 - **对齐与吸附**：
   - 自动吸附到：当前/已完成路径的锚点、场景中其他节点的边/中心线；显示垂直/水平辅线。
   - 阈值自适应缩放（缩放后吸附手感保持一致）。按 Cmd/Ctrl 可临时禁用吸附，精确自由摆放。
